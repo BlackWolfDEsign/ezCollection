@@ -932,6 +932,34 @@ P.A18 = function(run)
     for i = 1, 5 do run:Q("A18", "UnitStat", "player", i) end
     Many(run, "A18", { { "UnitArmor", "player" }, { "GetCombatRating", 1 }, "GetCritChance", { "UnitHealth", "player" },
         { "UnitHealthMax", "player" }, { "UnitPower", "player" }, { "UnitPowerMax", "player" } })
+    -- Werte für ezGears Bewertung aus den eigenen Werten (ezCore.PlayerStats, 29.11.2026): Formen und Bedeutungen auf
+    -- Forever – Schildhand in UnitDamage, die vier Werte von UnitArmor, Umrechnungen je Punkt, Blizzards Konstanten
+    Many(run, "A18", { { "UnitHPPerStamina", "player" }, { "UnitDamage", "player" }, { "UnitAttackSpeed", "player" },
+        { "UnitRangedDamage", "player" }, { "UnitAttackPower", "player" }, { "UnitRangedAttackPower", "player" },
+        "GetRangedHaste", "GetSpellCritChance", "GetHitModifier", "GetSpellHitModifier", "GetShieldBlock", "GetDodgeChanceFromAttribute",
+        "GetParryChanceFromAttribute", "GetManaRegen", "GetManaRegenFromSpirit", { "GetSpellBonusDamage", 2 },
+        "GetSpellBonusHealing", "GetMeleeHaste", { "UnitSpellHaste", "player" }, { "UnitDefenseSkill", "player" },
+        { "GetAttackPowerForStat", 1, 100 }, { "GetAttackPowerForStat", 2, 100 }, { "GetRangedAttackPowerForStat", 2, 100 },
+        { "GetCritChanceFromStat", 2, 100 }, { "GetSpellCritChanceFromStat", 4, 100 },
+        { "C_PaperDollInfo.GetArmorEffectiveness", 1000, 20 } })
+    for _, name in ipairs({ "ATTACK_POWER_MAGIC_NUMBER", "MANA_PER_INTELLECT", "BLOCK_PER_STRENGTH", "CR_DEFENSE_SKILL" }) do
+        run:Val("A18", name)
+    end
+    for _, name in ipairs({ "BASE_MISS_CHANCE_PHYSICAL", "BASE_MISS_CHANCE_SPELL" }) do
+        local t = Tab(rawget(_G, name))
+        if t then run:Note("A18", name, Num(t[0]), Num(t[1]), Num(t[2]), Num(t[3])) else run:Val("A18", name) end
+    end
+    -- Rüstung der angelegten Stücke gegen UnitArmor: zeigt, ob Gestalt oder Talente die Rüstung der Gegenstände
+    -- vervielfachen (ezGears Rückfall ist der Faktor der Gestalt laut Client-Tabellen)
+    run:Step(function(r)
+        local sum, items = 0, 0
+        for _, item in ipairs(Equipped(r)) do
+            local stats = item.link and Tab(r:Call("C_Item.GetItemStats", item.link):Tab()) or nil
+            local armor = stats and Num(stats.RESISTANCE0_NAME)
+            if armor then sum, items = sum + armor, items + 1 end
+        end
+        r:Note("A18", "Rüstung der angelegten Stücke (Summe, Stücke mit Rüstung)", sum, items)
+    end)
 end
 
 P.A19 = function(run)

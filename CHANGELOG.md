@@ -3,6 +3,37 @@
 Written by hand before every release; it describes what each module can do, not every commit. English first, German below each entry.
 Von Hand vor jeder Veröffentlichung gepflegt; beschreibt, was jedes Modul kann, nicht jeden Commit. Englisch zuerst, Deutsch darunter.
 
+## v1.2.0
+
+Update for WoW Forever: ezGear now rates gear by its effect on you – for every class and role, from your own values. Please restart the game completely after updating – this version brings new files, `/reload` is not enough. The new rating has not been tested in the game yet – please report errors with the copyable error list (Esc » Options » AddOns » ezCollection » Advanced) in the comments or as a GitHub issue.
+Update für WoW Forever: ezGear bewertet Ausrüstung jetzt nach ihrer Wirkung auf dich – für alle Klassen und Rollen, aus deinen eigenen Werten. Nach dem Update das Spiel bitte ganz neu starten – diese Fassung bringt neue Dateien, `/reload` genügt nicht. Die neue Bewertung ist im Spiel noch ungetestet – Fehler bitte mit der Fehlerliste zum Kopieren (Esc » Optionen » AddOns » ezCollection » Erweitert) in den Kommentaren oder als GitHub-Issue melden.
+
+### ezGear
+
+- The percentage in the comparison is now the weighted effect on you. ezGear reads your own values (health, armor, weapon damage, crit, hit, haste, spell power, mana and more) and works out what each point of a stat does to your health, the damage you take, your own damage (melee, ranged, spells), your healing and your mana. It weighs these by your play style – from ezTalent, otherwise by class and role. The line “For you: …” below the comparison lists these parts (plus “other stats” from the table for your level), so the number is their weighted sum; hold Shift to see the weighting, what it is based on and what is estimated.
+- Die Prozentzahl im Vergleich ist jetzt die gewichtete Wirkung auf dich. ezGear liest deine eigenen Werte (Gesundheit, Rüstung, Waffenschaden, Krit, Treffer, Tempo, Zaubermacht, Mana und mehr) und rechnet aus, was ein Punkt jedes Werts an deiner Gesundheit, am erlittenen Schaden, an deinem eigenen Schaden (Nahkampf, Fernkampf, Zauber), an deiner Heilung und an deinem Mana ändert. Gewichtet wird nach deiner Spielweise – aus ezTalent, sonst nach Klasse und Rolle. Die Zeile „Für dich: …“ unter dem Vergleich nennt diese Teile (dazu „übrige Werte“ aus der Tabelle deiner Stufe), die Zahl ist ihre gewichtete Summe; mit gedrückter Umschalt-Taste stehen Gewichtung, Grundlage und Schätzungen darunter.
+- While leveling (ezTalent's “Leveling” builds, and without ezTalent below level 60) fight length counts: more damage means shorter fights, less damage taken per fight and more fights per mana bar. A protection paladin around level 18, for example, now values strength and armor much more than in v1.1.0.
+- Beim Leveln (ezTalents Verteilungen „Leveln“, ohne ezTalent unter Stufe 60) zählt die Kampfdauer: Mehr Schaden heißt kürzere Kämpfe, weniger erlittener Schaden je Kampf und mehr Kämpfe je Manavorrat. Ein Schutz-Paladin um Stufe 18 etwa wertet Stärke und Rüstung jetzt deutlich höher als in v1.1.0.
+- Armor counts with forms and talents (measured from your character), and block value, dodge, parry, defense and the hit cap count as well. Off-hand weapon damage counts half. Wands of casters, ranged weapons of melee fighters and a hunter's melee weapon keep a value from the table for your level.
+- Rüstung zählt mit Gestalt und Talenten (an deinem Charakter gemessen); dazu zählen Blockwert, Ausweichen, Parieren, Verteidigung und die Trefferobergrenze. Waffenschaden in der Schildhand zählt halb. Zauberstäbe von Zauberern, Fernkampfwaffen von Nahkämpfern und die Nahkampfwaffe des Jägers behalten einen Wert aus der Tabelle deiner Stufe.
+- In combat and in instances the last values read stay in effect, even after a level-up there; they are saved per character, so the line “For alts” uses them too. Pasted Pawn scales are unchanged; without readable values ezGear rates as in v1.1.0.
+- Im Kampf und in Instanzen gelten die zuletzt gelesenen Werte, auch nach einem Stufenaufstieg dort; sie werden je Charakter gespeichert, auch für die Zeile „Für Twinks“. Eingefügte Pawn-Skalen bleiben, wie sie sind; ohne lesbare Werte bewertet ezGear wie in v1.1.0.
+
+### ezTalent
+
+- Every computed build now carries its priorities for ezGear: health, damage taken, damage by kind, healing, mana, talents on crit and on stats, and whether it is a leveling build.
+- Jede berechnete Verteilung trägt jetzt ihre Prioritäten für ezGear: Gesundheit, erlittener Schaden, Schaden nach Art, Heilung, Mana, Talente auf Krit und auf Werte und ob sie zum Leveln gedacht ist.
+
+### ezCore
+
+- Your character's values are read in one place for all modules (ezGear, ezTalent, ezPanel), each value checked first for whether the game currently hides it. The data probe (`/ez debug`) also lists the new values.
+- Die Werte deines Charakters liest ezCore an einer Stelle für alle Module (ezGear, ezTalent, ezPanel), jeden Wert zuerst darauf geprüft, ob das Spiel ihn gerade verbirgt. Die Daten-Probe (`/ez debug`) zeigt die neuen Werte mit an.
+
+### ezPanel
+
+- The block “Stats” reads its values through ezCore. If the game hides part of your attack power, the value shows as unknown instead of leaving that part out.
+- Der Baustein „Werte“ liest seine Werte über ezCore. Verbirgt das Spiel einen Teil deiner Angriffskraft, steht der Wert als unbekannt da, statt diesen Teil wegzulassen.
+
 ## v1.1.0
 
 Update for WoW Forever: ezCombat keeps warning about your own buffs in combat with “Count when the game locks values”, the trainer entries in Blizzard's Tracking menu say when ezMap hides trainers and show them again with one click, and ezCore sorts more trainers to their profession. Coming from v1.0.0, `/reload` is enough. The new parts have not been tested in the game yet – please report errors with the copyable error list (Esc » Options » AddOns » ezCollection » Advanced) in the comments or as a GitHub issue.

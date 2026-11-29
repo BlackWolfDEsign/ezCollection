@@ -20,8 +20,9 @@ local Core = ezCore
         nennt die Zeile einen Weg („erst … lernen“), steht darunter, woher Stufe, Lehrer und Ort stammen.
         Beim Drücken und Loslassen zeichnet der Tooltip neu (RefreshData, wie ezLoot) – auch das Fenster eines
         im Chat angeklickten Links (ItemRefTooltip).
-        Darunter (Schalter tooltipEffect, 25.11.2026) „Für dich: Gesundheit −8,8 %, erlittener Nahkampfschaden −2,3 %“ – was der
-        Tausch beim Spieler ausmacht, aus Werten des Clients; mit Umschalt auch, wie viel das Teil allein ausmacht.
+        Darunter (Schalter tooltipEffect, 25.11.2026) „Für dich: Gesundheit −4,6 %, erlittener Schaden je Kampf −4,7 %, …“ – was
+        der Tausch beim Spieler ausmacht, aus Werten des Clients; mit Umschalt auch, wie viel das Teil allein ausmacht. Seit dem
+        29.11.2026 ist die Prozentzahl die gewichtete Summe dieser Zeile (Value.lua); mit Umschalt steht die Gewichtung darunter.
       * Zeile „Für Twinks: ↑ Mira +18 %“ (Alts.lua, Schalter tooltipAlts; Nutzer am 24.11.2026): wem ein Gegenstand, den du
         weitergeben kannst, etwas bringt. Diese Namen fehlen dann in der Zeile „Twinks“ des Item-Wissens (wer ihn tragen
         kann). Laden die Daten seiner Ausrüstung noch, zeichnet der Tooltip neu, sobald sie da sind.
@@ -213,6 +214,9 @@ Core.Tooltip.AddItemSection("ezGear.upgrade", 25, function(tooltip, _, data)
                 local source = Tip.SourceLine(kind)
                 local part = source and ns.Score.PartText(info)
                 if part then Add(part, GREY, true) end
+                -- Gewichtung, Leveln, Grundlage und Annahmen der Wirkung auf dich (Value.lua)
+                local own = source and ns.Score.EffectSourceText(info)
+                if own then Add(own, GREY, true) end
                 if source then Add(source, GREY, true) end
                 local way = Tip.WaySourceLine(link)
                 if way then Add(way, GREY, true) end

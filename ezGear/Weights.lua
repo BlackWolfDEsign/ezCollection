@@ -79,6 +79,27 @@ W.DRUID_CASTER = { SPELL = 1, INTELLECT = 0.9, SPELLCRIT = 8, SPELLHIT = 8, SPIR
 W.DRUID_HEAL = { INTELLECT = 1, HEAL = 0.6, SPELL = 0.6, SPIRIT = 0.6, MP5 = 1.5, SPELLCRIT = 6, STAMINA = 0.3 }
 Weights.DEFAULTS = W
 
+--[[
+    Prioritäten je Rolle für die Bewertung aus der Wirkung auf dich (Value.lua, 29.11.2026), wenn ezTalent keine nennt:
+    Wert je 1 % Änderung eines Bestandteils (Gesundheit, erlittener Schaden, eigener Schaden nach Art, Heilung, Mana).
+    HERKUNFT: ezTalents Rechenmodell (tools/talent_sim.lua, M.PROFILES samt M.PROFILE_ADD, Grundverteilung ohne
+    Abweichung; solo = Abweichung „Leveln“ aus M.VARIANTS: Gesundheit +0,3, erlittener Schaden +0,6, Ausdauer +0,2,
+    Kosten × 1,5) nach derselben Regel wie die Gewichte (Gesundheit = größere von health und stat.sta × 0,6; Schaden
+    dmg.phys bzw. dmg.spell; Heilung dmg.heal; Mana cost.manapct). Abgleich: tools/Tests/gewichtung_talente_test.lua.
+]]
+Weights.GOALS = {
+    melee = { base = { health = 0.1, taken = 0.2, melee = 1, mana = 0.05 },
+        solo = { health = 0.4, taken = 0.8, melee = 1, mana = 0.075 } },
+    ranged = { base = { health = 0.1, taken = 0.2, ranged = 1, mana = 0.15 },
+        solo = { health = 0.4, taken = 0.8, ranged = 1, mana = 0.225 } },
+    caster = { base = { health = 0.1, taken = 0.2, spell = 1, mana = 0.4 },
+        solo = { health = 0.4, taken = 0.8, spell = 1, mana = 0.6 } },
+    healer = { base = { health = 0.15, taken = 0.3, heal = 1, spell = 0.05, mana = 0.8 },
+        solo = { health = 0.45, taken = 0.9, heal = 1, spell = 0.05, mana = 1.2 } },
+    tank = { base = { health = 0.8, taken = 1.5, melee = 0.3, mana = 0.05 },
+        solo = { health = 1.1, taken = 2.1, melee = 0.3, mana = 0.075 } },
+}
+
 -- Klasse → Profile (Rolle); das erste gilt, solange keine Talentpunkte vergeben sind.
 Weights.CLASS_PROFILES = {
     WARRIOR = { "DPS", "TANK" },
@@ -209,6 +230,7 @@ end
 function Weights.SetChoice(choice)
     ns.Char().scale = (choice ~= "auto") and choice or nil
     ns.Changed()
+    if ns.RefreshOwn then ns.RefreshOwn() end
 end
 
 -- Ausrüstungswerte aus ezTalent (Rechenmodell) → { weights, weapon, weapons, name, reason, pct, source } | nil.
@@ -338,10 +360,16 @@ function Weights.RoleOf(key)
     return tank, tank or Weights.MELEE_KEYS[name] == true
 end
 
--- Gewählte Gewichtung des Charakters, umgerechnet auf seine Stufe (Level.Adapt; Pawn-Skalen unverändert) → weights, label, key
+-- Gewählte Gewichtung des Charakters → weights, label, key. Seit dem 29.11.2026 aus der Wirkung auf dich (Value.lua:
+-- eigene Werte, Prioritäten der Spielweise); ohne lesbare Grundlage wie bisher umgerechnet auf die Stufe (Level.Adapt).
+-- Pawn-Skalen bleiben, wie der Spieler sie eingefügt hat.
 function Weights.Active()
     local weights, label, key = Weights.Resolve(Weights.Choice())
-    if key:sub(1, 5) ~= "PAWN:" then weights = ns.Level.Adapt(weights, ns.Level.Player(), (Weights.RoleOf(key)), ns.playerClass, ns.Level.KnownForm) end
+    if key:sub(1, 5) ~= "PAWN:" then
+        weights = ns.Level.Adapt(weights, ns.Level.Player(), (Weights.RoleOf(key)), ns.playerClass, ns.Level.KnownForm)
+        local own = ns.Value and ns.Value.WeightsFor(key, weights)
+        if own then weights = own end
+    end
     return weights, label, key
 end
 
@@ -358,6 +386,13 @@ function Weights.Label()
     return label
 end
 
+-- Gelten Gewichte aus der Wirkung auf dich (Value.lua), sagt der Text das dazu; ohne ezTalent stammen dann nur die
+-- Prioritäten aus ezGear (Weights.GOALS), nicht mehr die Gewichte selbst (anderer Text)
+local function Own(text, goalsText)
+    if ns.Value and ns.Value.Meta((Weights.Active())) then return (goalsText or text) .. ". " .. L.WEIGHTS_SOURCE_OWN end
+    return text
+end
+
 -- Woher die aktive Gewichtung stammt (Regel „Datenquellen“ des Nutzers: jede Angabe nennt ihre Quelle)
 -- → "pawn" (eingefügte Skala) | "talent" (ezTalents Rechenmodell) | "default" (ezGears Standardwerte je Klasse und
 -- Rolle), Text für Status und Anzeigen
@@ -371,10 +406,10 @@ function Weights.Source()
             if talent.reason == "advice" then why = L.WEIGHTS_WHY_ADVICE end
             local text = L.WEIGHTS_SOURCE_TALENT:format(tostring(talent.name or L.WEIGHTS_TALENT_NAME), why)
             local _, added = Weights.WithWeapons(talent.weights, DefaultKey(ClassOf()))
-            return "talent", added and text .. ". " .. L.WEIGHTS_SOURCE_WEAPON or text
+            return "talent", Own(added and text .. ". " .. L.WEIGHTS_SOURCE_WEAPON or text)
         end
     end
-    return "default", L.WEIGHTS_SOURCE_DEFAULT
+    return "default", Own(L.WEIGHTS_SOURCE_DEFAULT, L.WEIGHTS_SOURCE_GOALS)
 end
 
 -- Passt eine Waffe zur Spielweise aus ezTalent? Nur, solange „Automatisch“ ezTalents Werte nimmt. Bedingungen aus

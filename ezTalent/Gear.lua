@@ -22,7 +22,9 @@ local Advice = ns.Advice
     wird nichts gerechnet, nur ausgewählt.
 
     Schnittstelle: ezCore.API("ezTalent").GearAdvice() → { weights, weapon, weapons, source, name, key, reason, pct, role
-    ("damage" | "tank" | "healer"), range ("melee" | "ranged" | "caster") },
+    ("damage" | "tank" | "healer"), range ("melee" | "ranged" | "caster"), goals (Prioritäten für ezGears Bewertung aus
+    der Wirkung auf dich, 29.11.2026: { health, taken, dealt = { melee, ranged, spell }, heal, mana, crit, stat, solo };
+    Sim.GearGoals), styleKey (style.key: raid, dungeon, solo, pvp, survival …), form, pet },
     false (sicher keine: keine Punkte und kein Fragebogen, keine Verteilung mit Werten, Fehler beim Wählen – bis zur
     nächsten Änderung) oder nil (noch nicht lesbar: Baum beim Einloggen noch nicht geliefert; nichts gemerkt, die
     nächste Frage versucht es wieder). Dieselbe Tabelle bis zur nächsten Änderung (ezGears Zwischenspeicher vergleicht
@@ -102,8 +104,9 @@ function Gear.Build(class, ctx)
     return best.preset, "talents", best.pct
 end
 
--- → { weights, weapon, weapons, source, name, key, reason, pct } | false (sicher keine) | nil (noch nicht lesbar);
--- zwischengespeichert bis Gear.Changed
+-- → { weights, weapon, weapons, source, name, key, reason, pct, role, range, goals, styleKey, form, pet } | false (sicher
+-- keine) | nil (noch nicht lesbar); zwischengespeichert bis Gear.Changed. Alles als Kopie (goals über Core.CopyTable):
+-- die Daten von ns.COMPUTED gibt ezTalent nicht heraus.
 function Gear.Advice()
     if cacheSet then return cache end
     -- ein Fehler landet in ezCores Fehlerliste unter ezTalent (Core.Try) und gilt bis zur nächsten Änderung als
@@ -124,7 +127,8 @@ function Gear.Advice()
         out = { weights = weights, role = style.role, range = style.range,
             weapon = type(g.weapon) == "string" and g.weapon or nil, weapons = weapons,
             source = g.source or preset.computed.model, name = Templates.PresetName(preset), key = preset.key,
-            reason = reason, pct = pct }
+            reason = reason, pct = pct, goals = type(g.goals) == "table" and Core.CopyTable(g.goals) or nil,
+            styleKey = type(style.key) == "string" and style.key or nil, form = style.form, pet = style.pet }
     end
     cache, cacheSet = out, true
     return out

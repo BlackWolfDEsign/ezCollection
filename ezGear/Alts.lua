@@ -47,6 +47,12 @@ function Alts.Remember()
     if key == "TALENT" then
         last.weights = {}
         for k, v in pairs(weights) do last.weights[k] = v end
+        -- Prioritäten der Spielweise für die Bewertung aus der Wirkung auf dich (Value.ForChar, 29.11.2026)
+        local talent = ns.Weights.Talent()
+        if type(talent) == "table" then
+            last.talent = { role = talent.role, range = talent.range, styleKey = talent.styleKey }
+            if type(talent.goals) == "table" then last.talent.goals = Core.CopyTable and Core.CopyTable(talent.goals) or talent.goals end
+        end
     end
     ns.Char().last = last
     return true
@@ -58,14 +64,23 @@ local function Default(key)
     return (ns.Weights.WithWeapons(weights, key))
 end
 
--- → Gewichte (für seine Stufe umgerechnet, Level.Adapt; Pawn-Skalen unverändert), Nahkämpfer oder Tank? | nil
+-- → Gewichte (für seine Stufe umgerechnet, Level.Adapt; Pawn-Skalen unverändert), Nahkämpfer oder Tank?, aus der Wirkung
+-- auf ihn? | nil. Seit dem 29.11.2026: Hat der Twink beim letzten Anmelden seine Werte gespeichert (char.own, Value.lua) und
+-- passt die Stufe, gelten Gewichte aus der Wirkung auf ihn – wie beim Angemeldeten.
 function Alts.WeightsFor(key, class, level)
-    local weights, tank, melee = Alts.BaseFor(key, class)
-    if weights and tank ~= nil then weights = ns.Level.Adapt(weights, level, tank, class) end
-    return weights, melee == true
+    local weights, tank, melee, choice = Alts.BaseFor(key, class)
+    if weights and tank ~= nil then
+        weights = ns.Level.Adapt(weights, level, tank, class)
+        local own = ns.db and ns.db.chars[key]
+        own = type(own) == "table" and own or {}
+        local last = type(own.last) == "table" and own.last or {}
+        local mine = ns.Value and choice and ns.Value.ForChar(own.own, choice, class, level, last.talent, weights)
+        if mine then return mine, melee == true, true end
+    end
+    return weights, melee == true, false
 end
 
--- → Gewichte für Stufe 60, Tank?, Nahkämpfer oder Tank? (Tank nil: Pawn-Skala) | nil
+-- → Gewichte für Stufe 60, Tank?, Nahkämpfer oder Tank? (Tank nil: Pawn-Skala), Schlüssel der Wahl ("DEF:…" | "TALENT") | nil
 function Alts.BaseFor(key, class)
     local own = ns.db and ns.db.chars[key]
     own = type(own) == "table" and own or {}
@@ -76,17 +91,19 @@ function Alts.BaseFor(key, class)
             local scale = kind == "PAWN" and type(ns.db.scales) == "table" and ns.db.scales[name] or nil
             if type(scale) == "table" and type(scale.weights) == "table" then return scale.weights, nil, nil end
             if kind == "DEF" and name:match("^(%u+)_") == class and Default(name) then
-                return Default(name), ns.Weights.RoleOf(choice)
+                local tank, melee = ns.Weights.RoleOf(choice)
+                return Default(name), tank, melee, choice
             end
             if choice == "TALENT" and type(last.weights) == "table" and next(last.weights) ~= nil then
-                return last.weights, last.tank == true, last.melee == true
+                return last.weights, last.tank == true, last.melee == true, "TALENT"
             end
         end
     end
     local profiles = ns.Weights.CLASS_PROFILES[class or ""]
     local name = profiles and class .. "_" .. profiles[1]
     if not name then return nil end
-    return Default(name), ns.Weights.RoleOf("DEF:" .. name)
+    local tank, melee = ns.Weights.RoleOf("DEF:" .. name)
+    return Default(name), tank, melee, "DEF:" .. name
 end
 
 ---------------------------------------------------------------------------
@@ -120,10 +137,10 @@ function Alts.List()
         local level = ns.Num(c.level)
         local _, reachable = Core.AltRecipient(entry.key)
         if type(c.class) == "string" and level and reachable == true and type(gear) == "table" and next(gear) ~= nil then
-            local weights, melee = Alts.WeightsFor(entry.key, c.class, level)
+            local weights, melee, own = Alts.WeightsFor(entry.key, c.class, level)
             if weights then
                 list[#list + 1] = { key = entry.key, c = c, class = c.class, level = level, links = Links(gear),
-                    weights = weights, melee = melee, cache = {} }
+                    weights = weights, melee = melee, own = own or nil, cache = {} }
             end
         end
     end

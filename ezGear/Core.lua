@@ -43,7 +43,7 @@ ns.DEFAULTS = {
 
     -- Tooltip: die Vergleichszeile „+12 % für Verstärkung“, auch „−8 %“ in Rot, ist fest (Nr. 41, 42; Rücksicht auf
     -- Pawn bleibt über ns.FOREIGN)
-    tooltipEffect = true,   -- Zeile „Für dich“: was der Tausch an Gesundheit und Nahkampfschaden ausmacht (Score.EffectText, 25.11.2026)
+    tooltipEffect = true,   -- Zeile „Für dich“: was der Tausch bei dir ausmacht (Score.EffectText, 25.11.2026; seit 29.11.2026 alle Bestandteile des Urteils)
     tooltipAlts = true,     -- Zeile „Für Twinks“: wem ein weiterzugebender Gegenstand etwas bringt (Alts.lua, 24.11.2026)
     recipeCompare = true,   -- Rezept-Ergebnis mit der angelegten Ausrüstung vergleichen
 
@@ -142,7 +142,10 @@ Core.NewModule(ADDON, ns, {
         -- Rolle aus dem Talentbaum (24.11.2026; ohne neue Nummer)
         "Talents.MainTree", "Talents.TreeName", "Talents.Role",
         -- Bewertung für die Stufe und Rüstungsart (Level.lua, 25.11.2026; ohne neue Nummer)
-        "ClientData.Expected", "Spells.FormActive", "ItemClassName", "Decimal", "Round" },
+        "ClientData.Expected", "Spells.FormActive", "ItemClassName", "Decimal", "Round",
+        -- Bewertung aus der Wirkung auf dich (Value.lua, 29.11.2026; ohne neue Nummer): eigene Werte, Hauptzauber
+        "PlayerStats.Read", "PlayerStats.Restricted", "PlayerStats.Slope", "PlayerStats.Constant", "SpellValue.Coef",
+        "SpellValue.Of", "Spells.ForEachKnown", "CopyTable", "Uptime", "Percent" },
     db = "ezGearDB", tables = { "scales", "chars", "hints", "ui" },
     onLoad = function(db) ns.MigrateSettings1911(db) end,
     login = true,
@@ -266,6 +269,7 @@ end
 Core.Listen("EZTALENT_GEAR_CHANGED", function()
     if ns.Weights then ns.Weights.ForgetTalent() end
     ns.Changed()
+    if ns.RefreshOwn then ns.RefreshOwn() end
 end, "ezGear")
 
 -- Talentbaum gelesen oder geändert (ezCore.Talents, nur bestätigte Punkte): „Automatisch“ folgt ihm
@@ -273,6 +277,28 @@ Core.Listen("TALENTS_CHANGED", function() ns.Changed() end, "ezGear")
 
 -- Neue Waffen- bzw. Rüstungsfertigkeit gelernt (ezCore.Proficiency): gelbe Pfeile werden grün
 Core.Listen("PROFICIENCY_CHANGED", function() ns.Changed() end, "ezGear")
+
+-- Eigene Werte neu lesen (Value.lua, 29.11.2026): nach Ausrüstung, Stufe, Talenten, Gestalt, Zauberbuch und Laden.
+-- Gedrosselt; im Kampf einmal danach (ns.AfterCombat, ein Eintrag). Value.Refresh liest nie gesperrt und meldet
+-- ns.Changed nur, wenn sich ein Teilwert spürbar ändert. Bewusst nicht bei UNIT_AURA: Tränke und kurze Stärkungen
+-- sollen die Pfeile nicht ständig neu zeichnen.
+local refreshOwn
+local function RefreshOwn()
+    refreshOwn = refreshOwn or ns.Throttle(function()
+        ns.AfterCombat(function() if ns.Value then ns.Value.Refresh() end end, "ownValues")
+    end, 0.5)
+    refreshOwn()
+end
+-- auch für Weights.SetChoice: die Teilwerte hängen an der Lage (Leveln, Talente laut ezTalent; Review 29.11.2026)
+ns.RefreshOwn = RefreshOwn
+ns.OnReady(function()
+    for _, event in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_LEVEL_CHANGED", "PLAYER_ENTERING_WORLD",
+        "UPDATE_SHAPESHIFT_FORM", "SPELLS_CHANGED", "CHARACTER_POINTS_CHANGED" }) do
+        ns.On(event, RefreshOwn)
+    end
+    RefreshOwn()
+end)
+Core.Listen("TALENTS_CHANGED", function() RefreshOwn() end, "ezGear")
 
 ns.OnReady(function()
     -- PLAYER_LEVEL_CHANGED: dann liefert UnitLevel schon die neue Stufe (die Gewichte hängen seit dem 25.11.2026 an ihr)

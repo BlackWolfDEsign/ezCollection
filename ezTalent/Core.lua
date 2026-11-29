@@ -150,6 +150,8 @@ Core.NewModule(ADDON, ns, {
         "TOUR_FEATURES.single", "TOUR_FEATURES.guardNext",
         -- Welle 23a: gemeinsamer Ablauf der Messungen (Measure.lua)
         "MeasureField", "Measure.Show",
+        -- Werte des eigenen Charakters an einer Stelle (Measure.Stats, 29.11.2026; ohne neue Nummer)
+        "PlayerStats.Returns", "PlayerStats.Pick", "PlayerStats.AttackPower", "PlayerStats.BySchool",
         -- Welle 27 (modul/eztalent-menue): Symbole, Abschnitte und Quelle im Menü zur Wahl (ohne neue Nummer)
         -- (Menu.IconMarkup nicht: ezTalent ruft es nicht selbst auf, Menu.Icon nutzt es intern – Fund des code-reviewers)
         "Menu.Tip", "Menu.Icon", "Menu.Section",

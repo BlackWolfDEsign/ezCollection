@@ -82,6 +82,8 @@ Core.NewModule(ADDON, ns, {
     -- (Liste je Modul in docs/roadmap/uebergreifend.md, P7)
     core = "1.15.0",
     needs = { "SettingsRows.Refresh", "TrainerSpots.PositionKnown", "AfterCombat", "OpenPanel", "OpenChatWith", "ItemCount", "ForEachBagItem", "Lockouts.List",
+        -- Werte des eigenen Charakters an einer Stelle (Blocks/Stats.lua, 29.11.2026; ohne neue Nummer)
+        "PlayerStats.Value", "PlayerStats.AttackPower", "PlayerStats.BySchool", "PlayerStats.Defense",
         -- Gesamtreview 18.11.2026, P19c (ohne neue Versionsnummer): Reparatur-Meldung (T16-12), Ersatzsymbol (T16-NM6)
         "Durability.ReportText", "ICON_FALLBACK",
         "Currencies.Known", "ItemLevelOf", "LastFaction", "UnitHealthText", "UnitPowerText", "scaffoldHelpers",

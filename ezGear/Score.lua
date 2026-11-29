@@ -242,10 +242,28 @@ local function DualWield()
 end
 
 -- Wert eines Platzes: 0 bei leerem Platz, nil, solange die Daten des angelegten Gegenstands fehlen.
+-- Gilt die Bewertung aus der Wirkung auf dich (Value.lua) – für den Spieler oder einen Twink mit gespeicherter Grundlage?
+local function Own()
+    if wearer then return wearer.own == true end
+    return ns.Value ~= nil and ns.Value.Meta(Weighting()) ~= nil
+end
+
+-- Waffenschaden in der Schildhand zählt halb (Value.OFFHAND; UnitDamage liefert die Schildhand schon so): mit eigenen
+-- Gewichten der Abzug für diesen Gegenstand dort, sonst 0 (Review 29.11.2026)
+local function Offhand(link)
+    if not link or not Own() then return 0 end
+    local stats = ns.Stats.Read(link)
+    local w = Weighting().MELEEDPS
+    if type(stats) ~= "table" or type(stats.MELEEDPS) ~= "number" or type(w) ~= "number" then return 0 end
+    return math.floor(w * stats.MELEEDPS * (1 - ns.Value.OFFHAND) * 100 + 0.5) / 100
+end
+
 local function SlotScore(slot)
     local link = EquippedLink(slot)
     if not link then return 0, nil end
-    return Score.Of(link), link
+    local value = Score.Of(link)
+    if value and slot == SLOT.OFFHAND then value = value - Offhand(link) end
+    return value, link
 end
 
 -- Wert alles Angelegten (ohne Hemd, Wappenrock, Munition) → Summe, vollständig? (false: Daten eines Teils fehlen noch)
@@ -478,8 +496,10 @@ function Score.Compare(link)
         base, replaces = main, mainLink
         slot = pairOff and SLOT.OFFHAND or SLOT.MAINHAND
         info.twoHand, info.mateHand, info.mate = true, hand, mate and mate.link or nil
-        info.total = score + (mate and mate.score or 0)
-        info.floor = math.max(main, mate and mate.score or 0)
+        -- in der Schildhand zählt der Waffenschaden halb (nur mit eigenen Gewichten, Offhand)
+        local mateScore = mate and (mate.score - (hand == "off" and Offhand(mate.link) or 0)) or 0
+        info.total = score - (pairOff and Offhand(link) or 0) + mateScore
+        info.floor = math.max(main, mateScore)
         info.mateOpen = open or nil
     elseif loc == "INVTYPE_2HWEAPON" then
         local main, mainLink = SlotScore(SLOT.MAINHAND)
@@ -499,7 +519,8 @@ function Score.Compare(link)
         if DualWield() and offIsWeaponOrEmpty then
             local off, offLink = SlotScore(SLOT.OFFHAND)
             if off == nil then info.pending = true return info end
-            if off < base then base, slot, replaces = off, SLOT.OFFHAND, offLink end
+            -- der größere Gewinn entscheidet (ohne eigene Gewichte wie bisher: der schwächere Platz)
+            if score - Offhand(link) - off > score - base then base, slot, replaces = off, SLOT.OFFHAND, offLink end
         end
     else
         for _, s in ipairs(slots) do
@@ -509,11 +530,19 @@ function Score.Compare(link)
         end
     end
     if base == nil then info.pending = true return info end
+    if slot == SLOT.OFFHAND and not info.twoHand then
+        local cut = Offhand(link)
+        if cut ~= 0 then score, info.score = score - cut, score - cut end
+    end
 
     info.base, info.slot, info.replaces = base, slot, replaces
-    info.replaced = {}
-    if replaces then info.replaced[1] = replaces end
-    if also then info.replaced[#info.replaced + 1] = also end
+    -- je ersetztem Teil sein Platz (Schildhand: Waffenschaden halb, Diff); beim Paar ersetzt es den Zweihänder der Haupthand
+    info.replaced, info.replacedSlots = {}, {}
+    if replaces then info.replaced[1], info.replacedSlots[1] = replaces, info.twoHand and SLOT.MAINHAND or slot end
+    if also then
+        info.replaced[#info.replaced + 1] = also
+        info.replacedSlots[#info.replacedSlots + 1] = SLOT.OFFHAND
+    end
     info.empty = replaces == nil
     local total, floor = info.total or score, info.floor or base
     info.delta = total - floor
@@ -528,15 +557,19 @@ function Score.Compare(link)
     else
         info.percent = info.delta > 0 and 100 or info.delta < 0 and -100 or 0
     end
-    -- gemessen an allem, was der Charakter trägt; ohne Vergleichswert gilt das Teil
+    -- gemessen an allem, was der Charakter trägt; ohne Vergleichswert gilt das Teil. Mit Gewichten aus der Wirkung auf
+    -- dich (Value.lua, Entscheidung des Nutzers vom 29.11.2026 „Wirkung auf dich“) ist der Unterschied selbst schon die
+    -- gewichtete Wirkung in Prozent – dieselbe Summe wie die Zeile „Für dich“.
     local worn, complete = Score.Whole()
     info.share = info.percent
-    if worn > 0 then
-        local share = info.delta / worn * 100
+    local own = Own()
+    local share = own and info.delta or (worn > 0 and info.delta / worn * 100) or nil
+    if share then
         info.share = math.floor(math.abs(share) * 10 + 0.5) / 10
         if info.share == 0 and info.delta ~= 0 then info.share = 0.1 end
         if share < 0 then info.share = -info.share end
     end
+    info.unit = own and "own" or nil
     if Level.ARMOR_SLOTS[info.slot] and replaces and Melee() then
         local sub, other = Level.ArmorOf(facts), Level.ArmorOf(ns.Stats.Facts(replaces))
         local rule = Level.ArmorRule(sub, other, wearer)
@@ -786,7 +819,51 @@ end
 -- Vergleich mit etwas Angelegtem
 function Score.PartText(info)
     if not (info and info.percent and info.share) or info.empty or info.percent == 0 or info.delta == 0 then return nil end
+    if info.unit == "own" then
+        return (info.percent > 0 and L.TIP_PART_OWN_MORE or L.TIP_PART_OWN_LESS):format(math.abs(info.percent))
+    end
     return (info.percent > 0 and L.TIP_PART_MORE or L.TIP_PART_LESS):format(math.abs(info.percent))
+end
+
+-- Unterschied aller Werte zwischen dem Gegenstand (samt Gegenstück) und dem Ersetzten → { [Schlüssel] = neu − alt } | nil,
+-- genau wie info.delta: Waffenschaden in der Schildhand halb; schlägt beim Paar das Gegenstück allein schon den
+-- Zweihänder (info.floor), zählt nur der Gegenstand selbst (Review 29.11.2026)
+local function Diff(link, info)
+    local diff = {}
+    local function Add(itemLink, sign, inOff)
+        local stats = ns.Stats.Read(itemLink)
+        if type(stats) ~= "table" then return false end
+        for key, value in pairs(stats) do
+            if inOff and key == "MELEEDPS" then value = value * ns.Value.OFFHAND end
+            diff[key] = (diff[key] or 0) + sign * value
+        end
+        return true
+    end
+    if not Add(link, 1, info.slot == SLOT.OFFHAND) then return nil end
+    -- Paar: Gegenstück (oder ohne Gegenstück 0) schlägt den Zweihänder schon – es zählt nur der Gegenstand
+    if info.twoHand and info.floor and info.base and info.floor > info.base then return diff end
+    if info.mate and not Add(info.mate, 1, info.mateHand == "off") then return nil end
+    local slots = info.replacedSlots or {}
+    for i, other in ipairs(info.replaced or {}) do
+        if not Add(other, -1, slots[i] == SLOT.OFFHAND) then return nil end
+    end
+    return diff
+end
+
+-- Wirkung des Tauschs aus den eigenen Gewichten (Value.EffectOf über Diff) → effect, order, total | nil (ohne eigene
+-- Gewichte, für Twinks, ohne Ersetztes oder solange Daten fehlen); die Summe ist info.delta
+function Score.EffectOf(link, info)
+    if not (info and info.replaced) or wearer or not ns.Value then return nil end
+    local meta = ns.Value.Meta(Weighting())
+    local diff = meta and Diff(link, info)
+    if not diff then return nil end
+    return ns.Value.EffectOf(diff, meta)
+end
+
+-- Umschalt-Zeile zur Wirkung: Gewichtung, Leveln, Grundlage und Annahmen (Value.SourceText); nil ohne eigene Gewichte
+function Score.EffectSourceText(info)
+    if not (info and info.unit == "own") or wearer then return nil end
+    return ns.Value.SourceText(ns.Value.Meta(Weighting()))
 end
 
 -- Was der Tausch beim Spieler ausmacht, aus Werten des Clients (Level.EffectOf): „Für dich: Gesundheit −8,8 %, erlittener
@@ -794,6 +871,17 @@ end
 local EFFECT_ORDER = { "health", "taken", "dealt" }
 function Score.EffectText(link, info)
     if not (info and info.replaced) or wearer then return nil end
+    -- Gewichte aus der Wirkung auf dich: genau die Bestandteile, die ins Urteil gehen (Value.EffectOf), auch bei Waffen
+    local meta = ns.Value and ns.Value.Meta(Weighting())
+    if meta then
+        local effect, order = Score.EffectOf(link, info)
+        if not effect or #order == 0 then return nil end
+        local parts = {}
+        for _, comp in ipairs(order) do
+            parts[#parts + 1] = ns.Value.Label(comp, meta.solo):format(Score.Signed(effect[comp]))
+        end
+        return L.TIP_EFFECT:format(table.concat(parts, ", "))
+    end
     local new, old = Sums(link, info.replaced, info.mate)
     if not new then return nil end
     local diff = {}

@@ -226,6 +226,7 @@ local function Mitigation(armor, level)
     local e = Expected(level)
     return e and armor / (armor + e.armor) or nil
 end
+Level.Mitigation = Mitigation       -- auch für die Bewertung aus der Wirkung auf dich (Value.lua)
 
 -- Wievielfach die Rüstung eines Gegenstands gerade zählt: in Bären- bzw. Terrorbärengestalt mehr, sonst 1 (auch unbekannt)
 -- Bär und Terrorbär teilen sich Blizzards eine Gestalt-Nummer (ezCore Spells.FORM_IDS): ob überhaupt eine Bärengestalt an
@@ -241,6 +242,7 @@ local function FormTimes()
     end
     return 1
 end
+Level.FormTimes = FormTimes         -- auch für Value.lua
 
 -- Angriffskraft aus Stärke (1) bzw. Beweglichkeit (2) laut Client, als Unterschied vom jetzigen Wert aus (Blizzards Formel
 -- muss nicht durch 0 gehen: Stärke zählt etwa erst ab einem Sockel; Review 25.11.2026) – 0, wenn nicht lesbar

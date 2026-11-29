@@ -52,45 +52,15 @@ function ns.WeaponSkills()
 end
 local function Int(v) return v and ns.Number(v) or nil end
 
-local function Stat(i)
-    local _, value = Call(UnitStat, "player", i)
-    return ns.Num(value)
-end
-
-local function AttackPower()
-    local base, pos, neg = Call(UnitAttackPower, "player")
-    base, pos, neg = ns.Num(base), ns.Num(pos) or 0, ns.Num(neg) or 0
-    return base and (base + pos + neg) or nil
-end
-
-local function RangedAttackPower()
-    local base, pos, neg = Call(UnitRangedAttackPower, "player")
-    base, pos, neg = ns.Num(base), ns.Num(pos) or 0, ns.Num(neg) or 0
-    return base and (base + pos + neg) or nil
-end
-
-local function SpellPower()
-    local best
-    for school = 2, 7 do
-        local v = ns.Num(Call(GetSpellBonusDamage, school))
-        if v and (not best or v > best) then best = v end
-    end
-    return best
-end
-
-local function SpellCrit()
-    local best
-    for school = 2, 7 do
-        local v = ns.Num(Call(GetSpellCritChance, school))
-        if v and (not best or v > best) then best = v end
-    end
-    return best
-end
-
-local function Armor()
-    local _, effective = Call(UnitArmor, "player")
-    return ns.Num(effective)
-end
+-- Grundwerte über ezCores Bausteine (Core.PlayerStats, 29.11.2026: eine Stelle für das Lesen der Werte, Leitlinie 2;
+-- jeder Wert zuerst auf geheim geprüft, ein geheimer Teil der Angriffskraft macht sie unbekannt)
+local PlayerStats = ezCore.PlayerStats
+local function Stat(i) return (PlayerStats.Value("UnitStat", 2, "player", i)) end
+local function AttackPower() return (PlayerStats.AttackPower(false)) end
+local function RangedAttackPower() return (PlayerStats.AttackPower(true)) end
+local function SpellPower() return (select(2, PlayerStats.BySchool("GetSpellBonusDamage"))) end
+local function SpellCrit() return (select(2, PlayerStats.BySchool("GetSpellCritChance"))) end
+local function Armor() return (PlayerStats.Value("UnitArmor", 2, "player")) end
 
 local function Speed()
     local _, run = Call(GetUnitSpeed, "player")
@@ -98,11 +68,7 @@ local function Speed()
     return run and run / (BASE_MOVEMENT_SPEED or 7) * 100 or nil
 end
 
-local function Defense()
-    local base, mod = Call(UnitDefenseSkill, "player")     -- Forever hat nur diese Fassung (Charakterfenster: PaperDollFrame.lua)
-    base = ns.Num(base)
-    return base and base + (ns.Num(mod) or 0) or nil
-end
+local function Defense() return PlayerStats.Defense() end   -- UnitDefenseSkill: Forever hat nur diese Fassung (PaperDollFrame.lua)
 
 local function ItemLevel()
     local v = ns.ItemLevel()

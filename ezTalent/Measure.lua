@@ -43,7 +43,6 @@ Measure.MAX_LEVEL = 60          -- Stufe, für die die Simulation rechnet (Höch
 Measure.TALENT_LEVEL = 10       -- ab dieser Stufe gibt es Talentpunkte (darunter fehlen die Talente in der Messung)
 Measure.SLOTS = 19              -- Ausrüstungsplätze 1–19 (Kopf … Wappenrock)
 Measure.NO_STATS = { [4] = true, [19] = true }   -- Hemd und Wappenrock tragen keine Werte
-Measure.SCHOOLS = { 2, 3, 4, 5, 6, 7 }           -- Zauberschulen (Heilig … Arkan); die kleinste Zahl ist der Grundwert
 
 -- Sprachen mit Dezimalkomma (und Punkt als Tausender-Trenner) – alle übrigen schreiben „2.5“ und „1,000“.
 Measure.COMMA_DECIMAL = { deDE = true, frFR = true, esES = true, esMX = true, itIT = true, ptBR = true, ruRU = true }
@@ -83,22 +82,16 @@ function Measure.Format(value)
     return (string.format("%.4f", value):gsub("0+$", ""):gsub("%.$", ""))
 end
 
--- Werte aus dem Client, geschützt (Core.Call); Pick nimmt nur Zahlen, die nicht geheim sind (Leitlinie 6).
--- → Liste der Rückgabewerte bzw. Zahl oder nil, geheim?
-local function Read(fn, ...)
-    return { Core.Call(rawget(_G, fn), ...) }
-end
-
-local function Pick(values, i)
-    local v = values[i]
-    if Core.IsSecret(v) then return nil, true end
-    if type(v) ~= "number" then return nil, false end
-    return v, false
-end
+-- Werte aus dem Client über ezCores Bausteine (Core.PlayerStats, 29.11.2026: eine Stelle für das Lesen der Werte,
+-- Leitlinie 2): Returns → Liste der Rückgaben (geschützt), Pick → Zahl oder nil, geheim? (zuerst IsSecret, Leitlinie 6).
+-- Erst beim Aufruf nachgeschlagen: tools/talent_sim.lua lädt diese Datei ohne ezCore (Sim.LoadMeasure, nur der Leser).
+-- Die Zauberschulen (früher Measure.SCHOOLS, ohne Aufrufer) führt Core.PlayerStats.SCHOOLS.
 
 -- Grundwerte des eigenen Charakters. → { Schlüssel = Zahl }, Zahl angelegter Gegenstände, Zahl geheimer Werte, Zahl der
 -- Werte mit Bonus (UnitStat Rückgabe 3/4 bzw. UnitAttackPower 2/3 ungleich 0: Stärkungszauber, Ausrüstung, Talente)
 function Measure.Stats()
+    local P = Core.PlayerStats
+    local Read, Pick = P.Returns, P.Pick
     local stats, secret, buffed = {}, 0, 0
     local function Bonus(pos, neg)
         if (pos or 0) > 0 or (neg or 0) < 0 then buffed = buffed + 1 end
@@ -120,14 +113,12 @@ function Measure.Stats()
     if stats.powerType then Put("power", Pick(Read("UnitPowerMax", "player", stats.powerType), 1)) end
     Put("powerRegen", Pick(Read("GetPowerRegen"), 1))                   -- wie Blizzards Charakterfenster (Energie je Sekunde)
     Put("armor", Pick(Read("UnitArmor", "player"), 2))
-    for key, fn in pairs({ ap = "UnitAttackPower", rap = "UnitRangedAttackPower" }) do
-        local values = Read(fn, "player")
-        local base, sBase = Pick(values, 1)
-        local pos, sPos = Pick(values, 2)
-        local neg, sNeg = Pick(values, 3)
-        if sBase or sPos or sNeg then secret = secret + 1
-        elseif base then
-            stats[key] = base + (pos or 0) + (neg or 0)
+    for key, ranged in pairs({ ap = false, rap = true }) do
+        local total, pos, neg, hidden = P.AttackPower(ranged)
+        if hidden then
+            secret = secret + 1
+        elseif total then
+            stats[key] = total
             Bonus(pos, neg)
         end
     end
@@ -140,11 +131,9 @@ function Measure.Stats()
     Put("spellHit", Pick(Read("GetSpellHitModifier"), 1))
     Put("healing", Pick(Read("GetSpellBonusHealing"), 1))
     for key, fn in pairs({ spellCrit = "GetSpellCritChance", spellPower = "GetSpellBonusDamage" }) do
-        for _, school in ipairs(Measure.SCHOOLS) do
-            local v, s = Pick(Read(fn, school), 1)
-            if s then secret = secret + 1
-            elseif v and (stats[key] == nil or v < stats[key]) then stats[key] = v end
-        end
+        local low, _, hidden = P.BySchool(fn)
+        secret = secret + hidden
+        if low then stats[key] = low end
     end
     local regen = Read("GetManaRegen")
     Put("regen", Pick(regen, 1))

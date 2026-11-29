@@ -31,6 +31,11 @@ local Core = ezCore
       SpellValue.Cost(zauber)             → Mana-Kosten (0 = keine) oder nil, true (gesperrt)
       SpellValue.Of(zauber)               → { id, amount, time, cost, dps, dpm (nil ohne Kosten), at } oder die letzte
                                              offene Rechnung und "memo", oder nil, grund
+      SpellValue.Coef(zauber)             → { sp, ap, kind ("damage" | "heal"), school (Maske), time } je Wurf: wie viel
+                                             Zaubermacht bzw. Angriffskraft ein Wurf umsetzt (Sofortteil × Takte beim
+                                             Kanal + Wirkung über Zeit × Ticks; ohne Prozent-Wirkungen) oder nil
+                                             (unbekannt). time wie SpellValue.Time (nil, wenn gesperrt und nie gelesen).
+                                             Für ezGears Bewertung: Anteil eines Punkts Zaubermacht am eigenen Schaden.
       SpellValue.Wand()                   → { dps, speed, amount, item } des Zauberstabs im Fernkampfplatz oder die
                                              letzte offene Lesung und "memo", oder nil, grund ("none" | "secret")
       SpellValue.SourceText()             → „geschätzt aus den Client-Tabellen (wago.tools, Build …) und deinen Werten“
@@ -160,6 +165,27 @@ function SpellValue.Of(spellID)
     end
     if memo[id] then return memo[id], "memo" end
     return nil, why or (secret and "secret") or "unknown"
+end
+
+function SpellValue.Coef(spellID)
+    local id = Core.Num(spellID)
+    if not id then return nil end
+    local info = SpellValue.Info(id)
+    local periodic = Core.Periodic and Core.Periodic.Info(id)
+    if periodic and periodic.kind == "percent" then periodic = nil end
+    if not info and not periodic then return nil end
+    local sp, ap, kind, school = 0, 0, nil, nil
+    if info then
+        local n = math.max(1, info.ticks or 0)
+        sp, ap = sp + (info.coefSP or 0) * n, ap + (info.coefAP or 0) * n
+        kind, school = info.kind, info.school
+    end
+    if periodic then
+        sp, ap = sp + (periodic.coefSP or 0) * periodic.ticks, ap + (periodic.coefAP or 0) * periodic.ticks
+        kind = kind or (periodic.kind == "hot" and "heal" or "damage")
+        school = school or periodic.school
+    end
+    return { sp = sp, ap = ap, kind = kind, school = school, time = (SpellValue.Time(id)) }
 end
 
 -- Zauberstab im Fernkampfplatz: Schaden je Sekunde wie Blizzards Charakterfenster
