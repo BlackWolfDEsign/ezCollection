@@ -3,6 +3,30 @@
 Written by hand before every release; it describes what each module can do, not every commit. English first, German below each entry.
 Von Hand vor jeder Veröffentlichung gepflegt; beschreibt, was jedes Modul kann, nicht jeden Commit. Englisch zuerst, Deutsch darunter.
 
+## v1.1.0
+
+Update for WoW Forever: ezCombat keeps warning about your own buffs in combat with “Count when the game locks values”, the trainer entries in Blizzard's Tracking menu say when ezMap hides trainers and show them again with one click, and ezCore sorts more trainers to their profession. Coming from v1.0.0, `/reload` is enough. The new parts have not been tested in the game yet – please report errors with the copyable error list (Esc » Options » AddOns » ezCollection » Advanced) in the comments or as a GitHub issue.
+Update für WoW Forever: ezCombat warnt mit „Mitzählen, wenn das Spiel Werte sperrt“ auch im Kampf vor auslaufenden eigenen Buffs, die Lehrer-Einträge in Blizzards Menü „Aufspüren“ sagen, wenn ezMap Lehrer ausblendet, und blenden sie mit einem Klick wieder ein, und ezCore ordnet mehr Lehrer ihrem Beruf zu. Von v1.0.0 aus genügt `/reload`. Das Neue ist im Spiel noch ungetestet – Fehler bitte mit der Fehlerliste zum Kopieren (Esc » Optionen » AddOns » ezCollection » Erweitert) in den Kommentaren oder als GitHub-Issue melden.
+
+### ezCombat
+
+- With “Count when the game locks values” (off by default), “Report when one of your buffs runs out” also works in combat: when the game no longer gives out your auras, ezCombat counts on from the expiry time it read last and reports “… running out (counted)” and “… has run out (counted)” – even if the buff was removed earlier. A buff you cast in combat stays unknown until the game gives out your auras again (usually after combat). Without the switch nothing changes; when the game did not give out your auras, `/ezk status` names the way to the switch.
+- Mit „Mitzählen, wenn das Spiel Werte sperrt“ (ab Werk aus) wirkt „Melden, wenn ein eigener Buff ausläuft“ auch im Kampf: Gibt das Spiel deine Auren nicht mehr heraus, rechnet ezCombat mit der zuletzt gelesenen Ablaufzeit weiter und meldet „… läuft aus (gezählt)“ bzw. „… ist ausgelaufen (gezählt)“ – auch wenn der Buff inzwischen entfernt wurde. Ein im Kampf gewirkter Buff bleibt unbekannt, bis das Spiel deine Auren wieder herausgibt (meist nach dem Kampf). Ohne den Schalter ändert sich nichts; gab das Spiel deine Auren nicht heraus, nennt `/ezk status` den Weg zum Schalter.
+
+### ezMap
+
+- Both trainer entries in Blizzard's Tracking menu (class trainers and profession trainers) always open a submenu: with the trainers as destinations, with “None yet – …” when none are known, or – when that group is off in ezMap's map filter – with a note and the button “Show”, which switches the group back on. The hint that Questie lists all trainers only appears below a list of trainers.
+- Beide Lehrer-Einträge in Blizzards Menü „Aufspüren“ („Lehrer für eine Klasse“ und „Berufsausbilder“) öffnen immer ein Untermenü: mit den Lehrern als Ziel, mit „Noch keine – …“, wenn keine bekannt sind, oder – ist die Gruppe in ezMaps Kartenfilter aus – mit einem Hinweis und dem Knopf „Einblenden“, der die Gruppe wieder einschaltet. Der Hinweis, dass Questie alle Lehrer nennt, steht nur noch unter einer Liste mit Lehrern.
+
+### ezCore
+
+- Trainers known from Questie whose title does not name their profession (for example armorsmiths, weaponsmiths, leathercrafters, physicians, butchers) now count as profession trainers and carry their profession's icon.
+- Lehrer laut Questie, deren Titel ihren Beruf nicht nennt (etwa Rüstungsmacher, Waffenschmied, Ledermacher, Arzt, Metzger), gelten jetzt als Berufslehrer und tragen das Symbol ihres Berufs.
+- Where Questie's German translation has a level line (“Stufe 50”) instead of a title, the menus show only the name.
+- Wo Questies deutsche Übersetzung statt eines Titels eine Stufenzeile trägt („Stufe 50“), zeigen die Menüs nur den Namen.
+- “Agree to everything” in the introduction and “Accept all” after an update no longer turn on ezMail's “Block trades at the mailbox”; both name it among what stays off. If you already have it on, it stays on.
+- „Allem zustimmen“ in der Einführung und „Alle annehmen“ nach einem Update schalten ezMails „Handel am Briefkasten blockieren“ nicht mehr ein; beide nennen ihn bei dem, was aus bleibt. Hast du ihn schon an, bleibt er an.
+
 ## v1.0.0
 
 First release version of ezCollection for WoW Forever: everything from the betas up to v1.0.0-beta6 (sections below), no longer marked as a beta. Coming from v1.0.0-beta5 or beta6, `/reload` is enough; coming from beta4 or older, restart the game completely. Many features have not been tested in the game for long yet – please report errors with the copyable error list (Esc » Options » AddOns » ezCollection » Advanced) in the comments or as a GitHub issue.

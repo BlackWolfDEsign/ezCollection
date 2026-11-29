@@ -77,7 +77,9 @@ local Core = ezCore
           (opts = { icon, tip, source, first }); hülle:Used(), hülle:Header()
       ezCore.Menu.IconRoot(root, icon, opts) → Hülle: Symbol als Vorgabe für jeden Eintrag eines Bausteins (17.11.2026)
       ezCore.Menu.ProfessionIcon(kennung), Menu.ProfessionOfTitle(titel), Menu.ProfessionIconOfTitle(titel)
-          Symbol eines Berufs (Zauber über die API), Beruf aus dem Titel eines Lehrers (auch Wortstamm, 17.11.2026)
+          Symbol eines Berufs (Zauber über die API), Beruf aus dem Titel eines Lehrers (auch Wortstamm, 17.11.2026;
+          Titel ohne Berufsnamen wie „Rüstungsmacher“ aus Menu.PROFESSION_TITLES, 29.11.2026; Quelle der Wörter: die
+          Lehrer-Titel in QuestieDB für Forever, QuestieDB 1.1.4, gelesen am 29.11.2026)
       ezCore.Menu.InsertRoot(root, stelle) → Hülle: Einträge an dieser Stelle einfügen (MenuUtil.Create…, root:Insert)
       ezCore.Menu.PLAYER_MENUS   Blizzards Rechtsklick-Menüs mit einem Spieler (Tag für Menu.ModifyMenu und Art)
       ezCore.Menu.ModifyUnits(tags, fn(root, contextData, tag, owner)) → Anzahl; der eine Weg, Blizzards Einheiten-Menüs zu
@@ -956,10 +958,32 @@ end
     (Core.Knowledge.ProfessionName) und den deutschen und englischen Namen der Liste; Groß- und Kleinschreibung,
     Leerzeichen und Bindestriche zählen nicht, dazu der Wortstamm ohne die erste passende Endung aus
     Menu.PROFESSION_STEMS (mindestens vier Zeichen). Der längste Treffer gewinnt.
+    Seit dem 29.11.2026 dazu Menu.PROFESSION_TITLES: Lehrer-Titel, die den Namen ihres Berufs nicht enthalten
+    (Spielbefund des Nutzers: „Rüstungsmacher“ und „Spezialwaffenmacher“ standen in ezMap als „weitere Lehrer“).
     Menu.ProfessionOfTitle(titel) → Kennung oder nil; Menu.ProfessionIconOfTitle(titel) → Angabe, Kennung | nil
 ]]
 Menu.PROFESSION_STEMS = { { "skunst", "" }, { "kunst", "" }, { "kunde", "" }, { "erei", "er" }, { "ung", "" },
     { "eln", "el" }, { "ing", "" }, { "ism", "is" }, { "ie", "" }, { "y", "" } }
+-- Titel-Wörter je Beruf, die weder Name noch Wortstamm treffen (Teilwort genügt: „Waffenmacher“ trifft auch
+-- „Spezialwaffenmacher“, „Angler“ auch „Anglerin“). Quelle (auch im Dateikopf): die Lehrer-Titel (subName, deutsch aus
+-- X-l10n-deDE-Npc) aller NPCs mit dem Lehrer-Bit in QuestieDB für Forever (QuestieDB 1.1.4, gelesen am 29.11.2026, nur
+-- die Wörter, kein Abschnitt der Daten); in Klammern je ein Beispiel (NPC-ID). Maßgeblich ist Questies Wortlaut, denn
+-- eingeordnet werden die Titel, die Questie liefert (Npcs.TitleKind für Lehrer laut Questie) – etwa „Alchimie“ statt
+-- „Alchemie“. Gilt nur für Lehrer: Händler wie ein „Schusswaffenschmied“ (ohne Lehrer-Bit) fragt niemand
+-- (Npcs.FromQuestie, TrainerSpots). Fund des code-reviewers vom 29.11.2026: kein bloßes „schmied“ (träfe „Schildschmied“).
+Menu.PROFESSION_TITLES = {
+    -- Waffenschmied (1383), Meisterschmied (2836), Rüstungsschmied (11178), Rüstungsmacher (5164), Waffenmacher (7231),
+    -- Spezialwaffenmacher (11146); Armor Crafter (5164), Weapon Crafter (7231), Armorsmith (11177), Weaponsmith (11178)
+    blacksmithing = { "Waffenschmied", "Meisterschmied", "Rüstungsschmied", "Rüstungsmacher", "Waffenmacher",
+        "Armor Crafter", "Weapon Crafter", "Armorsmith", "Weaponsmith" },
+    leatherworking = { "Ledermacher", "Leathercrafter" },                -- Ledermacherexperte (8153)
+    tailoring = { "Clothier" },                                          -- Artisan Clothier (257005)
+    -- Arzt (2326), Ärztin (2329), Traumachirurg (12939); Physician (2326), Trauma Surgeon (12939), Medic (257007)
+    firstaid = { "Arzt", "Ärztin", "Traumachirurg", "Physician", "Trauma Surgeon", "Medic" },
+    fishing = { "Angler" },                                              -- Angler (1683), Anglerin (12032)
+    alchemy = { "Alchimie" },                                            -- Alchimiegeselle (1215), Questies Schreibweise
+    cooking = { "Metzger", "Butcher" },                                  -- Superior Butcher, Metzger (2818)
+}
 local function Squash(text) return (text:lower():gsub("[%s%-]", "")) end
 local function Candidates(name, out)
     if Core.IsSecret(name) or type(name) ~= "string" or name == "" then return out end
@@ -989,6 +1013,7 @@ function Menu.ProfessionOfTitle(title)
         end
         Candidates(p.de, names)
         Candidates(p.en, names)
+        for _, word in ipairs(Menu.PROFESSION_TITLES[p.key] or {}) do names[#names + 1] = Squash(word) end
         for _, cand in ipairs(names) do
             if (not bestLen or #cand > bestLen) and text:find(cand, 1, true) then best, bestLen = p.key, #cand end
         end

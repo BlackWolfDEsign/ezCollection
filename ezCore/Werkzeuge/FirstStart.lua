@@ -529,7 +529,10 @@ Intro.CONSENT = {
     -- replyAway – nur die Zeile seines Schalters erledigt ihn
     { "ezChat", "replyAway" }, { "ezChat", "replyCombat", hints = { "ezChat.reply" } },
     { "ezChat", "shareTyping" }, { "ezChat", "shareZone" },
-    { "ezMail", "blockTrades" }, { "ezMail", "autoExpress" },
+    -- agree = "risk": „Allem zustimmen“ lässt ihn aus (stellt Blizzards „Handel blockieren“ ohne Klick um; Entscheidung
+    -- des Nutzers vom 29.11.2026: „nein das darf nicht sein“) – einschalten nur von Hand (Häkchen, Seite von ezMail,
+    -- Hinweis am Briefkasten)
+    { "ezMail", "blockTrades", agree = "risk" }, { "ezMail", "autoExpress" },
     -- ezCores Kästchen steht nur, wenn die Kamera-CVar lesbar ist (Bausteine/Comfort.lua)
     { "ezCore", "cameraZoom", group = "comfort", available = CameraKnown },
     { "ezAuction", "buyNextSelect" }, { "ezAuction", "scanOnOpen" },
@@ -1045,7 +1048,9 @@ end
 
 -- Ablauf ohne Klick, den „Allem zustimmen“ auslässt: agree = "risk" an seinem Eintrag in Intro.CONSENT – er kostet oder
 -- riskiert etwas ohne Klick (ezChats Briefversand kostet Porto; Entscheidung des Nutzers vom 21.11.2026: „das darf in
--- dem fall nicht passieren“). Er bleibt ein Häkchen der Einführung und wird wie die Anmeldungen „risk“ genannt.
+-- dem fall nicht passieren“; ezMails „Handel am Briefkasten blockieren“ stellt Blizzards „Handel blockieren“ um,
+-- Entscheidung vom 29.11.2026: „nein das darf nicht sein“). Er bleibt ein Häkchen der Einführung und wird wie die
+-- Anmeldungen „risk“ genannt.
 -- → true oder false
 local function ConsentRisk(entry)
     return type(entry) == "table" and entry.agree == "risk"

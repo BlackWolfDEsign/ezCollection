@@ -17,6 +17,13 @@ local Core = ezCore
 -- Gibt das Spiel die Auren gar nicht heraus (die Abfrage wirft: ezCore.Auras, „ohne Zugriff“; Proben 14.11. und
 -- 23.11.2026: im Kampf), kommt keine Warnung. Ebenso für das, was im Kampf neu gewirkt wird (weder Name noch
 -- Ablaufzeit bekannt). Beides sagt /ezk status.
+-- Mit „Mitzählen, wenn das Spiel Werte sperrt“ (rotationEstimate, ab Werk aus, die eine Abfrage:
+-- RotationState.Estimating; Entscheidung des Nutzers vom 29.11.2026, wörtlich „ja mach“) gilt für einen vorher offen
+-- gelesenen Buff die zuletzt gelesene Ablaufzeit auch ohne Auskunft über seine Instanz weiter. Das ist gezählt, nicht
+-- gelesen: Entfernt jemand den Buff vorher, kommt die Warnung trotzdem; die Meldung trägt „gezählt“, und nach seiner
+-- Ablaufzeit gilt er als ausgelaufen. Im Kampf neu Gewirktes bleibt auch damit unbekannt: Ein Zauber auf einen
+-- Mitspieler (Machtwort: Seelenstärke, Segen, Mal der Wildnis …) meldet dasselbe Ereignis wie einer auf dich, und im
+-- Kampf ist das nicht zu unterscheiden (Review 29.11.2026). Ein Buff, den ezCombat nie offen lesen konnte, ebenso.
 -- ezBuff meldet fehlende Buffs außerhalb des Kampfes an Blizzards Buff-Leiste; ezCombat warnt am Aktionsknopf,
 -- auch im Kampf, in den letzten Sekunden. Ist ezBuff für einen Buff zuständig (Watches) und meldet ihn gerade selbst
 -- (außerhalb des Kampfes), leuchtet dort ezBuffs „fehlt“ – ezCombat meldet denselben Knopf dann nicht zusätzlich an (CB-40, Vollprüfung V-105; Entscheidung 13.11.2026 „ezBuff ist die eine Stelle“). Im Kampf schweigt
@@ -31,10 +38,17 @@ local SHORT_SHARE = 0.3     -- kurze Buffs: frühestens ab diesem Anteil Restdau
 local TICK = 0.25
 
 local tracked = {}          -- [Name] = Aura (Felder wie ezCore.Auras.Scan), zuletzt offen gesehen; stale = gesperrt
-                            -- und unbekannt (keine Warnung); recast = seit dem letzten offenen Lesen neu gewirkt
-local gone = {}             -- [Name] = { at, icon, expires } von selbst ausgelaufen
+                            -- und unbekannt (keine Warnung); recast = seit dem letzten offenen Lesen neu gewirkt;
+                            -- counted = ohne Auskunft über die Instanz, Ablaufzeit gezählt (Mitzählen)
+local gone = {}             -- [Name] = { at, icon, expires, counted } von selbst ausgelaufen (counted: nach der Zählung)
 local announced = {}        -- [Name] = Ablaufzeit, für die das Symbol schon aufgesprungen ist
 local demoUntil = 0
+
+-- „Mitzählen, wenn das Spiel Werte sperrt“ an? Gefragt wird die eine Stelle beim Motor (RotationState.Estimating).
+local function Counting()
+    local State = ns.RotationState
+    return State ~= nil and State.Estimating ~= nil and State.Estimating() == true
+end
 
 ---------------------------------------------------------------------------
 -- Lesen
@@ -59,16 +73,43 @@ function Buffs.BarSpells()
     return names
 end
 
--- Gesperrt gelesen: Was weiß ezCombat noch über einen vorher offen gelesenen Buff?
+-- Gezählt („Mitzählen“): Ohne Auskunft über seine Instanz gilt für einen gesperrten Buff die zuletzt offen gelesene
+-- Ablaufzeit weiter; danach ist er ausgelaufen. Neu gewirkt (recast) bleibt er unbekannt (Dateikopf). Rückgabe wie
+-- LockedState; ohne „Mitzählen“ "unknown". Eine eigene, schmale Zählung neben RotationState.OwnAura: Sie rechnet nur
+-- mit der letzten offenen Lesung des Buffs – OwnAura führt diese Lesung nur, solange die Rotation bewertet, und zählt
+-- zusätzlich ab dem eigenen Zauber, was hier aus dem Grund im Dateikopf nicht geht.
+local function Counted(old, now)
+    if old.recast or not Counting() then return "unknown" end
+    local expires = ns.Num(old.expires)
+    if not expires then return "unknown" end
+    if expires <= now then return "gone", expires end
+    return "counted", expires
+end
+
+-- Gesperrt gelesen: Was weiß ezCombat noch über einen vorher offen gelesenen Buff? Rückgabe: Zustand und – bei
+-- "counted" und gezähltem "gone" – die Ablaufzeit.
 --   "kept"    – seine Instanz-ID liegt noch: Die zuletzt offen gelesene Ablaufzeit gilt weiter.
---   "gone"    – seine Instanz-ID fehlt: Der Buff ist weg (wie offen gelesen).
---   "unknown" – keine Instanz-IDs vom Spiel, keine gemerkte Instanz, oder der Buff wurde seit dem letzten offenen
---               Lesen neu gewirkt (die neue Ablaufzeit kennt ezCombat nicht – nie raten): keine Warnung.
-local function LockedState(old, present)
-    if not (present and old.instance) then return "unknown" end
-    if not present[old.instance] then return "gone" end
-    if old.recast then return "unknown" end
-    return "kept"
+--   "gone"    – seine Instanz-ID fehlt: Der Buff ist weg (wie offen gelesen); gezählt: seine Ablaufzeit ist vorbei.
+--   "counted" – nur mit „Mitzählen“: keine Auskunft über die Instanz, nicht neu gewirkt – die zuletzt offen gelesene
+--               Ablaufzeit gilt gezählt weiter (Counted).
+--   "unknown" – keine Instanz-IDs vom Spiel, keine gemerkte Instanz (ohne „Mitzählen“), oder der Buff wurde seit dem
+--               letzten offenen Lesen neu gewirkt (die neue Ablaufzeit kennt ezCombat nicht – nie raten): keine Warnung.
+local function LockedState(old, present, now)
+    if present and old.instance then
+        if not present[old.instance] then return "gone" end
+        if old.recast then return "unknown" end
+        return "kept"
+    end
+    return Counted(old, now)
+end
+
+-- Nicht mehr beobachten; verschwand der Buff kurz vor seinem Ende (counted: nach seiner gezählten Ablaufzeit), ist
+-- er ausgelaufen.
+local function Forget(name, old, expires, now, counted)
+    if expires - now <= NATURAL_END then
+        gone[name] = { at = now, icon = old.icon, expires = expires, counted = counted or nil }
+    end
+    tracked[name] = nil
 end
 
 -- Eigene Buffs neu lesen. Rückgabe: Anzahl gesperrter Auren.
@@ -95,18 +136,20 @@ function Buffs.Scan()
     end
     for name, old in pairs(tracked) do
         if not seen[name] then
-            local state = locked and LockedState(old, present) or "gone"
+            local state, expires = "gone", nil
+            if locked then state, expires = LockedState(old, present, now) end
             if state == "unknown" then
                 -- Gesperrt: Der Buff kann noch da sein (nur unlesbar) – nicht als ausgelaufen werten, nicht warnen.
-                old.stale = true
+                old.stale, old.counted = true, nil
             elseif state == "kept" then
                 -- Gesperrt, aber dieselbe Instanz liegt noch: Die offen gelesene Ablaufzeit gilt weiter.
-                old.stale = nil
+                old.stale, old.counted = nil, nil
+            elseif state == "counted" then
+                -- Gesperrt, ohne Auskunft über die Instanz, mit „Mitzählen“: die gelesene Ablaufzeit gilt gezählt weiter
+                -- (die Meldung trägt „gezählt“).
+                old.stale, old.counted = nil, true
             else
-                if old.expires - now <= NATURAL_END then
-                    gone[name] = { at = now, icon = old.icon, expires = old.expires }
-                end
-                tracked[name] = nil
+                Forget(name, old, old.expires, now, expires ~= nil)
             end
         end
     end
@@ -123,12 +166,13 @@ end
 
 -- Erste Warnung je Ablauf merken (/ezk status); ausgelaufen springt das Symbol einmal kurz auf, falls vorher
 -- keine Warnung kam.
-local function Announce(name, icon, expires, gone)
+local function Announce(name, icon, expires, gone, counted)
     if announced[name] == expires then return end
     announced[name] = expires
     Buffs.last = { when = GetTime(), name = name }
     if gone and ns.ShowAt("expiring", "center") then
-        ns.Symbol.Pop("buff", icon, L.PULSE_BUFF_GONE:format(name), "missing", nil, nil, { name = name })
+        local text = counted and L.PULSE_BUFF_GONE_COUNTED or L.PULSE_BUFF_GONE
+        ns.Symbol.Pop("buff", icon, text:format(name), "missing", nil, nil, { name = name })
     end
 end
 
@@ -184,7 +228,12 @@ function Buffs.Check()
         local expiring = {}
         for name, aura in pairs(tracked) do
             local left = aura.expires - now
-            if not aura.stale and left > 0 and left <= Buffs.WarnAt(aura) then expiring[name] = aura end
+            if aura.counted and left <= 0 then
+                -- gezählt abgelaufen, ohne Auskunft über die Instanz: ausgelaufen (ein Ereignis kommt dafür nicht sicher)
+                Forget(name, aura, aura.expires, now, true)
+            elseif not aura.stale and left > 0 and left <= Buffs.WarnAt(aura) then
+                expiring[name] = aura
+            end
         end
         if next(expiring) or next(gone) then
             local bar = Buffs.BarSpells()
@@ -198,7 +247,7 @@ function Buffs.Check()
             for name, info in pairs(gone) do
                 if bar[name] and not ns.OnCooldown(name) then
                     names[name] = true
-                    Announce(name, info.icon, info.expires, true)
+                    Announce(name, info.icon, info.expires, true, info.counted)
                 end
             end
         end
@@ -217,8 +266,8 @@ function Buffs.Check()
         local timer = (ns.Num(first.expires) and ns.Num(first.duration))
             and { start = first.expires - first.duration, duration = first.duration } or nil
         local spell = ns.Plain(first.spellId) or ns.Plain(first.name)     -- für „noch nicht bereit“ (Symbol.lua)
-        ns.Symbol.Set("buff", first.icon, L.PULSE_BUFF:format(first.name), "missing", timer, spell,
-            { name = first.name })
+        local text = first.counted and L.PULSE_BUFF_COUNTED or L.PULSE_BUFF
+        ns.Symbol.Set("buff", first.icon, text:format(first.name), "missing", timer, spell, { name = first.name })
         symbolSet, symbolName = true, first.name
     elseif symbolSet then
         symbolSet, symbolName = false, nil
@@ -234,7 +283,8 @@ function Buffs.Update()
 end
 
 -- Eigener Zauber: Er hat den gleichnamigen Buff neu gewirkt. Ein „ausgelaufen“ ist damit erledigt; ein
--- beobachteter Buff hat eine neue Ablaufzeit, die erst das nächste offene Lesen zeigt (bis dahin: recast).
+-- beobachteter Buff hat eine neue Ablaufzeit, die erst das nächste offene Lesen zeigt (bis dahin: recast – auch mit
+-- „Mitzählen“ unbekannt, siehe Dateikopf).
 function Buffs.OnOwnCast(name)
     if type(name) ~= "string" then return end
     gone[name] = nil
@@ -268,7 +318,7 @@ ns.On("PLAYER_ENTERING_WORLD", updateSoon)
 ns.On("ACTIONBAR_SLOT_CHANGED", updateSoon)
 ns.OnReady(updateSoon)
 ns.OnSettingChanged(function(key)
-    if key == "buffs" or key == "buffWarn" or key == "showExpiring" then updateSoon() end
+    if key == "buffs" or key == "buffWarn" or key == "showExpiring" or key == "rotationEstimate" then updateSoon() end
 end)
 
 -- Restzeiten laufen ohne Ereignis ab: ein leiser Takt, nur solange ein Buff beobachtet wird. Takt mit Griff, der ganze
@@ -287,7 +337,10 @@ ns.AddStatusLine(function()
 end)
 -- … und wenn das Spiel sie gar nicht herausgab: Dann fehlt die Warnung, und der Status sagt es (wie bei den DoTs).
 ns.AddStatusLine(function()
-    if ns.Enabled("buffs") and ns.secretSeen.buffsUnread then return L.STATUS_BUFFS_UNREAD end
+    if not (ns.Enabled("buffs") and ns.secretSeen.buffsUnread) then return end
+    if Counting() then return L.STATUS_BUFFS_UNREAD_COUNTED:format(L.OPT_rotationEstimate) end
+    return L.STATUS_BUFFS_UNREAD .. " "
+        .. L.STATUS_BUFFS_COUNT_HINT:format(ns.PathText("SETTINGS_ADVANCED", "OPT_rotationEstimate"))
 end)
 ns.AddStatusLine(function()
     if not ns.Enabled("buffs") then return L.STATUS_BUFFS_OFF:format(ns.PathText("OPT_HEADER_BUFFS", "OPT_buffs")) end

@@ -965,8 +965,8 @@ end
       Q.Townsfolk(mapID) → antwort | nil, grund[, fertig, gesamt]
           grund wie bei Q.Spawns ("building": die Nachricht QUESTIE_TOWNSFOLK (karte | nil, zustand) meldet das Ende)
           antwort = { map, list = { eintrag … }, source = "Questie", sourceKey = "QuestieDB" } – nur lesen
-          eintrag = { id, name, title (subName oder nil), trainer, vendor, repair, innkeeper, banker, auctioneer,
-                      stablemaster, battlemaster (true | nil; die weiteren nur, wenn das Enum sie kennt), faction ("Alliance" |
+          eintrag = { id, name, title (subName oder nil; ohne Stufenzeile, Q.LevelOnlyTitle), trainer, vendor,
+                      repair, innkeeper, banker, auctioneer, stablemaster, battlemaster (true | nil; die weiteren nur, wenn das Enum sie kennt), faction ("Alliance" |
                       "Horde" | nil = beide), hostile (true: friendlyToFaction fehlt – laut Typ keiner Spielerfraktion
                       freundlich; Core.Npcs.Fits lässt ihn weg), map, x, y (0–1) }
       Q.ForgetTownsfolk() – Index und Karten verwerfen; Q.SpawnsFinish() erledigt auch diese Arbeit (Prüfungen)
@@ -1093,6 +1093,36 @@ end
 
 local FACTION = { A = "Alliance", H = "Horde" }
 
+-- Questies deutsche Übersetzung trägt bei vielen NPCs statt eines Titels die Stufenzeile des Tooltips: „Stufe 50“,
+-- „Stufe 26 (Elite)“, „Stufe ?? (Boss)“ (QuestieDB 1.1.4 für Forever, X-l10n-deDE-Npc, gelesen am 29.11.2026: 2591 mal
+-- „Stufe NN“, 240 mal mit „(Elite)“, 5 mal „??“, darunter 39 Lehrer und 178 Händler; englisch kein einziges
+-- „Level NN“). Das ist kein Titel: ezCore verwirft ihn, dann steht nur der Name da (Entscheidung des Nutzers vom
+-- 29.11.2026, „mach“; vorher zeigte ezMap etwa „Daera Brightspear (Stufe 50)“). Das Wort kommt aus dem Client
+-- (Blizzards LEVEL), dazu Questies eigenes Wort aus Q.LEVEL_WORDS. Einen unübersetzten Titel gibt QuestieDB je Abfrage
+-- nicht heraus (nur die Sprache für alles umstellen – das änderte Questie selbst, also nicht).
+-- Q.LevelOnlyTitle(titel) → true, wenn der Titel nur eine Stufenzeile ist
+Q.LEVEL_WORDS = { "Stufe" }
+function Q.LevelOnlyTitle(title)
+    if Core.IsSecret(title) or type(title) ~= "string" then return false end
+    local words = { rawget(_G, "LEVEL") }
+    for _, word in ipairs(Q.LEVEL_WORDS) do words[#words + 1] = word end
+    for _, word in ipairs(words) do
+        if type(word) == "string" and not Core.IsSecret(word) and word ~= ""
+            and title:sub(1, #word + 1) == word .. " " then
+            local rest = title:sub(#word + 2)
+            if rest:match("^[%d%?]+$") or rest:match("^[%d%?]+ %b()$") then return true end
+        end
+    end
+    return false
+end
+
+-- Titel laut Questie oder nil (leer, nur eine Stufenzeile)
+local function TownTitle(id)
+    local title = Text(Read("Npc", "subName", id))
+    if title and Q.LevelOnlyTitle(title) then return nil end
+    return title
+end
+
 -- Ein Eintrag der Karte map (nil: ohne Namen oder ohne Punkt auf dieser Karte)
 local function TownEntry(id, map, roles)
     local name = Text(Read("Npc", "name", id))
@@ -1116,7 +1146,7 @@ local function TownEntry(id, map, roles)
     end
     if not x then return nil end
     local friendly = Read("Npc", "friendlyToFaction", id)
-    local e = { id = id, name = name, title = Text(Read("Npc", "subName", id)), faction = FACTION[friendly],
+    local e = { id = id, name = name, title = TownTitle(id), faction = FACTION[friendly],
         hostile = friendly == nil or nil, map = map, x = x, y = y }
     for role in pairs(roles) do e[role] = true end       -- trainer, vendor, repair und die weiteren Rollen
     return e

@@ -115,6 +115,11 @@ local de = {
     -- seit 22.11.2026 auch laut Questie, daher ohne „besuchte“)
     TRACK_TRAINERS_HEAD = "ezMap: Lehrer als Ziel",
     TRACK_TRAINERS_HEAD_PROF = "ezMap: Berufslehrer als Ziel",
+    -- Gruppe im Kartenfilter ganz aus (Tracking.FillHiddenTrainers; Spielbefund vom 29.11.2026)
+    TRACK_TRAINERS_HIDDEN = "Klassenlehrer, Tierausbilder und weitere Lehrer sind in ezMaps Kartenfilter ausgeblendet.",
+    TRACK_TRAINERS_HIDDEN_PROF = "Berufslehrer sind in ezMaps Kartenfilter ausgeblendet.",
+    TRACK_TRAINERS_SHOW = "Einblenden",
+    TRACK_TRAINERS_SHOW_TIP = "Schaltet sie in ezMaps Kartenfilter wieder ein (%s). Beim nächsten Öffnen stehen sie hier als Ziel, auf der Karte erscheinen sie wieder.",
     MENU_DUNGEONS_TIP = "Eingänge von Dungeons und Schlachtzügen dieser Karte, nach Stufe gefärbt wie in der Gruppensuche. Ein Klick setzt Blizzards Kartenmarkierung. Jeder Eintrag nennt seine Quelle.",
     MENU_ENTRANCE_ENTRY_TIP = "Ein Klick setzt Blizzards Kartenmarkierung an den Eingang. %s",
     MENU_DUNGEONS_OTHER_TIP = "Dieses Addon zeichnet die Eingänge auf die Karte, deshalb zeichnet ezMap keine eigenen Symbole – die Liste hier bleibt.",
@@ -1121,6 +1126,10 @@ local en = {
     -- Head line of the submenu at Blizzard's checkbox in the "Tracking" menu (playtest 21.11.2026: one entry, not two)
     TRACK_TRAINERS_HEAD = "ezMap: trainers as destination",
     TRACK_TRAINERS_HEAD_PROF = "ezMap: profession trainers as destination",
+    TRACK_TRAINERS_HIDDEN = "Class trainers, pet trainers and other trainers are hidden in ezMap's map filter.",
+    TRACK_TRAINERS_HIDDEN_PROF = "Profession trainers are hidden in ezMap's map filter.",
+    TRACK_TRAINERS_SHOW = "Show",
+    TRACK_TRAINERS_SHOW_TIP = "Turns them back on in ezMap's map filter (%s). The next time you open this menu they are listed here as destinations, and they show on the map again.",
     MENU_DUNGEONS_TIP = "Entrances to dungeons and raids on this map, coloured by level like the group finder. A click sets Blizzard's map pin. Each entry names its source.",
     MENU_ENTRANCE_ENTRY_TIP = "A click sets Blizzard's map pin at the entrance. %s",
     MENU_DUNGEONS_OTHER_TIP = "This addon draws the entrances on the map, so ezMap draws no icons of its own – the list here stays.",

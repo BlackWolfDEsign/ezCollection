@@ -60,10 +60,12 @@ local Core = ezCore
       MenuManagerMixin:AttributeRespond: „a radio or checkbox is also a submenu“; Pick ruft den Responder auch mit
       Untermenü). Damit Blizzards Pfeil (MenuVariants.CreateSubmenuArrow, rechts) nicht auf Blizzards Symbol (ebenfalls
       rechts, Mainline Minimap.lua CreateCheckboxWithIcon) liegt, rückt ein Initializer das Symbol links neben den Pfeil.
-      Fehlt Blizzards Haken einer Gruppe, stehen deren Lehrer wie bisher unter „Lehrer“ im Abschnitt. Ohne besuchte
-      Lehrer einer Gruppe bleibt deren Haken ohne Untermenü (keine leere Liste an Blizzards Eintrag); nur „Lehrer für eine
-      Klasse“ zeigt dann „Noch keine – öffne das Fenster eines Lehrers …“, damit die Funktion sichtbar bleibt
-      (Leitlinie 3; Fund des code-reviewers vom 21.11.2026).
+      Fehlt Blizzards Haken einer Gruppe, stehen deren Lehrer wie bisher unter „Lehrer“ im Abschnitt. Ohne passende
+      Lehrer zeigt das Untermenü „Noch keine – öffne das Fenster eines Lehrers …“, damit die Funktion sichtbar bleibt
+      (Leitlinie 3; Fund des code-reviewers vom 21.11.2026) – seit dem 29.11.2026 an beiden Haken; vorher blieb
+      „Berufsausbilder“ dann ohne Pfeil. Ist eine Gruppe in ezMaps Kartenfilter ganz aus, steht dort ein Hinweis mit
+      dem Knopf „Einblenden“ (Tracking.FillHiddenTrainers; Spielbefund des Nutzers vom 29.11.2026: „wieso kann ich beu
+      berufsaubilder nicht genauso suchen wie bei "Lehrer für eine Klasser"?“ – „Berufslehrer“ war aus, „Ja, bauen“).
       Gastwirt, Stallmeister, Auktionator, Bankier, Kampfmeister seit dem 22.11.2026 (Frage des Nutzers „ob das
       ausklappmenü im menüpunkt nicht bei jedem menüpunkt vorhanden sein sollte“, Antwort „ok“ auf die feste Regel):
       Untermenü an Blizzards Haken mit „Nächster …“ und – seit dem Spielbefund vom selben Tag („wieso der
@@ -194,12 +196,15 @@ Tracking.SECTIONS = {
 }
 
 -- Lehrer an Blizzards Haken (Spielbefund 21.11.2026): je Gruppe die Blizzard-Art, deren Haken die Liste als Untermenü
--- trägt, die Arten der Lehrer (Trainers.KindOf) und die Blätter des Baums (Tree.lua), von denen eines an sein muss
+-- trägt, die Arten der Lehrer (Trainers.KindOf), die Blätter des Baums (Tree.lua), von denen eines an sein muss, und
+-- der Hinweis, wenn alle diese Blätter aus sind (hidden, Tracking.FillHiddenTrainers). Beide Haken tragen seit dem
+-- 29.11.2026 immer ein Untermenü (Entscheidung des Nutzers „Ja, bauen“; vorher blieb „Berufsausbilder“ ohne passende
+-- Berufslehrer ohne Pfeil, skipEmpty).
 Tracking.TRAINER_GROUPS = {
     { track = "TrainerClass", kinds = { class = true, pet = true, other = true }, head = "TRACK_TRAINERS_HEAD",
-      leaves = { "trainerClass", "trainerPet", "trainerOther" } },
+      leaves = { "trainerClass", "trainerPet", "trainerOther" }, hidden = "TRACK_TRAINERS_HIDDEN" },
     { track = "TrainerProfession", kinds = { profession = true }, head = "TRACK_TRAINERS_HEAD_PROF",
-      leaves = { "trainerProf" }, skipEmpty = true },     -- ohne besuchte Berufslehrer kein Untermenü
+      leaves = { "trainerProf" }, hidden = "TRACK_TRAINERS_HIDDEN_PROF" },
 }
 
 -- Weitere Stadtbewohner an Blizzards Haken (Entscheidung des Nutzers vom 22.11.2026: „ok“ auf „feste Regel: Pfeil an
@@ -349,24 +354,47 @@ local function GroupWanted(group)
     return false
 end
 
--- Lehrer als Untermenü an Blizzards Haken hängen (Spielbefund 21.11.2026). → nil, wenn keiner der Haken da ist (dann
--- steht „Lehrer“ wie bisher im Abschnitt); sonst { kinds = Arten ohne Haken, other = Hinweis auf ein Addon noch offen }
+-- Alle Blätter einer Gruppe im Kartenfilter aus (Spielbefund vom 29.11.2026: „Berufslehrer“ war aus, Blizzards
+-- „Berufsausbilder“ blieb ohne Pfeil, und nichts sagte, warum): Kopfzeile, Hinweis und Knopf „Einblenden“, der die
+-- Blätter der Gruppe wieder einschaltet (Tree.Set; gekoppelt schaltet TrackingCouple Blizzards Art mit). → entry
+function Tracking.FillHiddenTrainers(entry, group)
+    local Tip = ns.MapButton.Tip
+    local head = L[group.head]
+    Tip(Menu.Title(entry, head), head, L.MENU_TRAINERS_TIP)
+    Menu.Title(entry, L[group.hidden])
+    Tip(Menu.Button(entry, L.TRACK_TRAINERS_SHOW, function()
+        ns.Tree.Batched(function()
+            for _, leaf in ipairs(group.leaves) do ns.Tree.Set(leaf, true) end
+        end)
+    end), L.TRACK_TRAINERS_SHOW,
+        L.TRACK_TRAINERS_SHOW_TIP:format(Core.SettingsPathText("ezMap", "OPT_HEADER_TREE", "OPT_tree_trainers", L)))
+    return entry
+end
+
+-- Lehrer als Untermenü an Blizzards Haken hängen (Spielbefund 21.11.2026). Seit dem 29.11.2026 trägt jeder vorhandene
+-- Haken ein Untermenü: die Lehrer (ohne passende „Noch keine …“) oder, ist die Gruppe im Kartenfilter aus, den Knopf
+-- „Einblenden“ (Tracking.FillHiddenTrainers). → nil, wenn keiner der Haken da ist (dann steht „Lehrer“ wie bisher im
+-- Abschnitt); sonst { kinds = Arten ohne Haken, other = Hinweis auf ein Addon noch offen }
 function Tracking.AttachTrainers(root)
-    if not ns.Tree.Any("trainers") then return { kinds = {}, other = false } end
     local rest, other, attached = {}, true, false
     for _, group in ipairs(Tracking.TRAINER_GROUPS) do
-        if GroupWanted(group) then
-            local entry = Tracking.BlizzardEntry(root, group.track)
-            if entry then
-                attached = true     -- auch ohne Untermenü versorgt: kein eigener „Lehrer“ mit leerer Liste
-                if ns.MapButton.FillTrainers(entry, { kinds = group.kinds, head = L[group.head], other = other,
-                    skipEmpty = group.skipEmpty }) then
-                    other = false
-                    ns.Try("TrackingArrowRoom", entry.AddInitializer, entry, Tracking.ArrowRoom)
-                end
+        local wanted = GroupWanted(group)
+        local entry = Tracking.BlizzardEntry(root, group.track)
+        if entry then
+            attached = true     -- versorgt: kein eigener „Lehrer“ daneben
+            local filled, placed
+            if wanted then
+                -- der Hinweis auf ein Addon, das alle Lehrer zeigt, nur unter einer Liste mit Lehrern (Fund des
+                -- code-reviewers vom 29.11.2026: sonst landete er unter „Noch keine …“ und fehlte dort, wo Lehrer stehen)
+                filled, placed = ns.MapButton.FillTrainers(entry, { kinds = group.kinds, head = L[group.head],
+                    other = other, otherWithList = true })
+                if placed then other = false end
             else
-                for kind in pairs(group.kinds) do rest[kind] = true end
+                filled = Tracking.FillHiddenTrainers(entry, group)
             end
+            if filled then ns.Try("TrackingArrowRoom", entry.AddInitializer, entry, Tracking.ArrowRoom) end
+        elseif wanted then
+            for kind in pairs(group.kinds) do rest[kind] = true end
         end
     end
     if not attached then return nil end

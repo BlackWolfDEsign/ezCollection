@@ -89,8 +89,10 @@ end
 -- Lehrer als Liste in ein Menü füllen (eigener Knopf „Lehrer“ oder – im Menü „Aufspüren“ – Blizzards Haken der
 -- passenden Art, Tracking.lua). opts: kinds = { class = true, … } (nil: alle Arten), nearest = „Nächster
 -- Klassenlehrer/Tierausbilder“ zeigen (nur, wenn die Arten dabei sind), other = Hinweis auf ein Addon, das alle Lehrer
--- zeigt, head = Kopfzeile mit Erklärung (Leitlinie 11: an Blizzards Haken sagt sie, woher die Liste stammt),
--- skipEmpty = ohne passende Lehrer nichts anlegen. → menu, oder nil, wenn nichts angelegt wurde (skipEmpty)
+-- zeigt, otherWithList = diesen Hinweis nur unter einer Liste mit Lehrern (an Blizzards Haken: nicht unter „Noch
+-- keine …“; Fund des code-reviewers vom 29.11.2026), head = Kopfzeile mit Erklärung (Leitlinie 11: an Blizzards Haken
+-- sagt sie, woher die Liste stammt). → menu, Hinweis gesetzt (true/false). Die Option skipEmpty (ohne passende Lehrer
+-- nichts anlegen) ist seit dem 29.11.2026 weg: kein Aufrufer mehr, seit beide Haken immer ein Untermenü tragen.
 -- Ab so vielen Lehrern stehen sie je Zone in einem Untermenü (deine Zone zuerst), sonst als Liste mit Zonentiteln
 -- (mit Questie kommen alle Lehrer des Kontinents dazu – als flache Liste zu lang)
 MapButton.TRAINERS_FLAT = 15
@@ -140,7 +142,6 @@ function MapButton.FillTrainers(menu, opts)
     for _, t in ipairs(all) do
         if Want(t.kind) and MapButton.TrainerWanted(t) then list[#list + 1] = t end
     end
-    if #list == 0 and opts.skipEmpty and not pending then return nil end
     if opts.head then Tip(Menu.Title(menu, opts.head), opts.head, L.MENU_TRAINERS_TIP) end
     -- Questie liest noch (erstes Öffnen nach dem Anmelden) bzw. antwortet falsch: sagen, was los ist
     MapButton.ListNotes(menu, #list == 0, pending, L.MENU_TRAINERS_NONE)
@@ -167,12 +168,12 @@ function MapButton.FillTrainers(menu, opts)
         if nearest or pet or weapon then Menu.Divider(menu) end
         MapButton.ZoneList(menu, list, TrainerButton, opts.map)
     end
-    local other = opts.other ~= false and ns.TrainersElsewhere() or nil
+    local other = opts.other ~= false and (#list > 0 or not opts.otherWithList) and ns.TrainersElsewhere() or nil
     if other then
         Menu.Divider(menu)
         MapButton.OtherTitle(menu, L.MENU_TRAINERS_OTHER:format(other), L.MENU_TRAINERS_OTHER_TIP)
     end
-    return menu
+    return menu, other ~= nil
 end
 
 -- Einträge je Zone: { { name, map, list }, … } – deine Zone (bzw. die der Karte map) zuerst, dann nach Namen; die
@@ -204,7 +205,7 @@ end
 function MapButton.AddTrainers(root, opts)
     if not ns.Tree.Any("trainers") then return nil end
     local menu = Tip(Menu.Button(root, L.MENU_TRAINERS), L.MENU_TRAINERS, L.MENU_TRAINERS_TIP)
-    return MapButton.FillTrainers(menu, opts)
+    return (MapButton.FillTrainers(menu, opts))
 end
 
 -- Dungeoneingänge der gezeigten Karte (auf einer Kontinentkarte die ihrer Zonen): zuerst aus ezCore.Dungeons, das sie
