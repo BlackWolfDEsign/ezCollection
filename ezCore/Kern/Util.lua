@@ -566,17 +566,26 @@ end
 -- Gegenstands-Kennung eines Links ohne Namen und ohne das, was nur dieses Exemplar betrifft (Verzauberung, Sockel, uniqueID,
 -- Stufe und Spezialisierung des Trägers, Herkunft): „item:12345:…“ mit Zusatz und Bonus, also dem, wonach auch das
 -- Item-Wissen unterscheidet (Knowledge.VariantKey) – zum Merken (Core.GearOf); nil ohne Link.
-function Core.ItemString(link)
+-- Felder eines Links leeren (clear: Nummern der Felder hinter „item:“) → „item:…“ ohne leere Felder am Ende | nil
+local function ItemFieldsCleared(link, clear)
     if Core.IsSecret(link) or type(link) ~= "string" then return nil end
     local body = link:match("item:([%-%d:]+)")
     if not body then return nil end
     local fields = {}
     for field in (body .. ":"):gmatch("([^:]*):") do fields[#fields + 1] = field end
-    for _, i in ipairs({ 2, 3, 4, 5, 6, 8, 9, 10, 12 }) do
+    for _, i in ipairs(clear) do
         if fields[i] then fields[i] = "" end
     end
     return (("item:" .. table.concat(fields, ":")):gsub(":+$", ""))
 end
+
+function Core.ItemString(link) return ItemFieldsCleared(link, { 2, 3, 4, 5, 6, 8, 9, 10, 12 }) end
+
+-- Link ohne Verzauberung und Sockel (Felder 2 bis 6 leer), sonst wie er ist – Stufe, Spezialisierung, Zusatz und Bonus
+-- bleiben, damit die Werte eines mitwachsenden Teils gleich bleiben (anders als Core.ItemString). Für die Werte des
+-- nackten Teils (C_Item.GetItemStats; Gesamtplan „Wirkung auf dich vollständig“, Daten-Probe A18 und Paket 4).
+-- → „item:…“ | nil ohne Link
+function Core.ItemWithoutEnchant(link) return ItemFieldsCleared(link, { 2, 3, 4, 5, 6 }) end
 
 function Core.ItemID(item)
 
@@ -1683,10 +1692,11 @@ local HAND_SLOTS = { main = 16, off = 17, ranged = 18 }
 -- Plätze der Hände für Module (Paket ezmacro/gifte-waffenzauber: ezMacros Gift- und Waffenzauber-Vorlagen) – eine
 -- eigene Tabelle, damit ein Modul, das hineinschreibt, Core.WeaponKind nicht verändert.
 Core.HAND_SLOTS = { main = HAND_SLOTS.main, off = HAND_SLOTS.off, ranged = HAND_SLOTS.ranged }
--- Unterarten der Waffen (Blizzards Enum.ItemWeaponSubclass, seit Classic unverändert).
-local WEAPON_KINDS = { [0] = "axe", [1] = "axe", [2] = "bow", [3] = "gun", [4] = "mace", [5] = "mace", [6] = "polearm",
-    [7] = "sword", [8] = "sword", [10] = "staff", [13] = "fist", [15] = "dagger", [16] = "thrown", [18] = "crossbow",
-    [19] = "wand", [20] = "fishing" }
+-- Unterarten der Waffen → Art: aus Core.WEAPON_SUBCLASS (Kern/WeaponKinds.lua, eine Stelle seit 01.12.2026; vorher
+-- stand die Tabelle hier). Eigene Kopie der Namen, damit ein Modul, das in Core.WEAPON_SUBCLASS schreibt, Core.WeaponKind
+-- nicht verändert.
+local WEAPON_KINDS = {}
+for sub, w in pairs(Core.WEAPON_SUBCLASS or {}) do WEAPON_KINDS[sub] = w.kind end
 local ARMOR_SHIELD = 6
 
 -- Gegenstand in dieser Hand ("main" | "off" | "ranged" | Platznummer) → itemID | nil, Grund: "empty" (leerer Platz),

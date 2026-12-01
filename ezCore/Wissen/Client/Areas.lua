@@ -1,11 +1,11 @@
--- Zonenstufen und Dungeoneingänge – laut wago.tools, Produkt wowf, Build 1.60.1.71037 (Client-Tabellen AreaTable, Map).
--- Erzeugt am 2026-11-24 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Zonenstufen und Dungeoneingänge – laut wago.tools, Produkt wowf, Build 1.60.1.71139 (Client-Tabellen AreaTable, Map).
+-- Erzeugt am 2026-12-01 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: zones[Gebiet] = { Kontinent (Map-ID), von, bis, Teilgebiete } – Erkundungsstufen der Teilgebiete (AreaTable.ExplorationLevel), einzelne Ausreißer am Rand weggelassen; entrances[Map-ID] = { Kontinent, x, y (Weltkoordinaten) } – Eingang draußen (Map.Corpse, wohin der Geist läuft)
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.areas = {build="1.60.1.71037",data={entrances={
+ns.ClientTables.areas = {build="1.60.1.71139",data={entrances={
 [33]={0,-231,1571.6},
 [34]={0,-8762.4,848},
 [36]={0,-11207.8,1681.2},
@@ -72,4 +72,4 @@ ns.ClientTables.areas = {build="1.60.1.71037",data={entrances={
 [618]={1,55,60,14},
 [1377]={1,55,59,12},
 [16591]={0,36,44,19},
-}},date="2026-11-24"}
+}},date="2026-12-01"}

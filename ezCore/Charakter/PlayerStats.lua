@@ -28,7 +28,21 @@ local Core = ezCore
                                           dodge, parry, block, shieldBlock, defense = { base, mod },
                                           spellPower = { [2..7] = Zahl je Schule }, healing,
                                           powerType, mana, regen = { base, casting }, spiritRegen = { out, combat },
-                                          dodgeFromAgi, parryFromStr }
+                                          dodgeFromAgi, parryFromStr,
+                                          seit 30.11.2026 (Plan „Wirkung auf dich vollständig“, Paket 3):
+                                          healthMod, powerMod (GetUnitMaxHealthModifier, GetUnitPowerModifier – Faktor
+                                            der Höchstgesundheit bzw. Kraft durch Talente, Volk, Buffs),
+                                          resist = { [2..6] = { base, real, eff, bonus } } (UnitResistance je Schule,
+                                            RESISTS), expertise = { mh, oh, ranged } (GetExpertise; ob Punkte oder
+                                            Prozent, ist ungeprüft – der Client führt daneben GetExpertisePercent; die
+                                            Daten-Probe A18 fragt beide), spellPen (GetSpellPenetration),
+                                          healthRegen = { out, combat } (GetHealthRegen), healthFromSpirit = { out, combat }
+                                            (GetHealthRegenFromSpirit),
+                                          pet = { ap, mhMin, mhMax, speed, stat = { [1..5] = wirksam }, armor, spellBonus }
+                                            (nur mit Begleiter: UnitExists("pet"); GetPetSpellBonusDamage),
+                                          seit 01.12.2026 (Paket 11): skill = { main, off, ranged = { line, rank, max,
+                                            mod } } (Waffenfertigkeit je Hand, ezCore.WeaponSkill; eine Hand fehlt,
+                                            wenn dort keine Waffe mit Fertigkeitslinie liegt) }
       PlayerStats.Last()              → die letzte offene Lesung dieser Sitzung (Kopie) | nil
       PlayerStats.Restricted()        → true, wenn der Client die Werte gerade sperrt (C_Secrets), sonst false
       PlayerStats.Slope(fn, stat, value, step)
@@ -38,9 +52,15 @@ local Core = ezCore
                                         Angabe: der eigene wirksame Wert; step Vorgabe 10) | nil
       PlayerStats.Constant(name, index, fallback)
                                       → Blizzards Konstante (ATTACK_POWER_MAGIC_NUMBER, MANA_PER_INTELLECT,
-                                        BLOCK_PER_STRENGTH, CR_DEFENSE_SKILL; BASE_MISS_CHANCE_PHYSICAL bzw. _SPELL mit
-                                        index = Stufenabstand 0–3), "client" – oder fallback, "assumption"
+                                        BLOCK_PER_STRENGTH, CR_DEFENSE_SKILL; Tabellen mit index), "client" – oder
+                                        fallback, "assumption". Nicht für BASE_MISS_CHANCE_PHYSICAL bzw. _SPELL: Das
+                                        sind Reste aus Retail (auf Forever −4,5 … 0), die Fehlchance liefert
+                                        ezCore.WeaponSkill (01.12.2026)
       PlayerStats.SCHOOLS             Schulen der Zaubermacht (2 Heilig … 7 Arkan, wie Blizzards Charakterfenster)
+      PlayerStats.RESISTS             Schulen der Widerstände (Enum.Damageclass FirstResist 2 Feuer … LastResist 6 Arkan;
+                                        Heilig hat keinen Widerstand)
+      PlayerStats.Rating(cr, wert)    → Prozent für einen Wertungsbetrag laut Client (GetCombatRatingBonusFor-
+                                        CombatRatingValue; cr = Index oder Name der Konstante, etwa "CR_EXPERTISE") | nil
       Bausteine für Leser mit eigener Ausgabe (ezTalent Measure.Stats, ezPanel Werte; 29.11.2026, Leitlinie 2):
       PlayerStats.Returns(name, …)    → alle Rückgaben einer Client-Funktion als Liste (geschützt, Core.Call)
       PlayerStats.Pick(values, i)     → Zahl i der Liste | nil, geheim? (zuerst IsSecret)
@@ -58,6 +78,7 @@ local PlayerStats = {}
 Core.PlayerStats = PlayerStats
 
 PlayerStats.SCHOOLS = { 2, 3, 4, 5, 6, 7 }
+PlayerStats.RESISTS = { 2, 3, 4, 5, 6 }
 PlayerStats.STEP = 10
 
 local last
@@ -188,6 +209,49 @@ function PlayerStats.Read()
     snap.spiritRegen = { out = Pick(spirit, 1), combat = Pick(spirit, 2) }
     snap.dodgeFromAgi = One("GetDodgeChanceFromAttribute")
     snap.parryFromStr = One("GetParryChanceFromAttribute")
+    -- Paket 3 des Plans „Wirkung auf dich vollständig“ (30.11.2026): was ezGear für Widerstände, Waffenkunde,
+    -- Zauberdurchschlag, Regeneration, Gesundheit und Kraft in Prozent und Begleiter braucht
+    snap.healthMod = One("GetUnitMaxHealthModifier", "player")
+    snap.powerMod = One("GetUnitPowerModifier", "player")
+    snap.resist = {}
+    for _, school in ipairs(PlayerStats.RESISTS) do
+        local v = Read("UnitResistance", "player", school)
+        snap.resist[school] = { base = Pick(v, 1), real = Pick(v, 2), eff = Pick(v, 3), bonus = Pick(v, 4) }
+    end
+    local expertise = Read("GetExpertise")
+    snap.expertise = { mh = Pick(expertise, 1), oh = Pick(expertise, 2), ranged = Pick(expertise, 3) }
+    snap.spellPen = One("GetSpellPenetration")
+    local hr = Read("GetHealthRegen")
+    snap.healthRegen = { out = Pick(hr, 1), combat = Pick(hr, 2) }
+    local hs = Read("GetHealthRegenFromSpirit")
+    snap.healthFromSpirit = { out = Pick(hs, 1), combat = Pick(hs, 2) }
+    local exists = Read("UnitExists", "pet")[1]
+    if Core.IsSecret(exists) then
+        secret = secret + 1
+    elseif exists then
+        -- Angriffskraft wie beim Spieler (PlayerStats.AttackPower): ein geheimer Teil macht sie unbekannt und zählt einmal
+        local ap = Read("UnitAttackPower", "pet")
+        local base, s1 = PlayerStats.Pick(ap, 1)
+        local pos, s2 = PlayerStats.Pick(ap, 2)
+        local neg, s3 = PlayerStats.Pick(ap, 3)
+        local petAp = base and base + (pos or 0) + (neg or 0) or nil
+        if s1 or s2 or s3 then
+            secret, petAp = secret + 1, nil
+        end
+        local dmg, speed, armor = Read("UnitDamage", "pet"), Read("UnitAttackSpeed", "pet"), Read("UnitArmor", "pet")
+        snap.pet = { ap = petAp, mhMin = Pick(dmg, 1), mhMax = Pick(dmg, 2),
+            speed = Pick(speed, 1), armor = Pick(armor, 2), spellBonus = One("GetPetSpellBonusDamage"), stat = {} }
+        for i = 1, 5 do snap.pet.stat[i] = Pick(Read("UnitStat", "pet", i), 2) end
+    end
+    -- seit 01.12.2026 (Paket 11): Waffenfertigkeit je Hand (ezCore.WeaponSkill: Linie, Rang, Höchstwert, Zuschlag)
+    local WS = Core.WeaponSkill
+    if WS then
+        snap.skill = {}
+        for _, hand in ipairs({ "main", "off", "ranged" }) do
+            local info = WS.Hand(hand)
+            if info then snap.skill[hand] = { line = info.line, rank = info.rank, max = info.max, mod = info.mod } end
+        end
+    end
 
     snap.secret = secret
     if not snap.health and secret > 0 then return nil, "secret" end
@@ -228,6 +292,15 @@ function PlayerStats.Constant(name, index, fallback)
     end
     if type(v) == "number" then return v, "client" end
     return fallback, "assumption"
+end
+
+function PlayerStats.Rating(cr, value)
+    if type(cr) == "string" then cr = PlayerStats.Constant(cr) end
+    cr, value = Core.Num(cr), Core.Num(value)
+    if not cr or not value then return nil end
+    local r = Core.Call(rawget(_G, "GetCombatRatingBonusForCombatRatingValue"), cr, value)
+    if Core.IsSecret(r) or type(r) ~= "number" then return nil end
+    return r
 end
 
 function PlayerStats.Forget()

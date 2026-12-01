@@ -145,7 +145,10 @@ Core.NewModule(ADDON, ns, {
         "ClientData.Expected", "Spells.FormActive", "ItemClassName", "Decimal", "Round",
         -- Bewertung aus der Wirkung auf dich (Value.lua, 29.11.2026; ohne neue Nummer): eigene Werte, Hauptzauber
         "PlayerStats.Read", "PlayerStats.Restricted", "PlayerStats.Slope", "PlayerStats.Constant", "SpellValue.Coef",
-        "SpellValue.Of", "Spells.ForEachKnown", "CopyTable", "Uptime", "Percent" },
+        "SpellValue.Of", "Spells.ForEachKnown", "CopyTable", "Uptime", "Percent",
+        -- alle Werte (Parts.lua, Paket 8 des Plans „Wirkung auf dich vollständig“; ohne neue Nummer): Völker-Passiva,
+        -- Wertungen des Clients, Zaubernamen
+        "RaceEffects.Player", "PlayerStats.Rating", "SpellName" },
     db = "ezGearDB", tables = { "scales", "chars", "hints", "ui" },
     onLoad = function(db) ns.MigrateSettings1911(db) end,
     login = true,
@@ -293,9 +296,15 @@ end
 ns.RefreshOwn = RefreshOwn
 ns.OnReady(function()
     for _, event in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_LEVEL_CHANGED", "PLAYER_ENTERING_WORLD",
-        "UPDATE_SHAPESHIFT_FORM", "SPELLS_CHANGED", "CHARACTER_POINTS_CHANGED" }) do
+        "UPDATE_SHAPESHIFT_FORM", "SPELLS_CHANGED", "CHARACTER_POINTS_CHANGED", "TRAIT_CONFIG_UPDATED" }) do
         ns.On(event, RefreshOwn)
     end
+    -- Begleiter gerufen oder entlassen: sein Anteil am Schaden (Parts.Pet) ändert sich
+    ns.OnUnit("UNIT_PET", "player", RefreshOwn)
+    -- Waffenfertigkeit gestiegen (Paket 11, Review): die Zeile „bis geübt …“ steht im Zwischenspeicher der Vergleiche –
+    -- leeren, gedrosselt (beim Üben steigt sie oft). Die Zahl hängt nicht am Rang (geübt), die Pfeile bleiben.
+    local skillsChanged = ns.Throttle(function() if ns.ClearScoreCache then ns.ClearScoreCache() end end, 1)
+    ns.On("SKILL_LINES_CHANGED", function() skillsChanged() end)
     RefreshOwn()
 end)
 Core.Listen("TALENTS_CHANGED", function() RefreshOwn() end, "ezGear")

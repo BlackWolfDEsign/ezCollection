@@ -62,6 +62,8 @@ local DUAL_WIELD_CLASSES = { WARRIOR = true, ROGUE = true, HUNTER = true }
 local wearer
 
 local cache, cacheSize, cacheWeights = {}, 0, nil
+-- genaue Summen der Vergleiche (Paket 9) je Gewichtung (schwach: eine neue Grundlage bringt neue Gewichte)
+local exactCache, exactSize = setmetatable({}, { __mode = "k" }), 0
 local waiting = {}        -- [itemID] = true: gefragt, als sein Item-Wissen noch unvollständig war
 
 local mates, mateMark = nil, nil   -- Gegenstücke aus den Taschen (Score.Mate), unten
@@ -69,6 +71,7 @@ local whole                        -- Wert alles Angelegten (Score.Whole), bis s
 
 function ns.ClearScoreCache()
     cache, cacheSize = {}, 0
+    exactCache, exactSize = setmetatable({}, { __mode = "k" }), 0
     mates, whole = nil, nil
     ns.Level.Forget()
     if ns.Alts then ns.Alts.Reset() end
@@ -290,12 +293,16 @@ local MAIN_LOC = { INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true }
 Score.MATE_AGE = 1        -- so viele Sekunden gilt die Liste höchstens (Nachgeladenes, neue Fertigkeit); Taschen: BagsChanged
 local mateAt = 0
 
+-- nach Paarwert (Paket 9): in der Schildhand zählt der Waffenschaden halb – vorher wurde das Gegenstück nach vollem Wert
+-- gewählt, und eine langsame, schwere Waffe schlug in der Schildhand eine bessere
 local function Better(a, b)
+    if a.pairScore ~= b.pairScore then return a.pairScore > b.pairScore end
     if a.score ~= b.score then return a.score > b.score end
     return a.link < b.link
 end
 
--- → { main = { { link, score, count } … }, off = { … }, open = Daten fehlen noch }, das Beste zuerst; nur Tragbares
+-- → { main = { { link, score, pairScore, count } … }, off = { … }, open = Daten fehlen noch }, das Beste zuerst (nach
+-- pairScore: Wert in dieser Hand, Schildhand ohne den halben Waffenschaden, Offhand); nur Tragbares
 local function Mates()
     if mates and Core.Uptime() - mateAt < Score.MATE_AGE then return mates end
     local list = { main = {}, off = {}, open = false }
@@ -306,7 +313,7 @@ local function Mates()
             e.count = e.count + 1
             return
         end
-        e = { link = link, score = score, count = 1 }
+        e = { link = link, score = score, count = 1, pairScore = score - (hand == "off" and Offhand(link) or 0) }
         known[hand][link] = e
         list[hand][#list[hand] + 1] = e
     end
@@ -359,14 +366,15 @@ function Score.BagsChanged()
     recheck()
 end
 
--- Score.Mate(hand, link) → bestes Gegenstück für hand ("main", "off") aus den Taschen { link, score } oder nil, Daten
--- fehlen noch? Derselbe Link zählt nur, wenn er zweimal in den Taschen liegt (auch ein Teil beim Händler, in der Bank oder
--- als Belohnung gilt mit dem in der Tasche als dasselbe Exemplar – vorsichtig); für die Schildhand nur, was einen Wert hat.
+-- Score.Mate(hand, link) → bestes Gegenstück für hand ("main", "off") aus den Taschen { link, score, pairScore } oder
+-- nil, Daten fehlen noch? Derselbe Link zählt nur, wenn er zweimal in den Taschen liegt (auch ein Teil beim Händler, in der
+-- Bank oder als Belohnung gilt mit dem in der Tasche als dasselbe Exemplar – vorsichtig); für die Schildhand nur, was dort
+-- einen Wert hat (pairScore, Paket 9).
 function Score.Mate(hand, link)
     if wearer then return nil, false end         -- die Taschen eines Twinks zählen nicht mit
     local list = Mates()
     for _, e in ipairs(list[hand]) do
-        if (e.link ~= link or e.count > 1) and (hand == "main" or e.score > 0) then return e, list.open end
+        if (e.link ~= link or e.count > 1) and (hand == "main" or e.pairScore > 0) then return e, list.open end
     end
     return nil, list.open
 end
@@ -382,8 +390,14 @@ end
       info.total       Wert des Paars (nur bei angelegtem Zweihänder: Gegenstand + Gegenstück aus der Tasche)
       info.floor       worüber das Paar kommen muss: der Zweihänder, oder das Gegenstück, wenn es allein schon mehr wert ist –
                        sonst gälte der Gewinn des Gegenstücks als Gewinn dieses Gegenstands (Review 24.11.2026)
-      info.delta       score − base (Paar: total − floor)
-      info.percent     Prozent besser, nur dieses Teil (bei leerem Platz 100), auf ganze Zahlen gerundet
+      info.delta       score − base (Paar: total − floor); mit eigenen Gewichten die genaue Summe der Wirkung (Paket 9:
+                       Kurven für Treffer, Waffenkunde, Rüstung, Blockwert, Krit – Value.EffectOf), sonst linear
+      info.linear      die lineare Summe (score − base bzw. total − floor), nur neben der genauen
+      info.extras      Gegenstandswirkungen des Tauschs (Score.Extras, Paket 10) | nil
+      info.assumed     Annahmen dieser Wirkungen für die Umschalt-Zeile ({ Name = true }) | nil
+      info.percent     Prozent besser, nur dieses Teil (bei leerem Platz 100), auf ganze Zahlen gerundet: info.delta (mit
+                       eigenen Gewichten genau) ÷ info.floor bzw. info.base (linear, Score.Of) – bei Kurven weicht es
+                       leicht von der linearen Rechnung ab (bewusst, docs/ezgear-bewertung.md Abschnitt 3b)
       info.share       Prozent besser, gemessen an allem Angelegten (eine Nachkommastelle; nie 0, wenn sich etwas ändert)
       info.armorRule   "own" | "lighter" (Level.ArmorRule) samt info.armorSub, info.armorWorn – nur Tanks und Nahkämpfer
       info.slot        Inventarplatz, der ersetzt würde
@@ -496,8 +510,8 @@ function Score.Compare(link)
         base, replaces = main, mainLink
         slot = pairOff and SLOT.OFFHAND or SLOT.MAINHAND
         info.twoHand, info.mateHand, info.mate = true, hand, mate and mate.link or nil
-        -- in der Schildhand zählt der Waffenschaden halb (nur mit eigenen Gewichten, Offhand)
-        local mateScore = mate and (mate.score - (hand == "off" and Offhand(mate.link) or 0)) or 0
+        -- in der Schildhand zählt der Waffenschaden halb (nur mit eigenen Gewichten, Offhand; schon im Paarwert)
+        local mateScore = mate and mate.pairScore or 0
         info.total = score - (pairOff and Offhand(link) or 0) + mateScore
         info.floor = math.max(main, mateScore)
         info.mateOpen = open or nil
@@ -546,11 +560,48 @@ function Score.Compare(link)
     info.empty = replaces == nil
     local total, floor = info.total or score, info.floor or base
     info.delta = total - floor
+    -- Gegenstandswirkungen (Paket 10): Setboni, Verzauberung, Anlegen-, Benutzen- und Auslöse-Effekte, Waffenart-Talente.
+    -- Mit eigenen Gewichten über Diff in der genauen Summe, sonst mit den Gewichten dazugerechnet
+    -- Wirkungen und genaue Summe je Gewichtung, Gegenstand, Platz, Ersetztem und Gegenstück zwischengespeichert
+    -- (Taschenpfeile, Auktionshaus; Reviews Paket 9 und 10); ns.ClearScoreCache leert es mit den übrigen Werten – auch
+    -- bei PLAYER_EQUIPMENT_CHANGED (die Setteile hängen an allem Angelegten)
+    local weights = Weighting()
+    local id = table.concat({ link, tostring(info.slot), table.concat(info.replaced, ","), info.mate or "",
+        tostring(info.floor), tostring(info.base) }, "|")
+    local byWeights = exactCache[weights]
+    local hit = byWeights and byWeights[id]
+    local ex
+    if hit then ex = hit.ex else ex = Score.Extras(link, info) end
+    info.extras = ex
+    info.assumed = ex and next(ex.assumed) ~= nil and ex.assumed or nil
+    -- genaue Summe (Paket 9): mit eigenen Gewichten zählt die Wirkung des Tauschs mit Kurven (Value.EffectOf über Diff,
+    -- dieselbe Summe wie die Zeile „Für dich“); Score.Of bleibt linear für die Rangfolge. info.linear: die lineare Summe
+    local own, exact = Own(), hit and hit.exact
+    if own and exact == nil then exact = select(3, Score.EffectOf(link, info)) end
+    if own and type(exact) == "number" and exact == exact then
+        info.linear = info.delta
+        info.delta = math.floor(exact * 100 + 0.5) / 100
+    end
+    -- nur Fertiges merken: fehlen noch Daten (genaue Summe nil) oder ist das Item-Wissen unvollständig, beim nächsten
+    -- Mal neu rechnen (wie Score.Of)
+    if not hit and (not own or type(exact) == "number") and not Provisional(link, info.replaced, info.mate) then
+        if exactSize > 2000 then exactCache, exactSize = setmetatable({}, { __mode = "k" }), 0 end
+        exactCache[weights] = exactCache[weights] or {}
+        exactCache[weights][id] = { ex = ex, exact = own and exact or nil }
+        exactSize = exactSize + 1
+    end
+    -- ohne genaue Summe (fremde Gewichte, Twinks): die Gegenstandswirkungen mit den Gewichten dazu (Paket 10)
+    if ex and not info.linear then
+        local w, add = Weighting(), 0
+        for key, v in pairs(ex.stats) do add = add + (ns.Num(w[key]) or 0) * v end
+        if add ~= 0 then info.delta = info.delta + math.floor(add * 100 + 0.5) / 100 end
+    end
     if score <= 0 and not info.empty then
         -- „keine Werte, die zählen“ darf nicht dastehen, wenn ein gezählter Wert steigt (ein anderer ist negativ)
         -- (ohne das Gegenstück: was es mitbringt, spricht nicht für diesen Gegenstand)
         local more = Score.Trade(link, info.replaced)
-        info.rises = type(more) == "table" and #more > 0 or nil
+        -- auch ein Setbonus oder ein Effekt, der den Tausch besser macht (Paket 10)
+        info.rises = (type(more) == "table" and #more > 0) or (ex and next(ex.stats) ~= nil and info.delta > 0) or nil
     end
     if floor > 0 then
         info.percent = math.floor(info.delta / floor * 100 + 0.5)
@@ -825,29 +876,379 @@ function Score.PartText(info)
     return (info.percent > 0 and L.TIP_PART_MORE or L.TIP_PART_LESS):format(math.abs(info.percent))
 end
 
+-- Teile des Tauschs, genau wie info.delta → rein, raus: { { link, slot } … } (slot: Platz, an dem der Teil sitzt bzw. säße).
+-- Schlägt beim Paar das Gegenstück allein schon den Zweihänder (info.floor), zählt nur der Gegenstand (Review 29.11.2026)
+local function TradeParts(link, info)
+    local ins, outs = { { link = link, slot = info.slot } }, {}
+    if info.twoHand and info.floor and info.base and info.floor > info.base then return ins, outs end
+    if info.mate then ins[2] = { link = info.mate, slot = info.mateHand == "off" and SLOT.OFFHAND or SLOT.MAINHAND } end
+    local slots = info.replacedSlots or {}
+    for i, item in ipairs(info.replaced or {}) do outs[#outs + 1] = { link = item, slot = slots[i] } end
+    return ins, outs
+end
+
+---------------------------------------------------------------------------
+-- Gegenstandswirkungen (Paket 10, 30.11.2026; Plan „Wirkung auf dich vollständig“, Entscheidungen „Verzauberung des
+-- angelegten Teils: Mitzählen, mit Hinweis (Empfohlen)“ und „Benutzen und Procs: Durchschnitt (Empfohlen)“)
+---------------------------------------------------------------------------
+
+local WEAPON_KEY = { mh = "WEAPONMH", oh = "WEAPONOH", ranged = "WEAPONRANGED" }
+local UNRATED_REASON = { server = "SERVER", event = "EVENT", effect = "EFFECT", proc = "PROC" }
+
+local function SpellLabel(spell)
+    local name = Core.SpellName and Core.SpellName(spell)
+    if type(name) == "string" and name ~= "" and not ns.IsSecret(name) then return name end
+    return L.UNRATED_SPELL:format(ns.Num(spell) or 0)
+end
+
+-- Name eines Sets laut Client (C_Item.GetItemSetInfo) | „Set“
+local function SetName(set)
+    local api = rawget(_G, "C_Item")
+    local name = ns.Plain(ns.Call(type(api) == "table" and api.GetItemSetInfo or nil, set))
+    if type(name) == "string" and name ~= "" then return name end
+    return L.SET_UNNAMED
+end
+
+--[[
+    Score.Extras(link, info) → ex | nil (ohne Ersetztes): was der Tausch über die Werte der Teile hinaus ändert
+      ex.stats      { [Schlüssel] = Unterschied }: Setboni (Core.ItemSets.Delta, Stufen an bzw. aus), Verzauberung (Knowledge.
+                    EnchantStats: die des Ersetzten geht verloren, die des neuen kommt mit – Stats.Read zählt sie nicht),
+                    Benutzen-, Auslöse- und Treffer-Effekte gemittelt (Core.ItemEffects.Average mit Kampf, Pause und den
+                    Auslösern je Sekunde der Grundlage; PROCDPS, PROCHPS), Chancen aus Prozent-Wirkungen (Stats.CHANCE_KEYS),
+                    Waffenart-Talente je Hand (WEAPONMH/OH/RANGED in Prozentpunkten; Chancen mit Waffe nur Waffenhand und
+                    Fernkampf)
+      ex.other      { [Name des Clients] = Unterschied }: unbekannte Werte der Verzauberung (→ „Nicht bewertet“, UNKNOWN)
+      ex.unrated    { { Name, Grund } }: nicht lesbar (EFFECT), Rate nur auf dem Server (SERVER), Auslöser unbekannt (EVENT),
+                    Proc eines Benutzen-Buffs (PROC), Proc eines Setbonus (SET_PROC)
+      ex.assumed    { AVERAGE, PROC_EVENTS, PROC_OWN, EQUIP_EFFECT = true } – nur, was dieser Tausch braucht
+      ex.sets       { { set, name, threshold, gained } } Stufen, die an- bzw. ausgehen (Zeile „Setbonus: …“) | nil
+      ex.enchantLost, ex.enchantNew  { [Schlüssel] = Wert } der Verzauberung (leer: nicht als Wert lesbar) | nil
+      ex.skill      { { name, rank, max, extra } } neue Waffe mit Rückstand zur vollen Fertigkeit (Zeile „bis geübt“, Paket 11;
+                    extra = Prozentpunkte mehr Fehlchance, ab Value.SKILL_NOTE_MIN) | nil
+    Waffenfertigkeit (Paket 11): SKILLMH/OH/RANGED = Prozentpunkte weniger Fehlchance je Hand nach dem Tausch (geübt).
+    Teile wie info.delta (TradeParts); Waffenart-Talente und Auslöser nur mit eigenen Gewichten (Grundlage).
+]]
+function Score.Extras(link, info)
+    if not (info and info.replaced) or type(link) ~= "string" then return nil end
+    local ex = { stats = {}, other = {}, unrated = {}, assumed = {} }
+    local skillDelta = {}   -- Linie → Unterschied „+N <Waffenart>“ durch den Tausch (Teile und Setstufen; Paket 11)
+    local function AddStat(key, v)
+        v = ns.Num(v)
+        if key and v and v ~= 0 then ex.stats[key] = (ex.stats[key] or 0) + v end
+    end
+    local function Unrated(name, reason) ex.unrated[#ex.unrated + 1] = { name, reason } end
+    local function Chance(e) return type(e) == "table" and not e.school and ns.Stats.CHANCE_KEYS[e.key] or nil end
+    local ins, outs = TradeParts(link, info)
+    local V = ns.Value
+    local meta = V and Own() and V.Meta(Weighting()) or nil
+
+    -- Setboni: Werte der Stufen, die der Tausch an- bzw. ausschaltet; Prozent-Chancen zählen, der Rest „Nicht bewertet“
+    local IS = Core.ItemSets
+    if IS and type(IS.Delta) == "function" then
+        local worn, inIds, outIds = {}, {}, {}
+        for slot = 1, 19 do
+            local id = Core.ItemID(EquippedLink(slot))
+            if id then worn[#worn + 1] = id end
+        end
+        for _, p in ipairs(ins) do inIds[#inIds + 1] = Core.ItemID(p.link) end
+        for _, p in ipairs(outs) do outIds[#outIds + 1] = Core.ItemID(p.link) end
+        local d = IS.Delta(worn, outIds, inIds)
+        if type(d) == "table" then
+            for key, v in pairs(d.stats or {}) do AddStat(key, v) end
+            local threshold = {}
+            for _, list in ipairs({ d.gained or {}, d.lost or {} }) do
+                for _, b in ipairs(list) do threshold[b.spell] = b.threshold end
+            end
+            for _, e in ipairs(d.rest or {}) do
+                local key = Chance(e)
+                local line = type(e) == "table" and e.key == "weaponSkill" and ns.Num(e.skill) or nil
+                if line then
+                    skillDelta[line] = (skillDelta[line] or 0) + (ns.Num(e.value) or 0)
+                elseif key then
+                    AddStat(key, e.value)
+                else
+                    Unrated(L.UNRATED_SET:format(threshold[e.spell] or 0), "EFFECT")
+                end
+            end
+            for _, u in ipairs(d.unrated or {}) do
+                Unrated(L.UNRATED_SET:format(ns.Num(u.threshold) or 0), u.reason == "proc" and "SET_PROC" or "EFFECT")
+            end
+            -- je Set und Stufe einmal (eine Stufe kann mehrere Boni haben)
+            local changes, seen = {}, {}
+            for set, c in pairs(d.sets or {}) do
+                for _, b in ipairs(IS.Bonuses(set) or {}) do
+                    local was, is = b.threshold <= c.before, b.threshold <= c.after
+                    local id = tostring(set) .. ":" .. tostring(b.threshold)
+                    if was ~= is and not seen[id] then
+                        seen[id] = true
+                        changes[#changes + 1] = { set = set, threshold = b.threshold, gained = is }
+                    end
+                end
+            end
+            table.sort(changes, function(a, b)
+                if a.set ~= b.set then return a.set < b.set end
+                return a.threshold < b.threshold
+            end)
+            for _, c in ipairs(changes) do c.name = SetName(c.set) end
+            if #changes > 0 then ex.sets = changes end
+        end
+    end
+
+    -- Verzauberung (und Sockel): die des Ersetzten geht verloren, die des neuen kommt mit
+    local K = Core.Knowledge
+    if K and type(K.EnchantStats) == "function" then
+        local function Enchant(list, sign)
+            local all, any = {}, false
+            for _, p in ipairs(list) do
+                local stats, other = K.EnchantStats(p.link, ns.Stats.EquipLoc(p.link))
+                if type(stats) == "table" then
+                    any = true
+                    for key, v in pairs(stats) do
+                        v = ns.Num(v)
+                        if v then
+                            -- Rüstung einer Verzauberung vervielfacht die Gestalt nicht (wie Value.ItemArmor, Annahme
+                            -- BONUSARMOR; Review Paket 10) – sie zählt als Bonusrüstung, die Zeile nennt sie „Rüstung“
+                            AddStat(key == "ARMOR" and "BONUSARMOR" or key, sign * v)
+                            all[key] = (all[key] or 0) + v
+                        end
+                    end
+                    local unknown = false
+                    for key, v in pairs(type(other) == "table" and other or {}) do
+                        v = ns.Num(v)
+                        if v then
+                            ex.other[key] = (ex.other[key] or 0) + sign * v
+                            unknown = true
+                        end
+                    end
+                    -- nicht lesbar: beim Ersetzten sagt es die Zeile „Verzauberung geht verloren (…)“, beim neuen Teil hier
+                    if sign > 0 and next(stats) == nil and not unknown then Unrated(L.UNRATED_ENCHANT, "EFFECT") end
+                end
+            end
+            return any and all or nil
+        end
+        ex.enchantLost = Enchant(outs, -1)
+        ex.enchantNew = Enchant(ins, 1)
+    end
+
+    -- Anlegen-Effekte ohne Wert des Spiels: Chancen zählen schon in Stats.Read, der Rest steht unter „Nicht bewertet“
+    for i, list in ipairs({ ins, outs }) do
+        for _, p in ipairs(list) do
+            local added, unreadable, name, covered, skills = ns.Stats.EquipEffects(p.link)
+            if next(added) ~= nil or (covered or 0) > 0 then ex.assumed.EQUIP_EFFECT = true end
+            if #unreadable > 0 then Unrated(L.UNRATED_EQUIP:format(name or "?"), "EFFECT") end
+            for line, v in pairs(type(skills) == "table" and skills or {}) do
+                skillDelta[line] = (skillDelta[line] or 0) + (i == 1 and v or -v)
+            end
+        end
+    end
+
+    -- Benutzen-, Auslöse- und Treffer-Effekte gemittelt
+    local IE = Core.ItemEffects
+    if IE and type(IE.Average) == "function" then
+        local solo = meta and meta.solo
+        local fight = V and (solo and V.FIGHT.solo or V.FIGHT.group) or 60
+        local opts = { fight = fight, pause = V and solo and V.DOWNTIME or 0,
+            events = meta and type(meta.events) == "table" and meta.events or {} }
+        local function Average(p, sign)
+            local id = Core.ItemID(p.link)
+            local a = id and IE.Average(id, opts)
+            if type(a) ~= "table" then return end
+            for key, v in pairs(a.stats or {}) do AddStat(key, sign * v) end
+            for _, e in ipairs(a.rest or {}) do
+                local key = Chance(e)
+                local line = e.key == "weaponSkill" and ns.Num(e.skill) or nil
+                if line then
+                    -- „+N <Waffenart>“ eines Benutzen-Buffs, gemittelt (Paket 11; im Build keiner)
+                    skillDelta[line] = (skillDelta[line] or 0) + sign * (ns.Num(e.value) or 0)
+                elseif key then
+                    AddStat(key, sign * e.value)
+                else
+                    Unrated(SpellLabel(e.spell), "EFFECT")
+                end
+            end
+            local dps, hps = ns.Num(a.dps) or 0, ns.Num(a.hps) or 0
+            AddStat("PROCDPS", sign * dps)
+            AddStat("PROCHPS", sign * hps)
+            for _, u in ipairs(a.unrated or {}) do Unrated(SpellLabel(u.spell), UNRATED_REASON[u.reason] or "EFFECT") end
+            local procs = false
+            for _, e in ipairs(a.effects or {}) do
+                if e.kind == "proc" or e.kind == "hit" then procs = true end
+            end
+            local fx = type(IE.Of) == "function" and IE.Of(id) or nil
+            if (dps ~= 0 or hps ~= 0) and fx and (#fx.hit > 0 or #fx.equip > 0) then procs = true end
+            if #(a.effects or {}) > 0 or dps ~= 0 or hps ~= 0 then ex.assumed.AVERAGE = true end
+            if procs then ex.assumed.PROC_EVENTS = true end
+            if dps ~= 0 or hps ~= 0 then ex.assumed.PROC_OWN = true end
+        end
+        for _, p in ipairs(ins) do Average(p, 1) end
+        for _, p in ipairs(outs) do Average(p, -1) end
+    end
+
+    -- Waffenart-Talente: was je Hand mit der neuen Waffe gilt gegen die alte (Grundlage: meta.weaponTalents)
+    local talents = meta and type(meta.weaponTalents) == "table" and meta.weaponTalents or nil
+    if V and talents and #talents > 0 then
+        local handOf = {}
+        for hand, slot in pairs(V.WEAPON_SLOTS) do handOf[slot] = hand end
+        local newBy, oldBy = {}, {}
+        for _, p in ipairs(ins) do
+            if handOf[p.slot] then newBy[handOf[p.slot]] = p.link end
+        end
+        for _, p in ipairs(outs) do
+            if handOf[p.slot] then oldBy[handOf[p.slot]] = p.link end
+        end
+        for hand, key in pairs(WEAPON_KEY) do
+            if newBy[hand] or oldBy[hand] then
+                local fn = newBy[hand] and ns.Stats.Facts(newBy[hand]) or nil
+                local fo = oldBy[hand] and ns.Stats.Facts(oldBy[hand]) or nil
+                AddStat(key, V.WeaponPct(talents, fn, hand, "weaponDamage") - V.WeaponPct(talents, fo, hand, "weaponDamage"))
+                if hand ~= "oh" then
+                    for chance, item in pairs(ns.Stats.CHANCE_KEYS) do
+                        AddStat(item, V.WeaponPct(talents, fn, hand, chance) - V.WeaponPct(talents, fo, hand, chance))
+                    end
+                end
+                -- was ezGear nicht auswertet (andere Werte, fester Schaden, Chancen der Schildhand), aber der Tausch an-
+                -- bzw. ausschaltet: „Nicht bewertet“ (Review Paket 10: nicht still weg)
+                for _, e in ipairs(talents) do
+                    if not V.WeaponRated(e, hand) and V.WeaponFits(e.weapons, fn, hand) ~= V.WeaponFits(e.weapons, fo, hand) then
+                        Unrated(e.name or L.UNRATED_WEAPON_TALENT, "EFFECT")
+                    end
+                end
+            end
+        end
+    end
+    Score.SkillExtras(ex, ins, outs, skillDelta, meta, AddStat)
+    return ex
+end
+
+--[[
+    Waffenfertigkeit im Tausch (Paket 11, 01.12.2026; Probe A18; Nutzer: „Geübt zählen (Empfohlen)“): je Hand die
+    Fehlchance mit Waffe und Bonus nach dem Tausch gegen jetzt (ezCore.WeaponSkill), als Prozentpunkte weniger Fehlchance
+    (SKILLMH, SKILLOH, SKILLRANGED). Bonus = Zuschlag des Clients auf die Linie (C_SkillInfo modifier) und „+N <Waffenart>“
+    der getauschten Teile und Setstufen (skillDelta). Die Fertigkeit gilt als geübt; der Rückstand der neuen Waffe steht nur
+    als Zeile da (ex.skill) – auch für eine Hand, die jetzt leer ist (erster Bogen, erste Waffe für die Schildhand). Eine
+    Hand, die der Tausch leert (Zweihänder statt zwei Waffen), zählt nicht. Nur für den angemeldeten Charakter: Die
+    Fertigkeit eines Twinks kennt der Client nicht.
+]]
+local SKILL_HANDS = { { "mh", "main", "SKILLMH" }, { "oh", "off", "SKILLOH" }, { "ranged", "ranged", "SKILLRANGED" } }
+function Score.SkillExtras(ex, ins, outs, skillDelta, meta, AddStat)
+    local V, WS = ns.Value, Core.WeaponSkill
+    if not (V and meta and WS and type(WS.Info) == "function") then return end
+    if wearer and wearer.own ~= true then return end
+    local level, attacker = ns.Num(meta.level), ns.Num(meta.attacker)
+    local diff = level and attacker and math.max(0, math.min(3, attacker - level)) or 0
+    local handOf, newBy, outBy = {}, {}, {}
+    for hand, slot in pairs(V.WEAPON_SLOTS) do handOf[slot] = hand end
+    for _, p in ipairs(ins or {}) do
+        if handOf[p.slot] then newBy[handOf[p.slot]] = p.link end
+    end
+    for _, p in ipairs(outs or {}) do
+        if handOf[p.slot] then outBy[handOf[p.slot]] = true end
+    end
+    for _, h in ipairs(SKILL_HANDS) do
+        local hand, blizzHand, key = h[1], h[2], h[3]
+        local oldLine = WS.HandLine(blizzHand)
+        local newLine = oldLine
+        -- ein Druide in Gestalt behält die Fertigkeit der Gestalt
+        if newBy[hand] and oldLine ~= WS.FERAL then newLine = WS.Line(Core.ItemClass(newBy[hand])) end
+        -- die Hand wird leer (Zweihänder statt zwei Waffen): kein Wert für sie
+        if outBy[hand] and not newBy[hand] then newLine = nil end
+        local old, new = oldLine and WS.Info(oldLine), newLine and WS.Info(newLine)
+        local gap = new and WS.Gap(diff, new.mod + (skillDelta[newLine] or 0))
+        if old and new then
+            local mOld, gridOld = WS.MissMelee(WS.Gap(diff, old.mod))
+            local mNew, gridNew = WS.MissMelee(gap)
+            if mOld ~= mNew then
+                AddStat(key, mOld - mNew)
+                if not (gridOld and gridNew) then ex.assumed.SKILL_GAP = true end
+            end
+        end
+        -- Rückstand der neuen Waffe zur vollen Fertigkeit: nur als Zeile (auch, wenn die Hand jetzt leer ist)
+        if new and newBy[hand] and new.rank < new.max then
+            local extra = WS.MissMelee(gap + new.max - new.rank) - WS.MissMelee(gap)
+            if extra >= V.SKILL_NOTE_MIN then
+                ex.skill = ex.skill or {}
+                ex.skill[#ex.skill + 1] = { name = new.name, rank = new.rank, max = new.max, extra = extra }
+            end
+        end
+    end
+end
+
+-- Zeilen zu den Gegenstandswirkungen eines Vergleichs → „Setbonus: …“ | nil, „Verzauberung geht verloren: …“ | nil,
+-- „Verzauberung kommt mit: …“ | nil (Paket 10; info.extras aus Score.Compare), „Waffenfertigkeit …: bis geübt …“ | nil
+-- (Paket 11)
+function Score.ExtrasText(info)
+    local ex = info and info.extras
+    if type(ex) ~= "table" then return nil end
+    local set
+    if ex.sets then
+        local parts = {}
+        for i, c in ipairs(ex.sets) do
+            parts[i] = (c.gained and L.SET_GAINED or L.SET_LOST):format(c.name or L.SET_UNNAMED, c.threshold)
+        end
+        set = L.TIP_SET:format(table.concat(parts, ", "))
+    end
+    local function List(stats)
+        local keys = {}
+        for key in pairs(stats) do keys[#keys + 1] = key end
+        table.sort(keys)
+        local out = {}
+        for i, key in ipairs(keys) do
+            local v = math.abs(stats[key])
+            out[i] = L.TIP_TRADE_VALUE:format(ns.Stats.Name(key), Core.Decimal(v, math.abs(v - math.floor(v + 0.5)) > 0.05 and 1 or 0))
+        end
+        return table.concat(out, ", ")
+    end
+    local lost, gained
+    if ex.enchantLost then
+        lost = next(ex.enchantLost) and L.TIP_ENCHANT_LOST:format(List(ex.enchantLost)) or L.TIP_ENCHANT_LOST_PLAIN
+    end
+    if ex.enchantNew and next(ex.enchantNew) then gained = L.TIP_ENCHANT_GAINED:format(List(ex.enchantNew)) end
+    -- Waffenfertigkeit der neuen Waffe noch nicht geübt (Paket 11): zählt nicht in der Zahl, nur diese Zeile
+    local skill
+    if ex.skill then
+        local parts = {}
+        for i, s in ipairs(ex.skill) do
+            parts[i] = L.TIP_SKILL:format(s.name or L.SKILL_UNNAMED, s.rank, s.max, Core.Decimal(s.extra, 1))
+        end
+        skill = table.concat(parts, "; ")
+    end
+    return set, lost, gained, skill
+end
+
 -- Unterschied aller Werte zwischen dem Gegenstand (samt Gegenstück) und dem Ersetzten → { [Schlüssel] = neu − alt } | nil,
 -- genau wie info.delta: Waffenschaden in der Schildhand halb; schlägt beim Paar das Gegenstück allein schon den
--- Zweihänder (info.floor), zählt nur der Gegenstand selbst (Review 29.11.2026)
+-- Zweihänder (info.floor), zählt nur der Gegenstand selbst (Review 29.11.2026). Zweiter Wert (Paket 8): Werte, die der
+-- Client nennt, ezCore aber nicht kennt (Knowledge otherStats) → { [Name des Clients] = neu − alt } für „Nicht bewertet“
 local function Diff(link, info)
-    local diff = {}
+    local diff, other = {}, {}
+    local ins, outs = TradeParts(link, info)
     local function Add(itemLink, sign, inOff)
-        local stats = ns.Stats.Read(itemLink)
+        local stats, facts = ns.Stats.Read(itemLink)
         if type(stats) ~= "table" then return false end
         for key, value in pairs(stats) do
             if inOff and key == "MELEEDPS" then value = value * ns.Value.OFFHAND end
             diff[key] = (diff[key] or 0) + sign * value
         end
+        local unknown = type(facts) == "table" and facts.otherStats or nil
+        for key, value in pairs(type(unknown) == "table" and unknown or {}) do
+            value = ns.Num(value)
+            if value then other[key] = (other[key] or 0) + sign * value end
+        end
         return true
     end
-    if not Add(link, 1, info.slot == SLOT.OFFHAND) then return nil end
-    -- Paar: Gegenstück (oder ohne Gegenstück 0) schlägt den Zweihänder schon – es zählt nur der Gegenstand
-    if info.twoHand and info.floor and info.base and info.floor > info.base then return diff end
-    if info.mate and not Add(info.mate, 1, info.mateHand == "off") then return nil end
-    local slots = info.replacedSlots or {}
-    for i, other in ipairs(info.replaced or {}) do
-        if not Add(other, -1, slots[i] == SLOT.OFFHAND) then return nil end
+    for _, p in ipairs(ins) do
+        if not Add(p.link, 1, p.slot == SLOT.OFFHAND) then return nil end
     end
-    return diff
+    for _, p in ipairs(outs) do
+        if not Add(p.link, -1, p.slot == SLOT.OFFHAND) then return nil end
+    end
+    -- Gegenstandswirkungen (Paket 10): ihre Werte zählen mit, unbekannte Werte der Verzauberung unter „Nicht bewertet“
+    local ex = info.extras or Score.Extras(link, info)
+    if ex then
+        for key, v in pairs(ex.stats) do diff[key] = (diff[key] or 0) + v end
+        for key, v in pairs(ex.other) do other[key] = (other[key] or 0) + v end
+    end
+    return diff, other, ex
 end
 
 -- Wirkung des Tauschs aus den eigenen Gewichten (Value.EffectOf über Diff) → effect, order, total | nil (ohne eigene
@@ -860,10 +1261,21 @@ function Score.EffectOf(link, info)
     return ns.Value.EffectOf(diff, meta)
 end
 
+-- Was der Tausch ändert und nicht in die Zahl eingeht (Value.Unrated, Paket 8) → „Nicht bewertet: …“ | nil, „Ohne
+-- Wirkung: …“ | nil; nil ohne eigene Gewichte, für Twinks, ohne Ersetztes oder solange Daten fehlen
+function Score.UnratedText(link, info)
+    if not (info and info.replaced) or wearer or not ns.Value then return nil end
+    local meta = ns.Value.Meta(Weighting())
+    if not meta then return nil end
+    local diff, other, ex = Diff(link, info)
+    if not diff then return nil end
+    return ns.Value.Unrated(diff, meta, other, ex and ex.unrated)
+end
+
 -- Umschalt-Zeile zur Wirkung: Gewichtung, Leveln, Grundlage und Annahmen (Value.SourceText); nil ohne eigene Gewichte
 function Score.EffectSourceText(info)
     if not (info and info.unit == "own") or wearer then return nil end
-    return ns.Value.SourceText(ns.Value.Meta(Weighting()))
+    return ns.Value.SourceText(ns.Value.Meta(Weighting()), info.assumed)
 end
 
 -- Was der Tausch beim Spieler ausmacht, aus Werten des Clients (Level.EffectOf): „Für dich: Gesundheit −8,8 %, erlittener

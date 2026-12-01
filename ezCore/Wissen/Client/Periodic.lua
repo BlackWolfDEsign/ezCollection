@@ -1,11 +1,11 @@
--- Schaden und Heilung über Zeit der Klassenzauber – laut wago.tools, Produkt wowf, Build 1.60.1.71037 (Client-Tabellen SpellEffect, SpellMisc, SpellDuration, SpellLevels, SkillLineAbility, TraitDefinition).
--- Erzeugt am 2026-11-24 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Schaden und Heilung über Zeit der Klassenzauber – laut wago.tools, Produkt wowf, Build 1.60.1.71139 (Client-Tabellen SpellEffect, SpellMisc, SpellDuration, SpellLevels, SkillLineAbility, TraitDefinition).
+-- Erzeugt am 2026-12-01 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: [Zauber] = { Dauer ms, Takt ms, Schulmaske, Art (1 Schaden über Zeit – Aura 3 bzw. 53, 2 Heilung über Zeit – Aura 8, 3 Schaden in Prozent des Höchstlebens – Aura 89), Grundwert je Tick, Punkte je Stufe, Koeffizient Zaubermacht, Koeffizient Angriffskraft, Grundstufe, Höchststufe, Zauberstufe } – den Sofortteil (Wirkung 2 bzw. 10) führt Direct.lua; jeder Rang der Klassenzauber und die aktiven Talentzauber mit einer periodischen Wirkung (die erste mit passendem Ziel zählt: Schaden auf ein Gegner-Ziel, Heilung auf alles außer einem Gegner; ohne Grundwert und Koeffizienten weggelassen); Talente, Tempo und Boni nicht eingerechnet – im Spiel geschätzt (ezCore.Periodic), Regeln: tools/wago_ausliefern.lua, A.PeriodicRow
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.periodic = {build="1.60.1.71037",data={
+ns.ClientTables.periodic = {build="1.60.1.71139",data={
 [133]={
 4000,
 2000,
@@ -2983,4 +2983,4 @@ ns.ClientTables.periodic = {build="1.60.1.71037",data={
 0,
 25,
 },
-},date="2026-11-24"}
+},date="2026-12-01"}

@@ -53,21 +53,16 @@ end
 
 function Effects.ForgetNames() knownNames = nil end
 
--- Welchen Zauber verändert der Text? names: Liste, längste zuerst. → Name oder nil
-function Effects.TargetOf(text, ownName, names)
-    if type(text) ~= "string" or text == "" then return nil end
-    for _, name in ipairs(names or {}) do
-        if name ~= ownName and #name >= 3 and text:find(name, 1, true) then return name end
-    end
-    return nil
-end
+-- Welchen Zauber verändert der Text? names: Liste, längste zuerst. → Name oder nil (liest ezCore, Core.EffectText)
+function Effects.TargetOf(text, ownName, names) return Core.EffectText.TargetOf(text, ownName, names) end
 
+-- → Name, true wenn der Eintrag den Zauber ersetzt (overriddenSpellID: alles im Text gilt diesem Zauber)
 local function Target(entry, names)
     if entry.overridden then
         local name = Core.SpellName(entry.overridden)
-        if name then return name end
+        if name then return name, true end
     end
-    return Effects.TargetOf(entry.text, entry.name, names)
+    return Effects.TargetOf(entry.text, entry.name, names), nil
 end
 
 ---------------------------------------------------------------------------
@@ -97,7 +92,7 @@ function Effects.Collect(configID, treeID)
                     local old = Traits.Entry(configID, node.entry, before)
                     item.textBefore = old and old.text or nil
                 end
-                item.target = Target(entry, names)
+                item.target, item.override = Target(entry, names)
                 item.needs = Traits.Needs(configID, treeID, node)     -- Schwellen, Stufe (TL-09); leer ohne Angaben
                 if #item.needs == 0 then item.needs = nil end
                 items[#items + 1] = item
@@ -155,9 +150,11 @@ end
 ---------------------------------------------------------------------------
 
 local index, dirty = {}, true
+local learned, learnedLang   -- Zwischenspeicher von Effects.Learned (unten) und seine Sprache, vergessen wie der Index
 
 function Effects.MarkDirty()
     dirty = true
+    learned = nil
 end
 
 function Effects.BuildIndex()
@@ -244,173 +241,217 @@ end)
     geprüft: Die Anzeige sagt, wie viele Talente erkannt wurden, und alle Texte stehen weiter darunter.
 ]]
 
--- Werte in der Reihenfolge der Anzeige; words: alle Stichwörter müssen im Satz stehen (klein geschrieben), die
--- genaueren zuerst (Zauber-Krit. vor Krit.).
-Effects.STATS = {
-    { key = "spellCrit", de = { { "kritisch", "zauber" } }, en = { { "critical", "spell" } } },
-    { key = "crit", de = { { "kritisch" } }, en = { { "critical" } } },
-    { key = "spellHit", de = { { "treff", "zauber" } }, en = { { "hit", "spell" } } },
-    { key = "hit", de = { { "trefferchance" }, { "zu treffen" } }, en = { { "chance to hit" }, { "hit chance" } } },
-    { key = "dodge", de = { { "ausweich" } }, en = { { "dodge" } } },
-    { key = "parry", de = { { "parier" } }, en = { { "parry" } } },
-    { key = "block", de = { { "block" } }, en = { { "block" } } },
-    -- Distanz vor Nahkampf: „Distanzangriffskraft“ enthält „angriffskraft“ (Charakterwerte, 20.11.2026)
-    { key = "rangedAttackPower", de = { { "distanzangriffskraft" }, { "fernkampfangriffskraft" } }, en = { { "ranged attack power" } } },
-    { key = "attackPower", de = { { "angriffskraft" } }, en = { { "attack power" } } },
-    { key = "spellDamage", de = { { "zauberschaden" }, { "schaden", "zauber" } }, en = { { "spell damage" }, { "damage", "spell" } } },
-    { key = "healing", de = { { "heilung" }, { "heilzauber" } }, en = { { "healing" } } },
-    { key = "attackSpeed", de = { { "angriffsgeschwindigkeit" } }, en = { { "attack speed" } } },
-    { key = "stamina", de = { { "ausdauer" } }, en = { { "stamina" } } },
-    { key = "strength", de = { { "stärke" } }, en = { { "strength" } } },
-    { key = "agility", de = { { "beweglichkeit" } }, en = { { "agility" } } },
-    { key = "intellect", de = { { "intelligenz" } }, en = { { "intellect" } } },
-    { key = "spirit", de = { { "willenskraft" } }, en = { { "spirit" } } },
-    { key = "armor", de = { { "rüstung" } }, en = { { "armor" }, { "armour" } } },
-    { key = "health", de = { { "gesundheit" } }, en = { { "health" } } },
-    { key = "mana", de = { { "mana" } }, en = { { "mana" } } },
-}
+-- Werte und Umrechnungen aus Texten liest ezCore (Core.EffectText, Wissen/EffectText.lua; Gesamtplan „Wirkung auf dich
+-- vollständig“ vom 30.11.2026, Paket 1). Die Namen hier bleiben (Leitlinie 8) und nennen dieselben Tabellen.
+local Text = Core.EffectText
+Effects.STATS = Text.STATS
+Effects.STAT_VERB = Text.STAT_VERB
+Effects.STAT_SKIP = Text.STAT_SKIP
+Effects.STAT_ALONE = Text.STAT_ALONE
+Effects.STAT_COVERED = Text.STAT_COVERED
+Effects.STAT_NUMBER = Text.STAT_NUMBER
+Effects.STAT_THOUSANDS = Text.STAT_THOUSANDS
 
--- Satz zählt nur mit diesem Verb und ohne diese Wörter (Bedingungen, andere Bezüge).
-Effects.STAT_VERB = { de = { "erhöht", "erhöhen" }, en = { "increase" } }
-Effects.STAT_SKIP = {
-    -- (jeder Satz beginnt und endet für diese Suche mit einem Leerzeichen: „ dauer“ trifft „die Dauer“, nicht
-    -- „Ausdauer“; „ range “ trifft „range“, nicht „ranged“ – Fernkampf zählt in beiden Sprachen.)
-    -- Beide Sprachen schließen dasselbe aus (Gegenprüfung 19.11.2026): Schaden kritischer Treffer (ist keine
-    -- Trefferchance), Begleiter und Tiere, Bedingungen („während“, „in … gestalt“).
-    de = { "kosten", "abklingzeit", " dauer", "bedrohung", "nachdem", " wenn ", "jedes mal", "chance bei", "widerst",
-        "reichweite", "verringert", "verbündete", "gruppenmitglied", "begleiter", " tier", "tiere", "während",
-        "gestalt", "schadensbonus", "kritischen schaden", "kritischer schaden", "schaden eurer kritisch",
-        "schaden kritischer", "regenera" },
-    en = { "cost", "cooldown", "duration", "threat", " after ", " when ", "each time", "chance on", "resist", " range ",
-        "reduc", "allies", "party member", " pet", " while", " form ", " form,", "damage bonus",
-        "critical strike damage", "critical damage", "damage of your critical", "damage done by critical", "regenera" },
-}
--- Treffen mehrere Werte im selben Satz zusammen, gilt nur der gemeinte: „kritische Trefferchance“ ist Krit., nicht
--- Treffer; Zauber-Krit. ersetzt Krit. (Schlüssel: verdrängter Wert, Liste: Werte, die ihn verdrängen).
--- Verdrängt nur, wo das kurze Wort ausschließlich im längeren steht (Effects.StatsFromText).
-Effects.STAT_ALONE = {
-    attackPower = { de = { word = "angriffskraft", longer = { "distanzangriffskraft", "fernkampfangriffskraft" } },
-        en = { word = "attack power", longer = { "ranged attack power" } } },
-}
-Effects.STAT_COVERED = {
-    attackPower = { "rangedAttackPower" },
-    crit = { "spellCrit" },
-    hit = { "spellHit", "crit", "spellCrit" },
-    spellHit = { "crit", "spellCrit" },
-}
--- Zahl hinter „um“ bzw. „by“, mit Prozent oder ohne
--- (die Dezimalstelle ist vorher zu „#“ geworden, siehe Effects.StatsFromText)
-Effects.STAT_NUMBER = { de = "um (%d+#?%d*)(%s?%%?)", en = "by (%d+#?%d*)(%s?%%?)" }
--- Tausendertrenner je Sprache (de „1.000“, en „1,000“): genau drei Ziffern, danach keine weitere
-Effects.STAT_THOUSANDS = { de = "(%d)%.(%d%d%d)%f[^%d]", en = "(%d),(%d%d%d)%f[^%d]" }
+local function Lang() return Text.Lang() end
 
-local function Lang() return Core.IsGerman() and "de" or "en" end
+function Effects.Normalize(text, lang) return Text.Normalize(text, lang) end
+function Effects.StatsFromText(text, lang) return Text.StatsFromText(text, lang) end
 
-local function HasAll(sentence, words)
-    for _, word in ipairs(words) do
-        if not sentence:find(word, 1, true) then return false end
-    end
-    return true
+-- Ist der Zauber eines Talents passiv? Aktive Fähigkeiten (C_Spell.IsSpellPassive = false) wirken nur zeitweise und zählen
+-- nicht (Paket 6; die Gegenprüfung tools/effekt_pruefung.lua liest dasselbe aus SpellMisc). Unbekannt heißt passiv.
+local function Passive(spellID)
+    local api = rawget(_G, "C_Spell")
+    local fn = type(api) == "table" and api.IsSpellPassive
+    if not (Core.Num(spellID) and type(fn) == "function") then return true end
+    local ok, passive = pcall(fn, spellID)
+    if not ok or Core.IsSecret(passive) then return true end
+    return passive ~= false
 end
 
-local function HasAny(sentence, words)
-    for _, word in ipairs(words or {}) do
-        if sentence:find(word, 1, true) then return true end
-    end
-    return false
+-- Gestalten der Gestaltleiste (ezCore Spells.FormNames) – je Aufruf neu gelesen, sie ändern sich mit dem Lernen
+local function FormNames()
+    local spells = Core.Spells
+    if not (spells and spells.FormNames) then return {} end
+    local ok, list = pcall(spells.FormNames)
+    return ok and type(list) == "table" and list or {}
 end
 
--- Werte aus einem Text: { { key, value, percent = true|nil } } (leer, wenn nichts erkannt). lang: "de" | "en"
--- (ohne Angabe die Sprache des Clients). Ein Satz mit mehreren Werten („Stärke, Beweglichkeit und Ausdauer um 2 %“)
--- liefert jeden davon – aber nur bei genau einer Zahl im Satz; sonst ist die Zuordnung unsicher und der Satz zählt nicht.
-function Effects.StatsFromText(text, lang)
-    local out = {}
-    if Core.IsSecret(text) or type(text) ~= "string" or text == "" then return out end
-    lang = lang or Lang()
-    local verbs, skip, number = Effects.STAT_VERB[lang], Effects.STAT_SKIP[lang], Effects.STAT_NUMBER[lang]
-    local plain = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-    -- Tausendertrenner weg („1.000.000“ braucht zwei Durchgänge) …
-    local thousands = Effects.STAT_THOUSANDS[lang] or Effects.STAT_THOUSANDS.en
-    for _ = 1, 4 do
-        local changed
-        plain, changed = plain:gsub(thousands, "%1%2")
-        if changed == 0 then break end
-    end
-    -- … dann die Dezimalstelle zu „#“: Sätze werden an Punkt, Semikolon und Zeilenumbruch getrennt, ohne eine Zahl
-    -- zu zerreißen
-    plain = plain:gsub("(%d)[%.,](%d)", "%1#%2")
-    for sentence in (plain .. "."):gmatch("([^%.;\n]+)") do
-        local low = " " .. sentence:lower() .. " "
-        if HasAny(low, verbs) and not HasAny(low, skip) then
-            local found, hit = {}, {}
-            for _, def in ipairs(Effects.STATS) do
-                for _, words in ipairs(def[lang] or {}) do
-                    if HasAll(low, words) then
-                        found[#found + 1] = def.key
-                        hit[def.key] = true
-                        break
-                    end
-                end
-            end
-            local keys = {}
-            for _, key in ipairs(found) do
-                local covered = false
-                for _, by in ipairs(Effects.STAT_COVERED[key] or {}) do
-                    if hit[by] then covered = true break end
-                end
-                -- „attack power and ranged attack power“: steht das kurze Wort öfter da als im längeren, zählt es auch
-                -- selbst (Review 20.11.2026)
-                local alone = Effects.STAT_ALONE[key] and Effects.STAT_ALONE[key][lang]
-                if covered and alone then
-                    local function Count(word)
-                        local n, at = 0, 1
-                        while true do
-                            local i = low:find(word, at, true)
-                            if not i then return n end
-                            n, at = n + 1, i + #word
-                        end
-                    end
-                    local inside = 0
-                    for _, longer in ipairs(alone.longer) do inside = inside + Count(longer) end
-                    if Count(alone.word) > inside then covered = false end
-                end
-                if not covered then keys[#keys + 1] = key end
-            end
-            local numbers = 0
-            for _ in low:gmatch("%d+#?%d*") do numbers = numbers + 1 end
-            local digits, unit = low:match(number)
-            if #keys > 0 and digits and (#keys == 1 or numbers == 1) then
-                local value = tonumber((digits:gsub("#", ".")))
-                if value and value > 0 then
-                    local percent = unit:find("%", 1, true) ~= nil or nil
-                    for _, key in ipairs(keys) do
-                        out[#out + 1] = { key = key, value = value, percent = percent }
-                    end
-                end
-            end
-        end
-    end
-    return out
+-- Angaben für Core.EffectText.TalentEffects zu einem Eintrag (Effects.Collect): Zauberbuch-Namen, eigener Name, ersetzter
+-- Zauber, aktiv, Gestalten (Paket 6). forms (frei): schon gelesene Gestalten.
+function Effects.TalentOpts(item, forms)
+    return { names = Effects.KnownNames(), ownName = item.name, target = item.override and item.target or nil,
+        active = not Passive(item.spellID), forms = forms or FormNames() }
 end
 
--- Werte einer Liste von Einträgen (Effects.Collect bzw. Effects.PlanItems) zusammengezählt.
--- → { [key .. "%"/""] = { key, value, percent } }, Zahl der Talente mit erkanntem Wert, Zahl der Talente ohne Zauberbezug
-function Effects.StatTotals(items, lang)
+-- Klasse und Unterklasse der Teile in Waffenhand, Schildhand und Fernkampf (ezCore HandItem, ItemClass) für
+-- Core.EffectText.ConditionHolds → { mh, oh, ranged = { classID, subClassID } } (leere oder unbekannte Hand fehlt)
+local HANDS = { mh = "main", oh = "off", ranged = "ranged" }
+function Effects.HandFacts()
+    local hands = {}
+    if type(Core.HandItem) ~= "function" or type(Core.ItemClass) ~= "function" then return hands end
+    for key, hand in pairs(HANDS) do
+        local item = Core.HandItem(hand)
+        local classID, subClassID
+        if item then classID, subClassID = Core.ItemClass(item) end
+        if classID then hands[key] = { classID = classID, subClassID = subClassID } end
+    end
+    return hands
+end
+
+-- Werte einer Liste von Einträgen (Effects.Collect bzw. Effects.PlanItems) zusammengezählt – je Talent, was
+-- Core.EffectText.TalentEffects allgemein liest, dazu die Teile für eine Gestalt oder Waffenart, solange ihre Bedingung
+-- gilt (Core.EffectText.ConditionHolds: Gestalt aktiv, Waffe bzw. Schild angelegt; Nutzer am 30.11.2026: „Ja,
+-- umsetzen“). Nicht: Teile für einen Zauber, eine Schule oder Gruppe, Schaden mit einer Waffenart (weaponDamage) und
+-- aktive Fähigkeiten (Paket 6). Heilung „Eurer Heilzauber“ mit Bedingung zählt wie ohne Bedingung als Heilung allgemein.
+-- opts (frei): conditions = false – Teile mit Bedingung nie (Advice.Facts: die Rangfolge der Vorlagen hängt nicht am
+-- jetzigen Stand).
+-- → { [key .. "%"/""] = { key, value, percent } }, Zahl der Talente mit gezähltem Wert, Zahl der gewählten Talente
+function Effects.StatTotals(items, lang, opts)
+    local withConditions = not (type(opts) == "table" and opts.conditions == false)
     local totals, recognised, general = {}, 0, 0
+    local forms, hands = FormNames(), nil
+    local function Add(stat)
+        local id = stat.key .. (stat.percent and "%" or "")
+        local sum = totals[id] or { key = stat.key, value = 0, percent = stat.percent }
+        sum.value = sum.value + stat.value
+        totals[id] = sum
+    end
     for _, item in ipairs(items or {}) do
-        if (item.rank or 0) > 0 and item.state ~= "removed" and not item.target then
+        if (item.rank or 0) > 0 and item.state ~= "removed" then
             general = general + 1
-            local stats = Effects.StatsFromText(item.text, lang)
-            if #stats > 0 then recognised = recognised + 1 end
-            for _, stat in ipairs(stats) do
-                local id = stat.key .. (stat.percent and "%" or "")
-                local sum = totals[id] or { key = stat.key, value = 0, percent = stat.percent }
-                sum.value = sum.value + stat.value
-                totals[id] = sum
+            -- ohne Sätze mit Umrechnung („30% Eurer Intelligenz“ ist kein Prozent auf die Intelligenz; 30.11.2026)
+            local r = Text.TalentEffects(item.text, lang, Effects.TalentOpts(item, forms))
+            local counted = #r.general
+            for _, stat in ipairs(r.general) do Add(stat) end
+            for _, stat in ipairs(withConditions and r.conditional or {}) do
+                local healing = stat.key == "healing" and stat.category == "healingSpells"
+                if stat.key ~= "weaponDamage" and not (stat.target or stat.school or (stat.category and not healing)) then
+                    hands = hands or Effects.HandFacts()
+                    if Text.ConditionHolds(stat, hands) then
+                        counted = counted + 1
+                        Add(stat)
+                    end
+                end
             end
+            if counted > 0 then recognised = recognised + 1 end
         end
     end
     return totals, recognised, general
+end
+
+---------------------------------------------------------------------------
+-- Gelernte Talente für ezGears Bewertung (Nutzer am 30.11.2026: „jede klasse brauch andere attribute und attribute
+-- können je klasse andere auswirkung haben“; auf die Frage nach den zwei Lücken: „Ja, beide schließen“)
+---------------------------------------------------------------------------
+
+--[[
+    Quelle wie oben: die Texte der bestätigten Ränge aus dem Client (Effects.Collect). Zwei Arten zählen für ezGear:
+      * Prozente auf Grundwerte („Erhöht Eure Stärke um 10%“, Effects.StatsFromText): Ein Punkt Stärke vom Gegenstand
+        zählt dann 1,1-fach.
+      * Umrechnungen („Erhöht Euren Zauberschaden um einen Betrag, der bis zu 60% Eurer Intelligenz entspricht“,
+        Effects.ConversionsFromText): Ein Punkt Intelligenz bringt dann 0,6 Zauberschaden. Laut den Zauber-Effekten des
+        Builds 1.60.1.71037 (wago.tools, Produkt wowf: Spell, SpellEffect mit den Auren 174, 175 und 268) gibt es fünf
+        solche Talente: Paladin „Champion des Lichts“ (Zauberschaden aus Intelligenz), Priester „Geistige Führung“
+        (Heilung und Zauberschaden aus Willenskraft), Schamane „Geistige Schnelligkeit“ (Zauberschaden und Heilung aus
+        Intelligenz), Druide „Instinkt der Natur“ (Heilung aus Intelligenz), Magier „Arkane Widerstandsfähigkeit“
+        (Rüstung aus Intelligenz).
+    Ein Satz mit Umrechnung („Zahl % Eurer Intelligenz“) zählt nie als Prozent auf einen Wert, auch wenn sein Ziel
+    unbekannt ist; andere Sätze desselben Talents zählen weiter (Review 30.11.2026). Ein Talent mit Zauberbezug zählt nur
+    mit Umrechnungen, deren Satzstück den Zauber nicht nennt. Liefert der Client für ein gelerntes Talent keinen Text
+    (Zauberdaten nach dem Einloggen oft noch nicht geladen), zählt es „unread“, und das Ergebnis wird nicht gemerkt –
+    ezGear liest später noch einmal und nimmt bis dahin für die Werte, die sonst niemand nennt, die Verteilung.
+]]
+-- Umrechnungen liest ezCore (Core.EffectText, oben); die Namen bleiben als Weiterleitungen
+Effects.CONV_FROM = Text.CONV_FROM
+Effects.CONV_OF = Text.CONV_OF
+Effects.CONV_TO = Text.CONV_TO
+Effects.CONV_SKIP = Text.CONV_SKIP
+
+function Effects.ConversionsFromText(text, lang, spell) return Text.ConversionsFromText(text, lang, spell) end
+function Effects.WithoutConversions(text, lang) return Text.WithoutConversions(text, lang) end
+
+-- Gelernte (bestätigte) Talente des Klassenbaums und der Vermächtnis-Bäume (Traits.LegacyTrees) für ezGear, gelesen mit
+-- Core.EffectText.TalentEffects (Paket 6; aktive Fähigkeiten zählen nicht) →
+--   { stat = { str = 10, … } (Prozent auf die fünf Grundwerte),
+--     conv = { { from, to, pct, name } } (Umrechnungen),
+--     pct = { [key] = Summe } (allgemeine Prozent-Werte außer den Grundwerten: crit, spellCrit, hit, spellHit, dodge,
+--       parry, block, health, mana, armor, speed …),
+--     flat = { [key] = Summe } (allgemeine feste Werte: fireRes …, spellPen),
+--     targeted = { { key, value, percent, target | school | category, name } } (nur für einen Zauber, eine Schule oder
+--       eine Gruppe von Fähigkeiten),
+--     conditional = { { key, value, percent, forms = { { name, spell } } | nil, weapons | nil, name } } (nur in einer
+--       Gestalt bzw. Haltung oder mit einer Waffenart; key "weaponDamage" = Schaden mit dieser Waffenart),
+--     critDamage = { { kind ("phys" | "spell" | "heal" | "any"), value, target, school, category, condition, forms,
+--       weapons, name } },
+--     names = { Talente, die etwas beitragen }, unread = Zahl gelernter Talente ohne Text,
+--     legacy = Zahl der gelesenen Vermächtnis-Bäume }
+-- | nil (der Client liefert den Klassenbaum noch nicht). Gemerkt in „learned“ (oben bei Effects.MarkDirty) je Sprache
+-- bis zur nächsten Änderung, aber nur ohne ungelesenes Talent – dieselbe Tabelle, nicht verändern (nach außen gibt
+-- ns.API.LearnedEffects eine Kopie).
+function Effects.Learned(lang)
+    lang = lang or Lang()
+    if learned and learnedLang == lang then return learned end
+    local stand = Core.Talents and Core.Talents.Current and Core.Talents.Current()
+    if not stand then return nil end
+    local configID = Traits.ClassConfigID()
+    local treeID = configID and Traits.TreeOfConfig(configID)
+    if not (configID and treeID) then return nil end
+    -- Schlüssel der Werte (Effects.STATS) → Kurzname, aus Effects.CHARACTER für die fünf Werte von CONV_FROM
+    local primary, short = {}, {}
+    for _, f in ipairs(Effects.CONV_FROM.en) do primary[f[2]] = true end
+    for _, c in ipairs(Effects.CHARACTER) do
+        if primary[c.key] then short[c.talent] = c.key end
+    end
+    local out = { stat = {}, conv = {}, pct = {}, flat = {}, targeted = {}, conditional = {}, critDamage = {}, names = {},
+        unread = 0, legacy = 0 }
+    -- Klassenbaum, dann die Vermächtnis-Bäume (im Build 1.60.1.71037 ohne Wert-Auren – laut tools/effekt_pruefung.lua,
+    -- „anderer-baum“ –, gelesen wird trotzdem, damit ein späterer Build nicht still fehlt)
+    local items = {}
+    for _, item in ipairs(Effects.Collect(configID, treeID)) do items[#items + 1] = item end
+    for _, tree in ipairs(Traits.LegacyTrees and Traits.LegacyTrees() or {}) do
+        local legacyConfig = Traits.LegacyConfigID(tree.treeID)
+        if legacyConfig then
+            out.legacy = out.legacy + 1
+            for _, item in ipairs(Effects.Collect(legacyConfig, tree.treeID)) do items[#items + 1] = item end
+        end
+    end
+    local forms = FormNames()
+    local function Named(list, entry, name)
+        entry.name = name
+        list[#list + 1] = entry
+    end
+    for _, item in ipairs(items) do
+        local rank = item.before or 0
+        local text
+        if item.state == "changed" then text = item.textBefore else text = item.text end
+        if rank > 0 then
+            if Core.IsSecret(text) or type(text) ~= "string" or text == "" then
+                out.unread = out.unread + 1
+            else
+                local r = Text.TalentEffects(text, lang, Effects.TalentOpts(item, forms))
+                for _, c in ipairs(r.conv) do Named(out.conv, c, item.name) end
+                for _, s in ipairs(r.general) do
+                    local key = s.percent and short[s.key]
+                    if key then
+                        out.stat[key] = (out.stat[key] or 0) + s.value
+                    elseif s.percent then
+                        out.pct[s.key] = (out.pct[s.key] or 0) + s.value
+                    else
+                        out.flat[s.key] = (out.flat[s.key] or 0) + s.value
+                    end
+                end
+                for _, s in ipairs(r.targeted) do Named(out.targeted, s, item.name) end
+                for _, s in ipairs(r.conditional) do Named(out.conditional, s, item.name) end
+                for _, s in ipairs(r.critDamage) do Named(out.critDamage, s, item.name) end
+                if #r.conv + #r.general + #r.targeted + #r.conditional + #r.critDamage > 0 then
+                    out.names[#out.names + 1] = item.name
+                end
+            end
+        end
+    end
+    table.sort(out.names)
+    if out.unread == 0 then learned, learnedLang = out, lang end
+    return out
 end
 
 -- Einträge, wie sie ein Plan (Vorlage, Vorauswahl) setzen würde: Text des Rangs aus dem Client wie bei Collect.
@@ -425,7 +466,7 @@ function Effects.PlanItems(configID, treeID, plan)
         if entry then
             local item = { nodeID = node.id, name = entry.name or ("#" .. node.id), rank = rank, max = node.max,
                 text = entry.text, spellID = entry.spellID, state = "same" }
-            item.target = Target(entry, names)
+            item.target, item.override = Target(entry, names)
             items[#items + 1] = item
         end
     end
@@ -514,9 +555,13 @@ function Effects.CommittedItems(items)
     local out = {}
     for _, item in ipairs(items or {}) do
         if item.state == "same" or item.state == "removed" then
-            out[#out + 1] = { rank = item.before or item.rank, text = item.text, target = item.target, state = "same" }
+            -- Name, Zauber und „ersetzt“ mitgeben: TalentOpts erkennt daran aktive Fähigkeiten und ersetzte Zauber wie bei
+            -- Collect bzw. PlanItems (Review Paket 6)
+            out[#out + 1] = { rank = item.before or item.rank, text = item.text, target = item.target, state = "same",
+                name = item.name, spellID = item.spellID, override = item.override }
         elseif item.state == "changed" then
-            out[#out + 1] = { rank = item.before, text = item.textBefore or "", target = item.target, state = "same" }
+            out[#out + 1] = { rank = item.before, text = item.textBefore or "", target = item.target, state = "same",
+                name = item.name, spellID = item.spellID, override = item.override }
         end
     end
     return out
@@ -587,4 +632,11 @@ function ns.API.ModifiersOf(spell)
         out[i] = { name = item.name, rank = item.rank, max = item.max, text = item.text }
     end
     return out
+end
+
+-- Schnittstelle für ezGear (30.11.2026): gelernte Talente als Prozente auf Werte und Umrechnungen (Effects.Learned) –
+-- als Kopie | nil (noch nicht lesbar)
+function ns.API.LearnedEffects()
+    local l = Effects.Learned()
+    return l and Core.CopyTable(l) or nil
 end

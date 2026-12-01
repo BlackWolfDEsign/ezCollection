@@ -223,7 +223,9 @@ function Advice.Facts(preset, ctx)
     local plan = Plan.FromPreset(preset, ctx) or { tpl = { nodes = {}, choices = {} } }
     local out = { survival = 0, survivalParts = {}, found = plan.found, total = plan.total }
     local Effects = ns.Effects
-    local totals = Effects.StatTotals(Effects.PlanItems(ctx.configID, ctx.treeID, plan))
+    -- ohne Teile mit Bedingung: die Rangfolge hängt nicht an Gestalt oder Schild in diesem Augenblick (der Wert bleibt
+    -- in facts bis zum nächsten Laden; Review 30.11.2026)
+    local totals = Effects.StatTotals(Effects.PlanItems(ctx.configID, ctx.treeID, plan), nil, { conditions = false })
     for _, key in ipairs(Advice.SURVIVAL_STATS) do
         local value = Effects.TotalOf(totals, key, true)
         if value > 0 then

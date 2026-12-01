@@ -1,11 +1,11 @@
--- Sofortwirkung und Kanäle der Klassenzauber – laut wago.tools, Produkt wowf, Build 1.60.1.71037 (Client-Tabellen SpellEffect, SpellMisc, SpellDuration, SpellLevels, SkillLineAbility, TraitDefinition).
--- Erzeugt am 2026-11-24 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Sofortwirkung und Kanäle der Klassenzauber – laut wago.tools, Produkt wowf, Build 1.60.1.71139 (Client-Tabellen SpellEffect, SpellMisc, SpellDuration, SpellLevels, SkillLineAbility, TraitDefinition).
+-- Erzeugt am 2026-12-01 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: [Zauber] = { Schulmaske, Art (1 Schaden – Wirkung 2 SCHOOL_DAMAGE auf ein Gegner-Ziel, 2 Heilung – Wirkung 10 HEAL auf alles außer einem Gegner), Grundwert, Punkte je Stufe, Koeffizient Zaubermacht, Koeffizient Angriffskraft, Grundstufe, Höchststufe, Zauberstufe, Kanaldauer ms (0 = kein Kanal), Takte (0 = einmal; sonst gilt die Wirkung je Takt – Kanal mit Aura 23, Werte und Stufen des ausgelösten Zaubers) } – jeder Rang der Klassenzauber und die aktiven Talentzauber mit einer Sofortwirkung, dazu Kanäle, die Periodic.lua führt (Wirkung 0, die Kanaldauer ist ihre Zeit); Talente, Tempo und Boni nicht eingerechnet – im Spiel geschätzt (ezCore.SpellValue), Regeln: tools/wago_ausliefern.lua, A.DirectRow
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.direct = {build="1.60.1.71037",data={
+ns.ClientTables.direct = {build="1.60.1.71139",data={
 [72]={
 1,
 1,
@@ -5791,4 +5791,4 @@ ns.ClientTables.direct = {build="1.60.1.71037",data={
 0,
 0,
 },
-},date="2026-11-24"}
+},date="2026-12-01"}

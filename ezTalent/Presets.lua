@@ -24,13 +24,18 @@ local _, ns = ...
       ZO  Zockify, Forever                    https://zockify.com/forever/
       ME  Method, WoW Forever                 https://method.gg/wow-forever/
       WG  wow.gg, Guides                      https://wow.gg/guides/
-    Hotfixes 05.–20.11.2026: Blizzard-Forum, Hotfix-Sammelthread https://us.forums.blizzard.com/en/wow/t/2403040
-    (gelesen 13.11.2026, erneut 14.11.2026 und 22.11.2026 – letzter Eintrag 20.11.; ns.PRESET_HOTFIX_READ) – kein
-    Hotfix hat ein Talent hinzugefügt, entfernt oder in Lage, Rang oder Voraussetzung geändert; einige ändern die
-    Wirkung gewählter Talente (ns.PRESET_HOTFIXES unten). Das Nachlesen bleibt Daueraufgabe (docs/roadmap/ezTalent.md).
+    Hotfixes 05.–25.11.2026: Blizzard-Forum, Hotfix-Sammelthread https://us.forums.blizzard.com/en/wow/t/2403040
+    (gelesen 13.11.2026, erneut 14.11., 22.11. und 01.12.2026 – letzter Eintrag 25.11.; ns.PRESET_HOTFIX_READ). Bis zum
+    20.11. hat kein Hotfix ein Talent hinzugefügt, entfernt oder in Lage, Rang oder Voraussetzung geändert. Der Hotfix vom
+    25.11.2026 baut den Gleichgewichts-Baum des Druiden um (Improved Starfire 5 » 2 Ränge, Moonfury durch Dreamstate
+    ersetzt, Improved Wrath und Improved Moonfire umbenannt); die Vorlage „Gleichgewicht – Raid“ ist danach angepasst
+    (Kommentar dort). Andere Hotfixes ändern die Wirkung gewählter Talente (ns.PRESET_HOTFIXES unten). Das Nachlesen
+    bleibt Daueraufgabe (docs/roadmap/ezTalent.md).
     Dazu seit dem 22.11.2026 die Client-Tabellen (Leitlinie 12; Entscheidung des Nutzers „Ja, Client zählt
-    (Empfohlen)“): Jede Vorauswahl ist gegen die Talentbäume von Build 1.60.1.71037 geprüft (Lage, Höchstrang, Schwelle,
-    Vorgänger, 51 Punkte – alle 43 gültig), und jeder Vermerk, dessen neue Werte dort stehen, nennt den Build.
+    (Empfohlen)“): Jede Vorauswahl ist gegen die Talentbäume von Build 1.60.1.71139 geprüft (Lage, Höchstrang, Schwelle,
+    Vorgänger, 51 Punkte – alle 43 gültig), und jeder Vermerk, dessen neue Werte dort stehen, nennt den Build. Den Umbau
+    vom 25.11. führen die Tabellen von 71139 noch nicht (Build vor dem Hotfix); die angepasste Vorlage ist darin trotzdem
+    gültig (Improved Starfire 2 von 5, Moonfury nicht gewählt).
 
     Nachführen am 14.11.2026 (Einstufung unverändert 19 „geprüft“, 24 „eine Quelle“; kein Baum neu):
       - kami-labs: alle sechs Seiten mit Vermerk „textdate“ erneut gelesen – weiter „Published on 14 septembre 2026“
@@ -63,7 +68,9 @@ local _, ns = ...
             Meucheln, Täuschung und Vergeltung veröffentlicht 14.09.2026, Shockadin 29.10.2026; der 09.11. ist nur das
             Datum einer Simulation im Text) · "split" die Seite verteilt die Punkte deutlich anders (im Kern gleich, aber
             ein anderer Baum; Verteilung der Seite im Kommentar am Eintrag) · "purpose" Seite für einen anderen Zweck
-            (Endspiel- oder Tank-Guide zu einem Leveln-Baum)
+            (Endspiel- oder Tank-Guide zu einem Leveln-Baum) · "hotfix" Stand vor einem Talent-Hotfix, die Vorlage ist
+            danach angepasst (seit 01.12.2026, Gleichgewicht – Raid; die Rolle der Quelle beschreibt den Stand davor,
+            „eine Quelle“ heißt dort: vor dem Hotfix punktgenau, danach nach dem Hotfix-Text angepasst)
       Strenge Regel für "checked" (Gegenprüfung 14.11.2026, Test in Tests/run.lua, in beiden Richtungen: jeder Baum,
       der sie erfüllt, ist „geprüft“, und jeder „geprüfte“ erfüllt sie): zwei Quellen von verschiedenen Websites, je mit
       eigener Adresse (kein leerer Pfad, keine Seite doppelt) und Stand ab dem Start (04.11.2026), Art exact oder core
@@ -117,6 +124,13 @@ ns.PRESET_SITES = {
 --     Strikes (verlangte für die Krit-Chance eine angelegte Waffe, 16.11.), Boot Knife (Shank nahm ohne Combo-Punkte auf
 --     dem Ziel die Punkte eines anderen Ziels, 16.11.), Demonic Aegis (blieb nach dem Verlernen in Demon Armor bzw. Demon
 --     Skin erhalten, 20.11.) – Randfälle. Reckless Swings (06.11. nur Tooltip) hat seit dem 16.11. einen Vermerk.
+--   Nachgelesen am 01.12.2026 (Einträge 23. und 25.11.; 21., 22. und 24.11. hat der Thread keinen Eintrag): mit Vermerk
+--     Dark Inspiration (23.11.: richtiger Anteil Willenskraft durch Mind Flay – jetzt eine Wirkung im üblichen Spiel, der
+--     Randfall vom 16.11. steht oben), Oath of Light, Summon Hawk, Genesis und der Gleichgewichts-Baum (25.11.); bewusst
+--     ohne Vermerk: Mortal Strike (ließ sich ohne Talentpunkt aus dem Zauberbuch wirken, 23.11. – Verwaltung),
+--     Weaponmaster (kam nach dem Tod im Schlachtfeld nicht zurück, 25.11.), Chain Lightning mit Clearcasting und fünf
+--     Stapeln Maelstrom Weapon (25.11., betrifft Clearcasting, nicht das Talent) – Randfälle. Intensity wirkt seit dem
+--     23.11. auf Incinerate (steht so in den Tabellen von 71139), ist aber in keiner Vorauswahl.
 -- Ein Vermerk mit Hotfix-Tag „Datum“ nennt den Tag der letzten Wirkungsänderung laut Thread (je Talent eine Zeile; frühere
 -- Änderungen im Kommentar). build = „<Build>“ heißt: die neuen Werte stehen auch in den Client-Tabellen dieses Builds
 -- (laut wago.tools, Produkt wowf; Leitlinien 11 und 12) – nur dort gesetzt, wo der Wert in den Tabellen nachgeprüft ist:
@@ -125,13 +139,15 @@ ns.PRESET_SITES = {
 -- Waffenschaden, Abklingzeit 8 Sek.), Summon Hawk (11 % Mana), Wild Growth (Koeffizient 0,066), Vampiric Embrace (10 %,
 -- dazu 100 % mehr Heilung für dich selbst), Arcane Blast (Dauer 18 Sek.). build belegt die Werte, nicht jede Änderung
 -- des genannten Tages: bei Maelstrom Weapon und Wild Growth stammen die Werte vom 10. bzw. 13.11., der Tag 16.11. ist
--- eine Verhaltensänderung. Ohne build ist der Thread die einzige Quelle; die meisten davon ändern Verhalten ohne eigene
+-- eine Verhaltensänderung, bei Summon Hawk die Werte vom 10.11., der Tag 25.11. ebenso. Am 01.12.2026 gegen Build
+-- 1.60.1.71139 nachgesehen: Die Werte stehen unverändert in den Tabellen (der Vergleich 71037 » 71139 nennt keines
+-- dieser Talente und keinen ihrer Zauber). Ohne build ist der Thread die einzige Quelle; die meisten davon ändern Verhalten ohne eigene
 -- Tabellenzahl (was ein Talent auslöst, verbraucht oder trifft). Ob die Tabellen bei Two-Handed Weapon Specialization,
 -- Soul Siphon, Lightning Overload und Natural Instinct Werte führen (Schulmaske, Zauberauswahl, Grundwert), ist noch
 -- nicht nachgeprüft (docs/roadmap/ezTalent.md, „Offen“). Nach einem Build-Wechsel prüft
 -- Tests/run.lua, dass der Build hier zu ezTalent/Computed.lua passt (docs/wago-tools.md, „Neuer Client-Stand“).
-ns.PRESET_HOTFIX_READ = "2026-11-22"   -- so weit ist der Sammelthread gelesen (Tooltip der Vermerke nennt das Datum)
-local B = "1.60.1.71037"                -- Build der Client-Tabellen, gegen den die Werte der Vermerke geprüft sind
+ns.PRESET_HOTFIX_READ = "2026-12-01"   -- so weit ist der Sammelthread gelesen (Tooltip der Vermerke nennt das Datum)
+local B = "1.60.1.71139"                -- Build der Client-Tabellen, gegen den die Werte der Vermerke geprüft sind
 ns.PRESET_HOTFIXES = {
     WARRIOR = { { "Sweeping Strikes", "2026-11-10" },                                -- verliert keine Aufladung ohne zweites Ziel
         { "Unbridled Wrath", "2026-11-16" },                                         -- löst jetzt auch durch Cleave und Heroic Strike aus
@@ -139,7 +155,8 @@ ns.PRESET_HOTFIXES = {
         { "Reckless Swings", "2026-11-16" } },                                       -- löst jetzt auch durch Cleave und Heroic Strike aus
     PALADIN = { { "Unsealed Wrath", "2026-11-11" },                                  -- im Thread „Unsealed Fury“: keine Echos mehr
                                                                                      -- durch Angriffe des Windzorntotems
-        { "Two-Handed Weapon Specialization", "2026-11-19" } },                      -- erhöht jetzt allen Heiligschaden mit Zweihandwaffe
+        { "Two-Handed Weapon Specialization", "2026-11-19" },                        -- erhöht jetzt allen Heiligschaden mit Zweihandwaffe
+        { "Oath of Light", "2026-11-25" } },                                         -- Heilig: Dauer jetzt 60 Minuten
     WARLOCK = { { "Soul Siphon", "2026-11-10" },                                     -- Gebrechen: Wirkung umgebaut (06.11.: Wrack
         { "Wrack", "2026-11-10", build = B },                                        -- verstärkt sich nicht mehr selbst)
         { "Bane of Havoc", "2026-11-10", build = B } },                              -- löst jetzt die globale Abklingzeit aus
@@ -148,16 +165,27 @@ ns.PRESET_HOTFIXES = {
         { "Stormstrike", "2026-11-10", build = B },
         { "Lightning Overload", "2026-11-09" },                                      -- richtiger Schaden für Blitzschlag
         { "Flurry", "2026-11-17" } },                                                -- verliert keine Stapel mehr durch Angriffe des Windzorntotems
-    HUNTER = { { "Summon Hawk", "2026-11-10", build = B } },                         -- Manakosten, Falkenschaden
+    HUNTER = { { "Summon Hawk", "2026-11-25", build = B } },                         -- Werte 10.11. (Manakosten, Falkenschaden); 25.11.:
+                                                                                     -- greift auch bei passivem Begleiter das Ziel an,
+                                                                                     -- Krit. der Falken berichtigt
     DRUID = { { "Nature's Swiftness", "2026-11-10" },                                -- wirkt auch auf Wild Growth
         { "Natural Instinct", "2026-11-09" },                                        -- gilt jetzt für Lacerate und Pounce
         { "Rend and Tear", "2026-11-11" },                                           -- wirkt auch auf die Blutung von Pounce
         { "Bloom", "2026-11-06" },                                                   -- heilt das Ziel jetzt richtig
         { "Wild Growth", "2026-11-16", build = B },                                  -- 13.11.: Heilwert 6,6 % statt 3,3 %, nicht mehr im
                                                                                      -- Laufen; 16.11.: die Ränge gehen in die Abklingzeit
-        { "Genesis", "2026-11-16" } },                                               -- erhöht jetzt auch die Blutung von Pounce
+        { "Genesis", "2026-11-25" },                                                 -- 16.11.: auch die Blutung von Pounce; 25.11.: auch
+                                                                                     -- Hurricane und Tranquility
+        { "Improved Wrath", "2026-11-25" },                                          -- heißt jetzt Starlight Wrath, verkürzt auch Starfire
+        { "Improved Moonfire", "2026-11-25" },                                       -- heißt jetzt Moon and Stars, Starfire verliert bei
+                                                                                     -- Schaden seltener Zauberzeit
+        { "Improved Starfire", "2026-11-25" },                                       -- nur noch 2 Ränge (8/15 %); Vorlage angepasst
+        { "Eclipse", "2026-11-25" },                                                 -- erhöht dazu immer die Krit. von Wrath
+        { "Moonkin Form", "2026-11-25" } },                                          -- dazu +10 % Arkan- und Naturschaden
     PRIEST = { { "Twilight Focus", "2026-11-11" },                                   -- wirkt in Schattengestalt
         { "Power Infusion", "2026-11-09" },                                          -- bleibt auf Verbündeten bestehen
+        { "Dark Inspiration", "2026-11-23" },                                        -- gibt durch Mind Flay jetzt den richtigen Anteil
+                                                                                     -- Willenskraft
         { "Vampiric Embrace", "2026-11-16", build = B } },                           -- heilt 10 % statt 20 % des Schattenschadens, dich selbst
                                                                                      -- doppelt (laut Thread allein unverändert)
     MAGE = { { "Arcane Concentration", "2026-11-09" },                               -- Chance auf Zauber und jedes Geschoss verteilt
@@ -873,27 +901,39 @@ P.DRUID = {
           { 2, 1, "Leader of the Pack", "Rudelführer" }, { 2, 2, "Natural Instinct", "Instinkt der Natur" },
           { 2, 4, "Rend and Tear", "Beißen und Reißen" }, { 2, 1, "Shifting Power", "Machtverschiebung" },
       }, DRUID_RESTO_DIP) },
-    { key = "balance-raid", name = { de = "Gleichgewicht – Raid", en = "Balance – raid" }, tree = 1, split = "41/0/10",
+    -- Angepasst am 01.12.2026 nach dem Talent-Hotfix vom 25.11.2026 (Hotfix-Sammelthread, Abschnitt Druide,
+    -- Gleichgewicht): Improved Starfire hat nur noch 2 Ränge (vorher 5; ab 3 Punkten setzt Blizzard die Talente zurück),
+    -- Moonfury ist entfallen (ersetzt durch Dreamstate, das Anregen auf andere verstärkt). Entscheidung des Nutzers vom
+    -- 01.12.2026: „Jetzt nach Hotfix-Text umbauen“ (ROADMAP-Index). Die 8 frei gewordenen Punkte nach dem Rechenmodell
+    -- (Computed.lua, sim-balance, Build 71139): Reflection 3/3 (Wert 7,5) und Heart of the Wild 5/5 (4,0) im Baum
+    -- Wiederherstellung – dieselben, die die berechnete Verteilung nimmt; in Gleichgewicht wären Improved Entangling
+    -- Roots 3/3 (1,13), Overgrowth und Dreamstate (ohne Wert im Modell) schwächer. Vorher 41/0/10 mit Improved Starfire
+    -- 5/5 und Moonfury 5/5. Die Client-Tabellen von 1.60.1.71139 führen den Umbau noch nicht (Build vor dem Hotfix);
+    -- die Quellen zeigen den Stand davor (Vermerk „hotfix“).
+    { key = "balance-raid", name = { de = "Gleichgewicht – Raid", en = "Balance – raid" }, tree = 1, split = "33/0/18",
       grade = "single", purpose = { "raid", "dungeon" }, read = R,
-      sources = { S("IV", "balance-druid-ranged-dps-pve-spec-builds-talents", "2026-11-04", "exact"),
+      sources = { S("IV", "balance-druid-ranged-dps-pve-spec-builds-talents", "2026-11-04", "exact", "hotfix"),
           S("KL", "build-druide-equilibre-wow-forever/", "2026-11-09", "core", "textdate"),
-          S("RB", "druid/", "2026-11-08", "derived") },
+          S("RB", "druid/", "2026-11-08", "derived", "hotfix") },
       talents = {
-          { 1, 5, "Improved Wrath", "Verb. Zorn" }, { 1, 5, "Genesis", "Genesis" }, { 1, 3, "Moonglow", "Mondschein" },
-          { 1, 2, "Improved Moonfire", "Verb. Mondfeuer" }, { 1, 2, "Nature's Majesty", "Erhabenheit der Natur" },
+          { 1, 5, "Improved Wrath", "Verb. Zorn", "Starlight Wrath" }, { 1, 5, "Genesis", "Genesis" },
+          { 1, 3, "Moonglow", "Mondschein" },
+          { 1, 2, "Improved Moonfire", "Verb. Mondfeuer", "Moon and Stars" }, { 1, 2, "Nature's Majesty", "Erhabenheit der Natur" },
           { 1, 2, "Nature's Reach", "Reichweite der Natur" }, { 1, 1, "Nature's Splendor", "Pracht der Natur" },
           { 1, 1, "Insect Swarm", "Insektenschwarm" }, { 1, 5, "Vengeance", "Rache" },
-          { 1, 5, "Improved Starfire", "Verb. Sternenfeuer" }, { 1, 1, "Nature's Grace", "Anmut der Natur" },
-          { 1, 3, "Eclipse", "Finsternis" }, { 1, 5, "Moonfury", "Mondfuror" },
+          { 1, 2, "Improved Starfire", "Verb. Sternenfeuer" }, { 1, 1, "Nature's Grace", "Anmut der Natur" },
+          { 1, 3, "Eclipse", "Finsternis" },
           { 1, 1, "Moonkin Form", "Mondkingestalt", "Moonkingestalt" },
           { 3, 5, "Nature's Focus", "Naturfokus" }, { 3, 5, "Naturalist", "Naturalist" },
+          { 3, 5, "Heart of the Wild", "Herz der Wildnis" }, { 3, 3, "Reflection", "Reflexion" },
       } },
     { key = "resto-healer", name = { de = "Wiederherstellung – Heiler", en = "Restoration – healer" }, tree = 3,
       split = "11/0/40", grade = "checked", purpose = { "healer" }, read = R,
       sources = { S("MOB", "classes/restoration-druid-guide", "2026-11-04", "exact"),
           S("RB", "druid/", "2026-11-08", "core") },
       talents = {
-          { 1, 5, "Genesis", "Genesis" }, { 1, 1, "Moonglow", "Mondschein" }, { 1, 2, "Improved Moonfire", "Verb. Mondfeuer" },
+          { 1, 5, "Genesis", "Genesis" }, { 1, 1, "Moonglow", "Mondschein" },
+          { 1, 2, "Improved Moonfire", "Verb. Mondfeuer", "Moon and Stars" },
           { 1, 2, "Nature's Majesty", "Erhabenheit der Natur" }, { 1, 1, "Nature's Splendor", "Pracht der Natur" },
           { 3, 5, "Nature's Focus", "Naturfokus" }, { 3, 5, "Heart of the Wild", "Herz der Wildnis" },
           { 3, 5, "Naturalist", "Naturalist" }, { 3, 3, "Reflection", "Reflexion" },

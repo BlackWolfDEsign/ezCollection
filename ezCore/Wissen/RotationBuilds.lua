@@ -151,7 +151,10 @@ RotationBuilds.LINKS = {
     DRUID = {
         { rotations = { "balance" }, builds = { "balance-raid" } },
         { rotations = { "balance", "sim-balance" }, builds = { "sim-balance" } },
-        { rotations = { "balance", "sim-balance-pvp" }, builds = { "sim-balance-pvp" } },
+        -- seit Build 71139 (01.12.2026): nach dem Talent-Hotfix vom 25.11. weichen Leveln und Überleben von der
+        -- Grundverteilung ab, PvP nicht mehr (tools/talent_sim.lua, M.TREE_HOTFIXES) – vorher stand hier sim-balance-pvp
+        { rotations = { "balance", "sim-balance-leveling" }, builds = { "sim-balance-leveling" } },
+        { rotations = { "balance", "sim-balance-survival" }, builds = { "sim-balance-survival" } },
         { rotations = { "feral" }, builds = { "feral-cat", "sim-cat", "sim-cat-pvp", "sim-cat-survival" } },
         { rotations = { "feral", "feral_bear" }, builds = { "feral-leveling" } },
         { rotations = { "feral_bear", "feral" }, builds = { "feral-hybrid" } },

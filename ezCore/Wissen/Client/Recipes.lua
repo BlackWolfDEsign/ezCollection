@@ -1,11 +1,11 @@
--- Rezepte der Berufe: Produkt, Zutaten, Lehrgegenstand – laut wago.tools, Produkt wowf, Build 1.60.1.71037 (Client-Tabellen SkillLine, SkillLineAbility, SpellName, SpellEffect, SpellReagents, Item, ItemSparse, ItemXItemEffect, ItemEffect).
--- Erzeugt am 2026-11-24 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Rezepte der Berufe: Produkt, Zutaten, Lehrgegenstand – laut wago.tools, Produkt wowf, Build 1.60.1.71139 (Client-Tabellen SkillLine, SkillLineAbility, SpellName, SpellEffect, SpellReagents, Item, ItemSparse, ItemXItemEffect, ItemEffect).
+-- Erzeugt am 2026-12-01 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: [Rezept-Zauber] = "Linie:Produkt:Anzahl:GegenstandxAnzahl,…:Lehrgegenstand,…" (Produkt 0 = keins, etwa Verzauberungen; ohne Lehrgegenstand: beim Lehrer, bei Quests oder über die Entdeckung – weiß nur der Server)
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.recipeItems = {build="1.60.1.71037",data={
+ns.ClientTables.recipeItems = {build="1.60.1.71139",data={
 [2149]="165:2302:1:2318x2,2320x1:",
 [2152]="165:2304:1:2318x1:",
 [2153]="165:2303:1:2318x4,2320x1:",
@@ -2367,6 +2367,7 @@ ns.ClientTables.recipeItems = {build="1.60.1.71037",data={
 [1293850]="202:274388:200:251291x8,12365x8,7067x1:274390",
 [1294014]="185:267341:1:249796x3,3713x1:274415",
 [1294054]="333:0:1:248822x1,14343x2,16204x12,16202x4:274424",
+[1294289]="165:274490:1:4304x12,8343x2:274491",
 [1295805]="185:274971:1:730x2,12206x1,2692x1:274972",
 [1295834]="185:274976:1:769x2,2678x1:274977",
 [1297120]="197:275604:1:14048x4,14343x1,7082x3,14341x6:275580",
@@ -2525,4 +2526,4 @@ ns.ClientTables.recipeItems = {build="1.60.1.71037",data={
 [1319165]="202:21720:5:15992x1,8170x1:286087",
 [1319313]="185:286152:1:13890x1,3713x1:286153",
 [1328948]="333:0:1:11178x2,11176x8,11175x2,12361x1:289560",
-},date="2026-11-24"}
+},date="2026-12-01"}

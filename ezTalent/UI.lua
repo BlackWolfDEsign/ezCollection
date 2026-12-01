@@ -3678,6 +3678,18 @@ ns.OnReady(function()
         ns.On(event, function() refreshSoon() end)
     end
     ns.Listen("TEMPLATES_CHANGED", function() refreshSoon() end)
+    -- „Werte laut Talenttext“ zählt Teile für eine Gestalt oder Waffenart, solange ihre Bedingung gilt (30.11.2026):
+    -- offenes Seitenteil „Auswirkungen“ neu zeichnen, wenn sich Hände oder Gestalt ändern (Review)
+    local effectsSoon = ns.Throttle(function()
+        for _, host in pairs(UI.hosts) do
+            local panel = host.open == "effects" and host.panels.effects
+            if panel and panel:IsVisible() then ns.Try("UI", panel.Render, panel) end
+        end
+    end, 0.2)
+    ns.On("PLAYER_EQUIPMENT_CHANGED", function(_, slot)
+        if Core.IsSecret(slot) or slot == nil or slot == 16 or slot == 17 or slot == 18 then effectsSoon() end
+    end)
+    ns.On("UPDATE_SHAPESHIFT_FORM", function() effectsSoon() end)
     -- ezCore hat den Stand der Talente neu gelesen (auch nachträglich): „Passende Rotationen“ hängen daran
     Core.Listen("TALENTS_CHANGED", function() refreshSoon() end, ADDON)
     -- Blizzard (oder ezCores „Blizzard-Fenster verschieben“) hat Fenster neu gesetzt: offenes Seitenteil neu prüfen –

@@ -1,11 +1,11 @@
--- Flugpunkte und Strecken (F5) – laut wago.tools, Produkt wowf, Build 1.60.1.71037 (Client-Tabellen TaxiNodes, TaxiPath, TaxiPathNode).
--- Erzeugt am 2026-11-24 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Flugpunkte und Strecken (F5) – laut wago.tools, Produkt wowf, Build 1.60.1.71139 (Client-Tabellen TaxiNodes, TaxiPath, TaxiPathNode).
+-- Erzeugt am 2026-12-01 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: nodes[Flugpunkt] = { Kontinent (Map-ID), x, y (Weltkoordinaten), Allianz 0/1, Horde 0/1 } – nur mit Fraktion und Strecke (ohne Hilfs-, Transport-, veraltete und Quest-Knoten); paths = { { von, nach, Kosten in Kupfer, Länge in Yards entlang der Wegpunkte (fehlt bei den Flügen ins und aus dem Alteractal) } … } – Namen und „bekannt“ nennt der Client im Spiel
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.taxi = {build="1.60.1.71037",data={nodes={
+ns.ClientTables.taxi = {build="1.60.1.71139",data={nodes={
 [2]={0,-8832.8,478.6,1,0},
 [4]={0,-10628.9,1036.7,1,0},
 [5]={0,-9429.1,-2231.4,1,0},
@@ -376,4 +376,4 @@ ns.ClientTables.taxi = {build="1.60.1.71037",data={nodes={
 {3276,5,630,3917},
 {3276,8,630,5193},
 {3276,71,630,3676},
-}},date="2026-11-24"}
+}},date="2026-12-01"}

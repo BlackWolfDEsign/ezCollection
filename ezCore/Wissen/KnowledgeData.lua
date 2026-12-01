@@ -148,9 +148,7 @@ D.ARMOR_PROF = {
     [10] = {},
 }
 
--- Waffen-Unterklassen (Enum.ItemWeaponSubclass): 0 Axt 1H, 1 Axt 2H, 2 Bogen, 3 Schusswaffe,
--- 4 Streitkolben 1H, 5 Streitkolben 2H, 6 Stangenwaffe, 7 Schwert 1H, 8 Schwert 2H, 10 Stab,
--- 13 Faustwaffe, 14 Verschiedenes, 15 Dolch, 16 Wurfwaffe, 18 Armbrust, 19 Zauberstab, 20 Angel.
+-- Waffen-Unterklassen (Enum.ItemWeaponSubclass; Art je Unterklasse: Core.WEAPON_SUBCLASS in Kern/WeaponKinds.lua).
 D.WEAPONS_BY_CLASS = {
     WARRIOR = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 15, 16, 18 },
     PALADIN = { 0, 1, 4, 5, 6, 7, 8 },
@@ -173,6 +171,11 @@ D.STAT_ORDER = {
     "SPELL", "HEAL", "HIT", "CRIT", "SPELLHIT", "SPELLCRIT", "HASTE", "EXPERTISE", "ARMORPEN", "SPELLPEN",
     "MASTERY", "VERSATILITY", "DEFENSE", "DODGE", "PARRY", "BLOCK", "BLOCKVALUE", "ARMOR", "MELEEDPS", "RANGEDDPS",
     "FIRERES", "FROSTRES", "NATURERES", "SHADOWRES", "ARCANERES", "HOLYRES",
+    -- Paket 4 (30.11.2026): sonst fehlten sie still in Merkmalen, Suche und Werteliste (SortedStats; Review)
+    "BONUSARMOR", "FERALAP", "MELEEAP", "HOLYSPELL", "FIRESPELL", "NATURESPELL", "FROSTSPELL", "SHADOWSPELL", "ARCANESPELL",
+    "PHYSDMG", "FIREPEN", "FROSTPEN", "NATUREPEN", "SHADOWPEN", "ARCANEPEN", "ALLRES",
+    -- Paket 8 (30.11.2026): feste Gesundheit und festes Mana (ezGear rechnet sie: 100 ÷ Gesundheit bzw. Manavorrat)
+    "HEALTH", "MANA",
 }
 
 -- Globale Texte, aus denen die lokalisierten Wertenamen gelesen werden (erster gefundener = Anzeige).
@@ -219,6 +222,30 @@ D.ITEM_STAT_KEYS = {
     RESISTANCE1_NAME = "HOLYRES", RESISTANCE2_NAME = "FIRERES", RESISTANCE3_NAME = "NATURERES",
     RESISTANCE4_NAME = "FROSTRES", RESISTANCE5_NAME = "SHADOWRES", RESISTANCE6_NAME = "ARCANERES",
     ITEM_MOD_DAMAGE_PER_SECOND_SHORT = "DPS",
+    -- Paket 4 des Plans „Wirkung auf dich vollständig“ (30.11.2026): Werte, die Gegenstände im Build tragen (Zählung über
+    -- ItemSparse von wago.tools, wowf 1.60.1.71037, Typen laut Enum.BonusStatIndex): Bonusrüstung (315 Teile),
+    -- Zauberschaden je Schule (221), körperlicher Schaden (2), Durchschlag je Schule (4), Zauberwiderstand aller Schulen
+    -- (4); dazu Gestalt- und Nahkampf-Angriffskraft. Namen laut GlobalStrings des Clients (tools/daten/blizzard/texte.lua),
+    -- je mit und ohne _SHORT, soweit der Client beide Namen kennt, solange die Daten-Probe A18 nicht zeigt, welche Form
+    -- GetItemStats liefert (die Formen ohne _SHORT sind Satzvorlagen und taugen nicht als Anzeigename, Knowledge.lua).
+    ITEM_MOD_EXTRA_ARMOR_SHORT = "BONUSARMOR", ITEM_MOD_EXTRA_ARMOR = "BONUSARMOR",
+    ITEM_MOD_HOLY_DAMAGE_DONE_SHORT = "HOLYSPELL", ITEM_MOD_HOLY_DAMAGE_DONE = "HOLYSPELL",
+    ITEM_MOD_FIRE_DAMAGE_DONE_SHORT = "FIRESPELL", ITEM_MOD_FIRE_DAMAGE_DONE = "FIRESPELL",
+    ITEM_MOD_NATURE_DAMAGE_DONE_SHORT = "NATURESPELL", ITEM_MOD_NATURE_DAMAGE_DONE = "NATURESPELL",
+    ITEM_MOD_FROST_DAMAGE_DONE_SHORT = "FROSTSPELL", ITEM_MOD_FROST_DAMAGE_DONE = "FROSTSPELL",
+    ITEM_MOD_SHADOW_DAMAGE_DONE_SHORT = "SHADOWSPELL", ITEM_MOD_SHADOW_DAMAGE_DONE = "SHADOWSPELL",
+    ITEM_MOD_ARCANE_DAMAGE_DONE_SHORT = "ARCANESPELL", ITEM_MOD_ARCANE_DAMAGE_DONE = "ARCANESPELL",
+    ITEM_MOD_PHYSICAL_DAMAGE_DONE_SHORT = "PHYSDMG", ITEM_MOD_PHYSICAL_DAMAGE_DONE = "PHYSDMG",
+    ITEM_MOD_FIRE_PENETRATION = "FIREPEN", ITEM_MOD_FROST_PENETRATION = "FROSTPEN", ITEM_MOD_NATURE_PENETRATION = "NATUREPEN",
+    ITEM_MOD_ARCANE_PENETRATION = "ARCANEPEN", ITEM_MOD_FERAL_ATTACK_POWER = "FERALAP",
+    ITEM_MOD_FIRE_PENETRATION_SHORT = "FIREPEN", ITEM_MOD_FROST_PENETRATION_SHORT = "FROSTPEN",
+    ITEM_MOD_NATURE_PENETRATION_SHORT = "NATUREPEN",   -- Heilig-Durchschlag kennt der Client nicht (texte.lua)
+    ITEM_MOD_SHADOW_PENETRATION_SHORT = "SHADOWPEN", ITEM_MOD_ARCANE_PENETRATION_SHORT = "ARCANEPEN",
+    ITEM_MOD_SPELL_RESISTANCE_ALL_SCHOOLS_SHORT = "ALLRES",
+    ITEM_MOD_FERAL_ATTACK_POWER_SHORT = "FERALAP", ITEM_MOD_MELEE_ATTACK_POWER_SHORT = "MELEEAP",
+    -- Paket 8 (30.11.2026): feste Gesundheit (Enum.BonusStatIndex 1, im Build an einem Teil) und festes Mana; Namen laut
+    -- GlobalStrings des Clients (tools/daten/blizzard/texte.lua), mit und ohne _SHORT wie oben
+    ITEM_MOD_HEALTH_SHORT = "HEALTH", ITEM_MOD_HEALTH = "HEALTH", ITEM_MOD_MANA_SHORT = "MANA", ITEM_MOD_MANA = "MANA",
 }
 
 -- Distanzplätze: Waffenschaden zählt dort als RANGEDDPS
@@ -243,6 +270,13 @@ D.STAT_NAMES = {
         MELEEDPS = "Schaden pro Sekunde", RANGEDDPS = "Distanzschaden pro Sekunde",
         HOLYRES = "Heiligwiderstand", FIRERES = "Feuerwiderstand", NATURERES = "Naturwiderstand",
         FROSTRES = "Frostwiderstand", SHADOWRES = "Schattenwiderstand", ARCANERES = "Arkanwiderstand",
+        BONUSARMOR = "Bonusrüstung", HOLYSPELL = "Heiligzauberschaden", FIRESPELL = "Feuerzauberschaden",
+        NATURESPELL = "Naturzauberschaden", FROSTSPELL = "Frostzauberschaden", SHADOWSPELL = "Schattenzauberschaden",
+        ARCANESPELL = "Arkanzauberschaden", PHYSDMG = "Körperlicher Schaden", FIREPEN = "Feuerdurchschlag",
+        FROSTPEN = "Frostdurchschlag", NATUREPEN = "Naturdurchschlag",
+        SHADOWPEN = "Schattendurchschlag", ARCANEPEN = "Arkandurchschlag", ALLRES = "Widerstand gegen alle Schulen",
+        FERALAP = "Angriffskraft in Tiergestalt", MELEEAP = "Nahkampfangriffskraft",
+        HEALTH = "Gesundheit", MANA = "Mana",
     },
     en = {
         STAMINA = "Stamina", STRENGTH = "Strength", AGILITY = "Agility", INTELLECT = "Intellect",
@@ -256,6 +290,13 @@ D.STAT_NAMES = {
         MELEEDPS = "Damage per Second", RANGEDDPS = "Ranged Damage per Second",
         HOLYRES = "Holy Resistance", FIRERES = "Fire Resistance", NATURERES = "Nature Resistance",
         FROSTRES = "Frost Resistance", SHADOWRES = "Shadow Resistance", ARCANERES = "Arcane Resistance",
+        BONUSARMOR = "Bonus Armor", HOLYSPELL = "Holy Spell Damage", FIRESPELL = "Fire Spell Damage",
+        NATURESPELL = "Nature Spell Damage", FROSTSPELL = "Frost Spell Damage", SHADOWSPELL = "Shadow Spell Damage",
+        ARCANESPELL = "Arcane Spell Damage", PHYSDMG = "Physical Damage", FIREPEN = "Fire Penetration",
+        FROSTPEN = "Frost Penetration", NATUREPEN = "Nature Penetration",
+        SHADOWPEN = "Shadow Penetration", ARCANEPEN = "Arcane Penetration", ALLRES = "Resistance to All Schools",
+        FERALAP = "Attack Power in Feral Form", MELEEAP = "Melee Attack Power",
+        HEALTH = "Health", MANA = "Mana",
     },
 }
 
@@ -280,6 +321,10 @@ D.STAT_CLASSES = {
     SPELLHIT = Set("MAGE", "WARLOCK", "PRIEST", "SHAMAN", "DRUID"),
     SPELLCRIT = Set("MAGE", "WARLOCK", "PRIEST", "SHAMAN", "DRUID"),
     DEFENSE = Set("WARRIOR", "PALADIN", "DRUID"),
+    -- Paket 4 (30.11.2026, Review): Zauberschaden je Schule wie SPELL, Tiergestalt nur Druide
+    HOLYSPELL = Set("PRIEST", "PALADIN"), FIRESPELL = Set("MAGE", "WARLOCK", "SHAMAN"),
+    NATURESPELL = Set("SHAMAN", "DRUID"), FROSTSPELL = Set("MAGE", "SHAMAN"), SHADOWSPELL = Set("PRIEST", "WARLOCK"),
+    ARCANESPELL = Set("MAGE", "DRUID"), FERALAP = Set("DRUID"),
 }
 
 ---------------------------------------------------------------------------

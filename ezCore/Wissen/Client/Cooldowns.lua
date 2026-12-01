@@ -1,11 +1,11 @@
--- Abklingzeiten der Zauber (Rückfall, wenn der Client sie nicht nennt) – laut wago.tools, Produkt wowf, Build 1.60.1.71037 (Client-Tabellen SpellCooldowns).
--- Erzeugt am 2026-11-24 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Abklingzeiten der Zauber (Rückfall, wenn der Client sie nicht nennt) – laut wago.tools, Produkt wowf, Build 1.60.1.71139 (Client-Tabellen SpellCooldowns).
+-- Erzeugt am 2026-12-01 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: [Zauber] = Abklingzeit in ms (die größere von RecoveryTime und CategoryRecoveryTime), nur länger als die globale Abklingzeit – Talente, die sie verkürzen, nicht eingerechnet; im Spiel gilt zuerst GetSpellBaseCooldown bzw. die offen gelesene Dauer
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.cooldowns = {build="1.60.1.71037",data={
+ns.ClientTables.cooldowns = {build="1.60.1.71139",data={
 [17]=4000,
 [72]=12000,
 [100]=15000,
@@ -968,4 +968,4 @@ ns.ClientTables.cooldowns = {build="1.60.1.71037",data={
 [1329283]=10000,
 [1329549]=10000,
 [1329555]=15000,
-},date="2026-11-24"}
+},date="2026-12-01"}

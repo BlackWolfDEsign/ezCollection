@@ -23,6 +23,10 @@ local Core = ezCore
         Darunter (Schalter tooltipEffect, 25.11.2026) „Für dich: Gesundheit −4,6 %, erlittener Schaden je Kampf −4,7 %, …“ – was
         der Tausch beim Spieler ausmacht, aus Werten des Clients; mit Umschalt auch, wie viel das Teil allein ausmacht. Seit dem
         29.11.2026 ist die Prozentzahl die gewichtete Summe dieser Zeile (Value.lua); mit Umschalt steht die Gewichtung darunter.
+        Seit Paket 10 (30.11.2026) darunter „Setbonus: Name (3) kommt dazu“ und „Verzauberung geht verloren: …“ bzw.
+        „Verzauberung kommt mit: …“ (Score.ExtrasText) – auch ohne die Zeile „Für dich“, denn sie stecken in der Zahl.
+        Seit Paket 11 (01.12.2026) „Waffenfertigkeit Schwerter 1/110: bis geübt etwa 22,8 Prozentpunkte mehr Fehlschläge“ –
+        die Zahl rechnet mit geübter Fertigkeit (Nutzer: „Geübt zählen (Empfohlen)“).
       * Zeile „Für Twinks: ↑ Mira +18 %“ (Alts.lua, Schalter tooltipAlts; Nutzer am 24.11.2026): wem ein Gegenstand, den du
         weitergeben kannst, etwas bringt. Diese Namen fehlen dann in der Zeile „Twinks“ des Item-Wissens (wer ihn tragen
         kann). Laden die Daten seiner Ausrüstung noch, zeichnet der Tooltip neu, sobald sie da sind.
@@ -208,6 +212,22 @@ Core.Tooltip.AddItemSection("ezGear.upgrade", 25, function(tooltip, _, data)
             if trade then Add(trade, GREY, true) end
             local effect = WEIGHTED[kind] and ns.Enabled("tooltipEffect") and ns.Score.EffectText(link, info)
             if effect then Add(effect, GREY, true) end
+            -- Gegenstandswirkungen (Paket 10): Setstufen, die an- bzw. ausgehen, und die Verzauberung, die verloren geht bzw.
+            -- mitkommt (Entscheidung „Mitzählen, mit Hinweis“) – sie stecken in der Zahl, darum auch ohne „Für dich“
+            if WEIGHTED[kind] then
+                local set, lost, gained, skill = ns.Score.ExtrasText(info)
+                if set then Add(set, GREY, true) end
+                if lost then Add(lost, GREY, true) end
+                if gained then Add(gained, GREY, true) end
+                -- Waffenfertigkeit der neuen Waffe noch nicht geübt (Paket 11): nicht in der Zahl, nur als Hinweis
+                if skill then Add(skill, GREY, true) end
+            end
+            -- was der Tausch ändert und nicht in die Zahl eingeht (Paket 8: nichts fällt still weg); „Ohne Wirkung“ mit
+            -- Grund steht in der Umschalt-Zeile. Beides erklärt die Zeile „Für dich“ und folgt ihrem Schalter (ab Werk an;
+            -- Review Paket 8: ohne sie stünde „Nicht bewertet“ ohne Bezug da)
+            local unrated, zero
+            if WEIGHTED[kind] and ns.Enabled("tooltipEffect") then unrated, zero = ns.Score.UnratedText(link, info) end
+            if unrated then Add(unrated, GREY, true) end
             if WEIGHTED[kind] then
                 Watch(tooltip)
                 weightedShown[tooltip] = true
@@ -217,6 +237,7 @@ Core.Tooltip.AddItemSection("ezGear.upgrade", 25, function(tooltip, _, data)
                 -- Gewichtung, Leveln, Grundlage und Annahmen der Wirkung auf dich (Value.lua)
                 local own = source and ns.Score.EffectSourceText(info)
                 if own then Add(own, GREY, true) end
+                if source and zero then Add(zero, GREY, true) end
                 if source then Add(source, GREY, true) end
                 local way = Tip.WaySourceLine(link)
                 if way then Add(way, GREY, true) end

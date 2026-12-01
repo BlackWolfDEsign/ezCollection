@@ -1,11 +1,11 @@
--- Waffen- und Rüstungsfertigkeiten je Klasse – laut wago.tools, Produkt wowf, Build 1.60.1.71037 (Client-Tabellen SkillLine, SkillLineAbility, SkillRaceClassInfo, SpellEquippedItems, SpellMisc).
--- Erzeugt am 2026-11-24 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Waffen- und Rüstungsfertigkeiten je Klasse – laut wago.tools, Produkt wowf, Build 1.60.1.71139 (Client-Tabellen SkillLine, SkillLineAbility, SkillRaceClassInfo, SpellEquippedItems, SpellMisc).
+-- Erzeugt am 2026-12-01 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: [Fertigkeitslinie] = { Zauber der Fertigkeit (passiv, kommt mit der Linie), Kategorie (6 Waffe, 8 Rüstung), Gegenstandsklasse (2 Waffe, 4 Rüstung), Unterklassen-Maske (Bit = Enum.ItemWeaponSubclass bzw. Enum.ItemArmorSubclass), { { Klassenmaske (Bit = Klassen-ID − 1), Volksmaske Bit 0–31, Volksmaske Bit 32–63 (Bit = ChrRaces.PlayableRaceBit; −1 oder 0 = alle), Availability (1 = von Anfang an, 0 = lernbar), Mindeststufe (0 = keine), Flags (0x100: nicht beim Lehrer – zählt als nie) } … } } – ohne Waffen-Linien, die jede Klasse von Anfang an hat (Verteidigung, Unbewaffnet); wo man lernt (Waffenmeister, Klassenlehrer), führt nur der Server; classIds[Klasse] = Klassen-ID (ChrClasses). Die Regeln liest ezCore.Proficiency (Wissen/Proficiency.lua)
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.proficiencies = {build="1.60.1.71037",classIds={
+ns.ClientTables.proficiencies = {build="1.60.1.71139",classIds={
 DRUID=11,
 HUNTER=3,
 MAGE=8,
@@ -46,4 +46,4 @@ WARRIOR=1,
 [415]={9078,8,4,2,{{1503,-1,-1,1,0,128}}},
 [433]={9116,8,4,64,{{67,-1,-1,1,0,128}}},
 [473]={15590,6,2,8192,{{1101,-1,-1,0,0,130}}},
-},date="2026-11-24"}
+},date="2026-12-01"}

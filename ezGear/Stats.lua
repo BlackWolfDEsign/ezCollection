@@ -9,7 +9,8 @@ local Core = ezCore
 
     Schlüssel: STAMINA STRENGTH AGILITY INTELLECT SPIRIT MP5 HP5 AP RAP SPELL HEAL HIT CRIT SPELLHIT SPELLCRIT HASTE
     EXPERTISE ARMORPEN SPELLPEN MASTERY VERSATILITY DEFENSE DODGE PARRY BLOCK BLOCKVALUE ARMOR MELEEDPS RANGEDDPS
-    und die Widerstände (…RES). Waffenschaden zählt getrennt als Nahkampf (MELEEDPS) oder Distanz (RANGEDDPS), wie bei
+    und die Widerstände (…RES), seit dem 30.11.2026 auch Bonusrüstung, Zauberschaden und Durchschlag je Schule,
+    Nahkampf- und Tiergestalt-Angriffskraft, körperlicher Schaden, feste Gesundheit und festes Mana (Stats.ORDER). Waffenschaden zählt getrennt als Nahkampf (MELEEDPS) oder Distanz (RANGEDDPS), wie bei
     Pawn – das entscheidet ezCore nach dem Platz.
 ]]
 
@@ -22,6 +23,9 @@ Stats.ORDER = {
     "SPELLHIT", "SPELLCRIT", "HASTE", "EXPERTISE", "ARMORPEN", "SPELLPEN", "MASTERY", "VERSATILITY", "MP5", "HP5",
     "DEFENSE", "DODGE", "PARRY", "BLOCK", "BLOCKVALUE", "ARMOR", "MELEEDPS", "RANGEDDPS",
     "FIRERES", "FROSTRES", "NATURERES", "SHADOWRES", "ARCANERES", "HOLYRES",
+    -- Werte aus Paket 4 und 8 des Plans „Wirkung auf dich vollständig“ (30.11.2026), Namen aus ezCores Item-Wissen
+    "ALLRES", "BONUSARMOR", "MELEEAP", "FERALAP", "HOLYSPELL", "FIRESPELL", "NATURESPELL", "FROSTSPELL", "SHADOWSPELL",
+    "ARCANESPELL", "PHYSDMG", "FIREPEN", "FROSTPEN", "NATUREPEN", "SHADOWPEN", "ARCANEPEN", "HEALTH", "MANA",
 }
 
 local function Knowledge(link)
@@ -58,7 +62,50 @@ function Stats.Read(link)
             if value and value ~= 0 then out[key] = value end
         end
     end
+    -- Anlegen-Effekte, die das Spiel nicht als Wert nennt (Paket 10): Chancen zählen mit (Stats.EquipEffects)
+    for key, value in pairs((Stats.EquipEffects(link, facts))) do out[key] = (out[key] or 0) + value end
     return out, facts
+end
+
+-- Schlüssel der Wirkungen für Chancen in Prozentpunkten → Gegenstandswert (Paket 10): eine Stelle in ezCore
+-- (Core.ItemEffects.CHANCE_KEYS, Leitlinie 2)
+Stats.CHANCE_KEYS = Core.ItemEffects and Core.ItemEffects.CHANCE_KEYS or {}
+
+--[[
+    Stats.EquipEffects(link, facts?) → added, unreadable, name, covered, skills: Anlegen-Effekte, die GetItemStats nicht als Wert nennt
+    (Knowledge facts.equipEffects: der Rest der Anlegen-Zauber aus den Client-Tabellen, Paket 5 des Plans „Wirkung auf dich
+    vollständig“). added = { [Schlüssel] = Prozentpunkte } für Chancen (Stats.CHANCE_KEYS) – nur, wenn das Spiel denselben
+    Wert nicht schon nennt (sonst zählte er doppelt; Annahme EQUIP_EFFECT bis zur Probe A18); unreadable = { Wirkung … }
+    (Prozente auf andere Werte, einzelne Schulen …) für „Nicht bewertet“; name = Name des Gegenstands; covered = Zahl der
+    Chancen, die nicht zählen, weil das Spiel denselben Wert schon nennt (Annahme EQUIP_EFFECT: derselbe Effekt; Review
+    Paket 10 – nicht still weg). Fünfte Rückgabe seit Paket 11 (01.12.2026): skills = { [Fertigkeitslinie] = N } aus
+    „+N <Waffenart>“ (Schlüssel weaponSkill) – Score.SkillExtras rechnet sie je Hand in Fehlchance um, sie stehen nicht in
+    unreadable.
+]]
+function Stats.EquipEffects(link, facts)
+    local added, unreadable, covered, skills = {}, {}, 0, {}
+    facts = facts or (type(link) == "string" and not ns.IsSecret(link) and Knowledge(link)) or nil
+    if type(facts) ~= "table" or type(facts.equipEffects) ~= "table" then return added, unreadable, nil, 0, skills end
+    local game = type(facts.stats) == "table" and facts.stats or {}
+    for _, e in ipairs(facts.equipEffects) do
+        local key = type(e) == "table" and not e.school and Stats.CHANCE_KEYS[e.key] or nil
+        local value = key and ns.Num(e.value)
+        -- „+N <Waffenart>“ (Paket 11): Score.Extras rechnet es je Hand in Fehlchance um
+        local line = type(e) == "table" and e.key == "weaponSkill" and ns.Num(e.skill) or nil
+        if line then
+            skills[line] = (skills[line] or 0) + (ns.Num(e.value) or 0)
+        elseif value then
+            if value ~= 0 and game[key] == nil then
+                added[key] = (added[key] or 0) + value
+            elseif value ~= 0 then
+                covered = covered + 1
+            end
+        elseif type(e) == "table" then
+            unreadable[#unreadable + 1] = e
+        end
+    end
+    local name = type(facts.name) == "string" and facts.name or nil
+    return added, unreadable, name, covered, skills
 end
 
 -- Händlerpreis (Kupfer je Stück): ezCore.VendorPrice (Item-Wissen, sonst Client)

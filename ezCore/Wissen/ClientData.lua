@@ -75,6 +75,25 @@ local Core = ezCore
       Erwartungswerte (25.11.2026, Paket ezgear/bewertung): ClientData.Expected(stufe) → { level, armor (Rüstungskonstante K:
               erlittener Nahkampfschaden × K / (K + Rüstung)), health (erwartete Gesundheit eines Spielers) } oder nil; unter
               1 gilt Stufe 1, über der höchsten die höchste
+          30.11.2026 (Plan „Wirkung auf dich vollständig“, Paket 3): bis Stufe 63 (Gegner im Schlachtzug bis drei Stufen über
+              der Höchststufe), dazu creatureHealth, creatureDps (Schaden je Sekunde der automatischen Angriffe),
+              creatureArmor (Werte eines Gegners dieser Stufe) und hpPerSta (Gesundheit je Ausdauer laut Spieltabelle
+              hppersta; der Vergleich mit UnitHPPerStamina zeigt, ob der Client einen Gesundheits-Modifikator schon einrechnet)
+              – fehlt ein Feld in der Tabelle, fehlt es in der Antwort
+      Völker (30.11.2026, Paket 3): ClientData.RaceSpells(volk) → { { spell, classMask (Bit = Klassen-ID minus 1, 0 = alle),
+              effects = { { key, percent, value, power } }, other = { { aura, value, misc } } } … } nach Zauber-ID – die
+              passiven Volkszauber und ihre dauerhaften Wirkungen; nil ohne Tabelle, leer für ein Volk ohne. Leser mit
+              Klassen- und Zauberbuch-Abgleich: ezCore.RaceEffects (Charakter/RaceEffects.lua)
+      Gegenstandseffekte und Setboni (30.11.2026, Paket 5; Tabelle itemEffects):
+          ClientData.ItemEffects(gegenstand) → { { kind ("equip", "use", "hit"), spell, cd (Sekunden), charges, effect = Zauber
+              } … } – leer für ein Teil ohne Effekte (oder eines, das der Build nicht kennt), nil ohne Tabelle
+          ClientData.ItemSpell(zauber) → { spell, effects = { { key, percent, value, power, school, skill } }, other = { { aura,
+              value, misc } }, direct = { { effect, value, school } }, duration (Sekunden, -1 bis zum Abbrechen), rate = {
+              chance, ppm, mask, icd } (nur Procs und Treffer-Effekte), triggers = { Zauber … }, foreign = { { aura, value,
+              misc, target } } (Auren auf den Gegner oder den Begleiter) } | nil
+          ClientData.ItemSet(set) → { set, items = { Gegenstand … }, bonuses = { { threshold, spell, effect = Zauber } … } } |
+              nil;  ClientData.ItemSetOf(gegenstand) → Set | nil
+          Leser mit Rechnung: ezCore.ItemEffects (Wissen/ItemEffects.lua), ezCore.ItemSets (Wissen/ItemSets.lua)
       F6  ClientData.ITEM_RUNTIME_FIELDS: die Felder der Entdecker-Datenbank, die C_Item zur Laufzeit liefert (DB.Client) –
           darum werden Gegenstände nicht ausgeliefert (docs/wago-tools.md, Abschnitt 7)
 ]]
@@ -95,7 +114,7 @@ ClientData.L = L
 
 ClientData.KEYS = { "recipes", "classSpells", "locks", "taxi", "reagents", "categories", "consumables", "enchants",
     "spellKinds", "periodic", "direct", "proficiencies", "spellBooks", "petBooks", "recipeItems",
-    "areas", "expected" }   -- spellKinds seit Welle 27 (Paket kern/ausgeloeste-zauber;
+    "areas", "expected", "raceSpells", "itemEffects" }   -- spellKinds seit Welle 27 (Paket kern/ausgeloeste-zauber;
                                  -- Leser ezCore.SpellKinds), periodic seit 22.11.2026 (Restschaden; Leser ezCore.Periodic),
                                  -- direct seit 23.11.2026 (Werte abwägen; Leser ezCore.SpellValue), proficiencies seit
                                  -- 23.11.2026 (Waffen- und Rüstungsfertigkeiten; Leser ezCore.Proficiency), spellBooks
@@ -665,5 +684,114 @@ function ClientData.Expected(level)
     if type(armor) ~= "table" or type(health) ~= "table" or #armor == 0 then return nil end
     level = math.max(1, math.min(math.floor(level), #armor))
     if not (Num(armor[level]) and Num(health[level])) then return nil end
-    return { level = level, armor = armor[level], health = health[level] }
+    local out = { level = level, armor = armor[level], health = health[level] }
+    for _, key in ipairs({ "creatureHealth", "creatureDps", "creatureArmor" }) do
+        local list = data[key]
+        if type(list) == "table" then out[key] = Num(list[level]) end
+    end
+    -- Gesundheit je Ausdauer führt die Spieltabelle nur bis zur Höchststufe: darüber gilt die höchste
+    local hp = data.hpPerSta
+    if type(hp) == "table" and #hp > 0 then out.hpPerSta = Num(hp[math.min(level, #hp)]) end
+    return out
+end
+
+function ClientData.RaceSpells(race)
+    local data = ClientData.Table("raceSpells")
+    if type(data) ~= "table" or type(data.races) ~= "table" or type(data.spells) ~= "table" then return nil end
+    race = Id(race)
+    local out = {}
+    for _, spell in ipairs(race and data.races[race] or {}) do
+        local e = data.spells[spell]
+        if type(e) == "table" then
+            local entry = { spell = spell, classMask = Num(e.classMask) or 0, effects = {}, other = {} }
+            for _, x in ipairs(e.effects or {}) do
+                entry.effects[#entry.effects + 1] = { key = x.key, percent = x.percent, value = x.value, power = x.power }
+            end
+            for _, x in ipairs(e.other or {}) do
+                entry.other[#entry.other + 1] = { aura = x.aura, value = x.value, misc = x.misc }
+            end
+            out[#out + 1] = entry
+        end
+    end
+    table.sort(out, function(a, b) return a.spell < b.spell end)
+    return out
+end
+
+-- Gegenstandseffekte und Setboni (30.11.2026, Paket 5): ein Zauber der Tabelle itemEffects als Kopie (Aufrufer dürfen sie
+-- ändern) » { spell, effects, other, direct, duration, rate, triggers } | nil
+local function ItemSpellEntry(data, spell)
+    local e = spell and type(data.spells) == "table" and data.spells[spell]
+    if type(e) ~= "table" then return nil end
+    local out = { spell = spell, effects = {}, other = {}, direct = {}, triggers = {}, duration = Num(e.duration) }
+    for _, x in ipairs(e.effects or {}) do
+        -- skill: Fertigkeitslinie bei weaponSkill („+N <Waffenart>“, Paket 11; ohne sie meldete ezGear den Eintrag als
+        -- „Nicht bewertet“ – gefunden bei der Prüfung der Leser am 01.12.2026)
+        out.effects[#out.effects + 1] = { key = x.key, percent = x.percent, value = x.value, power = x.power, school = x.school,
+            skill = x.skill }
+    end
+    for _, x in ipairs(e.other or {}) do out.other[#out.other + 1] = { aura = x.aura, value = x.value, misc = x.misc } end
+    for _, x in ipairs(e.direct or {}) do
+        out.direct[#out.direct + 1] = { effect = x.effect, value = x.value, school = x.school }
+    end
+    if type(e.rate) == "table" then
+        out.rate = { chance = Num(e.rate.chance) or 0, ppm = Num(e.rate.ppm), mask = Num(e.rate.mask) or 0,
+            icd = Num(e.rate.icd) or 0 }
+    end
+    for _, id in ipairs(e.triggers or {}) do out.triggers[#out.triggers + 1] = id end
+    -- Auren auf den Gegner oder den Begleiter (Review Paket 5): nie eigene Werte
+    out.foreign = {}
+    for _, x in ipairs(e.foreign or {}) do
+        out.foreign[#out.foreign + 1] = { aura = x.aura, value = x.value, misc = x.misc, target = x.target }
+    end
+    return out
+end
+
+function ClientData.ItemSpell(spell)
+    local data = ClientData.Table("itemEffects")
+    return type(data) == "table" and ItemSpellEntry(data, Id(spell)) or nil
+end
+
+function ClientData.ItemEffects(item)
+    local data = ClientData.Table("itemEffects")
+    if type(data) ~= "table" or type(data.items) ~= "table" then return nil end
+    item = Id(item)
+    local out = {}
+    for _, e in ipairs(item and data.items[item] or {}) do
+        if type(e) == "table" and e.kind and Num(e.spell) then
+            out[#out + 1] = { kind = e.kind, spell = e.spell, cd = Num(e.cd), charges = Num(e.charges),
+                effect = ItemSpellEntry(data, e.spell) }
+        end
+    end
+    return out
+end
+
+function ClientData.ItemSet(set)
+    local data = ClientData.Table("itemEffects")
+    if type(data) ~= "table" or type(data.sets) ~= "table" then return nil end
+    set = Id(set)
+    local s = set and data.sets[set]
+    if type(s) ~= "table" then return nil end
+    local out = { set = set, items = {}, bonuses = {} }
+    for _, id in ipairs(s.items or {}) do out.items[#out.items + 1] = id end
+    for _, b in ipairs(s.bonuses or {}) do
+        if type(b) == "table" and Num(b.threshold) and Num(b.spell) then
+            out.bonuses[#out.bonuses + 1] = { threshold = b.threshold, spell = b.spell, effect = ItemSpellEntry(data, b.spell) }
+        end
+    end
+    return out
+end
+
+-- Set eines Teils über die Teilelisten der Sets (einmal je Tabelle umgekehrt aufgebaut)
+local setIndex, setIndexOf
+function ClientData.ItemSetOf(item)
+    local data = ClientData.Table("itemEffects")
+    if type(data) ~= "table" or type(data.sets) ~= "table" then return nil end
+    if setIndexOf ~= data then
+        setIndex, setIndexOf = {}, data
+        for set, s in pairs(data.sets) do
+            for _, id in ipairs(type(s) == "table" and s.items or {}) do setIndex[id] = set end
+        end
+    end
+    item = Id(item)
+    return item and setIndex[item] or nil
 end

@@ -3,6 +3,50 @@
 Written by hand before every release; it describes what each module can do, not every commit. English first, German below each entry.
 Von Hand vor jeder Veröffentlichung gepflegt; beschreibt, was jedes Modul kann, nicht jeden Commit. Englisch zuerst, Deutsch darunter.
 
+## v1.3.0
+
+Update for WoW Forever: ezGear's rating now covers every stat, item effects and the talents you have learned, ezTalent reads talent texts completely, and all game data follow the current WoW Forever build 1.60.1.71139, including the talent hotfix of November 25. Please restart the game completely after updating – this version brings new files, `/reload` is not enough. Much of it has not been tested in the game yet – please report errors with the copyable error list (Esc » Options » AddOns » ezCollection » Advanced) in the comments or as a GitHub issue.
+Update für WoW Forever: ezGears Bewertung umfasst jetzt jeden Wert, Gegenstandswirkungen und die Talente, die du gelernt hast, ezTalent liest Talenttexte vollständig, und alle Spieldaten folgen dem aktuellen Build 1.60.1.71139 von WoW Forever samt Talent-Hotfix vom 25. November. Nach dem Update das Spiel bitte ganz neu starten – diese Fassung bringt neue Dateien, `/reload` genügt nicht. Vieles ist im Spiel noch ungetestet – Fehler bitte mit der Fehlerliste zum Kopieren (Esc » Optionen » AddOns » ezCollection » Erweitert) in den Kommentaren oder als GitHub-Issue melden.
+
+### ezGear
+
+- Your learned talents count (with ezTalent): percentages on stats and talents that turn one stat into another (spell power, healing, armor or attack power from a share of a stat) come from the talents you actually have; the build from ezTalent is only the fallback. With Shift, the line below the comparison names them.
+- Deine gelernten Talente zählen (mit ezTalent): Prozente auf Werte und Talente, die einen Wert in einen anderen umrechnen (Zaubermacht, Heilung, Rüstung oder Angriffskraft aus einem Teil eines Werts), kommen aus den Talenten, die du wirklich hast; die Verteilung aus ezTalent ist nur noch der Rückfall. Mit Umschalt nennt die Zeile unter dem Vergleich sie.
+- Every stat counts in the effect on you: resistances, expertise, spell penetration, health regeneration and spirit while leveling, spell damage per school, health and mana in percent, your race, your pet's share of the damage and critical healing on its own. The enemy level follows your play style (raid +3, dungeon +1, leveling your own level). What cannot be rated is listed in gray as “Not rated: …” with the reason; with Shift, “No effect: …” names stats that do nothing for you right now (for example hit above the cap). Alts keep their old rating until you log in with them again.
+- Jeder Wert zählt in der Wirkung auf dich: Widerstände, Waffenkunde, Zauberdurchschlag, Gesundheitsregeneration und Willenskraft beim Leveln, Zauberschaden je Schule, Gesundheit und Mana in Prozent, dein Volk, der Anteil deines Begleiters am Schaden und kritische Heilung für sich. Die Stufe der Gegner folgt deiner Spielweise (Schlachtzug +3, Dungeon +1, Leveln deine eigene). Was sich nicht bewerten lässt, steht grau als „Nicht bewertet: …“ mit Grund; mit Umschalt nennt „Ohne Wirkung: …“ Werte, die dir gerade nichts bringen (etwa Treffer über der Obergrenze). Twinks behalten ihre alte Bewertung, bis du dich wieder mit ihnen anmeldest.
+- Exact instead of linear: hit, spell hit, expertise, armor, block value and crit follow their curves, so hit above the cap no longer counts. With two weapons, white and yellow hits have their own caps, and the second weapon of a pair is chosen by what it adds in the off hand.
+- Genau statt linear: Treffer, Zaubertreffer, Waffenkunde, Rüstung, Blockwert und Krit folgen ihren Kurven, Treffer über der Obergrenze zählt also nicht mehr. Mit zwei Waffen haben weiße und gelbe Schläge eigene Obergrenzen, und die zweite Waffe eines Paars wird danach gewählt, was sie in der Schildhand bringt.
+- Item effects: set bonuses that switch on or off (“Set bonus: …”), the enchantment you would lose (“Enchantment is lost: …”), “Use:” effects and procs averaged over a fight (with the rate from the game where it has one), equip chances and weapon-type talents.
+- Gegenstandswirkungen: Setboni, die an- oder ausgehen („Setbonus: …“), die Verzauberung, die verloren ginge („Verzauberung geht verloren: …“), „Benutzen:“-Effekte und Auslöser über einen Kampf gemittelt (mit der Rate des Spiels, wo es eine kennt), Anlegen-Chancen und Waffenart-Talente.
+- Fixed: hit counted as zero on WoW Forever. Weapon skill and the hit cap now follow Blizzard's values for WoW Forever, and a weapon whose skill is still low counts as fully trained and gets a line with the extra misses until then.
+- Behoben: Treffer zählte auf WoW Forever null. Waffenfertigkeit und Trefferobergrenze folgen jetzt Blizzards Werten für WoW Forever, und eine Waffe, deren Fertigkeit noch niedrig ist, zählt als geübt und bekommt eine Zeile mit den zusätzlichen Fehlschlägen bis dahin.
+
+### ezTalent
+
+- Talent texts are read part by part: parts that apply only in a form, a stance or with a weapon type count in “Now” while that holds, defense counts as a stat, and critical damage is read per kind (physical, spells, healing).
+- Talenttexte werden Teil für Teil gelesen: Teile, die nur in einer Gestalt, einer Haltung oder mit einer Waffenart gelten, zählen in „Jetzt“, solange das zutrifft; Verteidigung zählt als Wert, und kritischer Schaden wird je Art gelesen (körperlich, Zauber, Heilung).
+- Computed builds rate talents that turn one stat into another through the values of the play style, count critical healing on its own and are recalculated for build 1.60.1.71139.
+- Berechnete Verteilungen bewerten Talente, die einen Wert in einen anderen umrechnen, über die Werte der Spielweise, zählen kritische Heilung für sich und sind für Build 1.60.1.71139 neu berechnet.
+- The talent hotfix of November 25 for Balance druids is included: the preset “Balance – raid” now spends 33/0/18 (Improved Starfire 2/2, without Moonfury), the computed Balance builds follow the new tree – with new computed builds for leveling (35/0/16) and survival, while the computed Balance PvP build is gone because it now equals the base build –, and the tooltips of the presets name the hotfixes up to November 25.
+- Der Talent-Hotfix vom 25. November für Gleichgewichts-Druiden ist eingearbeitet: Die Vorauswahl „Gleichgewicht – Raid“ verteilt jetzt 33/0/18 (Verbessertes Sternenfeuer 2/2, ohne Mondfuror), die berechneten Gleichgewichts-Verteilungen folgen dem neuen Baum – mit neuen berechneten Verteilungen für Leveln (35/0/16) und Überleben, während die berechnete Gleichgewichts-Verteilung für PvP entfällt, weil sie jetzt der Grundverteilung gleicht –, und die Tooltips der Vorauswahlen nennen die Hotfixes bis zum 25. November.
+
+### ezCombat
+
+- New computed Balance rotations for leveling and survival; the computed Balance PvP rotation is gone. If you had picked it, the rotation goes back to “By talent tree”.
+- Neue berechnete Gleichgewichts-Rotationen für Leveln und Überleben; die berechnete Gleichgewichts-Rotation für PvP entfällt. Wer sie gewählt hatte, landet wieder bei „Nach Talentbaum“.
+
+### ezMacro
+
+- The list of spells that cannot be cast on yourself is checked against build 1.60.1.71139; the tooltip names that build.
+- Die Liste der Zauber, die nicht auf dich selbst gehen, ist gegen Build 1.60.1.71139 geprüft; der Tooltip nennt diesen Build.
+
+### ezCore
+
+- Item knowledge for all modules: set bonuses and item effects (equip, use, procs) from the game's own tables, enchantment values from the item itself, and more of your character's values (resistances, expertise, regeneration, health and mana modifiers, racial traits). Game data follow build 1.60.1.71139.
+- Gegenstandswissen für alle Module: Setboni und Gegenstandseffekte (Anlegen, Benutzen, Auslöser) aus den Tabellen des Spiels, Werte der Verzauberung aus dem Gegenstand selbst, dazu mehr Werte deines Charakters (Widerstände, Waffenkunde, Regeneration, Gesundheits- und Mana-Faktoren, Volksfähigkeiten). Die Spieldaten folgen Build 1.60.1.71139.
+- The data probe (`/ez debug`) also asks for the values this rating needs (stat modifiers, resistances, expertise, pet values, item stats with and without enchantment).
+- Die Daten-Probe (`/ez debug`) fragt auch die Werte ab, die diese Bewertung braucht (Werte-Faktoren, Widerstände, Waffenkunde, Werte des Begleiters, Gegenstandswerte mit und ohne Verzauberung).
+
 ## v1.2.0
 
 Update for WoW Forever: ezGear now rates gear by its effect on you – for every class and role, from your own values. Please restart the game completely after updating – this version brings new files, `/reload` is not enough. The new rating has not been tested in the game yet – please report errors with the copyable error list (Esc » Options » AddOns » ezCollection » Advanced) in the comments or as a GitHub issue.

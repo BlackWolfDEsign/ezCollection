@@ -69,7 +69,8 @@ local Spells = Core.Spells
                    Spells.AuraIDs(idSchlüsselOderFamilie) → Menge, Spells.FindAura(liste, idSchlüsselOderFamilie) → Aura,
                    Spells.BuffState(schlüsselOderKind, auren, opts) → "ok" | "missing" | "expiring", Aura, Schlüssel, Zauber-ID,
                    Spells.NoteAura(aura), Spells.AuraSeconds(idOderSchlüssel), Spells.BuffMinutes(schlüssel) → Minuten, Quelle,
-                   Spells.IsLongBuff(idOderSchlüssel), Spells.FormActive(id) → true/false/nil, Spells.ActiveForm() → ID, 0, nil
+                   Spells.IsLongBuff(idOderSchlüssel), Spells.FormActive(id) → true/false/nil, Spells.ActiveForm() → ID, 0, nil,
+                   Spells.FormNames() → { { name, spell } } (Gestaltleiste)
                    Heilen, Bannen, Wiederbeleben (Welle 8): Spells.HealSpells(klasse, rolle) → Liste, Spells.DispelSpells(klasse,
                    art), Spells.DispelTypes(klasse) → { magic = true … }, Spells.ResurrectSpells(klasse),
                    Spells.DispelsBySpell(klasse) → je gelerntem Zauber seine Arten, Spells.RescueSpells(klasse) → Rettung,
@@ -2326,4 +2327,18 @@ function Spells.ActiveForm()
         if form.active then return form.spell end
     end
     return 0
+end
+
+-- Gestalten, Haltungen und Auren der Gestaltleiste mit Namen (Paket 6 „Wirkung auf dich vollständig“, 30.11.2026: die
+-- Bedingung „in Katzengestalt“ eines Talenttexts, ezCore.EffectText.TalentEffects opts.forms) → { { name, spell } };
+-- leer ohne lesbare Leiste. Namen laut Client (Spells.Name), gesperrte nicht.
+function Spells.FormNames()
+    local list = {}
+    for _, form in ipairs(Forms() or {}) do
+        local name = form.spell and Spells.Name(form.spell)
+        if not Core.IsSecret(name) and type(name) == "string" and name ~= "" then
+            list[#list + 1] = { name = name, spell = form.spell }
+        end
+    end
+    return list
 end

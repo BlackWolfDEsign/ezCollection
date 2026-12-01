@@ -4,7 +4,7 @@
 ## Notes: Shared base of ezCollection: character data of all alts, bags/bank/mail, item and spell knowledge, one mail queue, tooltip pipeline, settings category "ezCollection". Required by every ezCollection module.
 ## Notes-deDE: Gemeinsame Basis der ezCollection: Charakterdaten aller Twinks, Taschen/Bank/Post, Item- und Zauber-Wissen, eine Versand-Warteschlange, Tooltip-Pipeline, Einstellungs-Kategorie "ezCollection". Wird von jedem Modul der ezCollection gebraucht.
 ## Author: BlackWolf-Design
-## Version: 1.21.0
+## Version: 1.22.0
 ## Category: ezCollection
 ## IconTexture: Interface\AddOns\ezCore\Media\ezCollection
 ## SavedVariables: ezCoreDB
@@ -18,6 +18,7 @@
 
 Kern\Core.lua
 Kern\Locale.lua
+Kern\WeaponKinds.lua
 Kern\Util.lua
 Kern\EquipSlots.lua
 Kern\Bags.lua
@@ -71,11 +72,16 @@ Wissen\Client\SpellKinds.lua
 Wissen\Client\Periodic.lua
 Wissen\Client\Direct.lua
 Wissen\Client\Proficiencies.lua
+Wissen\Client\RaceSpells.lua
+Wissen\Client\ItemEffects.lua
 Wissen\ClientData.lua
 Wissen\Proficiency.lua
 Wissen\SpellKinds.lua
 Wissen\Periodic.lua
 Wissen\SpellValue.lua
+Wissen\EffectText.lua
+Wissen\ItemEffects.lua
+Wissen\ItemSets.lua
 Wissen\Gathering.lua
 Wissen\Route.lua
 Wissen\KnowledgeData.lua
@@ -96,6 +102,8 @@ Charakter\BarProfiles.lua
 Charakter\Professions.lua
 Charakter\Talents.lua
 Charakter\PlayerStats.lua
+Charakter\RaceEffects.lua
+Charakter\WeaponSkill.lua
 Charakter\Lockouts.lua
 Charakter\CharData.lua
 Wissen\Npcs.lua

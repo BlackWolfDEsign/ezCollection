@@ -162,7 +162,11 @@ local function Setup()
     -- alle Schlüssel aus GetItemStats (auch Ausweichen, Tempo, Widerstände …); Anzeige aus Blizzards Text
     for g, key in pairs(D.ITEM_STAT_KEYS or EMPTY) do
         ITEM_MOD_KEYS[g] = ITEM_MOD_KEYS[g] or key
-        if key ~= "DPS" and key ~= "ARMOR" then STAT_LABEL[key] = STAT_LABEL[key] or Str(_G[g]) end
+        if key ~= "DPS" and key ~= "ARMOR" then
+            -- eine Satzvorlage („%c%s Bonusrüstung“, die Formen ohne _SHORT) ist kein Name (Review Paket 4)
+            local text = Str(_G[g])
+            if text and not text:find("%", 1, true) then STAT_LABEL[key] = STAT_LABEL[key] or text end
+        end
     end
     for key, text in pairs(statFallback) do STAT_LABEL[key] = STAT_LABEL[key] or text end
     tsort(STAT_NAMES, function(a, b) return #a.name > #b.name end)
@@ -344,14 +348,67 @@ local function QueueReady(id)
     if C_Timer and C_Timer.After then C_Timer.After(0.1, Flush) else Flush() end
 end
 
+-- Werte der Verzauberung je vollem Link (K.EnchantStats, Paket 4 des Plans „Wirkung auf dich vollständig“)
+local enchantCache = {}
+
 local function InvalidateAll(silent)
     wipe(cache)
     wipe(variants)
+    wipe(enchantCache)
     dynStamp = dynStamp + 1
     if not silent then QueueReady(nil) end
 end
 
 function K.Invalidate() InvalidateAll(false) end
+
+-- Werte der Verzauberung eines Links (Paket 4 des Plans „Wirkung auf dich vollständig“, 30.11.2026; Entscheidung des
+-- Nutzers: „Mitzählen, mit Hinweis (Empfohlen)“): GetItemStats des Links minus GetItemStats ohne Verzauberung und Sockel
+-- (Core.ItemWithoutEnchant). → { [Schlüssel] = Zahl } (nur Werte ≠ 0; leer: die Verzauberung trägt keinen lesbaren Wert,
+-- etwa ein Proc), { [Name des Clients] = Zahl } für unbekannte Schlüssel | nil (keine Verzauberung, keine Schnittstelle,
+-- gesperrt oder noch nicht geladen – dann ohne Merken, ein späterer Aufruf fragt neu)
+-- Trägt der Link eine Verzauberung oder Sockel (Felder 2–6 des Links nicht leer und nicht 0)?
+local function HasEnchant(link)
+    local body = link:match("item:([%-%d:]+)")
+    if not body then return false end
+    local i = 0
+    for field in (body .. ":"):gmatch("([^:]*):") do
+        i = i + 1
+        if i >= 2 and i <= 6 and field ~= "" and field ~= "0" then return true end
+        if i > 6 then break end
+    end
+    return false
+end
+
+function K.EnchantStats(link, equipLoc)
+    if type(link) ~= "string" or IsSecret(link) or not HasEnchant(link) then return nil end
+    local bare = ezCore.ItemWithoutEnchant(link)
+    if not bare then return nil end
+    local hit = enchantCache[link]
+    if hit then return hit[1], hit[2] end
+    -- nur merken, wenn der Client das Teil kennt (sonst könnten zwei leere Antworten als „ohne Wert“ hängen bleiben)
+    local okI, name = Call(C_Item and C_Item.GetItemInfo or GetItemInfo, link)
+    if not okI or not Str(name) then return nil end
+    local fn = (C_Item and C_Item.GetItemStats) or GetItemStats
+    local okA, a = Call(fn, link)
+    local okB, b = Call(fn, bare)
+    a, b = okA and S(a) or nil, okB and S(b) or nil
+    if type(a) ~= "table" or type(b) ~= "table" then return nil end
+    local names = {}
+    for k in pairs(a) do names[k] = true end
+    for k in pairs(b) do names[k] = true end
+    local out, other = {}, {}
+    for k in pairs(names) do
+        -- ein gesperrter Wert: nichts rechnen und nichts merken (Leitlinie 6)
+        if IsSecret(a[k]) or IsSecret(b[k]) then return nil end
+        local d = (Num(a[k]) or 0) - (Num(b[k]) or 0)
+        if d ~= 0 and type(k) == "string" and not IsSecret(k) then
+            local key = K.StatKey(k, equipLoc)
+            if key then out[key] = (out[key] or 0) + d else other[k] = d end
+        end
+    end
+    enchantCache[link] = { out, other }
+    return out, other
+end
 
 function K.SetStatGoodFor(fn)
     if type(fn) == "function" then
@@ -886,7 +943,7 @@ end
 
 local function BuildEquipStats(f, tip)
     if not f.isEquipment then return end
-    local stats = {}
+    local stats, other = {}, nil
     local fn = (C_Item and C_Item.GetItemStats) or GetItemStats
     local ok, t = Call(fn, f.link)
     t = ok and S(t) or nil
@@ -894,13 +951,34 @@ local function BuildEquipStats(f, tip)
         for k, v in pairs(t) do
             local key = K.StatKey(k, f.equipLoc)
             v = Num(v)
-            if key and v and v ~= 0 then stats[key] = (stats[key] or 0) + v end
+            if v and v ~= 0 then
+                if key then
+                    stats[key] = (stats[key] or 0) + v
+                elseif type(k) == "string" and not IsSecret(k) then
+                    -- unbekannter Schlüssel: nicht still weg (Paket 4 des Plans „Wirkung auf dich vollständig“) – unter dem
+                    -- Namen des Clients, damit ezGear ihn als „Nicht bewertet“ nennen kann
+                    other = other or {}
+                    other[k] = (other[k] or 0) + v
+                end
+            end
         end
     end
+    if other then f.otherStats = other end
     if next(stats) == nil then
         for key, v in pairs(tip.lineStats) do stats[key] = v end
     end
-    if #tip.equip > 0 then ParseStats(lower(tconcat(tip.equip, " ")), stats, true) end
+    -- Anlegen-Zauber: kennt die Client-Tabelle sie, zählen ihre festen Werte dazu (Paket 5 des Plans „Wirkung auf dich
+    -- vollständig“; GetItemStats liefert nur die Werte des Teils selbst – im Spiel zu prüfen, Probe A18) und der Rest
+    -- (Prozent, Teilschulen, Procs …) steht in f.equipEffects für ezGear; sonst wie bisher die Anlegen-Zeilen des Tooltips
+    local E = ezCore.ItemEffects
+    local fromClient, rest = nil, nil
+    if E and E.EquipStats then fromClient, rest = E.EquipStats(f.itemID) end
+    if fromClient then
+        for key, v in pairs(fromClient) do stats[key] = (stats[key] or 0) + v end
+        if rest and #rest > 0 then f.equipEffects = rest end
+    elseif #tip.equip > 0 then
+        ParseStats(lower(tconcat(tip.equip, " ")), stats, true)
+    end
     if next(stats) ~= nil then f.stats = stats end
 end
 
@@ -1415,7 +1493,10 @@ GetFacts = function(item)
     local f
     if vkey then f = variants[itemID] and variants[itemID][vkey] else f = cache[itemID] end
     if not f then
-        -- GetItemInfo liefert nil, solange der Gegenstand nicht im Client-Cache ist.
+        -- GetItemInfo liefert nil, solange der Gegenstand nicht im Client-Cache ist. Eine Variante wird ohne Verzauberung
+        -- und Sockel gebaut (Paket 4 des Plans „Wirkung auf dich vollständig“): VariantKey übergeht sie, sonst trügen die
+        -- gemerkten Werte die Verzauberung des ersten Aufrufers; die Verzauberung liefert K.EnchantStats getrennt
+        if vkey then link = ezCore.ItemWithoutEnchant(link) or link end
         f = Build(itemID, vkey and link or nil)
         if not f then RequestLoad(itemID); return nil end
         if vkey then

@@ -1,11 +1,11 @@
--- Lehrbücher: Gegenstände, die eine Fähigkeit der eigenen Klasse lehren – laut wago.tools, Produkt wowf, Build 1.60.1.71037 (Client-Tabellen Item, ItemSparse, ItemXItemEffect, ItemEffect, SpellEffect, SkillLineAbility, SkillLine, SpellName, Spell).
--- Erzeugt am 2026-11-24 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Lehrbücher: Gegenstände, die eine Fähigkeit der eigenen Klasse lehren – laut wago.tools, Produkt wowf, Build 1.60.1.71139 (Client-Tabellen Item, ItemSparse, ItemXItemEffect, ItemEffect, SpellEffect, SkillLineAbility, SkillLine, SpellName, Spell).
+-- Erzeugt am 2026-12-01 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: [Gegenstand] = { Zauber, Klassen-Maske (Bit = Klassen-ID minus 1), nötige Stufe, Rang oder 0 } – ohne veraltete Gegenstände, Runen und Fähigkeiten der Begleiter
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.spellBooks = {build="1.60.1.71037",data={
+ns.ClientTables.spellBooks = {build="1.60.1.71139",data={
 [4142]={28272,128,60,0},
 [4144]={28270,128,60,0},
 [4213]={18540,256,60,0},
@@ -50,4 +50,4 @@ ns.ClientTables.spellBooks = {build="1.60.1.71037",data={
 [24101]={31018,1024,60,6},
 [24102]={31016,8,60,9},
 [237041]={1221404,4,60,0},
-},date="2026-11-24"}
+},date="2026-12-01"}

@@ -1,11 +1,11 @@
--- Farbstufen der Rezepte (F2) – laut wago.tools, Produkt wowf, Build 1.60.1.71037 (Client-Tabellen SkillLineAbility, SkillLine).
--- Erzeugt am 2026-11-24 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Farbstufen der Rezepte (F2) – laut wago.tools, Produkt wowf, Build 1.60.1.71139 (Client-Tabellen SkillLineAbility, SkillLine).
+-- Erzeugt am 2026-12-01 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: [Rezept-Zauber] = { Fertigkeitslinie (Hauptlinie), lernbar ab (MinSkillLineRank, orange; 1 ist ein Platzhalter, der Leser führt dann kein Orange), gelb ab (TrivialSkillLineRankLow), grau ab (TrivialSkillLineRankHigh) } – grün ab ist die abgerundete Mitte zwischen gelb und grau (gerechnet, im Leser gekennzeichnet)
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.recipes = {build="1.60.1.71037",data={
+ns.ClientTables.recipes = {build="1.60.1.71139",data={
 [818]={185,1,25,75},
 [2149]={165,1,40,70},
 [2152]={165,1,30,60},
@@ -2374,6 +2374,7 @@ ns.ClientTables.recipes = {build="1.60.1.71037",data={
 [1293850]={202,1,310,320},
 [1294014]={185,1,280,285},
 [1294054]={333,1,295,300},
+[1294289]={165,1,170,180},
 [1295805]={185,1,220,240},
 [1295834]={185,1,200,230},
 [1297120]={197,1,290,295},
@@ -2535,4 +2536,4 @@ ns.ClientTables.recipes = {build="1.60.1.71037",data={
 [1319165]={202,1,275,285},
 [1319313]={185,1,245,255},
 [1328948]={333,1,280,300},
-},date="2026-11-24"}
+},date="2026-12-01"}

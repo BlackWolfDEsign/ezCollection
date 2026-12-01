@@ -916,6 +916,122 @@ P.A17 = function(run)
     end)
 end
 
+-- Fragen für ezGears „Wirkung auf dich“, vollständig (30.11.2026, Gesamtplan im ROADMAP-Index): Modifikatoren für
+-- Gesundheit und Kraft, Regeneration, Widerstände, Waffenkunde, Durchschlag, Prozent je Bewertung, Gegner höherer Stufe,
+-- Begleiter, Waffenfertigkeit und Völker-Passiva. Was davon die Bewertung braucht, steht in docs/ezgear-bewertung.md.
+-- Waffenfertigkeiten: die Linien, die Blizzards Charakterfenster für Waffen zeigt (Camelot/PaperDollFrameStats.lua,
+-- Gethe/wow-ui-source Zweig forever: Schwerter … Zauberstäbe, 3014 für den Druiden in Gestalt). Faustwaffen führt
+-- Blizzard dort unter 162 („Unarmed“), die Client-Tabellen unter 473 (SkillLine „Fist Weapons“) – beide gefragt, die
+-- Probe zeigt, welche einen Rang hat (Review vom 30.11.2026). Die Liste kommt seit 01.12.2026 aus
+-- Core.WeaponSkill.Lines (Client-Tabellen, eine Stelle); vorher stand sie hier von Hand.
+-- Völker-Passiva laut Client-Tabellen (Wissen/Client/RaceSpells.lua, erzeugt aus SkillLine, SkillLineAbility, SpellMisc
+-- und SpellEffect; seit Paket 3 des Plans statt der Handliste): alle passiven Volkszauber mit einer Wirkung – dauerhaft
+-- (effects) oder nicht als Wert lesbar (other, etwa Ork 20575/20576 Begleiter) –, aufsteigend; ohne Tabelle leer
+local function A18RaceSpells()
+    local data = Core.ClientData and Core.ClientData.Table and Core.ClientData.Table("raceSpells")
+    local out = {}
+    for id, e in pairs(type(data) == "table" and type(data.spells) == "table" and data.spells or {}) do
+        if type(e) == "table" and ((type(e.effects) == "table" and #e.effects > 0) or (type(e.other) == "table" and #e.other > 0)) then
+            out[#out + 1] = id
+        end
+    end
+    table.sort(out)
+    return out
+end
+
+local function A18Effects(run)
+    Many(run, "A18", { { "GetUnitMaxHealthModifier", "player" }, { "GetUnitHealthModifier", "player" },
+        { "GetUnitPowerModifier", "player" }, "GetHealthRegen", "GetHealthRegenFromSpirit", "GetExpertise",
+        "GetExpertisePercent", "GetSpellPenetration", "GetOffhandHitModifier", "GetRangedHitModifier" })
+    -- Widerstände Heilig (1) bis Arkan (6), Enum.Damageclass wie in Blizzards Charakterfenster
+    for school = 1, 6 do run:Q("A18", "UnitResistance", "player", school) end
+    local level = run:Call("UnitLevel", "player"):Num()
+    if level then
+        Many(run, "A18", { { "C_PaperDollInfo.GetArmorEffectiveness", 1000, level },
+            { "C_PaperDollInfo.GetArmorEffectiveness", 1000, level + 3 }, { "ExpectedSpellResistance", level, 100 },
+            { "ExpectedSpellResistance", level + 3, 100 } })
+    end
+    for offset = 0, 3 do
+        run:Q("A18", "GetEnemyDodgeChance", offset)
+        run:Q("A18", "GetEnemyParryChance", offset)
+    end
+    -- Prozent je 10 Punkte Bewertung und die eigene Bewertung, je Konstante (fehlt sie, steht sie als „fehlt“ da;
+    -- CR_DEFENSE_SKILL fragt A18 schon oben mit Val)
+    for _, name in ipairs({ "CR_HIT_MELEE", "CR_HIT_RANGED", "CR_HIT_SPELL", "CR_CRIT_MELEE", "CR_CRIT_RANGED",
+        "CR_CRIT_SPELL", "CR_HASTE_MELEE", "CR_HASTE_RANGED", "CR_HASTE_SPELL", "CR_EXPERTISE", "CR_ARMOR_PENETRATION",
+        "CR_DEFENSE_SKILL", "CR_DODGE", "CR_PARRY", "CR_BLOCK", "CR_WEAPON_SKILL_RANGED" }) do
+        local index = Num(rawget(_G, name))
+        if index then
+            run:Tag(name):Q("A18", "GetCombatRatingBonusForCombatRatingValue", index, 10)
+            run:Tag(name):Q("A18", "GetCombatRating", index)
+        elseif name ~= "CR_DEFENSE_SKILL" then
+            run:Val("A18", name)
+        end
+    end
+    -- Blizzards globale Konstanten des Charakterfensters (Camelot/PaperDollFrame*.lua); BLOCK_VALUE_PER_STRENGTH,
+    -- ARMOR_PER_AGILITY und SKILL_RANKS_PER_SKILL_LEVEL sind dort nur dateilokal und für Addons nicht sichtbar
+    for _, name in ipairs({ "DUAL_WIELD_HIT_PENALTY", "STAMINA_BREAK", "INTELLECT_BREAK" }) do
+        run:Val("A18", name)
+    end
+    -- Begleiter: seine Werte und Blizzards Anteil vom Besitzer (ComputePetBonus mit den Schlüsseln aus HUNTER_PET_BONUS
+    -- und WARLOCK_PET_BONUS; Blizzards Tabellen werden nur gelesen)
+    if run:Call("UnitExists", "pet"):True() then
+        for i = 1, 5 do run:Q("A18", "UnitStat", "pet", i) end
+        Many(run, "A18", { { "UnitArmor", "pet" }, { "UnitAttackPower", "pet" }, { "UnitDamage", "pet" },
+            { "UnitAttackSpeed", "pet" }, { "UnitHealthMax", "pet" }, "GetPetSpellBonusDamage" })
+    end
+    local keys, seen = {}, {}
+    for _, holder in ipairs({ "HUNTER_PET_BONUS", "WARLOCK_PET_BONUS" }) do
+        local t = Tab(rawget(_G, holder))
+        if t then
+            local factors = {}
+            for key, value in pairs(t) do
+                if not Core.IsSecret(key) and type(key) == "string" then
+                    factors[key] = Num(value)
+                    if not seen[key] then seen[key], keys[#keys + 1] = true, key end
+                end
+            end
+            run:Note("A18", holder, factors)
+        else
+            run:Val("A18", holder)
+        end
+    end
+    table.sort(keys)
+    for _, key in ipairs(keys) do run:Q("A18", "ComputePetBonus", key, 100) end
+    local WS = Core.WeaponSkill
+    for _, id in ipairs(WS and type(WS.Lines) == "function" and WS.Lines() or {}) do
+        run:Q("A18", "C_SkillInfo.GetSkillLineInfoByID", id)
+    end
+    -- Schlüssel als Text: eine Liste hielte die Probe nur mit den ersten Einträgen fest (Probe.LIST_SAMPLES), Felder alle
+    local known = {}
+    for _, id in ipairs(A18RaceSpells()) do
+        known[tostring(id)] = { knows = Core.KnowsSpell(id), passive = run:Call("C_Spell.IsSpellPassive", id):True() }
+    end
+    run:Note("A18", "Völker-Passiva: Zauber, Core.KnowsSpell, C_Spell.IsSpellPassive", known)
+end
+
+-- Ein angelegtes Stück (Equipped): Werte mit und ohne Verzauberung, Set, Arten der Tooltip-Zeilen
+local function A18Item(r, item, stats)
+    local tag = "Platz " .. item.slot
+    r:Tag(tag):Note("A18", "Werte des Stücks (C_Item.GetItemStats)", stats)
+    local bare = Core.ItemWithoutEnchant(item.link)
+    if bare and bare ~= item.link then
+        r:Tag(tag):Note("A18", "Werte ohne Verzauberung und Sockel", Tab(r:Call("C_Item.GetItemStats", bare):Tab()))
+    end
+    local setID = r:Call("C_Item.GetItemInfo", item.link):Num(16)
+    if setID and setID > 0 then r:Tag(tag):Q("A18", "C_Item.GetItemSetInfo", setID) end
+    local data = r:Call("C_TooltipInfo.GetInventoryItem", "player", item.slot):Tab()
+    local lines = Tab(Field(data, "lines"))
+    if lines then
+        local kinds = {}   -- Art als Text (wie oben bei den Völker-Passiva)
+        for i = 1, #lines do
+            local kind = tostring(Num(Field(Tab(lines[i]), "type")) or "?")
+            kinds[kind] = (kinds[kind] or 0) + 1
+        end
+        r:Tag(tag):Note("A18", "Tooltip: Zahl der Zeilen je Art", #lines, kinds)
+    end
+end
+
 P.A18 = function(run)
     local guid = run:Q("A18", "UnitGUID", "player"):Str()
     if guid then
@@ -940,23 +1056,31 @@ P.A18 = function(run)
         "GetParryChanceFromAttribute", "GetManaRegen", "GetManaRegenFromSpirit", { "GetSpellBonusDamage", 2 },
         "GetSpellBonusHealing", "GetMeleeHaste", { "UnitSpellHaste", "player" }, { "UnitDefenseSkill", "player" },
         { "GetAttackPowerForStat", 1, 100 }, { "GetAttackPowerForStat", 2, 100 }, { "GetRangedAttackPowerForStat", 2, 100 },
-        { "GetCritChanceFromStat", 2, 100 }, { "GetSpellCritChanceFromStat", 4, 100 },
-        { "C_PaperDollInfo.GetArmorEffectiveness", 1000, 20 } })
+        { "GetCritChanceFromStat", 2, 100 }, { "GetSpellCritChanceFromStat", 4, 100 } })
+    -- GetArmorEffectiveness fragt A18Effects (unten) für die eigene Stufe und drei darüber (bis 30.11.2026 fest Stufe 20)
     for _, name in ipairs({ "ATTACK_POWER_MAGIC_NUMBER", "MANA_PER_INTELLECT", "BLOCK_PER_STRENGTH", "CR_DEFENSE_SKILL" }) do
         run:Val("A18", name)
     end
-    for _, name in ipairs({ "BASE_MISS_CHANCE_PHYSICAL", "BASE_MISS_CHANCE_SPELL" }) do
+    -- je Stufenabstand 0 … 3 (Blizzards Charakterfenster, Camelot/PaperDollFrame.lua: Verfehlen, Ausweichen und
+    -- Parieren der Gegner)
+    for _, name in ipairs({ "BASE_MISS_CHANCE_PHYSICAL", "BASE_MISS_CHANCE_SPELL", "BASE_ENEMY_DODGE_CHANCE",
+        "BASE_ENEMY_PARRY_CHANCE" }) do
         local t = Tab(rawget(_G, name))
         if t then run:Note("A18", name, Num(t[0]), Num(t[1]), Num(t[2]), Num(t[3])) else run:Val("A18", name) end
     end
+    -- eigener Schritt: bricht dort etwas ab, laufen die Stücke unten trotzdem (Review vom 30.11.2026)
+    run:Step(A18Effects)
     -- Rüstung der angelegten Stücke gegen UnitArmor: zeigt, ob Gestalt oder Talente die Rüstung der Gegenstände
-    -- vervielfachen (ezGears Rückfall ist der Faktor der Gestalt laut Client-Tabellen)
+    -- vervielfachen (ezGears Rückfall ist der Faktor der Gestalt laut Client-Tabellen). Dazu je Stück (30.11.2026):
+    -- alle Werte mit und ohne Verzauberung (Core.ItemWithoutEnchant lässt nur Verzauberung und Sockel weg), das Set und
+    -- die Arten der Tooltip-Zeilen (nur die Zahl je Art, kein Text)
     run:Step(function(r)
         local sum, items = 0, 0
         for _, item in ipairs(Equipped(r)) do
             local stats = item.link and Tab(r:Call("C_Item.GetItemStats", item.link):Tab()) or nil
             local armor = stats and Num(stats.RESISTANCE0_NAME)
             if armor then sum, items = sum + armor, items + 1 end
+            if item.link then A18Item(r, item, stats) end
         end
         r:Note("A18", "Rüstung der angelegten Stücke (Summe, Stücke mit Rüstung)", sum, items)
     end)

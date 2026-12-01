@@ -89,7 +89,8 @@ Core.Probe = Probe
 Probe.VERSION = 1
 -- Fassung der Probe: steht an jedem Lauf (pv) und in der Ablage (rev), damit der Bericht mehrerer Helfer weiß, welche
 -- Stationen und Grenzen galten. Ändert sich mit jeder Änderung an Stationen, Grenzen oder Zählung.
-Probe.REV = "2026-11-23-rest3"   -- Sonderprobe X10 entfernt (Restschaden entfällt); davor 2026-11-22-rest2 (X10), 2026-11-22-rest (Station R, X9)
+Probe.REV = "2026-11-30-voelker" -- A18 fragt alle Völker-Passiva aus der erzeugten Tabelle (Paket 3 des Plans „Wirkung
+-- auf dich vollständig“); davor 2026-11-30-wirkung (A18: was ezGears „Wirkung auf dich“ braucht), 2026-11-23-rest3 (Sonderprobe X10 entfernt), 2026-11-22-rest2 (X10), 2026-11-22-rest (Station R, X9)
 -- gleiche Antwort ein weiteres Mal: kein Eintrag, nur Zähler und „zuletzt gesehen“ je Prüfwert (probe.same); die
 -- Beschreibung steht beim ersten Mal (Fassung 2026-11-14-nachprobe: noch ein Verweis { …, same = Prüfwert } je Abfrage)
 Probe.SAME = true
