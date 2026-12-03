@@ -386,6 +386,24 @@ function Weights.Label()
     return label
 end
 
+-- Kurzer Name für den Tooltip ohne Umschalt (Entscheidung des Nutzers vom 01.12.2026, „Kurz, je Modul 1 Zeile“):
+-- „Schutz – Leveln (berechnet)“ » „Schutz“; ohne Gedankenstrich der Name ohne Klammerzusatz am Ende.
+function Weights.Short(name)
+    if type(name) ~= "string" or Core.IsSecret(name) then return name end
+    local short = name:match("^(.-)%s+–%s+") or name:match("^(.-)%s+%-%s+") or name
+    short = short:gsub("%s*%b()%s*$", "")
+    if short == "" then return name end
+    return short
+end
+
+-- Gekürzt wird nur ezTalents Name unter „Automatisch“ (key "TALENT"); Pawn-Skalen heißen, wie der Spieler sie
+-- genannt hat (Klammern und Striche können dort zum Namen gehören), die Standardprofile sind schon kurz.
+function Weights.ShortLabel()
+    local _, label, key = Weights.Active()
+    if key == "TALENT" then return Weights.Short(label) end
+    return label
+end
+
 -- Gelten Gewichte aus der Wirkung auf dich (Value.lua), sagt der Text das dazu; ohne ezTalent stammen dann nur die
 -- Prioritäten aus ezGear (Weights.GOALS), nicht mehr die Gewichte selbst (anderer Text)
 local function Own(text, goalsText)
@@ -402,9 +420,18 @@ function Weights.Source()
     if choice == "auto" then
         local talent = Weights.Talent()
         if talent then
+            -- Herkunft der Zielverteilung (ezTalent Plan.Target, 02.12.2026): Vorschau, übernommen, Empfehlung, Talente;
+            -- hat sie keine eigenen Werte, nennt der Text die berechnete Verteilung, deren Werte gelten (weightsFrom)
+            local source = talent.targetSource or talent.reason
             local why = L.WEIGHTS_WHY_TALENTS:format(Core.Percent(math.floor((tonumber(talent.pct) or 0) + 0.5)))
-            if talent.reason == "advice" then why = L.WEIGHTS_WHY_ADVICE end
-            local text = L.WEIGHTS_SOURCE_TALENT:format(tostring(talent.name or L.WEIGHTS_TALENT_NAME), why)
+            if source == "advice" then why = L.WEIGHTS_WHY_ADVICE
+            elseif source == "preview" or source == "remembered" then why = L.WEIGHTS_WHY_PREVIEW
+            elseif source == "applied" then why = L.WEIGHTS_WHY_APPLIED end
+            local name = tostring(talent.name or L.WEIGHTS_TALENT_NAME)
+            if type(talent.weightsFrom) == "string" and source ~= "talents" then
+                why, name = L.WEIGHTS_WHY_FROM:format(why, name), talent.weightsFrom
+            end
+            local text = L.WEIGHTS_SOURCE_TALENT:format(name, why)
             local _, added = Weights.WithWeapons(talent.weights, DefaultKey(ClassOf()))
             return "talent", Own(added and text .. ". " .. L.WEIGHTS_SOURCE_WEAPON or text)
         end
@@ -453,7 +480,7 @@ function Weights.WeaponFit(link)
     if not kind then return nil end
     local text = Weights.WeaponWantText(kinds, hand)
     if kind == "shield" then
-        if hand == "shield" then return "match", text, talent.name, true end
+        if hand == "shield" then return "match", text, talent.weightsFrom or talent.name, true end
         return nil
     end
     if not (isWeapon and Weights.MELEE_KINDS[kind]) then return nil end
@@ -463,7 +490,8 @@ function Weights.WeaponFit(link)
     elseif hand then handOk = twoHand ~= true end      -- Einhand, zwei Waffen, Schild: kein Zweihänder
     -- Schild als einzige Vorgabe: Einhandwaffen ohne Aussage (die Waffe daneben ist frei)
     if hand == "shield" and next(kinds) == nil and handOk then return nil end
-    return (kindOk and handOk) and "match" or "other", text, talent.name
+    -- Name: die Verteilung, deren Waffen gelten (bei einer Zielverteilung ohne eigene Werte die berechnete, weightsFrom)
+    return (kindOk and handOk) and "match" or "other", text, talent.weightsFrom or talent.name
 end
 
 ---------------------------------------------------------------------------
@@ -484,7 +512,8 @@ Weights.FROM_PAWN = {
     Versatility = { "VERSATILITY" },
     FireResist = { "FIRERES" }, FrostResist = { "FROSTRES" }, NatureResist = { "NATURERES" },
     ShadowResist = { "SHADOWRES" }, ArcaneResist = { "ARCANERES" },
-    AllResist = { "FIRERES", "FROSTRES", "NATURERES", "SHADOWRES", "ARCANERES" },
+    -- alle wirksamen Widerstände (Heilig nicht) aus ezCore (Core.Schools, Paket S2 vom 03.12.2026)
+    AllResist = Core.Schools.List("resItem", "resists"),
 }
 
 -- Pawn-Klassennamen (englisch, ohne Leerzeichen) → Klassen-Token

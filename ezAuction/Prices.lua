@@ -435,8 +435,9 @@ end
 
 -- Zeile „Auktion“, bei Taschenstapeln „Auktion (20 Stück)“. Mit gehaltener Umschalt-Taste dazu der Preis eines
 -- vollen Stapels – auch außerhalb der Tasche (AH-11; seit der Einstellungs-Prüfung vom 19.11.2026 ohne Schalter, es
--- wirkt nur, solange man die Taste hält); ohne Umschalt-Taste die graue
--- Hinweiszeile „Umschalt: Stapelpreis“ (Leitlinie 3: die Funktion ist sichtbar; Schalter tooltipStackHint).
+-- wirkt nur, solange man die Taste hält); ohne Umschalt-Taste seit dem 01.12.2026 ezCores eine Hinweiszeile „Umschalt:
+-- Einzelheiten“ (Core.Tooltip.More; Leitlinie 3: die Funktion ist sichtbar; Schalter tooltipStackHint). Ohne ezCores
+-- Umschalter (ältere Fassung) wie früher die eigene graue Zeile „Umschalt: Stapelpreis“.
 function Scan.TooltipLines(tooltip, itemID, data)
     if not ns.Enabled("tooltipPrice") or Scan.HoldBack() then return end
     local info = ns.PriceInfo(itemID)
@@ -457,6 +458,18 @@ function Scan.TooltipLines(tooltip, itemID, data)
     end
     local full = Scan.MaxStack(itemID)
     if not full or full <= 1 or full == count then return end
+    -- Seit dem 01.12.2026 über ezCores Umschalter (Core.Tooltip.Detail: Umschalt oder „Tooltip immer ausführlich“) und
+    -- seine eine Hinweiszeile „Umschalt: Einzelheiten“ statt der eigenen (Entscheidung des Nutzers „Hinweiszeile +
+    -- Schalter“; der Schalter tooltipStackHint sagt weiter, ob ezAuction den Hinweis auslöst)
+    local T = Core.Tooltip
+    if type(T) == "table" and type(T.Detail) == "function" then
+        if T.Detail(tooltip) then
+            Core.TipDoubleLine(tooltip, L.TIP_AUCTION_FULL_STACK:format(full), ns.Money(price * full), "normal", "highlight")
+        elseif ns.Enabled("tooltipStackHint") then
+            T.More(tooltip)
+        end
+        return
+    end
     if ShiftDown() then
         Core.TipDoubleLine(tooltip, L.TIP_AUCTION_FULL_STACK:format(full), ns.Money(price * full), "normal", "highlight")
     elseif ns.Enabled("tooltipStackHint") and type(tooltip.AddLine) == "function" then

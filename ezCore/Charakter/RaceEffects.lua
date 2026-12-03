@@ -22,7 +22,10 @@ local Core = ezCore
                                             → { percent = { [Schlüssel] = Summe in Prozent }, flat = { [Schlüssel] = Summe },
                                               power = { [Kraft] = Prozent } (1 Wut, 3 Energie; Mana steht als
                                               percent.mana), spells = { Zauber
-                                              mit Wirkung … }, other, unknown, source (Quelle als Text) } | nil
+                                              mit Wirkung … }, other, unknown, source (Quelle als Text), from = { percent,
+                                              flat, power = { [Schlüssel bzw. Kraft] = { Zauber … } } } (welcher
+                                              Volkszauber beiträgt; ezGear nennt ihn, wenn es den Wert nicht rechnet –
+                                              Paket 5 des Plans „Eine Zielverteilung, jede Wirkungsart“, 02.12.2026) } | nil
       RaceEffects.Player()                  → Totals für den eigenen Charakter (ClientData.PlayerRace, UnitClass) | nil
     Schlüssel wie ezCore.EffectText (strength … spirit, health, crit, spellCrit, hit, spellHit, dodge …), dazu healthRegen
     (Gesundheitsregeneration in Prozent), combatRegen (Anteil der Regeneration, der im Kampf weiterläuft), haste,
@@ -74,7 +77,16 @@ function RaceEffects.Totals(race, class, knows)
     local list = RaceEffects.Of(race, class, knows)
     if not list then return nil end
     local out = { percent = {}, flat = {}, power = {}, spells = {}, other = list.other, unknown = list.unknown,
+        from = { percent = {}, flat = {}, power = {} },
         source = Core.ClientData.SourceText and Core.ClientData.SourceText("raceSpells") or nil }
+    local function From(kind, key, spell)
+        local spells = out.from[kind][key] or {}
+        out.from[kind][key] = spells
+        for _, s in ipairs(spells) do
+            if s == spell then return end
+        end
+        spells[#spells + 1] = spell
+    end
     local seen = {}
     for _, e in ipairs(list) do
         local v = Num(e.value)
@@ -82,10 +94,13 @@ function RaceEffects.Totals(race, class, knows)
             if e.key == "power" then
                 local p = Num(e.power) or 0
                 out.power[p] = (out.power[p] or 0) + v
+                From("power", p, e.spell)
             elseif e.percent then
                 out.percent[e.key] = (out.percent[e.key] or 0) + v
+                From("percent", e.key, e.spell)
             else
                 out.flat[e.key] = (out.flat[e.key] or 0) + v
+                From("flat", e.key, e.spell)
             end
             if not seen[e.spell] then
                 seen[e.spell] = true

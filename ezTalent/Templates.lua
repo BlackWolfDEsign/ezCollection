@@ -1011,7 +1011,11 @@ function Templates.RemapOwn(scope, configID, treeID, class)
             end
         end
     end
-    if changed then ns.Fire("TEMPLATES_CHANGED", scope) end
+    if changed then
+        ns.Fire("TEMPLATES_CHANGED", scope)
+        -- eine neu zugeordnete eigene Vorlage kann die Zielverteilung sein (Plan.Target): ezGear neu (Review 02.12.2026)
+        if ns.Gear then ns.Gear.Changed() end
+    end
     return out
 end
 
@@ -1312,6 +1316,8 @@ function Templates.NoteApplied(scope, name, configID)
     c.applied[scope] = name
     c.appliedConfig = type(c.appliedConfig) == "table" and c.appliedConfig or {}
     c.appliedConfig[scope] = tonumber(configID)
+    -- die übernommene Vorlage kann die Zielverteilung sein (Plan.Target): ezGear sofort neu (Gear.lua)
+    if ns.Gear then ns.Gear.Changed() end
 end
 
 -- Schnittstelle für andere Module
@@ -1324,8 +1330,10 @@ ns.API.Builds = function(keys, class)
     for _, key in ipairs(type(keys) == "table" and keys or {}) do
         local preset = Templates.PresetByKey(key, class)
         if preset then
+            -- Zwecke aus ns.Advice.Purposes, Namen aus ns.Advice.PurposeName (eine Stelle mit Empfehlung und Liste;
+            -- Advice.lua lädt nach dieser Datei)
             local purpose = {}
-            for i, p in ipairs(type(preset.purpose) == "table" and preset.purpose or {}) do purpose[i] = L["PRESET_PURPOSE_" .. p] or p end
+            for i, p in ipairs(ns.Advice.Purposes(preset)) do purpose[i] = ns.Advice.PurposeName(p) end
             out[#out + 1] = { key = preset.key, name = Templates.PresetName(preset), split = preset.split, tree = preset.tree,
                 computed = Templates.IsComputed(preset), purpose = purpose,
                 provisional = type(preset.computed) == "table" and preset.computed.provisional == true or nil }

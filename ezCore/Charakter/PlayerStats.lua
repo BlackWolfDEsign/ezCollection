@@ -58,7 +58,7 @@ local Core = ezCore
                                         ezCore.WeaponSkill (01.12.2026)
       PlayerStats.SCHOOLS             Schulen der Zaubermacht (2 Heilig … 7 Arkan, wie Blizzards Charakterfenster)
       PlayerStats.RESISTS             Schulen der Widerstände (Enum.Damageclass FirstResist 2 Feuer … LastResist 6 Arkan;
-                                        Heilig hat keinen Widerstand)
+                                        Heilig hat keinen Widerstand); beide aus Core.Schools (Kern/Schools.lua)
       PlayerStats.Rating(cr, wert)    → Prozent für einen Wertungsbetrag laut Client (GetCombatRatingBonusFor-
                                         CombatRatingValue; cr = Index oder Name der Konstante, etwa "CR_EXPERTISE") | nil
       Bausteine für Leser mit eigener Ausgabe (ezTalent Measure.Stats, ezPanel Werte; 29.11.2026, Leitlinie 2):
@@ -77,8 +77,10 @@ local Core = ezCore
 local PlayerStats = {}
 Core.PlayerStats = PlayerStats
 
-PlayerStats.SCHOOLS = { 2, 3, 4, 5, 6, 7 }
-PlayerStats.RESISTS = { 2, 3, 4, 5, 6 }
+-- Nummern der Schulen aus Core.Schools (Kern/Schools.lua; Paket S2 der SSOT/DRY-Prüfung vom 03.12.2026, vorher hier von
+-- Hand): GetSpellBonusDamage zählt eins weiter als UnitResistance
+PlayerStats.SCHOOLS = Core.Schools.List("spellIndex")
+PlayerStats.RESISTS = Core.Schools.List("resistIndex", "resists")
 PlayerStats.STEP = 10
 
 local last

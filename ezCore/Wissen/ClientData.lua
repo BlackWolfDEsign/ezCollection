@@ -94,6 +94,12 @@ local Core = ezCore
           ClientData.ItemSet(set) → { set, items = { Gegenstand … }, bonuses = { { threshold, spell, effect = Zauber } … } } |
               nil;  ClientData.ItemSetOf(gegenstand) → Set | nil
           Leser mit Rechnung: ezCore.ItemEffects (Wissen/ItemEffects.lua), ezCore.ItemSets (Wissen/ItemSets.lua)
+      Talente laut Auren (02.12.2026, Paket 6 des Plans „Eine Zielverteilung, jede Wirkungsart“; Tabelle talentAuras):
+          ClientData.TalentAuras(zauber, rang) → { stats = { { key, percent, value } }, conv = { { from, to, pct } },
+              kinds = { "text" | "proc" | "unrated" | "cond" } } | nil – die Werte des Rangs (ohne Rang bzw. darüber: der
+              höchste; Rang 0 oder kleiner: nil); cond: ein Wert gilt nur unter einer Bedingung und steht nicht als Zahl da;
+              nil ohne Tabelle oder für einen Zauber ohne Eintrag (aktive Fähigkeit, keine solche Aura). Leser: ezTalent
+              (Rückfall, wenn der Text unerkannt bleibt)
       F6  ClientData.ITEM_RUNTIME_FIELDS: die Felder der Entdecker-Datenbank, die C_Item zur Laufzeit liefert (DB.Client) –
           darum werden Gegenstände nicht ausgeliefert (docs/wago-tools.md, Abschnitt 7)
 ]]
@@ -114,7 +120,7 @@ ClientData.L = L
 
 ClientData.KEYS = { "recipes", "classSpells", "locks", "taxi", "reagents", "categories", "consumables", "enchants",
     "spellKinds", "periodic", "direct", "proficiencies", "spellBooks", "petBooks", "recipeItems",
-    "areas", "expected", "raceSpells", "itemEffects" }   -- spellKinds seit Welle 27 (Paket kern/ausgeloeste-zauber;
+    "areas", "expected", "raceSpells", "itemEffects", "talentAuras" }   -- spellKinds seit Welle 27 (Paket kern/ausgeloeste-zauber;
                                  -- Leser ezCore.SpellKinds), periodic seit 22.11.2026 (Restschaden; Leser ezCore.Periodic),
                                  -- direct seit 23.11.2026 (Werte abwägen; Leser ezCore.SpellValue), proficiencies seit
                                  -- 23.11.2026 (Waffen- und Rüstungsfertigkeiten; Leser ezCore.Proficiency), spellBooks
@@ -794,4 +800,31 @@ function ClientData.ItemSetOf(item)
     end
     item = Id(item)
     return item and setIndex[item] or nil
+end
+
+-- Wirkungen eines Talent-Zaubers laut Auren für einen Rang (Kopf oben, Tabelle talentAuras)
+function ClientData.TalentAuras(spell, rank)
+    local data = ClientData.Table("talentAuras")
+    local e = type(data) == "table" and type(data.spells) == "table" and data.spells[Id(spell) or -1] or nil
+    if type(e) ~= "table" then return nil end
+    rank = Num(rank)
+    if rank and rank < 1 then return nil end   -- nicht gelernt (Review Paket 6)
+    local function At(values)
+        if type(values) ~= "table" or #values == 0 then return nil end
+        local r = rank and math.max(1, math.min(#values, math.floor(rank))) or #values
+        return Num(values[r])
+    end
+    local out = { stats = {}, conv = {}, kinds = {} }
+    for _, s in ipairs(type(e.stats) == "table" and e.stats or {}) do
+        local v = type(s) == "table" and type(s.key) == "string" and At(s.values) or nil
+        if v and v ~= 0 then out.stats[#out.stats + 1] = { key = s.key, percent = s.percent and true or nil, value = v } end
+    end
+    for _, c in ipairs(type(e.conv) == "table" and e.conv or {}) do
+        local v = type(c) == "table" and At(c.values) or nil
+        if v and v ~= 0 then out.conv[#out.conv + 1] = { from = c.from, to = c.to, pct = v } end
+    end
+    for _, k in ipairs(type(e.kinds) == "table" and e.kinds or {}) do
+        if type(k) == "string" then out.kinds[#out.kinds + 1] = k end
+    end
+    return out
 end

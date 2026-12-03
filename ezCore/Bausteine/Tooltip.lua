@@ -49,6 +49,20 @@ local Core = ezCore
       Tooltip.RunSections(tooltip, list, a, b, c) – ein Durchlauf über angemeldete Abschnitte (alle Pipelines): ruft
         fn(tooltip, a, b, c), Fehler ins Fehler-Log. Tooltip.Begin(tooltip) zählt einen Neuaufbau (späte Durchläufe
         eines älteren Aufbaus verfallen); die Pipelines rufen es selbst, dazu Blizzards OnTooltipCleared (HookScript).
+
+    Kurz und ausführlich (Entscheidung des Nutzers vom 01.12.2026: „Kurz, je Modul 1 Zeile“ und „Hinweiszeile +
+    Schalter“; vorher prüfte jedes Modul die Umschalt-Taste selbst und zeichnete selbst neu):
+      Tooltip.Detail(tooltip) → true, wenn der Tooltip alles zeigen soll: Umschalt gedrückt oder Schalter „Tooltip immer
+        ausführlich“ (Seite „ezCollection“ unter „Tooltip“, OPT_ttDetail). Mit tooltip merkt sich ezCore, dass der
+        Tooltip von der Umschalt-Taste abhängt, und zeichnet ihn beim Drücken und Loslassen neu (Tooltip.OnModifier).
+      Tooltip.More(tooltip) – ein Abschnitt hat Einzelheiten zurückgehalten. Am Ende des Durchlaufs steht dann einmal
+        grau „Umschalt: Einzelheiten“ (TT_MORE_HINT), nicht, solange schon alles gezeigt wird. Merkt den Tooltip wie
+        Detail(tooltip). Wirkt in RunSections und in späten Durchläufen (Tooltip.Later); außerhalb davon merkt es nur den
+        Tooltip. Zeilen fremder Addons können nach dem Hinweis stehen.
+      Tooltip.Aware(tooltip) → true, wenn ezCore diesen Tooltip beim Drücken der Umschalt-Taste selbst neu zeichnet;
+        Module mit eigenem Neuzeichnen (ezGear, ezLoot) lassen ihn dann aus (sonst zweimal).
+      Tooltip.OnModifier(key) – Umschalt gedrückt oder losgelassen: GameTooltip und ItemRefTooltip neu zeichnen, wenn
+        einer ihrer Abschnitte Detail oder More gerufen hat (RefreshData). → true, wenn einer neu gezeichnet wurde.
 ]]
 
 local Tooltip = {}
@@ -64,7 +78,9 @@ local sections = {}
 local builds = setmetatable({}, { __mode = "k" })    -- [tooltip] = Zahl der Neuaufbauten
 local lastGap = setmetatable({}, { __mode = "k" })   -- [tooltip] = { build, pass, group }
 local watched = setmetatable({}, { __mode = "k" })   -- [tooltip] = true: OnTooltipCleared angehängt
+local aware = setmetatable({}, { __mode = "k" })     -- [tooltip] = Neuaufbau, in dem ein Abschnitt Detail/More rief
 local passNo, currentPass, latePass = 0, nil, false
+local passMore = false                               -- hat im laufenden Durchlauf ein Abschnitt etwas zurückgehalten?
 local gapCalls = 0                                   -- zählt Gap-Aufrufe (ein Abschnitt ohne Gap löst die Gruppe)
 
 local function Builds(tooltip) return builds[tooltip] or 0 end
@@ -78,6 +94,8 @@ local function Watch(tooltip)
     watched[tooltip] = true
     if type(tooltip.HookScript) == "function" then
         pcall(tooltip.HookScript, tooltip, "OnTooltipCleared", function(self) Tooltip.Begin(self) end)
+        -- versteckt: kein Neuzeichnen mehr beim Drücken der Umschalt-Taste (Tooltip.Aware gilt je Aufbau)
+        pcall(tooltip.HookScript, tooltip, "OnHide", function(self) Tooltip.Begin(self) end)
     end
 end
 
@@ -131,17 +149,69 @@ end
 -- Ein Durchlauf: Abschnitte der Reihe nach, Fehler ins Fehler-Log. Schreibt ein Abschnitt Zeilen, ohne Gap zu rufen,
 -- gilt die Gruppe davor nicht mehr (sonst klebte der nächste Abschnitt derselben Gruppe an dessen Zeilen).
 function Tooltip.RunSections(tooltip, list, a, b, c)
-    local outer = currentPass
+    local outer, outerMore = currentPass, passMore
     passNo = passNo + 1
-    currentPass = passNo
+    currentPass, passMore = passNo, false
     for _, section in ipairs(list) do
         local before, calls = NumLines(tooltip), gapCalls
         local ok, err = pcall(section.fn, tooltip, a, b, c)
         if not ok then Core.Error(section.owner, err, "Tooltip " .. tostring(section.key)) end
         if gapCalls == calls and NumLines(tooltip) > before then lastGap[tooltip] = nil end
     end
-    currentPass = outer
+    -- Hat ein Abschnitt Einzelheiten zurückgehalten, sagt es eine graue Zeile am Ende – einmal für alle Module
+    if passMore and not Tooltip.Detail() and type(tooltip) == "table" and type(tooltip.AddLine) == "function" then
+        Core.TipLine(tooltip, Core.L.TT_MORE_HINT, "hint")
+    end
+    currentPass, passMore = outer, outerMore
 end
+
+---------------------------------------------------------------------------
+-- Kurz und ausführlich (Entscheidung des Nutzers vom 01.12.2026)
+---------------------------------------------------------------------------
+
+Core.OwnDefaults("tooltip", { detail = false })
+
+local function Remember(tooltip)
+    if type(tooltip) ~= "table" then return end
+    Watch(tooltip)
+    aware[tooltip] = Builds(tooltip)
+end
+
+function Tooltip.Detail(tooltip)
+    Remember(tooltip)
+    if Core.OwnSetting("tooltip", "detail") == true then return true end
+    local shift = rawget(_G, "IsShiftKeyDown")
+    return type(shift) == "function" and Core.Plain(Core.Call(shift)) == true
+end
+
+function Tooltip.More(tooltip)
+    Remember(tooltip)
+    if currentPass ~= nil then passMore = true end
+end
+
+function Tooltip.Aware(tooltip)
+    return type(tooltip) == "table" and aware[tooltip] ~= nil and aware[tooltip] == Builds(tooltip)
+end
+
+local function Redraw(tooltip)
+    if not Tooltip.Aware(tooltip) then return false end
+    if not (tooltip.IsShown and tooltip:IsShown()) then return false end
+    if tooltip.IsForbidden and tooltip:IsForbidden() then return false end
+    if type(tooltip.RefreshData) ~= "function" then return false end
+    return pcall(tooltip.RefreshData, tooltip) == true
+end
+
+function Tooltip.OnModifier(key)
+    key = Core.Plain(key)
+    if key ~= "LSHIFT" and key ~= "RSHIFT" then return false end
+    -- „immer ausführlich“: die Taste ändert nichts
+    if Core.OwnSetting("tooltip", "detail") == true then return false end
+    local main = Redraw(rawget(_G, "GameTooltip"))
+    local ref = Redraw(rawget(_G, "ItemRefTooltip"))
+    return main or ref
+end
+
+Core.RegisterEvent(Core.name, "MODIFIER_STATE_CHANGED", function(_, key) Tooltip.OnModifier(key) end)
 
 function Tooltip.Later(tooltip, fn, defer)
     if type(fn) ~= "function" then return nil, false end
@@ -155,11 +225,15 @@ function Tooltip.Later(tooltip, fn, defer)
         if not (tooltip.IsShown and tooltip:IsShown()) then return end
         if tooltip.IsForbidden and tooltip:IsForbidden() then return end
         local before = NumLines(tooltip)
-        local outerLate, outerPass = latePass, currentPass
+        local outerLate, outerPass, outerMore = latePass, currentPass, passMore
         passNo = passNo + 1
-        latePass, currentPass = true, passNo
+        latePass, currentPass, passMore = true, passNo, false
         local ok, err = pcall(fn, tooltip)
-        latePass, currentPass = outerLate, outerPass
+        -- hält ein später Abschnitt etwas zurück, steht der Hinweis unter seinen Zeilen (der Durchlauf davor ist vorbei)
+        if ok and passMore and not Tooltip.Detail() and type(tooltip.AddLine) == "function" then
+            Core.TipLine(tooltip, Core.L.TT_MORE_HINT, "hint")
+        end
+        latePass, currentPass, passMore = outerLate, outerPass, outerMore
         if not ok then Core.Error(Core.name, err, "Tooltip später") end
         if NumLines(tooltip) > before and tooltip.Show then tooltip:Show() end
     end)

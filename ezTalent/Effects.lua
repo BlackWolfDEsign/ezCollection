@@ -298,6 +298,52 @@ function Effects.HandFacts()
     return hands
 end
 
+-- Rückfall auf die Client-Tabelle (Paket 6 des Plans „Eine Zielverteilung, jede Wirkungsart“, 02.12.2026; Leitlinie 11):
+-- die Wirkungen eines Talents laut Auren (ezCore ClientData.TalentAuras, erzeugt aus den Client-Tabellen des Builds),
+-- deren Schlüssel der Text nicht nennt – ein Satz, den ezCore nicht erkennt, ein Client in einer anderen Sprache, ein
+-- Text, der noch fehlt. Der Text geht vor (er trägt Hotfixes): Nennt er einen Wert allgemein, nur bedingt (Gestalt,
+-- Waffenart; Waffenschaden grenzt Schaden und Schildhand ein) oder nur für einen Zauber, zählt die Tabelle für diesen
+-- Schlüssel nicht. Das ist strenger als die Gegenprüfung tools/effekt_pruefung.lua (M.Compare): Dort ersetzt ein Wert
+-- nur für einen Zauber keinen allgemeinen, und nur ein Wert mit Bedingung grenzt ein; hier verhindert beides, dass ein
+-- Wert doppelt zählt. Werte mit Bedingung (Waffe, Gestalt, Begleiter, einzelne Zauber oder Schulen) liefert die Tabelle
+-- nie als Wert, nur als Art „cond“ (tools/wago.lua M.TalentAuras, Review Paket 6); die Art entfällt, sobald der Text eine
+-- Bedingung oder einen Zauber liest (dann rechnet ezGear mit dem Text). r: Ergebnis von Core.EffectText.TalentEffects
+-- für den Text desselben Rangs (nil: kein Text). Aktive Fähigkeiten stehen nicht in der Tabelle (wirken nur zeitweise).
+-- → { stats = { { key, percent, value } }, conv = { { from, to, pct } },
+--     kinds = { "text" | "proc" | "unrated" | "cond" … } } | nil
+function Effects.TableExtra(item, rank, r)
+    local CD = Core.ClientData
+    local spell = type(item) == "table" and Core.Num(item.spellID) or nil
+    local aura = spell and CD and type(CD.TalentAuras) == "function" and CD.TalentAuras(spell, rank) or nil
+    if type(aura) ~= "table" then return nil end
+    local function Id(key, percent) return tostring(key) .. (percent and "%" or "") end
+    local named, convNamed, readsCondition = {}, {}, false
+    if type(r) == "table" then
+        for _, list in ipairs({ r.conditional, r.targeted, r.critDamage }) do
+            readsCondition = readsCondition or (type(list) == "table" and #list > 0)
+        end
+        for _, list in ipairs({ r.general, r.targeted, r.conditional }) do
+            for _, s in ipairs(type(list) == "table" and list or {}) do
+                named[Id(s.key, s.percent)] = true
+                -- Waffenschaden deckt Schaden und Schildhand (Core.EffectText.COVERS, eine Stelle mit der Gegenprüfung)
+                for _, key in ipairs(Text.COVERS and Text.COVERS[s.key] or {}) do named[Id(key, s.percent)] = true end
+            end
+        end
+        for _, c in ipairs(type(r.conv) == "table" and r.conv or {}) do convNamed[tostring(c.from) .. ">" .. tostring(c.to)] = true end
+    end
+    local out = { stats = {}, conv = {}, kinds = {} }
+    for _, kind in ipairs(aura.kinds or {}) do
+        if not (kind == "cond" and readsCondition) then out.kinds[#out.kinds + 1] = kind end
+    end
+    for _, s in ipairs(aura.stats or {}) do
+        if not named[Id(s.key, s.percent)] then out.stats[#out.stats + 1] = s end
+    end
+    for _, c in ipairs(aura.conv or {}) do
+        if not convNamed[tostring(c.from) .. ">" .. tostring(c.to)] then out.conv[#out.conv + 1] = c end
+    end
+    return out
+end
+
 -- Werte einer Liste von Einträgen (Effects.Collect bzw. Effects.PlanItems) zusammengezählt – je Talent, was
 -- Core.EffectText.TalentEffects allgemein liest, dazu die Teile für eine Gestalt oder Waffenart, solange ihre Bedingung
 -- gilt (Core.EffectText.ConditionHolds: Gestalt aktiv, Waffe bzw. Schild angelegt; Nutzer am 30.11.2026: „Ja,
@@ -305,10 +351,14 @@ end
 -- aktive Fähigkeiten (Paket 6). Heilung „Eurer Heilzauber“ mit Bedingung zählt wie ohne Bedingung als Heilung allgemein.
 -- opts (frei): conditions = false – Teile mit Bedingung nie (Advice.Facts: die Rangfolge der Vorlagen hängt nicht am
 -- jetzigen Stand).
--- → { [key .. "%"/""] = { key, value, percent } }, Zahl der Talente mit gezähltem Wert, Zahl der gewählten Talente
+-- Seit Paket 6 (02.12.2026) zählen die Werte laut Client-Tabelle, die der Text nicht nennt (Effects.TableExtra), mit.
+-- → { [key .. "%"/""] = { key, value, percent } }, Zahl der Talente mit gezähltem Wert (laut Text), Zahl der gewählten
+--   Talente, { fromTable = { { name, key, percent, value } } (laut Client-Tabelle), unrated = { { name, kind } } (Talente
+--   mit Wirkung ohne Wert: text, proc, unrated) }
 function Effects.StatTotals(items, lang, opts)
     local withConditions = not (type(opts) == "table" and opts.conditions == false)
     local totals, recognised, general = {}, 0, 0
+    local info = { fromTable = {}, unrated = {} }
     local forms, hands = FormNames(), nil
     local function Add(stat)
         local id = stat.key .. (stat.percent and "%" or "")
@@ -323,6 +373,19 @@ function Effects.StatTotals(items, lang, opts)
             local r = Text.TalentEffects(item.text, lang, Effects.TalentOpts(item, forms))
             local counted = #r.general
             for _, stat in ipairs(r.general) do Add(stat) end
+            local hasText = not Core.IsSecret(item.text) and type(item.text) == "string" and item.text ~= ""
+            local extra = Effects.TableExtra(item, item.rank, hasText and r or nil)
+            local name = not Core.IsSecret(item.name) and type(item.name) == "string" and item.name or nil
+            for _, stat in ipairs(extra and extra.stats or {}) do
+                Add(stat)
+                if name then
+                    info.fromTable[#info.fromTable + 1] = { name = name, key = stat.key, percent = stat.percent,
+                        value = stat.value }
+                end
+            end
+            for _, kind in ipairs(name and extra and extra.kinds or {}) do
+                info.unrated[#info.unrated + 1] = { name = name, kind = kind }
+            end
             for _, stat in ipairs(withConditions and r.conditional or {}) do
                 local healing = stat.key == "healing" and stat.category == "healingSpells"
                 if stat.key ~= "weaponDamage" and not (stat.target or stat.school or (stat.category and not healing)) then
@@ -336,7 +399,7 @@ function Effects.StatTotals(items, lang, opts)
             if counted > 0 then recognised = recognised + 1 end
         end
     end
-    return totals, recognised, general
+    return totals, recognised, general, info
 end
 
 ---------------------------------------------------------------------------
@@ -384,6 +447,11 @@ function Effects.WithoutConversions(text, lang) return Text.WithoutConversions(t
 --     critDamage = { { kind ("phys" | "spell" | "heal" | "any"), value, target, school, category, condition, forms,
 --       weapons, name } },
 --     names = { Talente, die etwas beitragen }, unread = Zahl gelernter Talente ohne Text,
+--     from = { pct = { [key] = { Talentname … } }, flat = { [key] = { … } } } (wer zu pct bzw. flat beiträgt; ezGear
+--       nennt Talente ohne Bewertung, Paket 5 des Plans „Eine Zielverteilung, jede Wirkungsart“, 02.12.2026),
+--     fromTable = { { name, key, percent, value } } (Werte laut Client-Tabelle, die der Text nicht nennt – Paket 6,
+--       Effects.TableExtra; sie stehen auch in stat, pct, flat bzw. conv), unrated = { { name, kind } } (Talente mit
+--       Wirkung ohne Wert laut Client-Tabelle: kind "text", "proc" oder "unrated"),
 --     legacy = Zahl der gelesenen Vermächtnis-Bäume }
 -- | nil (der Client liefert den Klassenbaum noch nicht). Gemerkt in „learned“ (oben bei Effects.MarkDirty) je Sprache
 -- bis zur nächsten Änderung, aber nur ohne ungelesenes Talent – dieselbe Tabelle, nicht verändern (nach außen gibt
@@ -403,7 +471,16 @@ function Effects.Learned(lang)
         if primary[c.key] then short[c.talent] = c.key end
     end
     local out = { stat = {}, conv = {}, pct = {}, flat = {}, targeted = {}, conditional = {}, critDamage = {}, names = {},
-        unread = 0, legacy = 0 }
+        from = { pct = {}, flat = {} }, fromTable = {}, unrated = {}, unread = 0, legacy = 0 }
+    local function From(kind, key, name)
+        if Core.IsSecret(name) or type(name) ~= "string" then return end
+        local list = out.from[kind][key] or {}
+        out.from[kind][key] = list
+        for _, n in ipairs(list) do
+            if n == name then return end
+        end
+        list[#list + 1] = name
+    end
     -- Klassenbaum, dann die Vermächtnis-Bäume (im Build 1.60.1.71037 ohne Wert-Auren – laut tools/effekt_pruefung.lua,
     -- „anderer-baum“ –, gelesen wird trotzdem, damit ein späterer Build nicht still fehlt)
     local items = {}
@@ -420,33 +497,50 @@ function Effects.Learned(lang)
         entry.name = name
         list[#list + 1] = entry
     end
+    -- ein allgemeiner Wert (aus dem Text oder laut Client-Tabelle) in stat, pct bzw. flat
+    local function General(s, name)
+        local key = s.percent and short[s.key]
+        if key then
+            out.stat[key] = (out.stat[key] or 0) + s.value
+        elseif s.percent then
+            out.pct[s.key] = (out.pct[s.key] or 0) + s.value
+            From("pct", s.key, name)
+        else
+            out.flat[s.key] = (out.flat[s.key] or 0) + s.value
+            From("flat", s.key, name)
+        end
+    end
     for _, item in ipairs(items) do
         local rank = item.before or 0
         local text
         if item.state == "changed" then text = item.textBefore else text = item.text end
         if rank > 0 then
+            local r
             if Core.IsSecret(text) or type(text) ~= "string" or text == "" then
                 out.unread = out.unread + 1
             else
-                local r = Text.TalentEffects(text, lang, Effects.TalentOpts(item, forms))
+                r = Text.TalentEffects(text, lang, Effects.TalentOpts(item, forms))
                 for _, c in ipairs(r.conv) do Named(out.conv, c, item.name) end
-                for _, s in ipairs(r.general) do
-                    local key = s.percent and short[s.key]
-                    if key then
-                        out.stat[key] = (out.stat[key] or 0) + s.value
-                    elseif s.percent then
-                        out.pct[s.key] = (out.pct[s.key] or 0) + s.value
-                    else
-                        out.flat[s.key] = (out.flat[s.key] or 0) + s.value
-                    end
-                end
+                for _, s in ipairs(r.general) do General(s, item.name) end
                 for _, s in ipairs(r.targeted) do Named(out.targeted, s, item.name) end
                 for _, s in ipairs(r.conditional) do Named(out.conditional, s, item.name) end
                 for _, s in ipairs(r.critDamage) do Named(out.critDamage, s, item.name) end
-                if #r.conv + #r.general + #r.targeted + #r.conditional + #r.critDamage > 0 then
-                    out.names[#out.names + 1] = item.name
-                end
             end
+            -- Paket 6: was die Client-Tabelle nennt und der Text nicht (auch ohne Text: er kommt oft erst später)
+            local extra = Effects.TableExtra(item, rank, r)
+            for _, s in ipairs(extra and extra.stats or {}) do
+                General(s, item.name)
+                out.fromTable[#out.fromTable + 1] = { name = item.name, key = s.key, percent = s.percent, value = s.value }
+            end
+            for _, c in ipairs(extra and extra.conv or {}) do
+                Named(out.conv, { from = c.from, to = c.to, pct = c.pct }, item.name)
+                out.fromTable[#out.fromTable + 1] = { name = item.name, key = c.to, conv = c.from, value = c.pct }
+            end
+            for _, kind in ipairs(extra and extra.kinds or {}) do
+                out.unrated[#out.unrated + 1] = { name = item.name, kind = kind }
+            end
+            local any = r and (#r.conv + #r.general + #r.targeted + #r.conditional + #r.critDamage > 0)
+            if any or (extra and #extra.stats + #extra.conv > 0) then out.names[#out.names + 1] = item.name end
         end
     end
     table.sort(out.names)
@@ -498,6 +592,18 @@ function Effects.CompareStats(now, other)
             if stat then Add(id, stat) end
         end
     end
+    -- Werte laut Client-Tabelle, die kein Talenttext nennt (Paket 6, Effects.TableExtra – etwa Wutregeneration): danach,
+    -- sortiert, statt still zu fehlen
+    local rest = {}
+    for _, list in ipairs({ now or {}, other or {} }) do
+        for id, stat in pairs(list) do
+            if not seen[id] and type(stat) == "table" then rest[id] = stat end
+        end
+    end
+    local ids = {}
+    for id in pairs(rest) do ids[#ids + 1] = id end
+    table.sort(ids)
+    for _, id in ipairs(ids) do Add(id, rest[id]) end
     return rows
 end
 
@@ -529,11 +635,13 @@ end
 Effects.CHARACTER = {
     { key = "hp", talent = "health", kind = "base" },
     { key = "mana", talent = "mana", kind = "base" },
-    { key = "str", talent = "strength", kind = "base" },
-    { key = "agi", talent = "agility", kind = "base" },
-    { key = "sta", talent = "stamina", kind = "base" },
-    { key = "int", talent = "intellect", kind = "base" },
-    { key = "spi", talent = "spirit", kind = "base" },
+}
+-- die fünf Grundwerte (Kurzname wie Measure.Stats, Schlüssel der Texte) aus ezCores Schlüsselverzeichnis (Core.EffectKeys;
+-- Paket S1 der SSOT/DRY-Prüfung vom 02.12.2026, vorher hier von Hand)
+for _, p in ipairs(Core.EffectKeys.PRIMARY) do
+    Effects.CHARACTER[#Effects.CHARACTER + 1] = { key = p.short, talent = p.key, kind = "base" }
+end
+for _, row in ipairs({
     { key = "ap", talent = "attackPower", kind = "base" },
     { key = "rap", talent = "rangedAttackPower", kind = "base" },
     { key = "meleeCrit", talent = "crit", kind = "chance" },
@@ -547,7 +655,7 @@ Effects.CHARACTER = {
     { key = "parry", talent = "parry", kind = "chance" },
     { key = "block", talent = "block", kind = "chance" },
     { key = "armor", talent = "armor", kind = "base" },
-}
+}) do Effects.CHARACTER[#Effects.CHARACTER + 1] = row end
 
 -- Werte der bestätigten Talente (ohne Vorschau): Rang und Text vor den vorgemerkten Punkten (Effects.Collect).
 -- → Liste wie Effects.Collect, nur mit dem bestätigten Stand

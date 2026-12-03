@@ -128,15 +128,21 @@ function I.EntryText(e, long)
     return text
 end
 
-function I.Lines(itemID, long)
+-- central = true (seit dem 01.12.2026): statt „(Umschalt)“ hinter „und n weitere“ meldet lines.more, dass ausführlich
+-- mehr dasteht (weitere Gegner, „in 3 von 4 Plünderungen“) – ezCore schreibt seine eine Hinweiszeile (Core.Tooltip.More).
+function I.Lines(itemID, long, central)
     local lines = {}
     local list = I.Get(itemID)
     if #list == 0 then return lines end
     local limit = long and I.LONG or I.SHORT
     for i = 1, math.min(limit, #list) do
         lines[#lines + 1] = (i == 1 and L.ITEMLOOT_HEAD or L.ITEMLOOT_NEXT):format(I.EntryText(list[i], long))
+        if central and not long and list[i].loots then lines.more = true end
     end
-    if #list > limit then
+    if #list > limit and central and not long then
+        lines[#lines + 1] = "  " .. ezCore.More(#list - limit)
+        lines.more = true
+    elseif #list > limit then
         lines[#lines + 1] = "  " .. ns.Drops.MoreText(#list - limit, long)
     end
     return lines
@@ -225,7 +231,19 @@ function I.Gap(tooltip)
 end
 
 function I.AddSection(tooltip, itemID)
-    local lines = ns.Enabled("itemLoot") and I.Lines(itemID, ShiftDown()) or {}
+    -- seit dem 01.12.2026 ezCores Umschalter (Umschalt oder „Tooltip immer ausführlich“) samt Hinweiszeile und
+    -- Neuzeichnen; gefragt wird erst, wenn es eigene Beute gibt
+    local T = Core.Tooltip
+    local central = type(T) == "table" and type(T.Detail) == "function" and type(T.More) == "function"
+    local lines
+    if not ns.Enabled("itemLoot") then
+        lines = {}
+    elseif central then
+        lines = #I.Get(itemID) > 0 and I.Lines(itemID, T.Detail(tooltip), true) or {}
+        if lines.more then T.More(tooltip) end
+    else
+        lines = I.Lines(itemID, ShiftDown())
+    end
     if #lines > 0 then I.Gap(tooltip) end
     for _, text in ipairs(lines) do tooltip:AddLine(text, I.RGB[1], I.RGB[2], I.RGB[3], true) end
     if #lines > 0 then
@@ -264,6 +282,9 @@ Core.Listen("HISTORY_CLEARED", Forget, ADDON)
 -- Auch für den Inhalt von Behältern (Contents.lua, Contents.shownItem).
 function I.OnModifier(key)
     if key ~= "LSHIFT" and key ~= "RSHIFT" then return false end
+    -- zeichnet ezCore den Tooltip schon selbst neu (Core.Tooltip.Aware, seit dem 01.12.2026), nicht noch einmal
+    local T = Core.Tooltip
+    if type(T) == "table" and type(T.Aware) == "function" and T.Aware(GameTooltip) then return false end
     local contents = ns.Contents and ns.Contents.shownItem
     if not ((I.shownItem or contents) and GameTooltip and GameTooltip:IsShown() and GameTooltip.GetItem
         and GameTooltip.RefreshData) then

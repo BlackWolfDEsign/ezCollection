@@ -525,6 +525,10 @@ local de = {
     SALVAGE_AUCTION = "Auktion %s",
     SALVAGE_MORE = "Entzaubern bringt mehr als %s",
     SALVAGE_LESS = "Entzaubern bringt weniger als %s",
+    -- kurze Zeile ohne Umschalt (Sal.BriefLines, Entscheidung des Nutzers vom 01.12.2026)
+    SALVAGE_MORE_BRIEF = "mehr als %s",
+    SALVAGE_LESS_BRIEF = "weniger als %s",
+    SALVAGE_BRIEF_MATERIAL = "%s× %s",
     SALVAGE_VS_VENDOR = "der Händler",
     SALVAGE_VS_AUCTION = "die Auktion",
     SALVAGE_AND = " und ",
@@ -1071,6 +1075,10 @@ local en = {
     SALVAGE_AUCTION = "Auction %s",
     SALVAGE_MORE = "Disenchanting yields more than %s",
     SALVAGE_LESS = "Disenchanting yields less than %s",
+    -- short line without Shift (Sal.BriefLines, user decision of 01.12.2026)
+    SALVAGE_MORE_BRIEF = "more than %s",
+    SALVAGE_LESS_BRIEF = "less than %s",
+    SALVAGE_BRIEF_MATERIAL = "%s× %s",
     SALVAGE_VS_VENDOR = "the vendor",
     SALVAGE_VS_AUCTION = "the auction",
     SALVAGE_AND = " and ",

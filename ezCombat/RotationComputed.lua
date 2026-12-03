@@ -15,7 +15,7 @@ local _, ns = ...
     model, distribution, provisional, assumptions, values, result }; gelesen von ns.RotationData.Computed.
 ]]
 
-ns.ROTATION_COMPUTED_META = { date = "2026-12-01", build = "1.60.1.71139", model = "4/1", classes = 6 }
+ns.ROTATION_COMPUTED_META = { date = "2026-12-03", build = "1.60.1.71139", model = "5/1", classes = 6 }
 ns.ROTATION_COMPUTED = ns.ROTATION_COMPUTED or {}
 
 ns.ROTATION_COMPUTED.DRUID = {
@@ -28,9 +28,9 @@ ns.ROTATION_COMPUTED.DRUID = {
             "Computed from the client tables for the talent build “Balance – leveling (computed)”: top to bottom, the first that is possible – {8921}, {2912}. In the model 173 damage per second over 30 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = {
                 key = "sim-balance-leveling",
                 name = { "Gleichgewicht – Leveln (berechnet)", "Balance – leveling (computed)" },
@@ -77,9 +77,9 @@ ns.ROTATION_COMPUTED.DRUID = {
             "Computed from the client tables for the talent build “Balance – survival (computed)”: top to bottom, the first that is possible – {8921}, {2912}. In the model 158 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = {
                 key = "sim-balance-survival",
                 name = { "Gleichgewicht – Überleben (berechnet)", "Balance – survival (computed)" },
@@ -126,9 +126,9 @@ ns.ROTATION_COMPUTED.DRUID = {
             "Computed from the client tables for the talent build “Restoration – PvP (computed)”: top to bottom, the first that is possible – {8936}. In the model 1008 healing per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = {
                 key = "sim-resto-pvp",
                 name = { "Wiederherstellung – PvP (berechnet)", "Restoration – PvP (computed)" },
@@ -167,9 +167,9 @@ ns.ROTATION_COMPUTED.DRUID = {
             "Computed from the client tables for the talent build “Balance (computed)”: top to bottom, the first that is possible – {8921}, {2912}. In the model 158 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-balance", name = { "Gleichgewicht (berechnet)", "Balance (computed)" } },
             provisional = true,
             assumptions = {
@@ -213,9 +213,9 @@ ns.ROTATION_COMPUTED.DRUID = {
             "Computed from the client tables for the talent build “Restoration (computed)”: top to bottom, the first that is possible – {8936}. In the model 1008 healing per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-resto", name = { "Wiederherstellung (berechnet)", "Restoration (computed)" } },
             provisional = true,
             healer = true,
@@ -253,9 +253,9 @@ ns.ROTATION_COMPUTED.MAGE = {
             "Computed from the client tables for the talent build “Arcane – leveling (computed)”: top to bottom, the first that is possible – {2136}, {400574}. In the model 179 damage per second over 30 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-arcane-leveling", name = { "Arkan – Leveln (berechnet)", "Arcane – leveling (computed)" } },
             provisional = true,
             assumptions = {
@@ -310,9 +310,9 @@ ns.ROTATION_COMPUTED.MAGE = {
             "Computed from the client tables for the talent build “Arcane – PvP (computed)”: top to bottom, the first that is possible – {2136}, {400574}. In the model 174 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-arcane-pvp", name = { "Arkan – PvP (berechnet)", "Arcane – PvP (computed)" } },
             provisional = true,
             assumptions = {
@@ -367,9 +367,9 @@ ns.ROTATION_COMPUTED.MAGE = {
             "Computed from the client tables for the talent build “Arcane – survival (computed)”: top to bottom, the first that is possible – {2136}, {400574}. In the model 174 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = {
                 key = "sim-arcane-survival",
                 name = { "Arkan – Überleben (berechnet)", "Arcane – survival (computed)" },
@@ -427,9 +427,9 @@ ns.ROTATION_COMPUTED.MAGE = {
             "Computed from the client tables for the talent build “Fire – leveling (computed)”: top to bottom, the first that is possible – {2136}, {133}. In the model 180 damage per second over 30 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-fire-leveling", name = { "Feuer – Leveln (berechnet)", "Fire – leveling (computed)" } },
             provisional = true,
             assumptions = {
@@ -490,9 +490,9 @@ ns.ROTATION_COMPUTED.MAGE = {
             "Computed from the client tables for the talent build “Fire – PvP (computed)”: top to bottom, the first that is possible – {2136}, {133}. In the model 175 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-fire-pvp", name = { "Feuer – PvP (berechnet)", "Fire – PvP (computed)" } },
             provisional = true,
             assumptions = {
@@ -548,15 +548,15 @@ ns.ROTATION_COMPUTED.MAGE = {
         key = "sim-fire-survival",
         tree = 2,
         name = { "Feuer – Überleben (vorläufig berechnet)", "Fire – survival (provisionally computed)" },
-        pick = { known = { 11237, 11213 }, leveling = false },
+        pick = { known = { 6057, 11237 }, leveling = false },
         how = {
             "Berechnet aus den Client-Tabellen für die Talentverteilung „Feuer – Überleben (berechnet)“: von oben nach unten das Erste, das geht – {2136}, {133}. Im Modell 175 Schaden je Sekunde über 180 Sek.",
             "Computed from the client tables for the talent build “Fire – survival (computed)”: top to bottom, the first that is possible – {2136}, {133}. In the model 175 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-fire-survival", name = { "Feuer – Überleben (berechnet)", "Fire – survival (computed)" } },
             provisional = true,
             assumptions = {
@@ -617,9 +617,9 @@ ns.ROTATION_COMPUTED.MAGE = {
             "Computed from the client tables for the talent build “Frost – leveling (computed)”: top to bottom, the first that is possible – {2136}, {116}. In the model 180 damage per second over 30 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-frost-leveling", name = { "Frost – Leveln (berechnet)", "Frost – leveling (computed)" } },
             provisional = true,
             assumptions = {
@@ -674,9 +674,9 @@ ns.ROTATION_COMPUTED.MAGE = {
             "Computed from the client tables for the talent build “Frost – PvP (computed)”: top to bottom, the first that is possible – {2136}, {116}. In the model 173 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-frost-pvp", name = { "Frost – PvP (berechnet)", "Frost – PvP (computed)" } },
             provisional = true,
             assumptions = {
@@ -731,9 +731,9 @@ ns.ROTATION_COMPUTED.MAGE = {
             "Computed from the client tables for the talent build “Frost – survival (computed)”: top to bottom, the first that is possible – {2136}, {116}. In the model 173 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-frost-survival", name = { "Frost – Überleben (berechnet)", "Frost – survival (computed)" } },
             provisional = true,
             assumptions = {
@@ -783,15 +783,15 @@ ns.ROTATION_COMPUTED.MAGE = {
         key = "sim-arcane",
         tree = 1,
         name = { "Arkan (vorläufig berechnet)", "Arcane (provisionally computed)" },
-        pick = { known = { 11247 }, leveling = false },
+        pick = { known = { 11210 }, leveling = false },
         how = {
             "Berechnet aus den Client-Tabellen für die Talentverteilung „Arkan (berechnet)“: von oben nach unten das Erste, das geht – {2136}, {400574}. Im Modell 174 Schaden je Sekunde über 180 Sek.",
             "Computed from the client tables for the talent build “Arcane (computed)”: top to bottom, the first that is possible – {2136}, {400574}. In the model 174 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-arcane", name = { "Arkan (berechnet)", "Arcane (computed)" } },
             provisional = true,
             assumptions = {
@@ -847,9 +847,9 @@ ns.ROTATION_COMPUTED.MAGE = {
             "Computed from the client tables for the talent build “Fire (computed)”: top to bottom, the first that is possible – {2136}, {133}. In the model 175 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-fire", name = { "Feuer (berechnet)", "Fire (computed)" } },
             provisional = true,
             assumptions = {
@@ -910,9 +910,9 @@ ns.ROTATION_COMPUTED.MAGE = {
             "Computed from the client tables for the talent build “Frost (computed)”: top to bottom, the first that is possible – {2136}, {116}. In the model 173 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-frost", name = { "Frost (berechnet)", "Frost (computed)" } },
             provisional = true,
             assumptions = {
@@ -970,9 +970,9 @@ ns.ROTATION_COMPUTED.PALADIN = {
             "Computed from the client tables for the talent build “Holy – leveling (computed)”: top to bottom, the first that is possible – {635}. In the model 632 healing per second over 30 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-holy-leveling", name = { "Heilig – Leveln (berechnet)", "Holy – leveling (computed)" } },
             provisional = true,
             healer = true,
@@ -1007,9 +1007,9 @@ ns.ROTATION_COMPUTED.PALADIN = {
             "Computed from the client tables for the talent build “Holy – PvP (computed)”: top to bottom, the first that is possible – {635}. In the model 632 healing per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-holy-pvp", name = { "Heilig – PvP (berechnet)", "Holy – PvP (computed)" } },
             provisional = true,
             healer = true,
@@ -1044,9 +1044,9 @@ ns.ROTATION_COMPUTED.PALADIN = {
             "Computed from the client tables for the talent build “Holy (computed)”: top to bottom, the first that is possible – {635}. In the model 632 healing per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-holy", name = { "Heilig (berechnet)", "Holy (computed)" } },
             provisional = true,
             healer = true,
@@ -1084,9 +1084,9 @@ ns.ROTATION_COMPUTED.PRIEST = {
             "Computed from the client tables for the talent build “Discipline – leveling (computed)”: top to bottom, the first that is possible – {1277370}, {2060}. In the model 700 healing per second over 30 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = {
                 key = "sim-disc-leveling",
                 name = { "Disziplin – Leveln (berechnet)", "Discipline – leveling (computed)" },
@@ -1133,9 +1133,9 @@ ns.ROTATION_COMPUTED.PRIEST = {
             "Computed from the client tables for the talent build “Discipline – PvP (computed)”: top to bottom, the first that is possible – {1277370}, {2060}. In the model 661 healing per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-disc-pvp", name = { "Disziplin – PvP (berechnet)", "Discipline – PvP (computed)" } },
             provisional = true,
             healer = true,
@@ -1179,9 +1179,9 @@ ns.ROTATION_COMPUTED.PRIEST = {
             "Computed from the client tables for the talent build “Holy – leveling (computed)”: top to bottom, the first that is possible – {1277370}, {2060}. In the model 700 healing per second over 30 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-holy-leveling", name = { "Heilig – Leveln (berechnet)", "Holy – leveling (computed)" } },
             provisional = true,
             healer = true,
@@ -1225,9 +1225,9 @@ ns.ROTATION_COMPUTED.PRIEST = {
             "Computed from the client tables for the talent build “Holy – PvP (computed)”: top to bottom, the first that is possible – {1277370}, {2060}. In the model 661 healing per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-holy-pvp", name = { "Heilig – PvP (berechnet)", "Holy – PvP (computed)" } },
             provisional = true,
             healer = true,
@@ -1263,82 +1263,6 @@ ns.ROTATION_COMPUTED.PRIEST = {
         },
     },
     {
-        key = "sim-shadow-leveling",
-        tree = 3,
-        name = { "Schatten – Leveln (vorläufig berechnet)", "Shadow – leveling (provisionally computed)" },
-        how = {
-            "Berechnet aus den Client-Tabellen für die Talentverteilung „Schatten – Leveln (berechnet)“: von oben nach unten das Erste, das geht – {8092}, {10797}, {589}, {1277331}, {15407}. Im Modell 241 Schaden je Sekunde über 30 Sek.",
-            "Computed from the client tables for the talent build “Shadow – leveling (computed)”: top to bottom, the first that is possible – {8092}, {10797}, {589}, {1277331}, {15407}. In the model 241 damage per second over 30 sec.",
-        },
-        computed = {
-            date = "2026-12-01",
-            build = "1.60.1.71139",
-            model = "4/1",
-            distribution = {
-                key = "sim-shadow-leveling",
-                name = { "Schatten – Leveln (berechnet)", "Shadow – leveling (computed)" },
-            },
-            provisional = true,
-            assumptions = {
-                "Kampf gegen einen Gegner gleicher Stufe, 30 Sek.; Erwartungswerte ohne Würfel; globale Abklingzeit 1,5 Sek., 5 % Verfehlen, 4 % Widerstehen; Wirkung aus den Client-Tabellen (Schaden, Heilung, über Zeit); Stärkungen, Schwächungen und Combo-Punkte ohne Schadenszahl zählen nicht; Füller aus der Schule des Hauptbaums (Schatten, erkannt an seinen Talenten); was überwiegend über Zeit wirkt, nur als „Fehlt auf dem Ziel: setzen“; vorläufig, Grundwerte geschätzt: Zauberwerte und Talente aus den Client-Tabellen (wago.tools), noch ohne Messung der Grundwerte (%s werte ohne Ausrüstung, jede Stufe zählt, zwei Stufen je Klasse ergeben die Kurve) – Zaubermacht 0, Krit 0 %, Mana ohne Grenze; Talentwirkungen nicht eingerechnet – die Verteilung bestimmt nur, welche Talent-Zauber es gibt; Koeffizienten und Streuung aus den Client-Tabellen",
-                "Fight against one enemy of the same level, 30 sec.; Expected values without dice; global cooldown 1.5 sec., 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Shadow, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
-            },
-            values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71139): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 16 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71139): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 16 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
-            },
-            result = { dps = 241 },
-        },
-        steps = {
-            {
-                id = 8092,
-                kind = "priority",
-                when = "ready",
-                text = {
-                    "Wenn bereit – vor allen Schritten darunter – im Modell 26 % des Schadens.",
-                    "When ready – before every step below – 26 % of the damage in the model.",
-                },
-            },
-            {
-                id = 10797,
-                kind = "priority",
-                when = "ready",
-                text = {
-                    "Wenn bereit – vor allen Schritten darunter – im Modell 24 % des Schadens.",
-                    "When ready – before every step below – 24 % of the damage in the model.",
-                },
-            },
-            {
-                id = 589,
-                kind = "maintain",
-                when = "dot",
-                refresh = "missing",
-                text = {
-                    "Fehlt auf dem Ziel: setzen – im Modell 20 % des Schadens.",
-                    "Missing on the target: apply – 20 % of the damage in the model.",
-                },
-            },
-            {
-                id = 1277331,
-                kind = "cooldown",
-                when = "ready",
-                text = {
-                    "Sobald bereit – im Modell 4 % des Schadens.",
-                    "As soon as it is ready – 4 % of the damage in the model.",
-                },
-            },
-            {
-                id = 15407,
-                kind = "filler",
-                when = "filler",
-                text = {
-                    "Sonst immer dieser – im Modell 26 % des Schadens.",
-                    "Otherwise always this one – 26 % of the damage in the model.",
-                },
-            },
-        },
-    },
-    {
         key = "sim-shadow-pvp",
         tree = 3,
         name = { "Schatten – PvP (vorläufig berechnet)", "Shadow – PvP (provisionally computed)" },
@@ -1348,9 +1272,9 @@ ns.ROTATION_COMPUTED.PRIEST = {
             "Computed from the client tables for the talent build “Shadow – PvP (computed)”: top to bottom, the first that is possible – {589}, {8092}, {10797}, {1277331}, {15407}. In the model 217 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-shadow-pvp", name = { "Schatten – PvP (berechnet)", "Shadow – PvP (computed)" } },
             provisional = true,
             assumptions = {
@@ -1416,14 +1340,15 @@ ns.ROTATION_COMPUTED.PRIEST = {
         key = "sim-shadow-survival",
         tree = 3,
         name = { "Schatten – Überleben (vorläufig berechnet)", "Shadow – survival (provisionally computed)" },
+        pick = { known = { 14892, 14912 }, leveling = false },
         how = {
             "Berechnet aus den Client-Tabellen für die Talentverteilung „Schatten – Überleben (berechnet)“: von oben nach unten das Erste, das geht – {589}, {8092}, {10797}, {1277331}, {15407}. Im Modell 217 Schaden je Sekunde über 180 Sek.",
             "Computed from the client tables for the talent build “Shadow – survival (computed)”: top to bottom, the first that is possible – {589}, {8092}, {10797}, {1277331}, {15407}. In the model 217 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = {
                 key = "sim-shadow-survival",
                 name = { "Schatten – Überleben (berechnet)", "Shadow – survival (computed)" },
@@ -1497,9 +1422,9 @@ ns.ROTATION_COMPUTED.PRIEST = {
             "Computed from the client tables for the talent build “Discipline (computed)”: top to bottom, the first that is possible – {1277370}, {2060}. In the model 661 healing per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-disc", name = { "Disziplin (berechnet)", "Discipline (computed)" } },
             provisional = true,
             healer = true,
@@ -1543,9 +1468,9 @@ ns.ROTATION_COMPUTED.PRIEST = {
             "Computed from the client tables for the talent build “Holy (computed)”: top to bottom, the first that is possible – {1277370}, {2060}. In the model 661 healing per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-holy", name = { "Heilig (berechnet)", "Holy (computed)" } },
             provisional = true,
             healer = true,
@@ -1590,9 +1515,9 @@ ns.ROTATION_COMPUTED.PRIEST = {
             "Computed from the client tables for the talent build “Shadow (computed)”: top to bottom, the first that is possible – {589}, {8092}, {10797}, {1277331}, {15407}. In the model 217 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-shadow", name = { "Schatten (berechnet)", "Shadow (computed)" } },
             provisional = true,
             assumptions = {
@@ -1658,131 +1583,6 @@ ns.ROTATION_COMPUTED.PRIEST = {
 
 ns.ROTATION_COMPUTED.SHAMAN = {
     {
-        key = "sim-ele-leveling",
-        tree = 1,
-        name = { "Elementar – Leveln (vorläufig berechnet)", "Elemental – leveling (provisionally computed)" },
-        how = {
-            "Berechnet aus den Client-Tabellen für die Talentverteilung „Elementar – Leveln (berechnet)“: von oben nach unten das Erste, das geht – {8050}, {8042}, {403}. Im Modell 219 Schaden je Sekunde über 30 Sek.",
-            "Computed from the client tables for the talent build “Elemental – leveling (computed)”: top to bottom, the first that is possible – {8050}, {8042}, {403}. In the model 219 damage per second over 30 sec.",
-        },
-        computed = {
-            date = "2026-12-01",
-            build = "1.60.1.71139",
-            model = "4/1",
-            distribution = {
-                key = "sim-ele-leveling",
-                name = { "Elementar – Leveln (berechnet)", "Elemental – leveling (computed)" },
-            },
-            provisional = true,
-            assumptions = {
-                "Kampf gegen einen Gegner gleicher Stufe, 30 Sek.; Erwartungswerte ohne Würfel; globale Abklingzeit 1,5 Sek., 5 % Verfehlen, 4 % Widerstehen; Wirkung aus den Client-Tabellen (Schaden, Heilung, über Zeit); Stärkungen, Schwächungen und Combo-Punkte ohne Schadenszahl zählen nicht; Füller aus der Schule des Hauptbaums (Natur, erkannt an seinen Talenten); was überwiegend über Zeit wirkt, nur als „Fehlt auf dem Ziel: setzen“; geteilte Abklingzeiten laut Client-Tabellen (Zauber-Kategorien): von zwei Zaubern einer Kategorie nur einer in der Rangfolge, außer einer wirkt über Zeit – dann rechnet das Modell beide getrennt (etwas zu hoch); vorläufig, Grundwerte geschätzt: Zauberwerte und Talente aus den Client-Tabellen (wago.tools), noch ohne Messung der Grundwerte (%s werte ohne Ausrüstung, jede Stufe zählt, zwei Stufen je Klasse ergeben die Kurve) – Zaubermacht 0, Krit 0 %, Mana ohne Grenze; Talentwirkungen nicht eingerechnet – die Verteilung bestimmt nur, welche Talent-Zauber es gibt; Koeffizienten und Streuung aus den Client-Tabellen",
-                "Fight against one enemy of the same level, 30 sec.; Expected values without dice; global cooldown 1.5 sec., 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Nature, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; shared cooldowns according to the client tables (spell categories): of two spells in one category only one in the priority unless one works over time – then the model counts both separately (slightly too high); provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
-            },
-            values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71139): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 8 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71139): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 8 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
-            },
-            result = { dps = 219 },
-        },
-        steps = {
-            {
-                id = 8050,
-                kind = "maintain",
-                when = "dot",
-                refresh = "missing",
-                text = {
-                    "Fehlt auf dem Ziel: setzen – im Modell 27 % des Schadens.",
-                    "Missing on the target: apply – 27 % of the damage in the model.",
-                },
-            },
-            {
-                id = 8042,
-                kind = "priority",
-                when = "ready",
-                text = {
-                    "Wenn bereit – vor allen Schritten darunter – im Modell 31 % des Schadens. Teilt die Abklingzeit mit {8050}.",
-                    "When ready – before every step below – 31 % of the damage in the model. Shares its cooldown with {8050}.",
-                },
-            },
-            {
-                id = 403,
-                kind = "filler",
-                when = "filler",
-                text = {
-                    "Sonst immer dieser – im Modell 42 % des Schadens.",
-                    "Otherwise always this one – 42 % of the damage in the model.",
-                },
-            },
-            {
-                id = 421,
-                kind = "aoe",
-                when = "ready",
-                text = { "Bei mehreren Gegnern, sobald bereit.", "Against several enemies, as soon as it is ready." },
-            },
-        },
-    },
-    {
-        key = "sim-ele-pvp",
-        tree = 1,
-        name = { "Elementar – PvP (vorläufig berechnet)", "Elemental – PvP (provisionally computed)" },
-        how = {
-            "Berechnet aus den Client-Tabellen für die Talentverteilung „Elementar – PvP (berechnet)“: von oben nach unten das Erste, das geht – {8050}, {8042}, {403}. Im Modell 212 Schaden je Sekunde über 180 Sek.",
-            "Computed from the client tables for the talent build “Elemental – PvP (computed)”: top to bottom, the first that is possible – {8050}, {8042}, {403}. In the model 212 damage per second over 180 sec.",
-        },
-        computed = {
-            date = "2026-12-01",
-            build = "1.60.1.71139",
-            model = "4/1",
-            distribution = { key = "sim-ele-pvp", name = { "Elementar – PvP (berechnet)", "Elemental – PvP (computed)" } },
-            provisional = true,
-            assumptions = {
-                "Kampf gegen einen Gegner gleicher Stufe, 180 Sek.; Erwartungswerte ohne Würfel; globale Abklingzeit 1,5 Sek., 5 % Verfehlen, 4 % Widerstehen; Wirkung aus den Client-Tabellen (Schaden, Heilung, über Zeit); Stärkungen, Schwächungen und Combo-Punkte ohne Schadenszahl zählen nicht; Füller aus der Schule des Hauptbaums (Natur, erkannt an seinen Talenten); was überwiegend über Zeit wirkt, nur als „Fehlt auf dem Ziel: setzen“; geteilte Abklingzeiten laut Client-Tabellen (Zauber-Kategorien): von zwei Zaubern einer Kategorie nur einer in der Rangfolge, außer einer wirkt über Zeit – dann rechnet das Modell beide getrennt (etwas zu hoch); vorläufig, Grundwerte geschätzt: Zauberwerte und Talente aus den Client-Tabellen (wago.tools), noch ohne Messung der Grundwerte (%s werte ohne Ausrüstung, jede Stufe zählt, zwei Stufen je Klasse ergeben die Kurve) – Zaubermacht 0, Krit 0 %, Mana ohne Grenze; Talentwirkungen nicht eingerechnet – die Verteilung bestimmt nur, welche Talent-Zauber es gibt; Koeffizienten und Streuung aus den Client-Tabellen",
-                "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown 1.5 sec., 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Nature, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; shared cooldowns according to the client tables (spell categories): of two spells in one category only one in the priority unless one works over time – then the model counts both separately (slightly too high); provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
-            },
-            values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71139): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 8 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71139): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 8 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
-            },
-            result = { dps = 212 },
-        },
-        steps = {
-            {
-                id = 8050,
-                kind = "maintain",
-                when = "dot",
-                refresh = "missing",
-                text = {
-                    "Fehlt auf dem Ziel: setzen – im Modell 23 % des Schadens.",
-                    "Missing on the target: apply – 23 % of the damage in the model.",
-                },
-            },
-            {
-                id = 8042,
-                kind = "priority",
-                when = "ready",
-                text = {
-                    "Wenn bereit – vor allen Schritten darunter – im Modell 33 % des Schadens. Teilt die Abklingzeit mit {8050}.",
-                    "When ready – before every step below – 33 % of the damage in the model. Shares its cooldown with {8050}.",
-                },
-            },
-            {
-                id = 403,
-                kind = "filler",
-                when = "filler",
-                text = {
-                    "Sonst immer dieser – im Modell 44 % des Schadens.",
-                    "Otherwise always this one – 44 % of the damage in the model.",
-                },
-            },
-            {
-                id = 421,
-                kind = "aoe",
-                when = "ready",
-                text = { "Bei mehreren Gegnern, sobald bereit.", "Against several enemies, as soon as it is ready." },
-            },
-        },
-    },
-    {
         key = "sim-ele-survival",
         tree = 1,
         name = { "Elementar – Überleben (vorläufig berechnet)", "Elemental – survival (provisionally computed)" },
@@ -1792,9 +1592,9 @@ ns.ROTATION_COMPUTED.SHAMAN = {
             "Computed from the client tables for the talent build “Elemental – survival (computed)”: top to bottom, the first that is possible – {8050}, {8042}, {403}. In the model 212 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = {
                 key = "sim-ele-survival",
                 name = { "Elementar – Überleben (berechnet)", "Elemental – survival (computed)" },
@@ -1856,9 +1656,9 @@ ns.ROTATION_COMPUTED.SHAMAN = {
             "Computed from the client tables for the talent build “Restoration – leveling (computed)”: top to bottom, the first that is possible – {8004}. In the model 547 healing per second over 30 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = {
                 key = "sim-resto-leveling",
                 name = { "Wiederherstellung – Leveln (berechnet)", "Restoration – leveling (computed)" },
@@ -1891,14 +1691,15 @@ ns.ROTATION_COMPUTED.SHAMAN = {
         key = "sim-ele",
         tree = 1,
         name = { "Elementar (vorläufig berechnet)", "Elemental (provisionally computed)" },
+        pick = { known = { 16173, 16184 }, leveling = false },
         how = {
             "Berechnet aus den Client-Tabellen für die Talentverteilung „Elementar (berechnet)“: von oben nach unten das Erste, das geht – {8050}, {8042}, {403}. Im Modell 212 Schaden je Sekunde über 180 Sek.",
             "Computed from the client tables for the talent build “Elemental (computed)”: top to bottom, the first that is possible – {8050}, {8042}, {403}. In the model 212 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-ele", name = { "Elementar (berechnet)", "Elemental (computed)" } },
             provisional = true,
             assumptions = {
@@ -1957,9 +1758,9 @@ ns.ROTATION_COMPUTED.SHAMAN = {
             "Computed from the client tables for the talent build “Restoration (computed)”: top to bottom, the first that is possible – {8004}. In the model 547 healing per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-resto", name = { "Wiederherstellung (berechnet)", "Restoration (computed)" } },
             provisional = true,
             healer = true,
@@ -2000,9 +1801,9 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Affliction – Felhunter – leveling (computed)”: top to bottom, the first that is possible – {348}, {980}, {172}, {686}. In the model 151 damage per second over 30 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = {
                 key = "sim-aff-leveling",
                 name = { "Gebrechen – Teufelsjäger – Leveln (berechnet)", "Affliction – Felhunter – leveling (computed)" },
@@ -2067,15 +1868,14 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Gebrechen – Teufelsjäger – PvP (vorläufig berechnet)",
             "Affliction – Felhunter – PvP (provisionally computed)",
         },
-        pick = { known = { 1225220 }, leveling = false },
         how = {
             "Berechnet aus den Client-Tabellen für die Talentverteilung „Gebrechen – Teufelsjäger – PvP (berechnet)“: von oben nach unten das Erste, das geht – {980}, {348}, {172}, {686}. Im Modell 131 Schaden je Sekunde über 180 Sek.",
             "Computed from the client tables for the talent build “Affliction – Felhunter – PvP (computed)”: top to bottom, the first that is possible – {980}, {348}, {172}, {686}. In the model 131 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = {
                 key = "sim-aff-pvp",
                 name = { "Gebrechen – Teufelsjäger – PvP (berechnet)", "Affliction – Felhunter – PvP (computed)" },
@@ -2145,9 +1945,9 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Affliction – Felhunter – survival (computed)”: top to bottom, the first that is possible – {172}, {348}, {603}, {980}, {686}. In the model 141 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = {
                 key = "sim-aff-survival",
                 name = {
@@ -2231,9 +2031,9 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Demonology – Succubus – leveling (computed)”: top to bottom, the first that is possible – {348}, {980}, {172}, {686}. In the model 151 damage per second over 30 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = {
                 key = "sim-demo-leveling",
                 name = { "Dämonologie – Sukkubus – Leveln (berechnet)", "Demonology – Succubus – leveling (computed)" },
@@ -2304,9 +2104,9 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Demonology – Succubus – PvP (computed)”: top to bottom, the first that is possible – {980}, {348}, {172}, {686}. In the model 131 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = {
                 key = "sim-demo-pvp",
                 name = { "Dämonologie – Sukkubus – PvP (berechnet)", "Demonology – Succubus – PvP (computed)" },
@@ -2376,9 +2176,9 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Demonology – Succubus – survival (computed)”: top to bottom, the first that is possible – {172}, {348}, {603}, {980}, {686}. In the model 141 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = {
                 key = "sim-demo-survival",
                 name = { "Dämonologie – Sukkubus – Überleben (berechnet)", "Demonology – Succubus – survival (computed)" },
@@ -2459,9 +2259,9 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Destruction – Imp sacrificed – leveling (computed)”: top to bottom, the first that is possible – {1293817}, {348}, {980}, {172}, {17877}, {686}. In the model 170 damage per second over 30 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = {
                 key = "sim-destro-leveling",
                 name = {
@@ -2552,9 +2352,9 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Destruction – Imp sacrificed – PvP (computed)”: top to bottom, the first that is possible – {980}, {1293817}, {17877}, {348}, {172}, {686}. In the model 153 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = {
                 key = "sim-destro-pvp",
                 name = {
@@ -2645,9 +2445,9 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Destruction – Imp sacrificed – survival (computed)”: top to bottom, the first that is possible – {172}, {1293817}, {17877}, {348}, {603}, {980}, {686}. In the model 161 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = {
                 key = "sim-destro-survival",
                 name = {
@@ -2747,9 +2547,9 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Affliction – Felhunter (computed)”: top to bottom, the first that is possible – {172}, {348}, {603}, {980}, {686}. In the model 141 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = {
                 key = "sim-aff",
                 name = { "Gebrechen – Teufelsjäger (berechnet)", "Affliction – Felhunter (computed)" },
@@ -2828,9 +2628,9 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Demonology – Succubus (computed)”: top to bottom, the first that is possible – {172}, {348}, {603}, {980}, {686}. In the model 141 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = { key = "sim-demo", name = { "Dämonologie – Sukkubus (berechnet)", "Demonology – Succubus (computed)" } },
             provisional = true,
             assumptions = {
@@ -2908,9 +2708,9 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Destruction – Imp sacrificed (computed)”: top to bottom, the first that is possible – {172}, {1293817}, {17877}, {348}, {603}, {980}, {686}. In the model 161 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-01",
+            date = "2026-12-03",
             build = "1.60.1.71139",
-            model = "4/1",
+            model = "5/1",
             distribution = {
                 key = "sim-destro",
                 name = { "Zerstörung – Wichtel als Opfer (berechnet)", "Destruction – Imp sacrificed (computed)" },

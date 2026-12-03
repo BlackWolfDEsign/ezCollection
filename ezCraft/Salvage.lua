@@ -194,8 +194,11 @@ end
 -- Die Aussage, die im Item-Tooltip fehlt, wenn die Preise schon dastehen: bringt Entzaubern mehr oder weniger als
 -- Händler bzw. Auktion? → Text, mehr (true) | weniger (false) – nil ohne Wert oder ohne Vergleich.
 -- Fehlt einem Material der Preis, ist der Wert eine Untergrenze: „mehr“ gilt trotzdem, „weniger“ sagt es dazu.
-function Sal.Verdict(info)
+-- brief = true: kurz für die eine Zeile ohne Umschalt („weniger als der Händler“, Sal.BriefLines).
+function Sal.Verdict(info, brief)
     if not (info and info.value) then return nil end
+    local lessText, moreText = L.SALVAGE_LESS, L.SALVAGE_MORE
+    if brief then lessText, moreText = L.SALVAGE_LESS_BRIEF, L.SALVAGE_MORE_BRIEF end
     local more, less = {}, {}
     if info.vendor then
         local list = info.value >= info.vendor and more or less
@@ -206,9 +209,10 @@ function Sal.Verdict(info)
         list[#list + 1] = L.SALVAGE_VS_AUCTION
     end
     if #less > 0 then
-        return L.SALVAGE_LESS:format(Joined(less)) .. (info.complete and "" or " " .. L.SALVAGE_PARTIAL), false
+        -- kurz: „unvollständig“ steht schon rechts am Wert (Sal.BriefLines), nicht zweimal in der Zeile
+        return lessText:format(Joined(less)) .. ((info.complete or brief) and "" or " " .. L.SALVAGE_PARTIAL), false
     end
-    if #more > 0 then return L.SALVAGE_MORE:format(Joined(more)), true end
+    if #more > 0 then return moreText:format(Joined(more)), true end
     return nil
 end
 
@@ -291,11 +295,62 @@ function Sal.Draw(tooltip, item, opts)
     return #lines
 end
 
+--[[
+    Kurze Form im Item-Tooltip ohne Umschalt (Entscheidung des Nutzers vom 01.12.2026, „Kurz, je Modul 1 Zeile“):
+    EINE Zeile „Entzaubern: 1× Kleiner gleißender Splitter · weniger als der Händler (ungeprüft)“, rechts der Wert.
+    Höchstens Sal.BRIEF_MATERIALS Materialien (die wahrscheinlichsten), dann „…“. Wahrscheinlichkeiten, Preise je
+    Material, eigene Beobachtungen, die Erklärung der Marke und der ganze Satz zur Quelle stehen mit Umschalt da
+    (Sal.Lines); das Kennzeichen „ungeprüft“ bleibt in der kurzen Form (Pflicht laut SalvageData.lua bis zum Abgleich).
+    → Zeilen wie Sal.Lines, info
+]]
+Sal.BRIEF_MATERIALS = 2
+function Sal.BriefLines(item)
+    local out = {}
+    local info = Sal.Info(item)
+    if not info then return out, nil end
+    local list = {}
+    for _, m in ipairs(info.materials) do list[#list + 1] = m end
+    table.sort(list, function(a, b)
+        if a.chance ~= b.chance then return a.chance > b.chance end
+        return (a.id or 0) < (b.id or 0)
+    end)
+    local names = {}
+    for i = 1, math.min(#list, Sal.BRIEF_MATERIALS) do
+        names[i] = L.SALVAGE_BRIEF_MATERIAL:format(AmountText(list[i]), Core.ItemIconText(list[i].id, list[i].name))
+    end
+    if #list > Sal.BRIEF_MATERIALS then names[#names + 1] = "…" end
+    local left = Core.Gold(info.label .. ":") .. (#names > 0 and (" " .. table.concat(names, ", ")) or "")
+    local verdict, more = Sal.Verdict(info, true)
+    if verdict then left = left .. " · " .. Core.Style.ColorText(more and "good" or "orange", verdict) end
+    if info.unverified then left = left .. " " .. Core.Grey("(" .. Core.L.SALVAGE_UNVERIFIED_SHORT .. ")") end
+    -- rechts wie in der langen Form: Wert, bei fehlendem Materialpreis mit „unvollständig“; ohne Wert „kein Preis“
+    -- (Review: die Untergrenze sah sonst wie ein vollständiger Wert aus)
+    local right, rightColor = L.SALVAGE_NO_PRICE, "hint"
+    if info.value then
+        right = L.SALVAGE_VALUE:format(Core.Money(info.value)) .. (info.complete and "" or " " .. L.SALVAGE_PARTIAL)
+        rightColor = "highlight"
+    end
+    out[1] = { left = left, right = right, color = "highlight", rightColor = rightColor }
+    return out, info
+end
+
 Core.Tooltip.AddItemSection("ezCraft.salvage", ORDER, function(tooltip, itemID, data)
     if not ns.Enabled("tooltipSalvage") or Sal.Other() then return end
     -- der Link nennt die Variante (Itemlevel); ohne Link der Grundgegenstand
     local link = Core.Tooltip.ItemLink and Call(Core.Tooltip.ItemLink, tooltip, data) or nil
-    Sal.Draw(tooltip, type(link) == "string" and link or itemID, { tooltip = true })
+    local item = type(link) == "string" and link or itemID
+    local T = Core.Tooltip
+    if type(T.Detail) == "function" then
+        local brief = Sal.BriefLines(item)
+        if #brief == 0 then return end
+        if not T.Detail(tooltip) then
+            T.More(tooltip)
+            T.Gap(tooltip)
+            ns.TipLines(tooltip, brief)
+            return
+        end
+    end
+    Sal.Draw(tooltip, item, { tooltip = true })
 end, ADDON)
 
 ---------------------------------------------------------------------------
@@ -580,17 +635,16 @@ function Sal.Arm(anchor, entry, opts)
     if not handle then return false, "missing" end
     armed = { entry = entry, anchor = anchor, sticky = opts and opts.sticky == true or nil, onDone = opts and opts.onDone }
     handle:SetAction({ type = "macro", macrotext = Sal.MacroText(entry) })
-    handle:Anchor(function(frame)
-        frame:ClearAllPoints()
-        frame:SetAllPoints(anchor)
-        if anchor.GetFrameStrata then frame:SetFrameStrata(anchor:GetFrameStrata()) end
-        if anchor.GetFrameLevel then frame:SetFrameLevel(anchor:GetFrameLevel() + 10) end
-    end)
+    -- Deckungsgleich darüber, aber ohne Anker an anchor: Der Client verweigert dem sicheren Knopf den Anker an Knopf 1
+    -- der Nachfrage (Blizzards Dialog hängt seine Knöpfe unter den Text – „Cannot anchor protected frames to regions“,
+    -- Spieltest vom 03.12.2026). ezCores Cover legt ihn mit Bildschirmkoordinaten darüber und lässt ihn folgen.
+    handle:Cover(anchor)
     handle:Show()
     return true
 end
 
--- Entschärfen: Makro leeren, verstecken, vom Symbol lösen. Außerhalb des Kampfes sofort; im Kampf ist er schon gelöst.
+-- Entschärfen: Makro leeren, verstecken, vom Symbol lösen (Release beendet auch das Folgen von Cover). Außerhalb des
+-- Kampfes sofort; im Kampf ist er schon gelöst.
 -- Über der Nachfrage (sticky) nur mit force – das Seitenteil ruft Disarm bei jedem Auffrischen.
 function Sal.Disarm(force)
     if armed and armed.sticky and not force then return end
@@ -605,8 +659,8 @@ end
 function Sal.Armed() return armed end
 function Sal.SecureButton() return secure end
 
--- Kampfbeginn: Die Sperre greift erst nach dem Ereignis – jetzt lösen, damit das Seitenteil ungeschützt bleibt
--- (ein geschützter Rahmen, der an einem Rahmen verankert ist, schützt diesen im Kampf mit).
+-- Kampfbeginn: Die Sperre greift erst nach dem Ereignis – jetzt lösen und ausblenden. Im Kampf kann der Knopf dem
+-- Symbol nicht folgen (Cover ruht dann); er läge sonst scharf an einer Stelle, an der vielleicht schon anderes liegt.
 ns.On("PLAYER_REGEN_DISABLED", function() Sal.Disarm(true) end)
 
 ---------------------------------------------------------------------------

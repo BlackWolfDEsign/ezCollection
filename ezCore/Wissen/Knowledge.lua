@@ -145,8 +145,18 @@ local function Setup()
         end
     end
 
-    -- Wertenamen: längste zuerst, damit "Distanzangriffskraft" vor "Angriffskraft" greift.
-    local statFallback = (D.STAT_NAMES and D.STAT_NAMES[ezCore.IsGerman() and "de" or "en"]) or EMPTY
+    -- Anzeigenamen (Paket S5 der SSOT/DRY-Prüfung, 03.12.2026; Entscheidung des Nutzers vom 02.12.2026 „Ja, ein Name“):
+    -- ein Name je Wert aus ezCore. Trägt eine Wirkung derselben Größe den Wert (Core.EffectKeys.ByItem), heißt er wie sie
+    -- (STATNAME_<key>), sonst wie in KnowledgeData.STAT_NAMES. Blizzards Texte nur noch, wo ezCore keinen Namen hat –
+    -- vorher standen sie vor ezCores Namen, und ezGear setzte für 18 Werte eigene Texte davor.
+    local statOwn = (D.STAT_NAMES and D.STAT_NAMES[ezCore.IsGerman() and "de" or "en"]) or EMPTY
+    local EK = ezCore.EffectKeys
+    local function OwnName(key)
+        local effect = EK and EK.ByItem(key)
+        return effect and EK.Name(effect) or statOwn[key]
+    end
+    for _, key in ipairs(D.STAT_ORDER or EMPTY) do STAT_LABEL[key] = OwnName(key) end
+    -- Wertenamen zum Erkennen (Blizzards Texte): längste zuerst, damit "Distanzangriffskraft" vor "Angriffskraft" greift.
     for key, globals in pairs(D.STAT_GLOBALS or EMPTY) do
         for _, g in ipairs(globals) do
             local text = Str(_G[g])
@@ -157,7 +167,7 @@ local function Setup()
                 if #name >= 3 then STAT_NAMES[#STAT_NAMES + 1] = { key = key, name = name } end
             end
         end
-        STAT_LABEL[key] = STAT_LABEL[key] or statFallback[key] or key
+        STAT_LABEL[key] = STAT_LABEL[key] or key
     end
     -- alle Schlüssel aus GetItemStats (auch Ausweichen, Tempo, Widerstände …); Anzeige aus Blizzards Text
     for g, key in pairs(D.ITEM_STAT_KEYS or EMPTY) do
@@ -168,7 +178,7 @@ local function Setup()
             if text and not text:find("%", 1, true) then STAT_LABEL[key] = STAT_LABEL[key] or text end
         end
     end
-    for key, text in pairs(statFallback) do STAT_LABEL[key] = STAT_LABEL[key] or text end
+    for key, text in pairs(statOwn) do STAT_LABEL[key] = STAT_LABEL[key] or text end
     tsort(STAT_NAMES, function(a, b) return #a.name > #b.name end)
 
     for loc in pairs(D.SLOT_KEYS or EMPTY) do
@@ -286,7 +296,20 @@ end
 
 K.ProfessionName = ProfessionName
 K.ClassName = ClassLabel
-K.StatName = StatLabel
+-- Name eines Gegenstandswerts (ein Name je Wert aus ezCore, Paket S5; Setup baut die Namen beim ersten Gebrauch)
+function K.StatName(key)
+    Setup()
+    return StatLabel(key)
+end
+
+-- Reihenfolge der Gegenstandswerte (KnowledgeData.STAT_ORDER) als neue Liste – eine Reihenfolge für ezCore und die
+-- Anzeigen der Module (ezGear Stats.ORDER; Paket S1 der SSOT/DRY-Prüfung vom 02.12.2026, Fund F3). Auch vor der
+-- Einrichtung (Setup) gültig.
+function K.StatOrder()
+    local out = {}
+    for i, key in ipairs((ns.KnowledgeData or EMPTY).STAT_ORDER or EMPTY) do out[i] = key end
+    return out
+end
 
 -- Berufe nach Schlüssel, Fertigkeitslinie und Name (KnowledgeData.PROFESSIONS; für Recipes.lua – eigene Berufe,
 -- 24.11.2026; eine Tabelle, Hinweis des Reviews)
@@ -1937,6 +1960,7 @@ K.Facets = {
 
 -- Bindung zeigt Blizzard schon, Klassenbeschränkung steht als eigene Zeile.
 local DESCRIBE_SKIP = { bop = true, boe = true, bou = true, classRestricted = true }
+local DETAIL = { detail = true }   -- Zeile nur ausführlich (Core.Tooltip.Detail; Describe, add)
 
 local function StatNames(stats)
     local out = {}
@@ -1996,9 +2020,12 @@ local function Describe(f, full, tip)
     -- key: welche Aussage (Knowledge.ShowsLine); source: woher sie stammt ("client" = Gegenstand und Blizzards
     -- Tooltip, "seen" = selbst gesehen, "tables" = Client-Tabellen, "mixed" = gesehen und Client-Tabellen, "atlasloot",
     -- "none" = noch nichts bekannt – BAG-16, Leitlinie 11)
-    local function add(label, text, tone, key, source)
+    -- opt (Entscheidung des Nutzers vom 01.12.2026, „Kurz, je Modul 1 Zeile“): detail = true → die Zeile steht nur
+    -- ausführlich da (Umschalt oder Schalter, Core.Tooltip.Detail); brief = Text → ohne Umschalt diese kurze Form
+    local function add(label, text, tone, key, source, opt)
         if (label and label ~= "") or (text and text ~= "") then
-            out[#out + 1] = { label = label, text = text, tone = tone, key = key, source = source or "client" }
+            out[#out + 1] = { label = label, text = text, tone = tone, key = key, source = source or "client",
+                detail = opt and opt.detail or nil, brief = opt and opt.brief or nil }
         end
     end
     local class = PlayerClass()
@@ -2100,28 +2127,57 @@ local function Describe(f, full, tip)
         end
         if full and f.classRestricted then add(LL.DL_ONLY, ClassList(f.usableByClasses), "ok", "only") end
     end
+    -- „Gut für“ bei Ausrüstung und „Besonders“ nur ausführlich: den Vergleich nennt ezGear, und fast alles unter
+    -- „Besonders“ (einzigartig, Questgegenstand, lesbar …) zeigt Blizzards Tooltip schon selbst (Spieltest 01.12.2026)
     if f.isEquipment and f.goodFor and not f.goodForAll then
-        add(LL.DL_GOOD, ClassList(f.goodFor), GoodForTone(), "good")
+        add(LL.DL_GOOD, ClassList(f.goodFor), GoodForTone(), "good", nil, DETAIL)
     end
 
     local special = {}
     for i, key in ipairs(f.specialKeys or EMPTY) do
         if not DESCRIBE_SKIP[key] then special[#special + 1] = f.special[i] end
     end
-    if #special > 0 then add(LL.DL_SPECIAL, tconcat(special, ", "), nil, "special") end
+    if #special > 0 then add(LL.DL_SPECIAL, tconcat(special, ", "), nil, "special", nil, DETAIL) end
 
     local alts = f.usefulForAlts
     if alts and #alts > 0 and (full or not Covered("alts", f)) then
         local parts, hidden = {}, full and EMPTY or CoveredKeys("alts", f, tip)
+        local count, later, from = 0, 0, nil
         for _, a in ipairs(alts) do
             if not hidden[a.key] then
-                if #parts >= 5 then parts[#parts + 1] = "…"; break end
-                parts[#parts + 1] = a.now and tostring(a.name) or format(LL.D_ALT_LATER, tostring(a.name), a.from or 0)
+                count = count + 1
+                if not a.now then
+                    later = later + 1
+                    local level = tonumber(a.from)
+                    if level and (not from or level < from) then from = level end
+                end
+                if #parts < 5 then
+                    parts[#parts + 1] = a.now and tostring(a.name) or format(LL.D_ALT_LATER, tostring(a.name), a.from or 0)
+                elseif #parts == 5 then
+                    parts[#parts + 1] = "…"
+                end
             end
         end
-        if #parts > 0 then add(LL.DL_ALTS, tconcat(parts, ", "), nil, "alts", "seen") end
+        if #parts > 0 then
+            add(LL.DL_ALTS, tconcat(parts, ", "), nil, "alts", "seen", { brief = K.AltsBrief(count, later, from, f.isEquipment) })
+        end
     end
     return out
+end
+
+-- Kurze Form der Zeile „Twinks“ (Entscheidung des Nutzers vom 01.12.2026: „Anzahl, Namen mit Umschalt“): „5 können es
+-- tragen (ab 18)“, „5 können es tragen, 2 davon ab 18“; bei einem Twink nil (sein Name ist so kurz wie die Zahl).
+-- count: alle genannten Twinks, later: davon erst später, from: kleinste Stufe der späteren, wear: Ausrüstung.
+-- Fehlt die Stufe, heißt es „(später)“ bzw. „, 2 davon später“ – nie so, als könnten es alle schon jetzt.
+function K.AltsBrief(count, later, from, wear)
+    count, later, from = tonumber(count) or 0, tonumber(later) or 0, tonumber(from)
+    if count < 2 then return nil end
+    local text = format(wear and LL.D_ALTS_WEAR or LL.D_ALTS_USE, count)
+    if later <= 0 then return text end
+    if later >= count then
+        return text .. " " .. (from and format(LL.D_ALTS_FROM, from) or LL.D_ALTS_LATER_ONLY)
+    end
+    return text .. (from and format(LL.D_ALTS_SOME_FROM, later, from) or format(LL.D_ALTS_SOME_LATER, later))
 end
 
 -- Strukturierte Zeilen { label, text, tone } für Tooltips, die selbst einfärben.

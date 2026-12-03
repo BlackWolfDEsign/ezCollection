@@ -176,6 +176,10 @@ D.STAT_ORDER = {
     "PHYSDMG", "FIREPEN", "FROSTPEN", "NATUREPEN", "SHADOWPEN", "ARCANEPEN", "ALLRES",
     -- Paket 8 (30.11.2026): feste Gesundheit und festes Mana (ezGear rechnet sie: 100 ÷ Gesundheit bzw. Manavorrat)
     "HEALTH", "MANA",
+    -- Paket 5 des Plans „Eine Zielverteilung, jede Wirkungsart“ (02.12.2026): Werte aus Anlegen- und Benutzen-Zaubern
+    -- (ezCore ItemEffects.ITEM_KEYS, SCHOOL_KEYS, PERCENT_KEYS), die ezGear rechnet
+    "IGNOREARMOR", "TAKENFLAT", "SPELLTAKENFLAT", "CASTREGEN", "ATTACKSPEED", "RANGEDSPEED", "SPELLHASTE",
+    "DAMAGEREDUCTION", "SPELLREDUCTION",
 }
 
 -- Globale Texte, aus denen die lokalisierten Wertenamen gelesen werden (erster gefundener = Anzeige).
@@ -218,9 +222,13 @@ D.ITEM_STAT_KEYS = {
     ITEM_MOD_HASTE_RATING_SHORT = "HASTE", ITEM_MOD_EXPERTISE_RATING_SHORT = "EXPERTISE",
     ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT = "ARMORPEN", ITEM_MOD_SPELL_PENETRATION_SHORT = "SPELLPEN",
     ITEM_MOD_MASTERY_RATING_SHORT = "MASTERY", ITEM_MOD_VERSATILITY = "VERSATILITY",
-    RESISTANCE0_NAME = "ARMOR",
-    RESISTANCE1_NAME = "HOLYRES", RESISTANCE2_NAME = "FIRERES", RESISTANCE3_NAME = "NATURERES",
-    RESISTANCE4_NAME = "FROSTRES", RESISTANCE5_NAME = "SHADOWRES", RESISTANCE6_NAME = "ARCANERES",
+    RESISTANCE0_NAME = "ARMOR",   -- RESISTANCE1_NAME (Heilig) bis RESISTANCE6_NAME (Arkan): unten aus Core.Schools
+    -- Forever nennt Widerstände auf Gegenständen so (Spieltest 01.12.2026: „Steinschneider“ mit „+7 Naturwiderstand“ kam
+    -- als ITEM_MOD_NATURE_RESISTANCE_SHORT, ezGear zeigte den Namen roh unter „Nicht bewertet“); Rüstung weiter als
+    -- RESISTANCE0_NAME (Daten-Probe A18 vom 01.12.2026)
+    ITEM_MOD_HOLY_RESISTANCE_SHORT = "HOLYRES", ITEM_MOD_FIRE_RESISTANCE_SHORT = "FIRERES",
+    ITEM_MOD_NATURE_RESISTANCE_SHORT = "NATURERES", ITEM_MOD_FROST_RESISTANCE_SHORT = "FROSTRES",
+    ITEM_MOD_SHADOW_RESISTANCE_SHORT = "SHADOWRES", ITEM_MOD_ARCANE_RESISTANCE_SHORT = "ARCANERES",
     ITEM_MOD_DAMAGE_PER_SECOND_SHORT = "DPS",
     -- Paket 4 des Plans „Wirkung auf dich vollständig“ (30.11.2026): Werte, die Gegenstände im Build tragen (Zählung über
     -- ItemSparse von wago.tools, wowf 1.60.1.71037, Typen laut Enum.BonusStatIndex): Bonusrüstung (315 Teile),
@@ -247,6 +255,9 @@ D.ITEM_STAT_KEYS = {
     -- GlobalStrings des Clients (tools/daten/blizzard/texte.lua), mit und ohne _SHORT wie oben
     ITEM_MOD_HEALTH_SHORT = "HEALTH", ITEM_MOD_HEALTH = "HEALTH", ITEM_MOD_MANA_SHORT = "MANA", ITEM_MOD_MANA = "MANA",
 }
+-- Widerstand je Schule: Blizzards RESISTANCE<n>_NAME mit n = Enum.Damageclass (1 Heilig … 6 Arkan) → Gegenstandswert, aus
+-- den Zauberschulen (Core.Schools, Kern/Schools.lua; Paket S2 der SSOT/DRY-Prüfung vom 03.12.2026, vorher hier von Hand)
+for _, s in ipairs(ezCore.Schools.LIST) do D.ITEM_STAT_KEYS["RESISTANCE" .. s.resistIndex .. "_NAME"] = s.resItem end
 
 -- Distanzplätze: Waffenschaden zählt dort als RANGEDDPS
 D.RANGED_LOCS = ezCore.EquipSlots.RANGED_LOCS   -- eine Tabelle für alle: EquipSlots.lua (V-178)
@@ -257,46 +268,34 @@ D.STAT_LINE_GLOBALS = {
     INTELLECT = "ITEM_MOD_INTELLECT", SPIRIT = "ITEM_MOD_SPIRIT",
 }
 
+-- Namen der Gegenstandswerte, die keine Wirkung derselben Größe haben (Paket S5 der SSOT/DRY-Prüfung, 03.12.2026; Fund F5).
+-- Einen Gegenstandswert mit einer solchen Wirkung (Core.EffectKeys.ByItem: Grundwerte, Krit, Treffer, Ausweichen,
+-- Widerstände …) benennt das Schlüsselverzeichnis (STATNAME_<key> in Kern/Locale.lua), Knowledge.StatName nimmt ihn von
+-- dort: ein Name je Wert (Entscheidung des Nutzers vom 02.12.2026 „Ja, ein Name“). Vorher standen hier alle Werte, und
+-- ezGear setzte für 18 davon eigene Texte davor. Waffenkunde ist auf Gegenständen eine Wertung (ezGear Parts.lua,
+-- CR_EXPERTISE), die Waffenkunde der Talente sind Punkte: gleicher Text, andere Größe, darum „Waffenkundewertung“.
 D.STAT_NAMES = {
     de = {
-        STAMINA = "Ausdauer", STRENGTH = "Stärke", AGILITY = "Beweglichkeit", INTELLECT = "Intelligenz",
-        SPIRIT = "Willenskraft", MP5 = "Mana alle 5 Sek.", HP5 = "Gesundheit alle 5 Sek.", AP = "Angriffskraft",
-        RAP = "Distanzangriffskraft", SPELL = "Zaubermacht", HEAL = "Heilung", HIT = "Trefferchance",
-        CRIT = "Kritische Treffer", SPELLHIT = "Zaubertreffer", SPELLCRIT = "Kritische Zaubertreffer",
-        DEFENSE = "Verteidigung", ARMOR = "Rüstung",
-        DODGE = "Ausweichen", PARRY = "Parieren", BLOCK = "Blocken", BLOCKVALUE = "Blockwert", HASTE = "Tempo",
-        EXPERTISE = "Waffenkunde", ARMORPEN = "Rüstungsdurchschlag", SPELLPEN = "Zauberdurchschlag",
-        MASTERY = "Meisterschaft", VERSATILITY = "Vielseitigkeit",
-        MELEEDPS = "Schaden pro Sekunde", RANGEDDPS = "Distanzschaden pro Sekunde",
-        HOLYRES = "Heiligwiderstand", FIRERES = "Feuerwiderstand", NATURERES = "Naturwiderstand",
-        FROSTRES = "Frostwiderstand", SHADOWRES = "Schattenwiderstand", ARCANERES = "Arkanwiderstand",
+        EXPERTISE = "Waffenkundewertung", ARMORPEN = "Rüstungsdurchschlag", MASTERY = "Meisterschaft",
+        VERSATILITY = "Vielseitigkeit",
+        MELEEDPS = "Schaden pro Sekunde (Nahkampf)", RANGEDDPS = "Schaden pro Sekunde (Distanz)",
         BONUSARMOR = "Bonusrüstung", HOLYSPELL = "Heiligzauberschaden", FIRESPELL = "Feuerzauberschaden",
         NATURESPELL = "Naturzauberschaden", FROSTSPELL = "Frostzauberschaden", SHADOWSPELL = "Schattenzauberschaden",
         ARCANESPELL = "Arkanzauberschaden", PHYSDMG = "Körperlicher Schaden", FIREPEN = "Feuerdurchschlag",
         FROSTPEN = "Frostdurchschlag", NATUREPEN = "Naturdurchschlag",
-        SHADOWPEN = "Schattendurchschlag", ARCANEPEN = "Arkandurchschlag", ALLRES = "Widerstand gegen alle Schulen",
+        SHADOWPEN = "Schattendurchschlag", ARCANEPEN = "Arkandurchschlag",
         FERALAP = "Angriffskraft in Tiergestalt", MELEEAP = "Nahkampfangriffskraft",
-        HEALTH = "Gesundheit", MANA = "Mana",
     },
     en = {
-        STAMINA = "Stamina", STRENGTH = "Strength", AGILITY = "Agility", INTELLECT = "Intellect",
-        SPIRIT = "Spirit", MP5 = "Mana per 5 sec.", HP5 = "Health per 5 sec.", AP = "Attack Power",
-        RAP = "Ranged Attack Power", SPELL = "Spell Power", HEAL = "Healing", HIT = "Hit",
-        CRIT = "Critical Strike", SPELLHIT = "Spell Hit", SPELLCRIT = "Spell Critical Strike",
-        DEFENSE = "Defense", ARMOR = "Armor",
-        DODGE = "Dodge", PARRY = "Parry", BLOCK = "Block", BLOCKVALUE = "Block Value", HASTE = "Haste",
-        EXPERTISE = "Expertise", ARMORPEN = "Armor Penetration", SPELLPEN = "Spell Penetration",
-        MASTERY = "Mastery", VERSATILITY = "Versatility",
-        MELEEDPS = "Damage per Second", RANGEDDPS = "Ranged Damage per Second",
-        HOLYRES = "Holy Resistance", FIRERES = "Fire Resistance", NATURERES = "Nature Resistance",
-        FROSTRES = "Frost Resistance", SHADOWRES = "Shadow Resistance", ARCANERES = "Arcane Resistance",
+        EXPERTISE = "Expertise Rating", ARMORPEN = "Armor Penetration", MASTERY = "Mastery",
+        VERSATILITY = "Versatility",
+        MELEEDPS = "Damage per Second (Melee)", RANGEDDPS = "Damage per Second (Ranged)",
         BONUSARMOR = "Bonus Armor", HOLYSPELL = "Holy Spell Damage", FIRESPELL = "Fire Spell Damage",
         NATURESPELL = "Nature Spell Damage", FROSTSPELL = "Frost Spell Damage", SHADOWSPELL = "Shadow Spell Damage",
         ARCANESPELL = "Arcane Spell Damage", PHYSDMG = "Physical Damage", FIREPEN = "Fire Penetration",
         FROSTPEN = "Frost Penetration", NATUREPEN = "Nature Penetration",
-        SHADOWPEN = "Shadow Penetration", ARCANEPEN = "Arcane Penetration", ALLRES = "Resistance to All Schools",
+        SHADOWPEN = "Shadow Penetration", ARCANEPEN = "Arcane Penetration",
         FERALAP = "Attack Power in Feral Form", MELEEAP = "Melee Attack Power",
-        HEALTH = "Health", MANA = "Mana",
     },
 }
 

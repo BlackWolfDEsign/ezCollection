@@ -943,8 +943,9 @@ local function A18Effects(run)
     Many(run, "A18", { { "GetUnitMaxHealthModifier", "player" }, { "GetUnitHealthModifier", "player" },
         { "GetUnitPowerModifier", "player" }, "GetHealthRegen", "GetHealthRegenFromSpirit", "GetExpertise",
         "GetExpertisePercent", "GetSpellPenetration", "GetOffhandHitModifier", "GetRangedHitModifier" })
-    -- Widerstände Heilig (1) bis Arkan (6), Enum.Damageclass wie in Blizzards Charakterfenster
-    for school = 1, 6 do run:Q("A18", "UnitResistance", "player", school) end
+    -- Widerstände Heilig (1) bis Arkan (6), Enum.Damageclass wie in Blizzards Charakterfenster (Core.Schools; Heilig mit,
+    -- die Probe zeigt, dass er nicht wirkt)
+    for _, school in ipairs(Core.Schools.List("resistIndex")) do run:Q("A18", "UnitResistance", "player", school) end
     local level = run:Call("UnitLevel", "player"):Num()
     if level then
         Many(run, "A18", { { "C_PaperDollInfo.GetArmorEffectiveness", 1000, level },

@@ -144,6 +144,8 @@ Core.NewModule(ADDON, ns, {
         "Style.Color", "Style.ColorText", "QualityHex", "QualityRGB",
         -- Einstellungs-Prüfung 19.11.2026: gespeicherte Werte einmal umstellen (Core.MigrateOnce)
         "MigrateOnce",
+        -- Paket S4 (03.12.2026): Wortschatz der Zwecke (Core.Content; „Wofür?“, Namen der Zwecke)
+        "Content",
         -- Welle 17: Helfer und Texte, die ezCore ohne neue Versionsnummer bekam (tools/texte.lua, Regel 4)
         "More",
         -- Welle 23b: Rundgang mit opts.single und geprüftem tour:Next (Tour.lua)

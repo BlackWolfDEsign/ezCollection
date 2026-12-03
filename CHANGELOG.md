@@ -3,6 +3,92 @@
 Written by hand before every release; it describes what each module can do, not every commit. English first, German below each entry.
 Von Hand vor jeder Veröffentlichung gepflegt; beschreibt, was jedes Modul kann, nicht jeden Commit. Englisch zuerst, Deutsch darunter.
 
+## v1.4.0
+
+Update for WoW Forever: tooltips are short again with the details on Shift, ezTalent and ezGear work from one target build and rate every kind of talent effect or say why not, ezQuest's leveling route leads into Blizzard's blue quest areas, and ezCraft's “Disenchant” button works again. Please restart the game completely after updating – this version brings new files, `/reload` is not enough. Much of it has not been tested in the game yet – please report errors with the copyable error list (Esc » Options » AddOns » ezCollection » Advanced) in the comments or as a GitHub issue.
+Update für WoW Forever: Tooltips sind wieder kurz, die Einzelheiten stehen mit Umschalt da, ezTalent und ezGear arbeiten mit einer Zielverteilung und bewerten jede Art von Talentwirkung oder nennen den Grund, ezQuests Leveling-Route führt in Blizzards blaue Questflächen, und ezCrafts Knopf „Entzaubern“ funktioniert wieder. Nach dem Update das Spiel bitte ganz neu starten – diese Fassung bringt neue Dateien, `/reload` genügt nicht. Vieles ist im Spiel noch ungetestet – Fehler bitte mit der Fehlerliste zum Kopieren (Esc » Optionen » AddOns » ezCollection » Erweitert) in den Kommentaren oder als GitHub-Issue melden.
+
+### ezGear
+
+- Short tooltip: without Shift, ezGear shows at most three short lines – the result, such as “+0.8% for you (Protection)”, what is still missing (for example a weapon skill to learn first) and one line with the three largest effects in whole percent, plus set bonus, enchantment and weapon skill in a few words. Hold Shift for all details; the sources now take one line per topic.
+- Kurzer Tooltip: Ohne Umschalt zeigt ezGear höchstens drei kurze Zeilen – das Ergebnis wie „+0,8 % für dich (Schutz)“, was noch fehlt (etwa eine Waffenfertigkeit, die erst zu lernen ist) und eine Zeile mit den drei größten Wirkungen in ganzen Prozent, dazu kurz Setbonus, Verzauberung und Waffenfertigkeit. Mit Umschalt stehen alle Einzelheiten da; die Quellen stehen jetzt je Thema in einer Zeile.
+- One target build with ezTalent: ezGear rates for the build ezTalent marks with “· used by ezGear” – your preview, otherwise the template you applied, otherwise the first recommendation, as long as its main tree matches your current one (otherwise your talents). Your answer to “What for?” sets the enemy level, and spell penetration counts for PvP. With Shift, ezGear names the build and where it comes from.
+- Eine Zielverteilung mit ezTalent: ezGear bewertet für die Verteilung, die ezTalent mit „· gilt für ezGear“ markiert – deine Vorschau, sonst die übernommene Vorlage, sonst die erste Empfehlung, solange ihr Hauptbaum zu deinem jetzigen passt (sonst deine Talente). Deine Antwort auf „Wofür?“ bestimmt die Stufe der Gegner, und Zauberdurchschlag zählt bei PvP. Mit Umschalt nennt ezGear die Verteilung und woher sie kommt.
+- Every kind of effect counts or is named with its reason. From talents and your race, ezGear now also rates block value in percent, expertise, off-hand damage, mana regeneration while casting, less damage and less spell damage taken, being hit less often by spells, and ignored target armor – fixed values as well as percentages. New item stats count too: ignored armor, less damage taken per hit or in percent, attack, ranged and casting speed, and mana regeneration while casting. What cannot be rated – such as being hit less often by ranged attacks, or talent parts for single spells – is listed with Shift under “Talents and racials not rated: …” with its reason; nothing is dropped silently.
+- Jede Art von Wirkung zählt oder wird mit Grund genannt. Aus Talenten und deinem Volk bewertet ezGear jetzt auch Blockwert in Prozent, Waffenkunde, Schaden der Schildhandwaffe, Manaregeneration beim Zaubern, weniger erlittenen Schaden und Zauberschaden, seltener von Zaubern getroffen werden und ignorierte Rüstung des Ziels – feste Werte wie Prozente. Neue Gegenstandswerte zählen ebenso: ignorierte Rüstung, weniger erlittener Schaden je Treffer oder in Prozent, Nahkampf-, Distanz- und Zaubertempo und Manaregeneration beim Zaubern. Was sich nicht bewerten lässt – etwa seltener von Distanzangriffen getroffen werden oder Talentteile für einzelne Zauber –, steht mit Umschalt unter „Talente und Volk nicht bewertet: …“ mit Grund; nichts fällt still weg.
+- Stats have the same name in every module, for example “Critical Strike Chance”, “Hit Chance” and “Spell Damage” (instead of “Spell Power”); expertise on items is “Expertise Rating”. The enemy level says “(Raid)” and “(Solo)”.
+- Werte heißen in jedem Modul gleich, etwa „Kritische Trefferchance“, „Trefferchance“ und „Zauberschaden“ (statt „Zaubermacht“); Waffenkunde auf Gegenständen heißt „Waffenkundewertung“. Die Stufe der Gegner nennt „(Raid)“ statt „(Schlachtzug)“ und „(Solo)“ statt „(allein)“.
+- Destruction warlocks who sacrifice their demon: without a measured pet, ezGear no longer assumes a pet share of 10%.
+- Zerstörungs-Hexenmeister, die ihren Dämon opfern: Ohne gemessenen Begleiter nimmt ezGear keinen Begleiter-Anteil von 10 % mehr an.
+- Fixed: resistances on items appeared as a raw game key (“ITEM_MOD_NATURE_RESISTANCE_SHORT”) under “Not rated”.
+- Behoben: Widerstände auf Gegenständen standen als roher Schlüssel des Spiels („ITEM_MOD_NATURE_RESISTANCE_SHORT“) unter „Nicht bewertet“.
+
+### ezTalent
+
+- One target build for all modules: your preview, otherwise the remembered preview, otherwise the template you applied, otherwise the first recommendation. The build ezGear uses is marked “· used by ezGear”; loading, changing or closing the preview updates ezGear at once. A preview counts for ezGear only if its main tree matches your current one. Your own templates and researched presets without values take the values of the closest computed build.
+- Eine Zielverteilung für alle Module: deine Vorschau, sonst die gemerkte Vorschau, sonst die übernommene Vorlage, sonst die erste Empfehlung. Die Verteilung, die ezGear nimmt, trägt „· gilt für ezGear“; Laden, Ändern oder Schließen der Vorschau erreicht ezGear sofort. Eine Vorschau gilt für ezGear nur, wenn ihr Hauptbaum zu deinem jetzigen passt. Eigene Vorlagen und recherchierte Vorauswahlen ohne Werte bekommen die Werte der berechneten Verteilung, der sie am nächsten kommen.
+- If there is no build for the purpose you chose in “What for?”, the related one applies (dungeon and raid), and a note says so.
+- Gibt es für den Zweck, den du bei „Wofür?“ gewählt hast, keine Verteilung, gilt die verwandte (Dungeon und Raid), und ein Hinweis sagt das.
+- “Effects” tab: values a talent text does not name are counted from the game's own tables (listed at the end as “Per the client tables (text not recognized)”), and talents without a stat are listed with their kind (“Talents without a stat: …”). Talent texts now also give block value, expertise, ignored target armor, off-hand damage, mana regeneration while casting, damage taken, being hit less often, health regeneration and attack speed, in English and German.
+- Reiter „Auswirkungen“: Werte, die ein Talenttext nicht nennt, zählen laut den Tabellen des Spiels (am Ende als „Laut Client-Tabelle (Text nicht erkannt)“), und Talente ohne Wert stehen mit ihrer Art da („Talente ohne Wert: …“). Talenttexte liefern jetzt auch Blockwert, Waffenkunde, ignorierte Rüstung des Ziels, Schaden der Schildhandwaffe, Manaregeneration beim Zaubern, erlittenen Schaden, seltener getroffen werden, Gesundheitsregeneration und Nahkampftempo, deutsch und englisch.
+- Recommendation: survival also counts block value, less damage taken, being hit less often and defense, and there is a new list for damage. The reason names the three largest values; with Shift the tooltip shows all of them.
+- Empfehlung: Überleben zählt auch Blockwert, weniger erlittenen Schaden, seltener getroffen werden und Verteidigung, dazu gibt es eine neue Liste für Schaden. Die Begründung nennt die drei größten Werte; mit Umschalt zeigt der Tooltip alle.
+- Computed builds are recalculated: the kind of each talent number now comes from the game's own effect behind it, not only from the text. Seven variations that now equal their base build are gone – “Feral Combat, cat – PvP”, “Shadow – leveling”, “Elemental – leveling”, “Elemental – PvP”, “Enhancement – area damage”, “Fury – leveling” and “Affliction – Voidwalker, leveling” – and the base build now names their purpose as well (for example “Elemental (computed)” also for PvP). Base builds of tanks and healers are meant for their role, dungeon and raid.
+- Berechnete Verteilungen sind neu gerechnet: Die Art jeder Talentzahl kommt jetzt aus der Wirkung des Spiels dahinter, nicht nur aus dem Text. Sieben Abweichungen, die jetzt ihrer Grundverteilung gleichen, entfallen – „Wilder Kampf, Katze – PvP“, „Schatten – Leveln“, „Elementar – Leveln“, „Elementar – PvP“, „Verstärkung – Flächenschaden“, „Furor – Leveln“ und „Gebrechen – Leerwandler, Leveln“ –, und die Grundverteilung nennt ihren Zweck mit (etwa „Elementar (berechnet)“ auch für PvP). Grundverteilungen von Tanks und Heilern sind für ihre Rolle, Dungeon und Raid gedacht.
+- In English, roles and purposes are capitalized as in the recommendation (“Tank, Dungeon, Raid”).
+- Im englischen Client werden Rollen und Zwecke großgeschrieben wie in der Empfehlung („Tank, Dungeon, Raid“).
+- In a tree without a computed PvP build, the note now says “There is no PvP build for “…” yet – the rating is for “…”, not for PvP.”
+- In einem Baum ohne berechnete PvP-Verteilung sagt der Hinweis jetzt „Für „…“ gibt es noch keine PvP-Verteilung – die Bewertung gilt für „…“, nicht für PvP.“
+- Fixed (English client): “Improved Imp” no longer counts as +30% Fire spell damage for the warlock – it improves the Imp's Firebolt.
+- Behoben (englischer Client): „Verbesserter Wichtel“ zählt nicht mehr als Feuerzauberschaden +30 % des Hexenmeisters – er verbessert den Feuerblitz des Wichtels.
+
+### ezQuest
+
+- The leveling route leads into Blizzard's blue quest areas: for each open objective it prefers the areas (according to Questie) that lie in the quest's blue area. If Blizzard's quest point is near none of them, it takes the best area according to Questie instead of the point, and objectives Questie does not know lead to the middle of the nearest blue area. The turn-in stays at Blizzard's quest point, and the tooltip of each step names the source.
+- Die Leveling-Route führt in Blizzards blaue Questflächen: Je offenem Ziel nimmt sie bevorzugt die Gebiete (laut Questie), die in der blauen Fläche der Quest liegen. Liegt Blizzards Questpunkt bei keinem davon, nimmt sie das günstigste Gebiet laut Questie statt des Punkts, und Ziele, die Questie nicht kennt, führen zur Mitte der nächsten blauen Fläche. Die Abgabe bleibt an Blizzards Questpunkt, und der Tooltip jedes Schritts nennt die Quelle.
+
+### ezCraft
+
+- Fixed: the “Disenchant” button in the question after looting failed with an error and did nothing. It works again; the icons of the side panel use the same fix.
+- Behoben: Der Knopf „Entzaubern“ in der Frage nach dem Plündern brach mit einem Fehler ab und tat nichts. Er funktioniert wieder; die Symbole des Seitenteils nutzen dieselbe Behebung.
+- Disenchanting takes one line in item tooltips, for example “Disenchant: 1× Small Glimmering Shard · less than the vendor”; the full note is on Shift. Further ingredients (“and 3 more”) are on the shared Shift as well.
+- Entzaubern steht im Gegenstands-Tooltip in einer Zeile, etwa „Entzaubern: 1× Kleiner gleißender Splitter · weniger als der Händler“; der ganze Hinweis steht mit Umschalt da. Weitere Zutaten („und 3 weitere“) hängen ebenfalls am gemeinsamen Umschalt.
+
+### ezCombat
+
+- The computed rotations “Shadow – leveling”, “Elemental – leveling” and “Elemental – PvP” are gone with their builds. If you had picked one, the rotation goes back to “By talent tree”.
+- Die berechneten Rotationen „Schatten – Leveln“, „Elementar – Leveln“ und „Elementar – PvP“ entfallen mit ihren Verteilungen. Wer eine gewählt hatte, landet wieder bei „Nach Talentbaum“.
+
+### ezAuction
+
+- When posting, ezAuction fills Blizzard's fields only once Blizzard knows the deposit, and only with one of Blizzard's own durations and a number as quantity; until then it only shows its suggestion. This guards against an error in Blizzard's sell window when the deposit of a commodity is not known yet.
+- Beim Einstellen füllt ezAuction Blizzards Felder erst, wenn Blizzard die Kaution kennt, und nur mit einer von Blizzards eigenen Laufzeiten und einer Zahl als Menge; bis dahin zeigt es nur seinen Vorschlag. Das beugt einem Fehler in Blizzards Verkaufsfenster vor, wenn die Kaution einer Ware noch nicht bekannt ist.
+- The full stack price in the tooltip is part of the shared Shift details; the setting's name and tooltip say so.
+- Der volle Stapelpreis im Tooltip gehört zu den gemeinsamen Einzelheiten mit Umschalt; Name und Tooltip der Einstellung sagen das.
+
+### ezLoot
+
+- Your own loot and the contents of containers in item tooltips are part of the shared Shift details, without hints of their own.
+- Eigene Beute und der Inhalt von Behältern im Gegenstands-Tooltip gehören zu den gemeinsamen Einzelheiten mit Umschalt, ohne eigene Hinweise.
+
+### ezPanel
+
+- Internal: the resistances in the tooltip of the “Stats” block now come from ezCore; nothing changes in the game.
+- Intern: Die Widerstände im Tooltip des Bausteins „Werte“ kommen jetzt aus ezCore; im Spiel ändert sich nichts.
+
+### ezCore
+
+- Short tooltips for all modules: without Shift each module shows only the essentials, and a gray “Shift: details” appears once when there is more. Pressing or releasing Shift redraws the open tooltip, link windows included. New setting “Always show detailed tooltips” (off by default).
+- Kurze Tooltips für alle Module: Ohne Umschalt zeigt jedes Modul nur das Wichtigste, und einmal steht grau „Umschalt: Einzelheiten“ darunter, wenn es mehr gibt. Drücken oder Loslassen der Umschalt-Taste zeichnet den offenen Tooltip neu, auch im Link-Fenster. Neue Einstellung „Tooltip immer ausführlich“ (ab Werk aus).
+- Item knowledge: “Good for” and “Special” appear only in the detailed view (Blizzard already shows most of “Special”), and “Alts” shows the count (“5 can wear it (from 18)”), the names with Shift.
+- Item-Wissen: „Gut für“ und „Besonders“ stehen nur ausführlich da (das meiste unter „Besonders“ zeigt Blizzard schon), und „Twinks“ nennt die Anzahl („5 können es tragen (ab 18)“), die Namen mit Umschalt.
+- Talent effects: many more effects are recognized in English and German talent texts; for talents whose text is not recognized, the values come from the game's own tables (new data file for build 1.60.1.71139).
+- Talentwirkungen: Viel mehr Wirkungen werden in deutschen und englischen Talenttexten erkannt; für Talente, deren Text nicht erkannt wird, kommen die Werte aus den Tabellen des Spiels (neue Datendatei für Build 1.60.1.71139).
+- One name for each stat and each purpose in all modules; in English, stat names are capitalized like Blizzard's (“Attack Power”).
+- Ein Name je Wert und je Zweck in allen Modulen; englisch werden Wertnamen großgeschrieben wie bei Blizzard („Attack Power“).
+- Secure buttons can now sit over Blizzard's dialogs without errors – this is what fixes ezCraft's “Disenchant” button.
+- Geschützte Knöpfe können jetzt ohne Fehler über Blizzards Dialogen liegen – darauf beruht die Behebung von ezCrafts Knopf „Entzaubern“.
+
 ## v1.3.0
 
 Update for WoW Forever: ezGear's rating now covers every stat, item effects and the talents you have learned, ezTalent reads talent texts completely, and all game data follow the current WoW Forever build 1.60.1.71139, including the talent hotfix of November 25. Please restart the game completely after updating – this version brings new files, `/reload` is not enough. Much of it has not been tested in the game yet – please report errors with the copyable error list (Esc » Options » AddOns » ezCollection » Advanced) in the comments or as a GitHub issue.

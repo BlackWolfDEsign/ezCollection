@@ -467,27 +467,183 @@ end
 
 -- Der Plan, dem der Charakter folgt: die Vorschau am offenen Talentfenster, sonst die gemerkte Vorschau dieses Baums,
 -- sonst die zuletzt übernommene eigene Vorlage – diese nur in der Talentgruppe, in der sie übernommen wurde (nach
--- einem Wechsel der Gruppe stimmten die Ränge sonst nicht). → plan oder nil
-function Plan.Followed(ctx)
+-- einem Wechsel der Gruppe stimmten die Ränge sonst nicht). → plan, Herkunft ("preview" | "remembered" | "applied")
+-- oder nil. skipPreview = true: ohne die Vorschau am Fenster (Plan.Target, wenn sie nur der Baum ist, wie er steht).
+function Plan.Followed(ctx, skipPreview)
     if not (type(ctx) == "table" and ctx.scope) then return nil end
     local host = ns.UI and ns.UI.hosts and ns.UI.hosts.class
-    if host and host.plan and host.plan.scope == ctx.scope then return host.plan end
+    if not skipPreview and host and host.plan and host.plan.scope == ctx.scope then return host.plan, "preview" end
     local plan = Plan.Recall(ctx)
-    if plan then return plan end
+    if plan then return plan, "remembered" end
     local key = ns.charKey or Core.charKey
     local c = key and ns.db and type(ns.db.chars) == "table" and ns.db.chars[key]
     local applied = type(c) == "table" and type(c.applied) == "table" and c.applied[ctx.scope]
     if not applied then return nil end
     local where = type(c.appliedConfig) == "table" and tonumber(c.appliedConfig[ctx.scope])
     if where and where ~= ctx.configID then return nil end      -- ohne Angabe (ältere Daten): wie bisher
-    return Plan.FromTemplate(ctx.scope, applied)
+    plan = Plan.FromTemplate(ctx.scope, applied)
+    if plan then return plan, "applied" end
+    return nil
+end
+
+--[[
+    Zielverteilung (Plan „Eine Zielverteilung, jede Wirkungsart“, Teil A1, vom Nutzer am 02.12.2026 freigegeben; Spieltest
+    Paladin Stufe 22: „kein ssot...“ – der Titel im Talentfenster nannte die Vorschau „Schutz (berechnet)“, Bezug und
+    ezGear nahmen die erste Empfehlung „Schutz – Leveln (berechnet)“). Eine Stelle sagt, welche Verteilung gilt:
+      1. der Plan, dem der Charakter folgt (Plan.Followed): Vorschau, gemerkte Vorschau, übernommene eigene Vorlage;
+         „Anpassen“ ohne Vorlage und ohne Änderung (nur der Baum, wie er steht) zählt nicht – dann gilt die gemerkte
+         bzw. übernommene (Review 02.12.2026: sonst sprang der Bezug beim Einschalten von „Anpassen“ zur Empfehlung);
+      2. sonst die erste Empfehlung des Fragebogens (Advice.Recommend), source "advice".
+    Mit opts.tree (ezGear, Gear.Build, sobald Punkte vergeben sind) gilt jede davon nur, wenn ihr Hauptbaum
+    (Plan.MainTreeOf) dieser ist – sonst keine, und ezGear nimmt die Talente. Vorschau und gemerkte Vorschau gelten je
+    Klasse, nicht je Talentgruppe; ohne die Regel bewertete ezGear nach einem Wechsel der Spezialisierung für eine
+    Spielweise, die du gerade nicht spielst (Review 02.12.2026; Entscheidung des Nutzers vom 02.12.2026: „OK zur
+    Empfehlung“ – „Für ezGear gilt eine Vorschau nur, wenn ihr Hauptbaum zum jetzigen passt, sonst die Talente“). Der
+    Bezug in „Bewerten“ folgt der Vorschau in jedem Baum.
+    Die Vorauswahl dazu: bei kind "preset" die Vorauswahl selbst, bei „Bestes mit n Punkten“ seine Herkunft (plan.from);
+    eine eigene Vorlage hat keine. Für ezGear und den Bezug in „Bewerten“ braucht es eine berechnete Verteilung mit Werten
+    (computed.gear): Hat die Vorauswahl keine (recherchiert) oder gibt es keine (eigene Vorlage, „Anpassen“), gilt die
+    berechnete Verteilung, der die Talente des Plans am nächsten kommen – dieselbe Rechnung wie „Bewerten“ (Advice.Rate
+    gegen das Beste mit denselben Punkten), bei einer Vorauswahl nur aus demselben Baum und derselben Rolle, wenn es
+    welche gibt (Entscheidung mit dem Plan: „nimmt ezGear die berechnete Verteilung desselben Baums und derselben Rolle
+    und sagt das mit Umschalt“). Bei der Empfehlung zählt zuerst die Liste selbst: die erste Verteilung mit Werten
+    desselben Baums und derselben Rolle, die der Fragebogen empfiehlt (sie passt zur Antwort „Wofür?“; Review
+    02.12.2026). Diese Abbildung kostet eine Suche je Verteilung; sie läuft nur mit opts.ref.
+    Nutzer: Gear.Build (ezGear), UI.AdvicePrefer (Bezug in „Dein Baum bewertet“, Advice.Rate-prefer), Plan.Next
+    (NextPoint) – kein Ort bestimmt sie selbst.
+
+    Plan.Target(ctx, opts) → target | nil, Grund ("tree": Baum vom Client noch nicht geliefert, Abbildung nicht möglich)
+      target = { source, plan (nil bei "advice"), preset (Vorauswahl oder nil), name, ref (Vorauswahl mit
+                 computed.gear oder nil; nur mit opts.ref), pct (Übereinstimmung, nur wenn abgebildet) }
+      opts = { ref = true (berechnete Verteilung mit Ausrüstungswerten bestimmen, Gear.Has) oder eine Prüfung
+               function(preset) → bool (Bezug fürs Bewerten: Plan.Rateable), class (sonst Core.PlayerClass()),
+               planOnly = true (nur ein eigener Plan zählt, ohne die Empfehlung zu rechnen – NextPoint), tree (Nummer
+               des jetzigen Hauptbaums: eine Zielverteilung für einen anderen Baum gilt nicht) }
+]]
+
+-- Hauptbaum einer Zielverteilung: der der Vorauswahl (preset.tree), sonst der Baum mit den meisten Punkten des Plans
+-- (Plan.Split – dieselbe Grundlage wie die Abbildung über Advice.Rate; eine angepasste eigene Vorlage behält ihr
+-- gespeichertes tpl.primary, Review 02.12.2026), erst ohne Punkte tpl.primary. → Nummer oder nil: leerer Plan, kein
+-- Baum bekannt oder Gleichstand zweier Bäume (dann sperrt Plan.Target nicht)
+function Plan.MainTreeOf(plan, preset, ctx)
+    local tree = type(preset) == "table" and tonumber(preset.tree) or nil
+    if tree then return tree end
+    if type(plan) ~= "table" then return nil end
+    local main, most, tie = nil, 0, false
+    for i, n in ipairs(Plan.Split(plan, ctx)) do
+        if n > most then main, most, tie = i, n, false
+        elseif n == most and n > 0 then tie = true end
+    end
+    if most > 0 then return (not tie) and main or nil end
+    return type(plan.tpl) == "table" and tonumber(plan.tpl.primary) or nil
+end
+
+-- Vorauswahl eines Plans: die Vorauswahl selbst bzw. die Herkunft von „Bestes mit n Punkten“ (plan.from).
+function Plan.PresetOf(plan)
+    if type(plan) ~= "table" then return nil end
+    if plan.kind == "preset" then
+        return type(plan.preset) == "table" and plan.preset or Templates.PresetByKey(plan.key)
+    end
+    if plan.kind == "new" and plan.from ~= nil then return Templates.PresetByKey(plan.from) end
+    return nil
+end
+
+-- Taugt eine Verteilung als Bezug fürs Bewerten (berechnet, mit Werten je Talent)? Für ezGear braucht sie dazu
+-- Ausrüstungswerte (Gear.Has).
+function Plan.Rateable(preset)
+    return Templates.IsComputed(preset) and type(preset.computed) == "table" and type(preset.computed.weights) == "table"
+end
+
+-- Die berechnete Verteilung, der ein Plan am nächsten kommt (Advice.Rate), unter denen, die usable(preset) erfüllen
+-- (Standard: mit Ausrüstungswerten, Gear.Has). preset: die Vorauswahl des Plans (nur Verteilungen desselben Baums und
+-- derselben Rolle, wenn es welche gibt). → { preset, pct } | nil, Grund
+function Plan.NearestComputed(ctx, plan, preset, usable)
+    local Advice, Gear = ns.Advice, ns.Gear
+    if not (Advice and Gear and type(plan) == "table") then return nil end
+    usable = usable or Gear.Has
+    local rating, why = Advice.Rate(ctx, plan, nil, 0)
+    if why == "tree" then return nil, "tree" end
+    if type(rating) ~= "table" then return nil, why end
+    local function Best(fits)
+        local best
+        for _, r in ipairs(rating.results or {}) do
+            if usable(r.preset) and fits(r.preset) and (not best or (r.pct or 0) > (best.pct or 0)) then best = r end
+        end
+        return best
+    end
+    local best
+    if type(preset) == "table" then
+        local tree, role = tonumber(preset.tree), Advice.Role(preset)
+        best = Best(function(p) return tonumber(p.tree) == tree and Advice.Role(p) == role end)
+    end
+    -- sonst wie „Bewerten“: der Bezug (Hauptbaum, bestes Ergebnis), wenn er taugt, dann das beste, das taugt
+    if not best and rating.ref and usable(rating.ref.preset) then best = rating.ref end
+    best = best or Best(function() return true end)
+    if not best then return nil end
+    return { preset = best.preset, pct = best.pct }
+end
+
+function Plan.Target(ctx, opts)
+    if type(ctx) ~= "table" then return nil end
+    opts = opts or {}
+    local Advice = ns.Advice
+    local plan, source = Plan.Followed(ctx)
+    -- „Anpassen“ ohne Vorlage, noch nicht geändert: das ist der Baum, wie er steht – keine eigene Wahl; es gilt, was
+    -- ohne diese Vorschau gälte (gemerkt, übernommen, Empfehlung)
+    if source == "preview" and plan.kind == "new" and not plan.edited and plan.from == nil then
+        plan, source = Plan.Followed(ctx, true)
+    end
+    local preset, list
+    if plan then
+        preset = Plan.PresetOf(plan)
+    elseif opts.planOnly then
+        return nil
+    elseif Advice and Advice.Answered(Advice.Answers()) then
+        list = Advice.Recommend(ctx, opts.class or Core.PlayerClass())
+        local first = list[1]
+        if not first then return nil end
+        preset, source = first.preset, "advice"
+    else
+        return nil
+    end
+    -- für einen anderen Hauptbaum (ezGear nach einem Wechsel der Spezialisierung): keine – geprüft vor der Abbildung.
+    -- Ist ihr Hauptbaum unbekannt (Vorauswahl ohne tree, leerer Plan, Gleichstand), sperrt die Regel nicht.
+    if opts.tree then
+        local main = Plan.MainTreeOf(plan, preset, ctx)
+        if main and main ~= opts.tree then return nil end
+    end
+    local target = { source = source, plan = plan, preset = preset,
+        name = plan and plan.name or (preset and Templates.PresetName(preset)) or nil }
+    if not opts.ref then return target end
+    local usable = type(opts.ref) == "function" and opts.ref or (ns.Gear and ns.Gear.Has)
+    if not usable then return target end
+    if preset and usable(preset) then
+        target.ref = preset
+        return target
+    end
+    -- Empfehlung ohne Werte (recherchiert): die erste der Liste mit Werten, desselben Baums und derselben Rolle
+    if list then
+        local tree, role = tonumber(preset.tree), Advice.Role(preset)
+        for _, c in ipairs(list) do
+            if usable(c.preset) and tonumber(c.preset.tree) == tree and Advice.Role(c.preset) == role then
+                target.ref = c.preset
+                return target
+            end
+        end
+    end
+    local mapped, why = Plan.NearestComputed(ctx, plan or Plan.FromPreset(preset, ctx), preset, usable)
+    if why == "tree" then return nil, "tree" end
+    if mapped then target.ref, target.pct = mapped.preset, mapped.pct end
+    return target
 end
 
 -- Nächster Punkt für die Klassentalente. → Talentname, Name der Vorlage, Quelle (Text), { step, total, node } –
--- oder nil, wenn keine Vorlage mit Reihenfolge vorliegt oder alle Schritte gesetzt sind.
+-- oder nil, wenn keine Vorlage mit Reihenfolge vorliegt oder alle Schritte gesetzt sind. Der Plan ist der der
+-- Zielverteilung (Plan.Target; ohne eigene Wahl keiner – die Empfehlung meldet keine Punkte).
 function Plan.Next(ctx)
     ctx = ctx or Plan.ClassContext()
-    local plan = ctx and Plan.Followed(ctx)
+    local target = ctx and Plan.Target(ctx, { planOnly = true })
+    local plan = target and target.plan
     local step = plan and Plan.NextStep(plan, ctx)
     if not step then return nil end
     return step.name, plan.name or "?", Plan.OrderSource(plan.tpl), { step = step.step, total = step.total, node = step.node }
@@ -567,15 +723,15 @@ end
 
 -- plan = nil: vergessen („Aktuelle Verteilung“ gewählt). Ein geänderter Plan wird samt seinen Rängen gemerkt – die
 -- Tabellen bleiben dieselben, spätere Änderungen stehen also ohne weiteres Zutun in den SavedVariables.
+-- Jede Wahl der Vorschau geht hier durch (laden, schließen, anpassen, löschen): Die Zielverteilung (Plan.Target) kann
+-- sich geändert haben – ezGear zeichnet sofort neu (Gear.Changed, Teil A2), nicht erst beim nächsten Talent-Ereignis.
 function Plan.Remember(scope, plan)
     if not scope then return end
     local store = Store(plan ~= nil)
-    if not store then return end
-    if type(plan) ~= "table" then
-        store[scope] = nil
-        return
+    if store then
+        if type(plan) ~= "table" then store[scope] = nil else store[scope] = Plan.Record(plan) end
     end
-    store[scope] = Plan.Record(plan)
+    if ns.Gear then ns.Gear.Changed() end
 end
 
 -- Merkbare Form eines Plans ({ kind, key, name } und bei geänderten bzw. neuen Plänen die Ränge samt Reihenfolge) –

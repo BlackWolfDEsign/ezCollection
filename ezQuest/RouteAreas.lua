@@ -20,15 +20,18 @@ local Core = ezCore
                Teilziel), ab der Seite des vorigen Schritts (nächster Nachbar), geordnet über ezCores Rechner
                (Core.Route.Nearest und TwoOpt, kein zweiter Rechner) mit dem Austritt zum nächsten Schritt.
 
-    Wahl des Gebiets (Leitlinie 11, der Client zuerst): Kennt der Client einen Punkt der Quest
-    (C_QuestLog.GetQuestsOnMap), wählt er das Gebiet – das mit dem nächsten Nest zu Blizzards Punkt; liegt keines näher
-    als LR.AREA_GAP, bleibt Blizzards Punkt allein (wie ohne Questie). Sonst gewinnt das Gebiet mit dem kleinsten Umweg
+    Wahl des Gebiets (Leitlinie 11, der Client zuerst): Beantwortet der Client Blizzards blaue Flächen der Quest
+    (QuestBlobs.lua, seit dem Spielbefund vom 03.12.2026), stehen nur die Gebiete mit einem Nest darin zur Wahl (immer
+    nach Umweg samt Rundgang und Wartezeit). Sonst wählt Blizzards Punkt der Quest (C_QuestLog.GetQuestsOnMap) das Gebiet
+    – das mit dem nächsten Nest zu ihm; liegt keines näher als LR.AREA_GAP, gilt das günstigste Gebiet (vorher Blizzards
+    Punkt allein – bei „Die Volksmiliz“ lag er neben den Flächen). Ohne Gebiet laut Questie: die Mitte der nächsten
+    blauen Fläche (LR.BlueSpot), sonst Blizzards Punkt. Unter den Gebieten zur Wahl gewinnt das mit dem kleinsten Umweg
     samt Rundgang: beim Rechnen zwischen deinem Ort und der Abgabe, nach der Reihenfolge zwischen den Nachbarschritten
     (LR.Tours) – nicht das größte, aber die Größe zählt (Wunsch des Nutzers vom 24.11.2026, wörtlich „ezquest sollte für
     die leveling route die bereichsgröße beachten? wenn diese die gleiche beute geben?“): Hat ein Gebiet weniger
     Spawn-Punkte, als du noch Gegner brauchst, kommt die Wartezeit auf neue dazu (LR.AreaWait) – vorher wirkte ein kleines
     Gebiet wegen seines kurzen Rundgangs billig. Auch das Gebiet an Blizzards Punkt muss reichen; sonst stehen alle
-    Gebiete der Zone zur Wahl (LR.unlocked: solange die Route besteht, sonst spränge sie mit sinkender Restzahl zurück).
+    Gebiete der Zone (bzw. alle in den blauen Flächen) zur Wahl (LR.unlocked: solange die Route besteht, sonst spränge sie mit sinkender Restzahl zurück).
     Ein gewähltes Gebiet bleibt, solange du darin bist und angefangen hast; sonst wechselt die Route erst ab
     LR.AREA_SWITCH Yards Vorteil (LR.PickArea). Ohne vollständige Fundorte (capped) zählt die Größe nicht.
     Die Zeit eines Schritts ist Rundgang / LR.SPEED plus Arbeit je Einheit.
@@ -55,7 +58,8 @@ local Core = ezCore
     erst, wenn der Client das Teilziel erfüllt meldet – nicht beim Betreten des Gebiets, das führte von der Quest weg.
 
     Grenzen (im Tooltip): Questie kennt Spawn-Punkte, nicht die Gegner, die gerade dort stehen (Respawn, andere
-    Spieler). Den Umriss von Blizzards Questgebiet liest ezQuest nicht. Nichts davon wird gespeichert (Leitlinie 10);
+    Spieler). Blizzards blaue Flächen fragt ezQuest nur Punkt für Punkt ab (Nester, Raster QuestBlobs.GRID); welches
+    Teilziel eine Fläche hat, liest es nicht. Nichts davon wird gespeichert (Leitlinie 10);
     die Nester leben nur in der Route im Arbeitsspeicher.
     Schätzwerte (Vermutungen, im Spiel zu prüfen): LR.AREA_GAP, LR.TOUR_MAX, LR.NEST_REACH, LR.NEST_LEAVE.
 ]]
@@ -395,11 +399,98 @@ local function FromNpc(places)
     return true
 end
 
+---------------------------------------------------------------------------
+-- Blizzards blaue Flächen (QuestBlobs.lua; Spielbefund des Nutzers vom 03.12.2026: bei „Die Volksmiliz“ führte die
+-- Route zu Blizzards Questpunkt neben den blauen Flächen)
+---------------------------------------------------------------------------
+
+-- Blizzards blaue Flächen der Quest q auf der Karte map, je Rechnung einmal (ctx.blue) → Rasterpunkte mit Weltlage,
+-- zusammenhängende Flächen (QuestBlobs.Regions) – oder nil (keine Fläche dort bzw. keine Antwort des Clients)
+function LR.BlueCells(q, map, ctx, tick)
+    local B = ns.Blobs
+    if not (B and q and q.id and map and ctx) then return nil end
+    ctx.blue = ctx.blue or {}
+    local key = tostring(q.id) .. ":" .. tostring(map)
+    local got = ctx.blue[key]
+    if got == nil then
+        got = false
+        local list = {}
+        for _, c in ipairs(B.Cells(q.id, map, tick) or {}) do
+            if World(c) then list[#list + 1] = c end
+        end
+        if #list > 0 then got = { cells = list, regions = B.Regions(list) } end
+        ctx.blue[key] = got
+    end
+    if not got then return nil end
+    return got.cells, got.regions
+end
+
+-- Spielraum um ein Nest (Kartenanteil, eine halbe Rasterweite – Westfall etwa 35 Yards): der Ort eines Nests ist ein
+-- Fundort nahe seiner Mitte und kann knapp neben dem Rand einer Fläche liegen (Review vom 03.12.2026)
+local BLUE_NEAR = { { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+
+-- Gebiete mit einem Nest in (bzw. knapp an) Blizzards blauer Fläche der Quest q (Nester auf der Karte map; Nester auf
+-- anderen Karten, etwa in einer Höhle, fragt ezQuest nicht) → Liste (leer: keines darin) oder nil (kein Rahmen)
+function LR.BlueAreas(areas, q, map)
+    local B = ns.Blobs
+    if not (B and q and q.id and map) then return nil end
+    local r = 0.5 / (B.GRID or 48)
+    local pts = {}
+    for _, area in ipairs(areas) do
+        for _, nest in ipairs(area.nests) do
+            if nest.map == map and nest.x and nest.y then
+                for _, d in ipairs(BLUE_NEAR) do pts[#pts + 1] = { x = nest.x + d[1] * r, y = nest.y + d[2] * r } end
+            end
+        end
+    end
+    local hit = B.Test(q.id, map, pts)
+    if not hit then return nil end
+    local out, k = {}, 0
+    for _, area in ipairs(areas) do
+        local inside = false
+        for _, nest in ipairs(area.nests) do
+            if nest.map == map and nest.x and nest.y then
+                for _ = 1, #BLUE_NEAR do
+                    k = k + 1
+                    inside = inside or hit[k] == true
+                end
+            end
+        end
+        if inside then out[#out + 1] = area end
+    end
+    return out
+end
+
+-- Ziel in Blizzards blauer Fläche der Quest q: die Mitte (QuestBlobs.Regions, spot) der Fläche, die from am nächsten
+-- liegt → Ort { map, x, y, … } oder nil. Die Mitte statt des nächsten Randpunkts (Review vom 03.12.2026): sie wandert
+-- nicht mit deinem Ort bei jeder Neurechnung, und „Du bist da“ heißt mitten in der Fläche.
+function LR.BlueSpot(q, map, from, ctx, tick)
+    local _, regions = LR.BlueCells(q, map, ctx, tick)
+    local best, bestD
+    for _, region in ipairs(regions or {}) do
+        for _, c in ipairs(region.cells) do
+            local d = WD(from, c)
+            if not bestD or d < bestD then best, bestD = region, d end
+        end
+    end
+    local c = best and best.spot
+    if not c then return nil end
+    return { map = c.map, x = c.x, y = c.y, continent = c.continent, wx = c.wx, wy = c.wy, zone = ZoneOf(c.map) }
+end
+
 --[[
     Teil eines Ziel-Schritts aus den Fundorten laut Questie (e aus LR.MatchObjective) → part oder nil, Grund.
-    part = { quest, obj, src = "questie", area, areas, byClient, clientArea, anchor, groups, name }. client: Blizzards Punkt der
-    Quest (mit Weltlage) oder nil; to: Ort der Abgabe oder nil. Gründe: "noplace" (keine Fundorte mit Weltlage), "zone",
-    "continent", "client" (Blizzards Punkt liegt bei keinem Gebiet – der Aufrufer nimmt dann Blizzards Punkt allein).
+    part = { quest, obj, src = "questie", area, areas, byClient, clientArea, blue, farClient, anchor, groups, name }.
+    client: Blizzards Punkt der Quest (mit Weltlage) oder nil; to: Ort der Abgabe oder nil. Gründe: "noplace" (keine
+    Fundorte mit Weltlage), "zone", "continent", "client" (Questie kennt das Ziel nur außerhalb deiner Zone – der Aufrufer
+    nimmt die nächste blaue Fläche bzw. Blizzards Punkt).
+    Reihenfolge seit dem Spielbefund vom 03.12.2026 (Leitlinie 11, der Client zuerst): 1. Liegen Gebiete in Blizzards
+    blauen Flächen (QuestBlobs.lua), stehen nur sie zur Wahl (part.blue) – immer nach Umweg samt Rundgang und Wartezeit;
+    Blizzards Punkt und LR.unlocked zählen dann nicht. 2. Sonst wählt Blizzards Punkt das Gebiet wie bisher – auch wenn
+    die Quest anderswo Flächen hat: welches Teilziel welche Fläche hat, sagt der Client nicht, und ein Teilziel ohne
+    eigene Fläche soll nicht in die eines anderen führen (Review vom 03.12.2026). 3. Liegt der Punkt bei keinem Gebiet,
+    gilt nicht mehr er allein, sondern das günstigste Gebiet (part.farClient) – bei „Die Volksmiliz“ lag er neben den
+    Flächen; das gilt auch, wenn der Client die Flächen nicht beantwortet.
 ]]
 function LR.AreaPart(q, o, e, ctx, to, client, tick)
     local areas, rank = LR.Areas(e.places, ctx, tick)
@@ -412,13 +503,22 @@ function LR.AreaPart(q, o, e, ctx, to, client, tick)
     local part = { quest = q, obj = o, src = "questie", areas = areas, groups = #areas, name = e.name,
         capped = e.capped and Cut(e.places, ctx) or nil, loot = o.type == "item" and FromNpc(e.places) or nil }
     if client then
-        part.clientArea = LR.AreaNear(areas, client)
-        if not part.clientArea then return nil, "client" end
-        local key = LR.PartKey(part)
-        if #areas > 1 and LR.AreaWait(part.clientArea, LR.PartKills(part)) > 0 then LR.unlocked[key] = true end
-        if not LR.unlocked[key] then
-            part.area, part.byClient, part.anchor = part.clientArea, true, client
+        local blue = LR.BlueAreas(areas, q, client.map)
+        if blue and #blue > 0 then
+            part.areas, part.groups, part.blue = blue, #blue, true
+            part.area, part.anchor = LR.PickArea(part, ctx.start, to, tick), ctx.start
             return part
+        end
+        part.clientArea = LR.AreaNear(areas, client)
+        if part.clientArea then
+            local key = LR.PartKey(part)
+            if #areas > 1 and LR.AreaWait(part.clientArea, LR.PartKills(part)) > 0 then LR.unlocked[key] = true end
+            if not LR.unlocked[key] then
+                part.area, part.byClient, part.anchor = part.clientArea, true, client
+                return part
+            end
+        else
+            part.farClient = true
         end
     end
     part.area = LR.PickArea(part, ctx.start, to, tick)
@@ -1050,6 +1150,10 @@ function LR.AreaLines(s)
         local text
         if part.byClient then
             byClient, text = true, L.ROUTE_TIP_AREA_CLIENT
+        elseif part.blue then
+            text = L.ROUTE_TIP_AREA_BLUE
+        elseif part.farClient then
+            text = L.ROUTE_TIP_AREA_FAR
         elseif part.area and part.clientArea then
             other = true
             if part.area == part.clientArea then

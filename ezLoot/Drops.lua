@@ -256,6 +256,8 @@ end
 
 -- opts (Contents.lua): short, long = Zahl der Gegenstände ohne bzw. mit Shift; rest = true: ohne Shift „… und n
 -- weitere (Umschalt)“ statt des Shift-Hinweises; shift = Text des Shift-Hinweises (Standard L.DROPS_SHIFT).
+-- central = true (Gegenstands-Tooltip, seit dem 01.12.2026): kein eigener Hinweis, sondern lines.more – ezCore schreibt
+-- seine eine Zeile „Umschalt: Einzelheiten“ (Core.Tooltip.More, Entscheidung des Nutzers „Hinweiszeile + Schalter“).
 function D.Lines(s, long, rareFirst, opts)
     local lines = {}
     if type(s) ~= "table" or (s.loots or 0) < 1 then return lines end
@@ -275,6 +277,9 @@ function D.Lines(s, long, rareFirst, opts)
             lines[#lines + 1] = Line(L.DROPS_GOLD_LONG:format(Core.CoinText(s.moneyAvg), s.moneyLoots, s.loots), nil, WHITE)
         end
         lines[#lines + 1] = Line(s.counted and L.DROPS_COUNTED or L.DROPS_SOURCE, nil, GREY)
+    elseif opts.central then
+        if #items > limit then lines[#lines + 1] = Line("  " .. ezCore.More(#items - limit), nil, GREY) end
+        lines.more = true   -- ausführlich: alle Gegenstände, Gold und woher die Zahlen stammen
     elseif opts.rest and #items > limit then
         lines[#lines + 1] = Line("  " .. D.MoreText(#items - limit, false), nil, GREY)
     elseif #items > limit or s.money > 0 then

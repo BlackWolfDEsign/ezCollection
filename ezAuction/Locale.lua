@@ -485,8 +485,8 @@ local de = {
     OPT_rowSearch_TIP = "Jede Zeile im Editor einer Einkaufsliste bekommt eine Lupe: ein Klick sucht nur diese Zeile statt der ganzen Liste.",
     OPT_listCost = "Kostenvoranschlag der Liste",
     OPT_listCost_TIP = "Unter der Liste im Editor und im Tooltip der Liste steht „heute ≈ …, im Mittel ≈ …“ – aus deinen erfassten Preisen mal der Menge je Eintrag, mit der Zahl der Einträge ohne Preis.",
-    OPT_tooltipStackHint = "Hinweis „Umschalt: Stapelpreis“",
-    OPT_tooltipStackHint_TIP = "Unter der Tooltip-Zeile „Auktion“ steht grau „Umschalt: Stapelpreis“, damit man die Umschalt-Taste findet. Aus: die Taste wirkt weiter, nur der Hinweis fehlt.",
+    OPT_tooltipStackHint = "Stapelpreis im Hinweis „Umschalt: Einzelheiten“",
+    OPT_tooltipStackHint_TIP = "Mit gedrückter Umschalttaste nennt der Tooltip den Preis eines vollen Stapels. Ist das Kästchen an, sorgt der Stapelpreis dafür, dass unten grau „Umschalt: Einzelheiten“ steht (die eine Hinweiszeile aller Module). Aus: die Taste wirkt weiter; der Hinweis kommt nur noch, wenn ein anderes Modul etwas zurückhält.",
 
     RECENT_TITLE = "Letzte Suchen",
     RECENT_TIP = "Klick: deine letzten %d Suchen im Reiter Kaufen – ein Eintrag sucht noch einmal mit demselben Text, denselben Stufen, Filtern und derselben Kategorie (ezAuction setzt dafür nur den Text ins Suchfeld; Blizzards Filterknopf bleibt, wie er ist). Unten „Verlauf leeren“.",
@@ -1309,8 +1309,8 @@ local en = {
     OPT_rowSearch_TIP = "Every row in the shopping list editor gets a magnifier: a click searches just that row instead of the whole list.",
     OPT_listCost = "Cost estimate of the list",
     OPT_listCost_TIP = "Below the list in the editor and in the list's tooltip: \"today ≈ …, on average ≈ …\" – from your scanned prices times each entry's quantity, with the number of entries without a price.",
-    OPT_tooltipStackHint = "Hint \"Shift: stack price\"",
-    OPT_tooltipStackHint_TIP = "Below the \"Auction\" tooltip line a grey \"Shift: stack price\" tells you about the Shift key. Off: the key still works, only the hint is gone.",
+    OPT_tooltipStackHint = "Stack price in the \"Shift: details\" hint",
+    OPT_tooltipStackHint_TIP = "Holding Shift, the tooltip shows the price of a full stack. With this box checked, the stack price makes the grey \"Shift: details\" line appear at the bottom (the one hint line of all modules). Off: the key still works; the hint only appears when another module holds something back.",
 
     RECENT_TITLE = "Recent searches",
     RECENT_TIP = "Click: your last %d searches in the Buy tab – an entry searches again with the same text, levels, filters and category (ezAuction only puts the text into the search box; Blizzard's filter button stays as it is). At the bottom \"Clear history\".",

@@ -137,6 +137,28 @@ function ItemTooltip.KnowledgeLine(e)
     return value
 end
 
+-- Kurz oder ausführlich (Entscheidung des Nutzers vom 01.12.2026, Core.Tooltip.Detail): Zeilen mit detail stehen nur
+-- ausführlich da, Zeilen mit brief ohne Umschalt in der kurzen Form; beides meldet Core.Tooltip.More (Hinweiszeile).
+-- → Zeilen, die zu zeigen sind
+function ItemTooltip.ShownLines(tooltip, lines)
+    local needs = false
+    for _, e in ipairs(lines) do
+        if e.detail or e.brief then needs = true break end
+    end
+    if not needs then return lines end
+    if Core.Tooltip.Detail(tooltip) then return lines end
+    Core.Tooltip.More(tooltip)
+    local out = {}
+    for _, e in ipairs(lines) do
+        if e.brief then
+            out[#out + 1] = { label = e.label, text = e.brief, tone = e.tone, key = e.key, source = e.source }
+        elseif not e.detail then
+            out[#out + 1] = e
+        end
+    end
+    return out
+end
+
 function ItemTooltip.AddKnowledge(tooltip, itemID, data)
     if not (K and K.Get and K.DescribeLines) then return 0 end
     local link = Core.Tooltip.ItemLink(tooltip, data)
@@ -144,6 +166,8 @@ function ItemTooltip.AddKnowledge(tooltip, itemID, data)
     if not ok or type(facts) ~= "table" then return 0 end
     local lines = K.DescribeLines(facts, { tip = { link = link, data = data } })
     if type(lines) ~= "table" or #lines == 0 then return 0 end
+    lines = ItemTooltip.ShownLines(tooltip, lines)
+    if #lines == 0 then return 0 end
     Core.Tooltip.Gap(tooltip)   -- ezCores einer Trenner (S-1811-Tooltipabstand)
     local n = 0
     for _, e in ipairs(lines) do
@@ -216,4 +240,6 @@ function ItemTooltip.AddSettings(cat)
     end
     page:OwnCheckbox("tooltip", "counts", { text = "ttCounts", variable = "ezCore_tt_counts", note = Note() })
     page:OwnCheckbox("tooltip", "knowledge", { text = "ttKnowledge", variable = "ezCore_tt_knowledge", note = Note() })
+    -- „Tooltip immer ausführlich“ (Entscheidung des Nutzers vom 01.12.2026, Core.Tooltip.Detail): gilt für alle Module
+    page:OwnCheckbox("tooltip", "detail", { text = "ttDetail", variable = "ezCore_tt_detail" })
 end

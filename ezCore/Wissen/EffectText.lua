@@ -27,7 +27,8 @@ local Core = ezCore
       EffectText.ConditionHolds(eintrag, hands) → gilt die Bedingung eines conditional-Eintrags gerade? (30.11.2026)
       EffectText.HasAll(satz, wörter), EffectText.HasAny(satz, wörter)   Stichwort-Suche (Satz klein geschrieben)
     Tabellen (je Sprache): STATS, STAT_VERB, STAT_SKIP, STAT_CONDITION, STAT_NUMBER_EXTRA, NUMBER_LEAD, AND, CLAUSE_START,
-    QUALIFIERS, CRIT_ALL, RES_ALL, WEAPONS, WEAPON_SUBCLASSES, SCHOOLS, SPELL_WORD, CATEGORIES, BACK_REFERENCE, PET_WORDS,
+    QUALIFIERS, CRIT_ALL, RES_ALL, WEAPONS, WEAPON_SUBCLASSES, SCHOOLS, SCHOOL_KEYWORDS, SPELL_WORD, CATEGORIES,
+    BACK_REFERENCE, PET_GENERIC, PET_NAMES, PET_WORDS, COVERS,
     CRIT_DAMAGE, STAT_ALONE, STAT_COVERED, STAT_NUMBER, STAT_THOUSANDS, CONV_FROM, CONV_OF, CONV_TO, CONV_SKIP, MELEE_WORDS.
     ezTalent (Effects.*) nennt dieselben Tabellen, nicht Kopien.
 ]]
@@ -40,7 +41,34 @@ Core.EffectText = E
 E.STATS = {
     -- Paket 6 (30.11.2026): Zauberdurchschlag steht mit „verringert“ da und zählt trotz der Ausschluss-Wörter (special)
     { key = "spellPen", special = true, de = { { "widerstände eures ziels" }, { "widerstand eures ziels" } },
-        en = { { "target's resistance" }, { "resistance of your target" } } },
+        en = { { "target's resistance" }, { "resistance of your target" } },
+        allow = { "reduc", "verringert", "gegen ", "against" } },
+    -- Paket 4 des Plans „Eine Zielverteilung, jede Wirkungsart“ (02.12.2026): Werte, deren Sätze anders gebaut sind –
+    -- eigene Verben (verbs; sonst gilt für special keins), erlaubte Ausschluss-Wörter (allow), Anteil „50% Eurer …“
+    -- (percentOf), keine Bedingung trotz „während“ (plain) und eigenes Zahlenmuster (number). Bedeutung laut den Auren
+    -- (tools/wago.lua M.AURA_STATS, Belege dort).
+    { key = "blockValue", special = true, de = { { "schild absorbiert" }, { "blockwert" } },
+        en = { { "absorbed by your shield" }, { "block value" } },
+        verbs = { de = { "erhöht" }, en = { "increase" } }, allow = { "the amount of", "die menge" } },
+    { key = "expertise", special = true, de = { { "pariert", "ausgewichen" } }, en = { { "dodged", "parried" } },
+        verbs = { de = { "verringert" }, en = { "reduc" } }, allow = { "reduc", "verringert" } },
+    { key = "spellDamageReduction", special = true, de = { { "erlittenen zauberschaden" }, { "erlittener zauberschaden" } },
+        en = { { "spell damage taken" } },
+        verbs = { de = { "verringert", "reduziert" }, en = { "reduc" } }, allow = { "reduc", "verringert" } },
+    { key = "damageReduction", special = true, de = { { "erlittene" }, { "schaden, den ihr erleid" } },
+        en = { { "damage taken" } },
+        verbs = { de = { "verringert", "reduziert" }, en = { "reduc" } }, allow = { "reduc", "verringert" } },
+    { key = "avoidRanged", special = true, de = { { "getroffen zu werden", "distanz" } }, en = { { "chance to be hit", "ranged" } },
+        verbs = { de = { "verringert" }, en = { "reduc" } }, allow = { "reduc", "verringert" } },
+    { key = "avoidSpell", special = true, de = { { "getroffen zu werden", "zauber" } }, en = { { "chance to be hit", "spell" } },
+        verbs = { de = { "verringert" }, en = { "reduc" } }, allow = { "reduc", "verringert" } },
+    { key = "castRegen", special = true, de = { { "manaregeneration", "zauberwirkens" } },
+        en = { { "mana regeneration", "while casting" } },
+        verbs = { de = { "ermöglicht", "gestattet" }, en = { "allow" } }, allow = { "regenera" }, percentOf = true, plain = true,
+        number = { de = "(%d+#?%d*)(%%) eurer manaregeneration", en = "(%d+#?%d*)(%%) of your mana regeneration" } },
+    { key = "armorPen", special = true, de = { { "ignorieren", "rüstung" } }, en = { { "ignore", "armor" } },
+        verbs = { de = { "ignorier" }, en = { "ignore" } }, percentOf = true,
+        number = { de = "ignorieren (%d+#?%d*)(%%)", en = "ignore (%d+#?%d*)(%%)" } },
     { key = "spellCrit", de = { { "kritisch", "zauber" } }, en = { { "critical", "spell" } } },
     { key = "crit", de = { { "kritisch" } }, en = { { "critical" } } },
     { key = "spellHit", de = { { "treff", "zauber" } }, en = { { "hit", "spell" } } },
@@ -59,6 +87,14 @@ E.STATS = {
     { key = "block", de = { { "block" } }, en = { { "block" } } },
     -- Verteidigungsfertigkeit (Talente „Vorahnung“; Aura 30 mit Fertigkeit 95, W.AURA_STATS)
     { key = "defense", de = { { "verteidigungsfertigkeit" } }, en = { { "defense skill" } } },
+    -- Paket 4 (02.12.2026): Schaden der Schildhandwaffe (Aura 122), höchste Energie bzw. Wut (35), Schaden allgemein bzw.
+    -- körperlich (79 mit körperlicher Schule; „Schaden, den Ihr … zufügt“ mit Waffenart gilt nur mit dieser Waffe)
+    { key = "offhand", de = { { "schildhand", "schaden" } }, en = { { "off-hand", "damage" }, { "off hand", "damage" } } },
+    { key = "maxPower", de = { { "maximale energie" }, { "maximale wut" } }, en = { { "maximum energy" }, { "maximum rage" } } },
+    -- („Schaden, den Ihr erleidet“ ist erlittener Schaden – deutsch darum nur mit „zufügt“ bzw. „verursacht“; Review)
+    { key = "damage", de = { { "schaden, den ihr", "zufügt" }, { "schaden, den ihr", "verursacht" },
+        { "sämtlichen verursachten schaden" }, { "gesamten verursachten schaden" }, { "jeglichen verursachten schaden" } },
+        en = { { "damage you deal" } } },
     -- Distanz vor Nahkampf: „Distanzangriffskraft“ enthält „angriffskraft“ (Charakterwerte, 20.11.2026)
     { key = "rangedAttackPower", de = { { "distanzangriffskraft" }, { "fernkampfangriffskraft" } }, en = { { "ranged attack power" } } },
     { key = "attackPower", de = { { "angriffskraft" } }, en = { { "attack power" } } },
@@ -87,18 +123,16 @@ E.STAT_SKIP = {
     -- bzw. „resist“ nur noch als Verb – die Widerstände selbst sind Werte (allRes …). Eine Dauer in Sekunden heißt
     -- „zeitweise“ (Buff nach einem Ereignis); der „Bonus“ eines Zaubers („Angriffskraftbonus Eurer Waffe des
     -- Felsbeißers“) und Bedingungen an die Gesundheit des Ziels sind kein Wert des Charakters.
+    -- Begleiter und Krit-Schaden: die Wörter von E.PET_WORDS und E.CRIT_DAMAGE, unten angehängt (Paket S6 vom
+    -- 03.12.2026 – vorher standen sie hier ein drittes Mal von Hand)
     de = { "kosten", "abklingzeit", " dauer", "bedrohung", "nachdem", " wenn ", "jedes mal", "chance bei", "widersteh",
-        "reichweite", "verringert", "verbündete", "gruppenmitglied", "begleiter", " tier", "tiere", "schadensbonus",
-        "kritischen schaden", "kritischer schaden", "schaden eurer kritisch", "schaden kritischer", "regenera",
-        "wichtel", "leerwandler", "sukkubus", "inkubus", "teufelsjäger", "totem", "gegen ", "für jeden",
-        "haben eine chance", "hat eine chance", "chance von", "heilungsbonus", "die menge", "nach einem", "eingefroren",
-        "trefferschaden", " sec", " sek", "bonus auf", "kraftbonus", "bei zielen" },
+        "reichweite", "verringert", "verbündete", "gruppenmitglied", "schaden eurer kritisch", "schaden kritischer",
+        "regenera", "totem", "gegen ", "für jeden", "haben eine chance", "hat eine chance", "chance von", "die menge",
+        "nach einem", "eingefroren", " sec", " sek", "bonus auf", "kraftbonus", "bei zielen" },
     en = { "cost", "cooldown", "duration", "threat", " after ", " when ", "each time", "chance on", "to resist",
-        "resisted", " range ", "reduc", "allies", "party member", " pet", "damage bonus", "critical strike damage",
-        "critical damage", "damage of your critical", "damage done by critical", "regenera", " imp,", " imp ",
-        "voidwalker", "succubus", "incubus", "felhunter", "totem", "against", "per your", " have a ", " has a ",
-        "chance to increase", "healing bonus", "the amount of", "frozen", " sec", "power bonus", "targets at or below",
-        "or less health" },
+        "resisted", " range ", "reduc", "allies", "party member", "damage of your critical", "damage done by critical",
+        "regenera", "totem", "against", "per your", " have a ", " has a ", "chance to increase", "the amount of",
+        "frozen", " sec", "power bonus", "targets at or below", "or less health" },
 }
 -- Zahlen, die eine Klausel beenden (E.Clauses): nur hinter „um“ bzw. „by“ – „für 3 sec“, „eine Chance von 10%“ oder
 -- „Ziele mit 20% oder weniger Gesundheit“ gehören zur Klausel davor bzw. danach (Paket 6)
@@ -115,23 +149,28 @@ E.QUALIFIERS = { de = { "nahkampf", "distanz", "angriff", "waffe", "schildhand",
 -- Krit für Angriffe und Zauber zugleich („mit allen Angriffen“, „spells and attacks“)
 E.CRIT_ALL = { de = { "allen angriffen", "aller eurer angriffe", "angriffe und zauber", "zaubern und nahkampf" },
     en = { "all attacks", "spells and attacks", "spells and melee attacks" } }
--- die fünf Widerstände, die für Spieler wirken (Heilig nicht; wie W.RESIST_KEYS)
-E.RES_ALL = { "fireRes", "natureRes", "frostRes", "shadowRes", "arcaneRes" }
+-- die fünf Widerstände, die für Spieler wirken (Heilig nicht): aus den Zauberschulen (Core.Schools, Kern/Schools.lua;
+-- Paket S2 der SSOT/DRY-Prüfung vom 03.12.2026, vorher hier von Hand)
+E.RES_ALL = Core.Schools.List("resKey", "resists")
 -- Waffenarten (Paket 6): Stichwort im Satz (klein geschrieben; deutsche Hauptwörter mit Umlaut vorn bleiben groß, weil
--- string.lower nur ASCII kennt) → Schlüssel. Eine Klausel mit Waffenart gilt nur mit dieser Waffe (E.TalentEffects:
+-- string.lower nur ASCII kennt; „äxt“ für Zusammensetzungen wie „Zweihandäxte“ und für tools/talent_sim.lua, das Umlaute
+-- klein schreibt) → Schlüssel. Eine Klausel mit Waffenart gilt nur mit dieser Waffe (E.TalentEffects:
 -- conditional) und grenzt Krit bzw. Treffer auf Angriffe ein. Unterklassen laut Blizzards Enum.ItemWeaponSubclass in
--- E.WEAPON_SUBCLASSES; "shield" ist Rüstung (Unterklasse 6 der Klasse 4), "offhand" die Schildhand.
+-- E.WEAPON_SUBCLASSES; "shield" ist Rüstung (Unterklasse 6 der Klasse 4), "offhand" die Schildhand („while dual
+-- wielding“ heißt: mit Waffe in der Schildhand; seit Paket S6 vom 03.12.2026, vorher kannte das nur tools/talent_sim.lua).
+-- Eine Liste für die Laufzeit und das Rechenmodell der Verteilungen (tools/talent_sim.lua liest sie über E.WeaponsOf).
 E.WEAPONS = {
-    de = { { "zweihand", "twohand" }, { "einhand", "onehand" }, { "Äxt", "axe" }, { "axt", "axe" }, { "streitkolben", "mace" },
+    de = { { "zweihand", "twohand" }, { "einhand", "onehand" }, { "Äxt", "axe" }, { "äxt", "axe" }, { "axt", "axe" }, { "streitkolben", "mace" },
         { "schwert", "sword" }, { "stangenwaffe", "polearm" }, { "dolch", "dagger" }, { "faustwaffe", "fist" },
         { "zauberstab", "wand" }, { "zauberstäb", "wand" }, { "bogen", "bow" }, { "bögen", "bow" }, { "schusswaffe", "gun" },
         { "armbrust", "crossbow" }, { "armbrüst", "crossbow" }, { "wurfwaffe", "thrown" }, { "kampfstab", "staff" },
         { "kampfstäb", "staff" }, { "schildhand", "offhand" }, { "schild ", "shield" }, { "schild,", "shield" },
         { "schilde", "shield" } },
-    en = { { "two-hand", "twohand" }, { "one-hand", "onehand" }, { " axe", "axe" }, { " mace", "mace" }, { " sword", "sword" },
+    en = { { "two-hand", "twohand" }, { "two handed", "twohand" }, { "one-hand", "onehand" }, { " axe", "axe" }, { " mace", "mace" }, { " sword", "sword" },
         { "polearm", "polearm" }, { "dagger", "dagger" }, { "fist weapon", "fist" }, { " wand", "wand" }, { " bow", "bow" },
         { " gun", "gun" }, { "crossbow", "crossbow" }, { "thrown", "thrown" }, { " staff", "staff" }, { " staves", "staff" },
-        { "off-hand", "offhand" }, { "off hand", "offhand" }, { "shield", "shield" } },
+        { "off-hand", "offhand" }, { "off hand", "offhand" }, { "offhand", "offhand" }, { "dual wield", "offhand" }, { "dual-wield", "offhand" },
+        { "shield", "shield" } },
 }
 -- Art → Unterklassen, dazu "twohand" und "onehand" → Unterklassen, aufsteigend: gebaut aus Core.WEAPON_SUBCLASS
 -- (Kern/WeaponKinds.lua, eine Stelle seit 01.12.2026; vorher stand die Umkehrung hier von Hand). Die Werkzeuge laden
@@ -159,6 +198,19 @@ E.STAT_ALONE = {
     attackPower = { de = { word = "angriffskraft", longer = { "distanzangriffskraft", "fernkampfangriffskraft" } },
         en = { word = "attack power", longer = { "ranged attack power" } } },
 }
+-- Ein Wert mit Bezug, der andere Werte eingrenzt: Schaden mit einer Waffenart (weaponDamage; „all damage you deal …
+-- while a shield is equipped“, Paket 4) nennt Schaden allgemein und der Schildhand. Wer prüft, ob der Text einen Wert
+-- nennt, nimmt diese mit: ezTalent Effects.TableExtra (die Tabelle zählt den Wert dann nicht doppelt) und
+-- tools/effekt_pruefung.lua M.Compare (der Wert fehlt dann nicht). Eine Stelle seit Paket S6 der SSOT/DRY-Prüfung vom
+-- 03.12.2026 (Fund F10; vorher in beiden von Hand).
+E.COVERS = { weaponDamage = { "damage", "offhand" } }
+-- Umkehrung: Wert → Wirkung mit Waffenart, die ihn abdeckt (damage, offhand → weaponDamage), beim Laden aus E.COVERS
+-- gebaut. Leser: E.EachClause (der Wert fällt mit einer Waffenart weg) und E.TalentEffects (er wird Schaden mit dieser
+-- Waffe) – vorher stand die Regel dort ein drittes und viertes Mal von Hand (Review S6).
+E.COVERED_BY = {}
+for key, list in pairs(E.COVERS) do
+    for _, covered in ipairs(list) do E.COVERED_BY[covered] = key end
+end
 E.STAT_COVERED = {
     attackPower = { "rangedAttackPower" },
     crit = { "spellCrit" },
@@ -166,6 +218,10 @@ E.STAT_COVERED = {
     spellHit = { "crit", "spellCrit" },
     -- „kritische Effektchance Eurer Heilzauber“: „Heilzauber“ nennt den Bezug, nicht den Wert Heilung (Paket 6)
     healing = { "crit", "spellCrit" },
+    -- Paket 4 (02.12.2026): der genauere Wert gilt – Schaden der Schildhand bzw. der Zauber ist nicht aller Schaden,
+    -- erlittener Zauberschaden nicht aller erlittene Schaden
+    damage = { "offhand", "spellDamage" },
+    damageReduction = { "spellDamageReduction" },
 }
 -- Zahl hinter „um“ bzw. „by“, mit Prozent oder ohne
 -- (die Dezimalstelle ist vorher zu „#“ geworden, siehe E.StatsFromText)
@@ -211,6 +267,9 @@ end
 -- Waffenarten einer Klausel (klein geschrieben) → { Schlüssel … } (E.WEAPONS) | nil
 function E.WeaponsOf(low, lang)
     local out, seen
+    -- „Axt/Schwert:“, „Axe/Sword:“: der Schrägstrich trennt Wörter wie ein Leerzeichen (Wörter mit Leerzeichen davor,
+    -- etwa „ sword“; Paket S6 vom 03.12.2026 – vorher galt hier nur die erste Waffe, das Werkzeug fand beide)
+    low = type(low) == "string" and low:gsub("/", " ") or ""
     for _, w in ipairs(E.WEAPONS[lang] or {}) do
         if not (seen and seen[w[2]]) and low:find(w[1], 1, true) then
             out, seen = out or {}, seen or {}
@@ -294,12 +353,19 @@ end
 -- dazu der Rest bis zum nächsten „und“ bzw. „and“ vor der nächsten Zahl – hinter der letzten Zahl bis zum Satzende
 -- (deutsche Nachsätze: „um 30%, während Ihr in Katzengestalt seid, und erhöht …“; „by 30% for 3 sec after …“), außer
 -- ein „und“ bzw. „and“ beginnt mit einem neuen Verb (E.CLAUSE_START) einen neuen Satzteil („… um 5% und gewährt Euch
--- eine Chance von 100% …“) – der steht dann als eigenes Stück ohne Zahl dahinter. Ohne Zahl: der ganze Satz.
+-- eine Chance von 100% …“) – der steht dann als eigenes Stück ohne Zahl dahinter. Ein solcher Satzteil vor einer Zahl
+-- steht ebenso für sich (Paket 4, 02.12.2026: „… as if you were 3 levels higher and reduces your chance … by 4%“, „… to
+-- ignore 9% of your target's Armor and increases the damage dealt by your Rupture ability by 30%“ – sonst gälte die Zahl
+-- dem Zauber im ersten Teil); nicht mit einer Bedingung bzw. einem Auslöser im ersten Teil (E.SHARED_SKIP,
+-- E.STAT_CONDITION; „während des Zauberwirkens“ ist dort keine Bedingung, E.CONDITION_NOT). Ohne Zahl: der ganze Satz.
 -- low: Satz klein geschrieben → { Stück … } (je mit Leerzeichen am Rand)
 E.AND = { de = { " und " }, en = { " and " } }
+-- Wörter mit „während“ bzw. „while“, die keine Bedingung sind (Mana beim Zaubern, castRegen mit plain; zweites Review
+-- Paket 4)
+E.CONDITION_NOT = { de = { "während des zauberwirkens" }, en = { " while casting" } }
 E.CLAUSE_START = {
-    de = { "gewährt", "verursacht", "verringert", "erhöht", "verbessert", "ermöglicht", "stellt", "erzeugt", "lässt",
-        "verleiht", "macht" },
+    de = { "gewährt", "verursacht", "verringert", "erhöht", "verbessert", "ermöglicht", "gestattet", "stellt", "erzeugt",
+        "lässt", "verleiht", "macht" },
     en = { "grants", "gives", "causes", "reduces", "increases", "improves", "allows", "makes", "restores",
         "generates", "lets" },
 }
@@ -331,6 +397,18 @@ function E.Clauses(low, lang)
     if #nums == 0 then return { low } end
     local out, start = {}, 1
     for i, n in ipairs(nums) do
+        local before = NewPart(low, start, lang)
+        if before and before > start and before < n[1] then
+            -- nicht, wenn der erste Teil eine Bedingung oder einen Auslöser trägt (sie gälte sonst nicht mehr für die
+            -- Zahl: „While in Bear Form, … and increases your armor by 10%“; Review Paket 4)
+            local head = low:sub(start, before - 1)
+            for _, w in ipairs(E.CONDITION_NOT[lang] or {}) do head = head:gsub((w:gsub("%p", "%%%0")), " ") end
+            if not HasAny(head, E.SHARED_SKIP[lang]) and not HasAny(head, E.STAT_CONDITION[lang]) then
+                head = low:sub(start, before - 1)
+                out[#out + 1] = " " .. head .. " "
+                start = before
+            end
+        end
         local stop = n[2] - 1
         local nextNum = nums[i + 1]
         if not nextNum then
@@ -354,27 +432,53 @@ end
 -- Zahl als Anteil an etwas („150% Eurer Stufe“, „50% of your level“): kein Prozent auf einen Wert
 E.PERCENT_OF = { de = { "% eurer", "% eures", "% des ", "% der ", "% deiner", "% deines", "% ihrer", "% seiner", "% seines" },
     en = { "% of " } }
--- Ausschluss-Wörter, die Zauberdurchschlag (special) braucht: „Verringert die Widerstände Eures Ziels gegen …“
-local SPECIAL_ALLOWED = { ["reduc"] = true, ["verringert"] = true, ["gegen "] = true, ["against"] = true }
-
 -- Werte einer Klausel (low wie E.Clauses) → { { key, value, percent } }, Bedingung (Gestalt) erkannt?
 -- Die Ausschluss-Wörter gelten je Klausel, das Verb je Satz (sentence).
+-- Werte mit special (Zauberdurchschlag, seit Paket 4 vom 02.12.2026 auch Blockwert, Waffenkunde, erlittener Schaden …):
+-- trifft eine Klausel einen davon, zählen nur sie. Ihre Sätze sind anders gebaut („verringert … gegen“, „ermöglicht, dass
+-- 50% Eurer Manaregeneration …“): erlaubte Ausschluss-Wörter (allow), eigene Verben (verbs), ein Anteil mit „% Eurer“
+-- (percentOf), keine Bedingung trotz „während“ (plain), eigenes Zahlenmuster (number).
+-- Passt das Verb eines Sonderwerts (def.verbs)? Steht es in der Klausel, ja; trägt die Klausel ein anderes Verb
+-- (E.STAT_VERB, E.CLAUSE_START – „… and increases damage taken by 10%“ ist kein Abzug), nein; sonst zählt der Satz (die
+-- deutsche Wortstellung trennt Verb und Zahl). Ohne verbs gilt kein Verb (Zauberdurchschlag). Review Paket 4.
+local function VerbFits(def, low, sentence, lang)
+    local verbs = def.verbs and def.verbs[lang]
+    if not verbs then return true end
+    if HasAny(low, verbs) then return true end
+    if HasAny(low, E.STAT_VERB[lang]) or HasAny(low, E.CLAUSE_START[lang]) then return false end
+    return HasAny(sentence, verbs)
+end
+
 local function ClauseStats(low, sentence, lang)
     local out = {}
     local skip, number = E.STAT_SKIP[lang], E.STAT_NUMBER[lang]
-    local special
+    -- Sonderwerte, deren Wörter und Verb passen. Treffen nur die Wörter (ohne ihr Verb), bleibt die Klausel leer: „Increases
+    -- spell damage taken by 5%“ ist ein Nachteil, kein Zauberschaden (zweites Review Paket 4)
+    local specials, wordsOnly = {}, false
     for _, def in ipairs(E.STATS) do
         if def.special then
             for _, words in ipairs(def[lang] or {}) do
-                if HasAll(low, words) then special = def.key break end
+                if HasAll(low, words) then
+                    if VerbFits(def, low, sentence, lang) then specials[#specials + 1] = def else wordsOnly = true end
+                    break
+                end
             end
         end
     end
-    if special then
-        -- Zauberdurchschlag steht mit „verringert … gegen“ da: nur diese Wörter sind ihm erlaubt (Review Paket 6)
+    if wordsOnly and #specials == 0 then return out, false end
+    local percentOf, plain = false, false
+    if #specials > 0 then
+        -- (das erste eigene Zahlenmuster gilt für alle; im Build trifft keine Klausel zwei Sonderwerte mit eigenem Muster)
+        local allowed = {}
+        for _, def in ipairs(specials) do
+            for _, word in ipairs(def.allow or {}) do allowed[word] = true end
+            percentOf = percentOf or def.percentOf == true
+            plain = plain or def.plain == true
+            if def.number and def.number[lang] and number == E.STAT_NUMBER[lang] then number = def.number[lang] end
+        end
         local list = {}
         for _, word in ipairs(skip or {}) do
-            if not SPECIAL_ALLOWED[word] then list[#list + 1] = word end
+            if not allowed[word] then list[#list + 1] = word end
         end
         if HasAny(low, list) then return out, false end
     elseif not HasAny(sentence, E.STAT_VERB[lang]) or HasAny(low, skip) then
@@ -382,13 +486,15 @@ local function ClauseStats(low, sentence, lang)
     end
     -- „um 150% Eurer Stufe“: ein Anteil an etwas anderem, kein Prozent auf einen Wert (Umrechnungen liest
     -- E.ConversionsFromText; Review Paket 6)
-    if HasAny(low, E.PERCENT_OF[lang]) then return out, false end
-    local condition = HasAny(low, E.STAT_CONDITION[lang])
+    if not percentOf and HasAny(low, E.PERCENT_OF[lang]) then return out, false end
+    local condition = not plain and HasAny(low, E.STAT_CONDITION[lang])
     -- „Schaden mit Zauberstäben“ ist kein Zauberschaden (die Waffenart bleibt in E.WeaponsOf)
     if lang == "de" then low = low:gsub("zauberstäb", "stäb"):gsub("zauberstab", "stab") end
     local found, hit = {}, {}
-    if special then
-        found[1], hit[special] = special, true
+    if #specials > 0 then
+        for _, def in ipairs(specials) do
+            found[#found + 1], hit[def.key] = def.key, true
+        end
     else
         for _, def in ipairs(E.STATS) do
             if not def.special then
@@ -529,6 +635,15 @@ function E.EachClause(text, lang, fn)
         for _, part in ipairs(E.Parts(low, lang)) do
             local stats, condition = ClauseStats(part.clause, low, lang)
             if part.skip then stats = {} end
+            -- Schaden allgemein bzw. der Schildhand mit einer Waffenart gilt nur mit dieser Waffe (E.TalentEffects:
+            -- weaponDamage); hier fällt er weg wie vor Paket 4 (zweites Review)
+            if #stats > 0 and E.WeaponsOf(part.clause, lang) then
+                local kept = {}
+                for _, s in ipairs(stats) do
+                    if E.COVERED_BY[s.key] ~= "weaponDamage" then kept[#kept + 1] = s end
+                end
+                stats = kept
+            end
             condition = condition or part.cond
             if #stats > 0 then fn(part.clause, stats, condition) end
         end
@@ -553,11 +668,24 @@ end
 -- Bezug einer Klausel (Paket 6)
 ---------------------------------------------------------------------------
 
--- Zauberschulen (Maske wie Blizzard: 2 Heilig … 64 Arkan) – zählen nur zusammen mit „Zauber“ bzw. „spell“ („Eure
--- Feuerzauber“, „your Fire spells“, „Arkan- und Naturzauber“), sonst wäre „Frostwiderstand“ eine Schule.
-E.SCHOOLS = { de = { { "heilig", 2 }, { "feuer", 4 }, { "natur", 8 }, { "frost", 16 }, { "schatten", 32 }, { "arkan", 64 } },
-    en = { { "holy", 2 }, { "fire", 4 }, { "nature", 8 }, { "frost", 16 }, { "shadow", 32 }, { "arcane", 64 } } }
+-- Zauberschulen – zählen nur zusammen mit „Zauber“ bzw. „spell“ („Eure Feuerzauber“, „your Fire spells“, „Arkan- und
+-- Naturzauber“), sonst wäre „Frostwiderstand“ eine Schule. Die Wörter je Schule stehen hier (Sprache), die Maske kommt aus
+-- den Zauberschulen (Core.Schools, Kern/Schools.lua: 2 Heilig … 64 Arkan; Paket S2 der SSOT/DRY-Prüfung vom 03.12.2026).
+-- E.SCHOOLS[Sprache] = { { Wort, Maske } … } in der Reihenfolge von Core.Schools.LIST.
+E.SCHOOL_KEYWORDS = { de = { holy = "heilig", fire = "feuer", nature = "natur", frost = "frost", shadow = "schatten",
+    arcane = "arkan" }, en = { holy = "holy", fire = "fire", nature = "nature", frost = "frost", shadow = "shadow",
+    arcane = "arcane" } }
+E.SCHOOLS = {}
+for lang, words in pairs(E.SCHOOL_KEYWORDS) do
+    local list = {}
+    for _, s in ipairs(Core.Schools.LIST) do list[#list + 1] = { words[s.key], s.bit } end
+    E.SCHOOLS[lang] = list
+end
 E.SPELL_WORD = { de = "zauber", en = " spell" }
+-- Schaden durch Schulen „effects“ bzw. „-effekte“ („damage taken from Fire, Frost, and Nature effects“; Paket 4; Mehrzahl,
+-- damit „Effektchance“ und „critical effect chance“ keine Schule sind – Review) – nur für den Bezug einer Klausel
+-- (SchoolOf), nicht für Krit-Schaden
+E.SCHOOL_WORDS = { de = { "zauber", "effekte" }, en = { " spell", " effects" } }
 -- Gruppen von Fähigkeiten (Stichwort → Schlüssel)
 E.CATEGORIES = {
     de = { { "heilzauber", "healingSpells" }, { "nahkampffähigkeit", "meleeAbilities" }, { "sofortzauber", "instant" },
@@ -570,15 +698,50 @@ E.CATEGORIES = {
 -- Rückbezug auf den Gegenstand der vorigen Klausel („… Eures Feuerballs um 10% und seine kritische Trefferchance um 2%“)
 E.BACK_REFERENCE = { de = { " sein", " ihre ", " ihren ", " ihrer ", " dessen ", " deren " },
     en = { " its ", " their ", " it ", " them " } }
--- Begleiter: Krit-Schaden des Begleiters zählt nicht (E.CritDamageFromText)
-E.PET_WORDS = { de = { "begleiter", " tier", "tiere", "wichtel", "leerwandler", "sukkubus", "inkubus", "teufelsjäger" },
-    en = { " pet", " imp,", " imp ", "voidwalker", "succubus", "incubus", "felhunter" } }
--- Krit-Schaden: „Schadensbonus Eurer kritischen Treffer“, „critical strike damage bonus“, „kritischer Heilungsbonus“
-E.CRIT_DAMAGE = { de = { "schadensbonus", "trefferschaden", "kritischen schaden", "kritischer schaden", "heilungsbonus" },
-    en = { "critical strike damage", "critical damage", "damage bonus", "healing bonus" } }
+-- Begleiter: allgemeine Wörter (E.PET_GENERIC) und Namen mit ihrem Begleiter (E.PET_NAMES; „sayaad“ heißt die Sukkubus
+-- auf Forever). Eine Stelle für die Laufzeit und tools/talent_sim.lua, das einen genannten Begleiter als Bedingung liest
+-- (Paket S6 der SSOT/DRY-Prüfung vom 03.12.2026, Fund F9 – vorher dort eigene Listen; von dort dazugekommen: „Imp's“,
+-- „Imp.“, „Imp:“, „Imps“, „Sayaad“, „Felguard“). Nicht hier: „demon“ bzw. „Dämon“ – das Wort steht auch in Zaubernamen
+-- („Demon Armor“, „Dämonenrüstung“) und bei Kreaturentypen („while tracking … Demons“) und verwürfe dort Werte des
+-- Charakters (Vergleich aller Talenttexte, S6); das Werkzeug nimmt es nur für seine Begleiter-Bedingung.
+E.PET_GENERIC = { de = { "begleiter", " tier", "tiere" }, en = { " pet" } }
+E.PET_NAMES = {
+    de = { { "wichtel", "imp" }, { "leerwandler", "voidwalker" }, { "sukkubus", "succubus" }, { "inkubus", "succubus" },
+        { "teufelsjäger", "felhunter" }, { "teufelswache", "felguard" } },
+    en = { { " imp,", "imp" }, { " imp ", "imp" }, { " imp's", "imp" }, { " imp.", "imp" }, { " imp:", "imp" },
+        { " imps", "imp" },
+        { "voidwalker", "voidwalker" }, { "succubus", "succubus" }, { "incubus", "succubus" }, { "sayaad", "succubus" },
+        { "felhunter", "felhunter" }, { "felguard", "felguard" } },
+}
+-- alle Wörter für einen Begleiter (allgemein und Namen): Krit-Schaden des Begleiters zählt nicht (E.CritDamageFromText),
+-- Sätze über Begleiter nennen keinen Wert des Charakters (E.STAT_SKIP, unten)
+E.PET_WORDS = {}
+for lang, generic in pairs(E.PET_GENERIC) do
+    local list = {}
+    for _, w in ipairs(generic) do list[#list + 1] = w end
+    for _, n in ipairs(E.PET_NAMES[lang] or {}) do list[#list + 1] = n[1] end
+    E.PET_WORDS[lang] = list
+end
+-- Krit-Schaden: „Schadensbonus Eurer kritischen Treffer“, „critical strike damage bonus“, „kritischer Heilungsbonus“.
+-- Zählt nur zusammen mit „kritisch“ bzw. „critical“ in derselben Klausel (CritDamageOf). Eine Liste für die Laufzeit und
+-- das Rechenmodell der Verteilungen (tools/talent_sim.lua; Paket S6 der SSOT/DRY-Prüfung vom 03.12.2026, Fund F9 –
+-- vorher führte das Werkzeug eine eigene Liste): dazu gekommen sind die Wendungen, die nur das Werkzeug kannte
+-- („critical strike bonus“, „critical healing“, „critical heal bonus“, „critical effect bonus“, „critical strike
+-- healing“, „critical strikes deal“, „critical hits deal“, „kritische heilung“).
+E.CRIT_DAMAGE = { de = { "schadensbonus", "trefferschaden", "kritischen schaden", "kritischer schaden", "heilungsbonus",
+        "kritische heilung" },
+    en = { "critical strike damage", "critical damage", "damage bonus", "healing bonus", "critical strike bonus",
+        "critical healing", "critical strike healing", "critical heal bonus", "critical effect bonus",
+        "critical strikes deal", "critical hits deal" } }
+-- E.STAT_SKIP nimmt beide Listen mit: Sätze über Begleiter und über Krit-Schaden nennen keinen Wert des Charakters
+for lang, skip in pairs(E.STAT_SKIP) do
+    for _, list in ipairs({ E.PET_WORDS[lang] or {}, E.CRIT_DAMAGE[lang] or {} }) do
+        for _, w in ipairs(list) do skip[#skip + 1] = w end
+    end
+end
 
 local function SchoolOf(low, lang)
-    if not low:find(E.SPELL_WORD[lang] or " spell", 1, true) then return nil end
+    if not HasAny(low, E.SCHOOL_WORDS[lang] or E.SCHOOL_WORDS.en) then return nil end
     local mask = 0
     for _, s in ipairs(E.SCHOOLS[lang] or {}) do
         if low:find(s[1], 1, true) then mask = mask + s[2] end
@@ -661,6 +824,41 @@ local function Without(text, word)
     return table.concat(out, " ")
 end
 
+-- Stichwörter der Werte (E.STATS) einer Sprache, für OnlyInStatPhrase
+local statPhrases = {}
+local function StatPhrases(lang)
+    local list = statPhrases[lang]
+    if list then return list end
+    list = {}
+    for _, def in ipairs(E.STATS) do
+        for _, words in ipairs(def[lang] or {}) do
+            for _, w in ipairs(words) do list[#list + 1] = w end
+        end
+    end
+    statPhrases[lang] = list
+    return list
+end
+
+-- Steht ein Zaubername nur als Teil eines längeren Stichworts eines Werts da („Regeneration“ in „mana regeneration“ bzw.
+-- „Manaregeneration“; Paket 4, 02.12.2026)? Dann ist er kein Bezug. text, name: klein geschrieben → true, wenn kein
+-- Vorkommen für sich steht
+local function OnlyInStatPhrase(text, name, lang)
+    local at = 1
+    while true do
+        local p = text:find(name, at, true)
+        if not p then return true end
+        local q, inside = p + #name - 1, false
+        for _, w in ipairs(StatPhrases(lang)) do
+            if #w > #name then
+                local a = text:find(w, math.max(1, q - #w + 1), true)
+                if a and a <= p then inside = true break end
+            end
+        end
+        if not inside then return false end
+        at = p + 1
+    end
+end
+
 -- Gestalten in einem Text; deutsch auch verkürzt vor einem Bindestrich („Bären-, Terrorbären- oder Katzengestalt“)
 local function FormsIn(text, ctx)
     local found
@@ -687,7 +885,7 @@ local function ScopeOf(clause, condition, ctx, shared)
     local scope, rest, around = {}, clause, shared
     for _, n in ipairs(ctx.names) do
         if n[1] ~= ctx.own and not ctx.formSet[n[1]] then
-            if rest:find(n[1], 1, true) then
+            if rest:find(n[1], 1, true) and not OnlyInStatPhrase(rest, n[1], lang) then
                 scope.targets = scope.targets or {}
                 scope.targets[#scope.targets + 1] = n[2]
                 rest = Without(rest, n[1])
@@ -757,6 +955,14 @@ local function EachScoped(text, lang, opts, fn)
             if crit and not condition then condition = HasAny(clause, E.STAT_CONDITION[lang]) end
             condition = condition or part.cond
             local scope = ScopeOf(clause, condition, ctx, part.shared)
+            -- Schaden allgemein bzw. der Schildhand mit einer Waffenart („damage you deal with two-handed melee weapons“,
+            -- „… while a shield is equipped“, „off-hand weapon“) ist Schaden mit dieser Waffe wie bisher (weaponDamage;
+            -- ezGear Value.WeaponRated) – Review Paket 4
+            if scope.weapons and not scope.target and not part.skip then
+                for _, s in ipairs(stats) do
+                    if E.COVERED_BY[s.key] == "weaponDamage" then s.key = "weaponDamage" end
+                end
+            end
             -- Schaden mit einer Waffenart („Schaden mit Zauberstäben um 25%“, „damage with two-handed weapons by 5%“):
             -- weaponDamage, nur mit dieser Waffe (E.TalentEffects: conditional) – nicht, wenn die Klausel einen Zauber
             -- nennt (dessen Schaden ist gemeint)

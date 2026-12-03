@@ -251,14 +251,23 @@ local function Own()
     return ns.Value ~= nil and ns.Value.Meta(Weighting()) ~= nil
 end
 
--- Waffenschaden in der Schildhand zählt halb (Value.OFFHAND; UnitDamage liefert die Schildhand schon so): mit eigenen
--- Gewichten der Abzug für diesen Gegenstand dort, sonst 0 (Review 29.11.2026)
+-- Anteil der Schildhand-Waffe am Schaden: halb (Value.OFFHAND; UnitDamage liefert die Schildhand schon so), mit Talenten
+-- auf ihren Schaden mehr (Value.OffhandFactor mit meta.offhandPct der eigenen Grundlage; Paket 5, 02.12.2026). Eine
+-- Zahl für den Paarwert (Offhand) und die genaue Wirkung (Diff, Review Paket 5).
+function Score.OffhandShare()
+    local V = ns.Value
+    local meta = V and Own() and V.Meta(Weighting()) or nil
+    return V and V.OffhandFactor(meta and meta.offhandPct) or 0.5
+end
+
+-- Waffenschaden in der Schildhand zählt nach Score.OffhandShare: mit eigenen Gewichten der Abzug für diesen Gegenstand
+-- dort, sonst 0 (Review 29.11.2026)
 local function Offhand(link)
     if not link or not Own() then return 0 end
     local stats = ns.Stats.Read(link)
     local w = Weighting().MELEEDPS
     if type(stats) ~= "table" or type(stats.MELEEDPS) ~= "number" or type(w) ~= "number" then return 0 end
-    return math.floor(w * stats.MELEEDPS * (1 - ns.Value.OFFHAND) * 100 + 0.5) / 100
+    return math.floor(w * stats.MELEEDPS * (1 - Score.OffhandShare()) * 100 + 0.5) / 100
 end
 
 local function SlotScore(slot)
@@ -839,17 +848,19 @@ end
 -- Fehlt nur die Stufe oder die Fertigkeit, hängt an, was fehlt (Score.WayText): „+12 % für Schaden – ab Stufe 24“, „+18 %
 -- für Schaden – erst Schwerter lernen (Waffenmeister)“ („besser?“ ist dann false: jetzt nicht anlegbar).
 -- withoutLevel = true: ohne die Stufen. nil nur ohne Aussage (kein Ausrüstungsgegenstand, genau dieser ist angelegt).
+-- short = true (Tooltip ohne Umschalt, Entscheidung des Nutzers vom 01.12.2026 „Kurz, je Modul 1 Zeile“): „+12 % für
+-- dich (Schutz)“ mit dem kurzen Namen der Gewichtung, ohne Gegenstück und ohne Weg (der steht dann in eigener Zeile).
 local DescribeBase   -- unten: die Aussage ohne das, was fehlt
-function Score.Describe(info, withoutLevel)
-    local text, better, kind = DescribeBase(info)
+function Score.Describe(info, withoutLevel, short)
+    local text, better, kind = DescribeBase(info, short)
     if text and kind == "armor" then
         text = L["TIP_ARMOR_" .. info.armorRule]:format(text, Level.ArmorName(info.armorSub), Level.ArmorName(info.armorWorn))
     end
     local compared = info and kind ~= "pending" and kind ~= "unusable" and ((info.score or 0) > 0 or info.rises)
-    local pair = text and compared and Score.PairText(info)
+    local pair = text and compared and not short and Score.PairText(info)
     if pair then text = text .. " " .. pair end
     local later = info and (info.learn or info.usableFrom)
-    if text and later and kind ~= "pending" then
+    if text and later and kind ~= "pending" and not short then
         local way = Score.WayText(info, withoutLevel)
         if way then text = text .. " – " .. way end
     end
@@ -914,7 +925,7 @@ end
       ex.stats      { [Schlüssel] = Unterschied }: Setboni (Core.ItemSets.Delta, Stufen an bzw. aus), Verzauberung (Knowledge.
                     EnchantStats: die des Ersetzten geht verloren, die des neuen kommt mit – Stats.Read zählt sie nicht),
                     Benutzen-, Auslöse- und Treffer-Effekte gemittelt (Core.ItemEffects.Average mit Kampf, Pause und den
-                    Auslösern je Sekunde der Grundlage; PROCDPS, PROCHPS), Chancen aus Prozent-Wirkungen (Stats.CHANCE_KEYS),
+                    Auslösern je Sekunde der Grundlage; PROCDPS, PROCHPS), Chancen und Prozent-Werte (Stats.RestKey),
                     Waffenart-Talente je Hand (WEAPONMH/OH/RANGED in Prozentpunkten; Chancen mit Waffe nur Waffenhand und
                     Fernkampf)
       ex.other      { [Name des Clients] = Unterschied }: unbekannte Werte der Verzauberung (→ „Nicht bewertet“, UNKNOWN)
@@ -937,7 +948,8 @@ function Score.Extras(link, info)
         if key and v and v ~= 0 then ex.stats[key] = (ex.stats[key] or 0) + v end
     end
     local function Unrated(name, reason) ex.unrated[#ex.unrated + 1] = { name, reason } end
-    local function Chance(e) return type(e) == "table" and not e.school and ns.Stats.CHANCE_KEYS[e.key] or nil end
+    -- Chancen und Prozent-Werte mit eigenem Gegenstandswert (Stats.RestKey; Paket 5: Tempo, Mana beim Zaubern …)
+    local function Chance(e) return ns.Stats.RestKey(e) end
     local ins, outs = TradeParts(link, info)
     local V = ns.Value
     local meta = V and Own() and V.Meta(Weighting()) or nil
@@ -1046,7 +1058,7 @@ function Score.Extras(link, info)
     local IE = Core.ItemEffects
     if IE and type(IE.Average) == "function" then
         local solo = meta and meta.solo
-        local fight = V and (solo and V.FIGHT.solo or V.FIGHT.group) or 60
+        local fight = V and (solo and V.FIGHT.solo or V.FIGHT.group) or Core.Model.FIGHT.group
         local opts = { fight = fight, pause = V and solo and V.DOWNTIME or 0,
             events = meta and type(meta.events) == "table" and meta.events or {} }
         local function Average(p, sign)
@@ -1216,17 +1228,18 @@ function Score.ExtrasText(info)
 end
 
 -- Unterschied aller Werte zwischen dem Gegenstand (samt Gegenstück) und dem Ersetzten → { [Schlüssel] = neu − alt } | nil,
--- genau wie info.delta: Waffenschaden in der Schildhand halb; schlägt beim Paar das Gegenstück allein schon den
+-- genau wie info.delta: Waffenschaden in der Schildhand nach Score.OffhandShare (halb, mit Talent mehr); schlägt beim Paar das Gegenstück allein schon den
 -- Zweihänder (info.floor), zählt nur der Gegenstand selbst (Review 29.11.2026). Zweiter Wert (Paket 8): Werte, die der
 -- Client nennt, ezCore aber nicht kennt (Knowledge otherStats) → { [Name des Clients] = neu − alt } für „Nicht bewertet“
 local function Diff(link, info)
     local diff, other = {}, {}
     local ins, outs = TradeParts(link, info)
+    local share = Score.OffhandShare()   -- wie der Paarwert (Review Paket 5)
     local function Add(itemLink, sign, inOff)
         local stats, facts = ns.Stats.Read(itemLink)
         if type(stats) ~= "table" then return false end
         for key, value in pairs(stats) do
-            if inOff and key == "MELEEDPS" then value = value * ns.Value.OFFHAND end
+            if inOff and key == "MELEEDPS" then value = value * share end
             diff[key] = (diff[key] or 0) + sign * value
         end
         local unknown = type(facts) == "table" and facts.otherStats or nil
@@ -1278,6 +1291,12 @@ function Score.EffectSourceText(info)
     return ns.Value.SourceText(ns.Value.Meta(Weighting()), info.assumed)
 end
 
+-- Dasselbe als Zeilen für den ausführlichen Tooltip (Value.SourceLines) → { Zeile … } | nil
+function Score.EffectSourceLines(info)
+    if not (info and info.unit == "own") or wearer then return nil end
+    return ns.Value.SourceLines(ns.Value.Meta(Weighting()), info.assumed)
+end
+
 -- Was der Tausch beim Spieler ausmacht, aus Werten des Clients (Level.EffectOf): „Für dich: Gesundheit −8,8 %, erlittener
 -- Nahkampfschaden −2,3 %, eigener Nahkampfschaden +2,9 %“; nil, wenn nichts oder nicht lesbar
 local EFFECT_ORDER = { "health", "taken", "dealt" }
@@ -1310,6 +1329,76 @@ function Score.EffectText(link, info)
     return L.TIP_EFFECT:format(table.concat(parts, ", "))
 end
 
+-- Kurze Wirkung für den Tooltip ohne Umschalt (Entscheidung des Nutzers vom 01.12.2026: „die zwei bis drei größten
+-- Wirkungen in Alltagsworten“): „Gesundheit −6 % · erlittener Schaden −2 % · dein Schaden +14 %“ – höchstens
+-- Score.BRIEF_MAX Teile, geordnet nach ihrem Anteil an der Zahl (Wirkung × Gewicht der Priorität), ganze Prozent;
+-- was auf null rundet, fällt weg. nil ohne Wirkung. Alles genau steht mit Umschalt in „Für dich: …“ (Score.EffectText).
+Score.BRIEF_MAX = 3
+-- Ohne Gewichtung mit Gewichten (Level.EffectOf) zählt nur der Nahkampf: „taken“ ist dort erlittener Nahkampfschaden,
+-- „dealt“ eigener Nahkampfschaden (wie EFFECT_taken/EFFECT_dealt); mit Gewichten ist „taken“ aller erlittene Schaden.
+local BRIEF_LEVEL = { taken = "takenMelee", dealt = "melee" }
+function Score.BriefLabel(comp, solo)
+    local text = L["BRIEF_" .. tostring(comp)]
+    if text then return text end
+    return ns.Value and ns.Value.Label(comp, solo) or L["EFFECT_" .. tostring(comp)] or (tostring(comp) .. " %s")
+end
+
+function Score.EffectBrief(link, info)
+    if not (info and info.replaced) or wearer then return nil end
+    local list = {}
+    local meta = ns.Value and ns.Value.Meta(Weighting())
+    if meta then
+        local effect, order = Score.EffectOf(link, info)
+        if not effect then return nil end
+        local goals = type(meta.goals) == "table" and meta.goals or {}
+        for _, comp in ipairs(order) do
+            local v = ns.Num(effect[comp])
+            if v then list[#list + 1] = { comp = comp, value = v, weight = math.abs(v * (ns.Num(goals[comp]) or 1)) } end
+        end
+    else
+        local new, old = Sums(link, info.replaced, info.mate)
+        if not new then return nil end
+        local diff = {}
+        for _, key in ipairs({ "STAMINA", "ARMOR", "STRENGTH", "AGILITY", "AP" }) do diff[key] = (new[key] or 0) - (old[key] or 0) end
+        local weapon = info.slot == SLOT.MAINHAND or info.slot == SLOT.OFFHAND
+        local effect = Level.EffectOf(diff, not weapon and Melee())
+        if not effect then return nil end
+        for _, key in ipairs(EFFECT_ORDER) do
+            local v = ns.Num(effect[key])
+            if v then list[#list + 1] = { comp = BRIEF_LEVEL[key] or key, value = v, weight = math.abs(v) } end
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.weight ~= b.weight then return a.weight > b.weight end
+        return a.comp < b.comp
+    end)
+    local parts = {}
+    for _, e in ipairs(list) do
+        if #parts >= Score.BRIEF_MAX then break end
+        local whole = math.floor(math.abs(e.value) + 0.5)
+        if whole >= 1 then
+            parts[#parts + 1] = Score.BriefLabel(e.comp, meta and meta.solo):format(Score.Signed(e.value < 0 and -whole or whole))
+        end
+    end
+    if #parts == 0 then return nil end
+    return table.concat(parts, " · ")
+end
+
+-- Kurze Zusätze zu den Gegenstandswirkungen für dieselbe Zeile → { Text … } (leer ohne): „Setbonus (3) dazu“,
+-- „Verzauberung weg“, „mit Verzauberung“, „Waffenfertigkeit noch niedrig“ (Score.ExtrasText sagt es genau)
+function Score.ExtrasBrief(info)
+    local ex = info and info.extras
+    local out = {}
+    if type(ex) ~= "table" then return out end
+    for _, c in ipairs(ex.sets or {}) do
+        out[#out + 1] = (c.gained and L.BRIEF_SET_GAINED or L.BRIEF_SET_LOST):format(c.threshold or 0)
+    end
+    if ex.enchantLost then out[#out + 1] = L.BRIEF_ENCHANT_LOST end
+    if ex.enchantNew and next(ex.enchantNew) then out[#out + 1] = L.BRIEF_ENCHANT_GAINED end
+    if ex.skill and #ex.skill > 0 then out[#out + 1] = L.BRIEF_SKILL end
+    return out
+end
+
 -- „+3,4 %“, „−3,4 %“ (ganze Zahlen ohne Nachkommastelle)
 function Score.Signed(value)
     local text = Core.Decimal(math.abs(value), math.abs(value) % 1 == 0 and 0 or 1)
@@ -1336,10 +1425,10 @@ function Score.TradeText(link, info)
     return L.TIP_TRADE:format(List(more), List(less))
 end
 
-DescribeBase = function(info)
+DescribeBase = function(info, short)
     local kind = Score.Verdict(info)
     if kind == nil or kind == "equipped" then return nil end
-    local label = ns.Weights.Label()
+    local label = short and ns.Weights.ShortLabel() or ns.Weights.Label()
     if kind == "pending" then return L.TIP_PENDING, false, kind end
     if kind == "unusable" then
         if info.armorType then return L.TIP_UNUSABLE_TYPE:format(info.armorType), false, kind end
@@ -1348,9 +1437,11 @@ DescribeBase = function(info)
     if kind == "nostats" then return L.TIP_NOSTATS:format(label), false, kind end
     if info.empty then return L.TIP_EMPTY:format(label), true, kind end
     if info.score <= 0 and not info.rises then return L.TIP_NOSTATS_WORSE:format(label), false, kind end
-    if info.percent > 0 then return L.TIP_BETTER:format(Score.Signed(info.share), label), kind == "better", kind end
-    if info.percent < 0 then return L.TIP_WORSE:format(Score.Signed(info.share), label), false, kind end
-    return L.TIP_SAME:format(label), false, kind
+    local better, worse, same = L.TIP_BETTER, L.TIP_WORSE, L.TIP_SAME
+    if short then better, worse, same = L.TIP_SHORT, L.TIP_SHORT, L.TIP_SAME_SHORT end
+    if info.percent > 0 then return better:format(Score.Signed(info.share), label), kind == "better", kind end
+    if info.percent < 0 then return worse:format(Score.Signed(info.share), label), false, kind end
+    return same:format(label), false, kind
 end
 
 ---------------------------------------------------------------------------
@@ -1400,6 +1491,9 @@ ns.API = {
         return down, info and info.percent or nil, info
     end,
     ScaleName = function() return ns.Weights.Label() end,
+    -- Gewichtung „Automatisch“ gewählt (dann nimmt ezGear ezTalents Zielverteilung, wenn es eine gibt)? Für ezTalents
+    -- Marke „gilt für ezGear“ (02.12.2026) → true | false
+    WeightsAuto = function() return ns.Weights.Choice() == "auto" end,
     -- grüner Pfeil, wenn besser; gelber, wenn besser, sobald die Stufe reicht bzw. die Waffen- oder Rüstungsart gelernt
     -- ist; roter Pfeil nach unten, wenn schlechter (Schalter „Roter Pfeil“); link = nil leert
     SetUpgradeIcon = function(button, link) return ns.Marks and ns.Marks.SetUpgrade(button, link) end,

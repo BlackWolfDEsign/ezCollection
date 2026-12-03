@@ -1477,41 +1477,52 @@ function UI.RotationTip(preset, all)
 end
 
 -- Kategorie einer Vorauswahl für die Listenzeile: wofür sie gedacht ist („Leveln, Solo“, „Dungeon, Raid“, „Tank“ …).
+-- Zwecke aus Advice.Purposes – dieselbe Quelle wie Empfehlung und ezGear (Paket 3, A5, 02.12.2026); Namen aus
+-- Advice.PurposeName (Zwecke aus ezCore, Paket S4).
 function UI.PresetCategory(preset)
     local labels = {}
-    for _, p in ipairs(type(preset) == "table" and preset.purpose or {}) do
-        labels[#labels + 1] = L["PRESET_PURPOSE_" .. p] or p
+    for _, p in ipairs(Advice.Purposes(preset)) do
+        labels[#labels + 1] = Advice.PurposeName(p)
     end
     return table.concat(labels, ", ")
 end
 
 -- Zwecke ohne recherchierten Baum der Klasse (Gesamtreview 18.11.2026, T14-5; Leitlinie 11 „nie stumm“): Leveln und
 -- PvP, wenn keine recherchierte Vorauswahl (ohne „Berechnet“) sie nennt. → Text „Leveln, PvP“ oder nil
+-- Eine Auswahl aus den Zwecken von ezCore (Core.Content); die Prüfung zweck0312 stellt sicher, dass es Zwecke sind.
 UI.PRESET_GAP_PURPOSES = { "leveling", "pvp" }
 function UI.PresetGaps(presets)
     local has = {}
     for _, preset in ipairs(type(presets) == "table" and presets or {}) do
         if not Templates.IsComputed(preset) then
-            for _, p in ipairs(type(preset.purpose) == "table" and preset.purpose or {}) do has[p] = true end
+            for _, p in ipairs(Advice.Purposes(preset)) do has[p] = true end
         end
     end
     local labels = {}
     for _, p in ipairs(UI.PRESET_GAP_PURPOSES) do
-        if not has[p] then labels[#labels + 1] = L["PRESET_PURPOSE_" .. p] or p end
+        if not has[p] then labels[#labels + 1] = Advice.PurposeName(p) end
     end
     return #labels > 0 and table.concat(labels, ", ") or nil
 end
 
 -- Kurzer Zweck in einem Halbsatz, aus den Angaben der Vorauswahl abgeleitet (Rolle vor Inhalt): Tank, Heiler,
--- Schaden zum Stufen oder Schaden in der Gruppe; dazu „auch zum Stufen“ bzw. „kann eine zweite Rolle“.
+-- Schaden zum Stufen oder Schaden in der Gruppe; dazu „auch zum Stufen“ bzw. „kann eine zweite Rolle“. Allein oder in
+-- der Gruppe: die Gruppe des Zwecks laut ezCore (Core.Content.Group, Paket S4; vorher Leveln/Solo und Dungeon/Raid hier).
+-- Ohne Rolle entscheidet die Gruppe des ersten Zwecks: der eigene steht vorn, Zwecke einer entfallenen gleichen
+-- Abweichung hängt tools/talent_sim.lua hinten an (M.AddPurpose; Rest 2 aus Paket 3, Entscheidung des Nutzers vom
+-- 03.12.2026 „A: Zweck anhängen“) – „Furor (berechnet)“ mit angehängtem Leveln bleibt „viel Schaden in der Gruppe, auch
+-- zum Stufen“. Recherchierte Vorlagen nennen „allein“ vor „Gruppe“ (Presets.lua), für sie ändert das nichts.
 function UI.PresetWhy(preset)
-    local has = {}
-    for _, p in ipairs(type(preset) == "table" and preset.purpose or {}) do has[p] = true end
+    local has, first = {}, nil
+    for _, p in ipairs(Advice.Purposes(preset)) do
+        has[p] = true
+        first = first or Core.Content.Group(p)
+    end
     local role = has.tank and "tank" or has.healer and "healer" or nil
-    local key = role or ((has.leveling or has.solo) and "leveling") or ((has.dungeon or has.raid) and "group") or nil
+    local key = role or (first == "alone" and "leveling") or (first == "group" and "group") or nil
     if not key then return "" end
     local text = L["PRESET_WHY_" .. key]
-    if role and has.leveling then text = text .. ", " .. L.PRESET_WHY_also_leveling end
+    if key ~= "leveling" and has.leveling then text = text .. ", " .. L.PRESET_WHY_also_leveling end
     if has.hybrid then text = text .. ", " .. L.PRESET_WHY_hybrid end
     return text
 end
@@ -1597,7 +1608,7 @@ function UI.PresetTip(preset, found, total, missing, how, rotations)
     local lines = {}
     local grade = preset.grade or "unchecked"
     local category, why, raid = UI.PresetCategory(preset), UI.PresetWhy(preset), false
-    for _, p in ipairs(preset.purpose or {}) do
+    for _, p in ipairs(Advice.Purposes(preset)) do
         if p == "raid" then raid = true end
     end
     if category ~= "" then
@@ -2696,7 +2707,7 @@ end
 -- andere Baum (false = keiner) und seine Herkunft; ohne Angabe wird er hier bestimmt. → Zeilen
 function UI.StatLines(host, ctx, items, plan, how)
     local lines = {}
-    local now, recognised, general = Effects.StatTotals(items)
+    local now, recognised, general, info = Effects.StatTotals(items)
     if plan == nil then plan, how = UI.ComparePlan(host, ctx) end
     plan = plan or nil
     -- Vorlagen vergleichen: ist eine andere Vorlage gewählt und eine Vorschau geladen, stehen beide nebeneinander
@@ -2718,12 +2729,56 @@ function UI.StatLines(host, ctx, items, plan, how)
             cols[2] = row.diff == 0 and ns.Tone("hint", value)
                 or { value, ns.Tone(row.diff > 0 and "good" or "bad", "(" .. Effects.StatValue(row.diff, row.percent) .. ")") }
         end
-        lines[#lines + 1] = { text = L["STAT_" .. row.key] or row.key, cols = cols, colFont = "GameFontHighlightSmall",
-            indent = UI.ENTRY_INDENT, font = "GameFontHighlight" }
+        -- Name aus ezCore (ein Name je Wert, Paket S5), die Erklärung dazu im Tooltip (STATNAME_<key>_TIP)
+        local name = Core.EffectKeys.Name(row.key) or tostring(row.key)
+        local tip = Core.EffectKeys.Tip(row.key)
+        lines[#lines + 1] = { text = name, cols = cols, colFont = "GameFontHighlightSmall",
+            indent = UI.ENTRY_INDENT, font = "GameFontHighlight", tip = tip, tipTitle = tip and name or nil }
     end
     if #rows == 0 then lines[#lines + 1] = { text = ns.Tone("hint", L.EFFECTS_STATS_NONE), indent = UI.ENTRY_INDENT } end
     -- Quelle (Leitlinie 11): aus den Texten des Clients, wie viele Talente ohne Zauberbezug erkannt wurden
     lines[#lines + 1] = { text = ns.Tone("hint", L.EFFECTS_STATS_SOURCE:format(recognised, general)), indent = UI.ENTRY_INDENT, gap = 8 }
+    -- Paket 6: Werte laut Client-Tabelle (der Text nennt sie nicht) und Talente mit Wirkung ohne Wert, mit Grund
+    for _, line in ipairs(UI.TableLines(info)) do lines[#lines + 1] = line end
+    return lines
+end
+
+-- Fußzeilen zu den Werten (Paket 6 des Plans „Eine Zielverteilung, jede Wirkungsart“, 02.12.2026; Leitlinie 11): info
+-- aus Effects.StatTotals → „Laut Client-Tabelle (Text nicht erkannt): Talent (Wert), …“ und „Talente ohne Wert: A, B
+-- (Grund), …“ (nach Art zusammengefasst, Text TALENT_KIND_<Art> von ezCore) → Zeilen (leer ohne beides)
+function UI.TableLines(info)
+    local lines = {}
+    if type(info) ~= "table" then return lines end
+    local values, seen = {}, {}
+    for _, t in ipairs(type(info.fromTable) == "table" and info.fromTable or {}) do
+        local text = tostring(t.name) .. " (" .. (Core.EffectKeys.Name(t.key) or tostring(t.key)) .. " "
+            .. Effects.StatValue(t.value, t.percent) .. ")"
+        if not seen[text] then seen[text], values[#values + 1] = true, text end
+    end
+    if #values > 0 then
+        lines[#lines + 1] = { text = ns.Tone("hint", L.EFFECTS_FROM_TABLE:format(table.concat(values, ", "))),
+            indent = UI.ENTRY_INDENT }
+    end
+    local order, byKind = {}, {}
+    for _, u in ipairs(type(info.unrated) == "table" and info.unrated or {}) do
+        local kind = tostring(u.kind)
+        local group = byKind[kind]
+        if not group then
+            group = { kind = kind, names = {}, seen = {} }
+            byKind[kind] = group
+            order[#order + 1] = group
+        end
+        local name = tostring(u.name)
+        if not group.seen[name] then group.seen[name], group.names[#group.names + 1] = true, name end
+    end
+    if #order > 0 then
+        local parts = {}
+        for i, group in ipairs(order) do
+            parts[i] = L.EFFECTS_REASON:format(table.concat(group.names, ", "), L["TALENT_KIND_" .. group.kind])
+        end
+        lines[#lines + 1] = { text = ns.Tone("hint", L.EFFECTS_TABLE_UNRATED:format(table.concat(parts, ", "))),
+            indent = UI.ENTRY_INDENT }
+    end
     return lines
 end
 
@@ -2847,10 +2902,24 @@ function UI.LoadPlan(host, plan, onCancel)
     LeavePlan(host, function() Pick(host, ctx, nil, plan) end, onCancel)
 end
 
--- Bezug fürs Bewerten: die erste Empfehlung, wenn sie berechnet ist (sonst wählt Advice.Rate selbst).
+-- Bezug fürs Bewerten: die Zielverteilung (Plan.Target – deine Vorschau, gemerkt, übernommen, sonst die Empfehlung),
+-- ohne eigene Werte die berechnete, der sie am nächsten kommt; ohne Zielverteilung wählt Advice.Rate selbst. Bis
+-- 02.12.2026 war es immer die erste Empfehlung (Spieltest: „kein ssot...“).
 function UI.AdvicePrefer(ctx)
-    local cand = Advice.Recommend(ctx, Core.PlayerClass())[1]
-    return cand and Templates.IsComputed(cand.preset) and cand.preset.key or nil
+    local target = Plan.Target(ctx, { ref = Plan.Rateable })
+    return target and target.ref and target.ref.key or nil
+end
+
+-- Schlüssel der Verteilung, deren Werte ezGear nimmt (Marke „gilt für ezGear“ in „Passt zu dir“): die Vorauswahl der
+-- Zielverteilung, bei einer eigenen Vorlage bzw. ohne Zielverteilung die Verteilung mit den Werten. Nur, wenn ezGear
+-- läuft und dort die Gewichtung „Automatisch“ gilt (Pawn-Skala oder feste Rolle: keine Marke; Review 02.12.2026).
+-- → Schlüssel oder nil
+function UI.GearKey()
+    if not (Core.API("ezGear") and ns.Gear) then return nil end
+    if Core.AskModule(ns, "ezGear", "WeightsAuto") == false then return nil end
+    local advice = ns.Gear.Advice()
+    if type(advice) ~= "table" then return nil end
+    return advice.targetKey or advice.key
 end
 
 -- Empfehlung Nummer i als Vorschau laden. Standard die volle Verteilung; mit dem Haken „Auf meine Punkte rechnen“
@@ -2989,12 +3058,16 @@ end
 
 -- Hinweis unter der Bewertung, wenn „Wofür“ PvP ist, es zum Hauptbaum des Bezugs aber keine PvP-Verteilung gibt
 -- (Kampf-Schurke, 20.11.2026: „ist mein talentbaum nicht für pvp gut?“ – sonst liest man „82 %“ als PvP-Urteil).
--- Seit Rechenmodell 3 (PR 580) hat jede Schadens- und Heiler-Spezialisierung eine PvP-Verteilung; fehlt sie dort
--- (Tierherrschaft, Wiederherstellung), gleicht sie laut Rechenmodell der Grundverteilung – dann gilt die Bewertung
--- auch für PvP. Tanks haben keine. → Text, Ton oder nil
+-- Seit Rechenmodell 3 (PR 580) hat jede Schadens- und Heiler-Spezialisierung eine PvP-Verteilung; gleicht sie der
+-- Grundverteilung, entfällt sie, und seit Rest 2 aus Paket 3 (03.12.2026, „A: Zweck anhängen“) trägt die
+-- Grundverteilung dann selbst PvP – kein Hinweis. Übrig bleiben Tanks (keine PvP-Verteilung, orange) und Bäume ganz
+-- ohne berechnete Verteilung (grau). Beide sagen dasselbe: es gibt keine PvP-Verteilung, die Bewertung gilt nicht für
+-- PvP (ADVICE_RATE_NOT_FOR, ein Text). Vorher sagte der graue Hinweis „gleicht laut Rechenmodell der Grundverteilung“
+-- (ADVICE_RATE_PVP_SAME) – im verbliebenen Fall falsch (Entscheidung des Nutzers vom 03.12.2026 „Ja, neuer Text“).
+-- → Text, Ton oder nil
 function UI.PvPNote(ctx, preset, class)
     local function ForPvP(p)
-        for _, purpose in ipairs(type(p.purpose) == "table" and p.purpose or {}) do if purpose == "pvp" then return true end end
+        for _, purpose in ipairs(Advice.Purposes(p)) do if purpose == "pvp" then return true end end
         return false
     end
     if type(preset) ~= "table" or ForPvP(preset) then return nil end
@@ -3002,9 +3075,8 @@ function UI.PvPNote(ctx, preset, class)
     for _, p in ipairs(Templates.Presets(class)) do
         if ForPvP(p) and tonumber(p.tree) == tree then return nil end
     end
-    local label, name = Advice.StyleLabel(ctx, preset), Templates.PresetName(preset)
-    if Advice.Role(preset) == "tank" then return L.ADVICE_RATE_NOT_FOR:format(label, name), "orange" end
-    return L.ADVICE_RATE_PVP_SAME:format(label, name), "hint"
+    local text = L.ADVICE_RATE_NOT_FOR:format(Advice.StyleLabel(ctx, preset), Templates.PresetName(preset))
+    return text, Advice.Role(preset) == "tank" and "orange" or "hint"
 end
 
 -- Name eines Talents in einer Bewertung: der Verteilung bzw. des Clients.
@@ -3025,6 +3097,21 @@ function UI.AdviceTip(cand, answers)
     local p = cand.preset
     local lines = {}
     if #cand.reasons > 0 then lines[#lines + 1] = L.ADVICE_TIP_WHY:format(table.concat(cand.reasons, ", ")) end
+    -- Paket 6 des Plans „Eine Zielverteilung, jede Wirkungsart“ (02.12.2026): die Begründung nennt die drei größten Werte,
+    -- mit Umschalt stehen alle da (Core.Tooltip.Detail: Umschalt-Taste oder Einstellung „immer Einzelheiten“)
+    local f = cand.facts
+    if f then
+        local all = { { f.survivalAll, L.ADVICE_TIP_SURVIVAL_ALL }, { f.damageAll, L.ADVICE_TIP_DAMAGE_ALL } }
+        local more = false
+        for _, x in ipairs(all) do more = more or #(x[1] or {}) > Advice.PARTS_SHOWN end
+        if Core.Tooltip and Core.Tooltip.Detail and Core.Tooltip.Detail() then
+            for _, x in ipairs(all) do
+                if #(x[1] or {}) > 0 then lines[#lines + 1] = x[2]:format(Advice.PartsText(x[1])) end
+            end
+        elseif more then
+            lines[#lines + 1] = UI.StyleText("gray", L.ADVICE_TIP_SHIFT_ALL)
+        end
+    end
     local why = UI.PresetWhy(p)
     if why and why ~= "" then lines[#lines + 1] = why end
     for _, line in ipairs(UI.ComputedLines(p)) do lines[#lines + 1] = line end
@@ -3142,11 +3229,14 @@ function UI.AdviceLines(host, ctx)
     else
         -- Für den Zweck gibt es in der gewählten Spielweise nichts: sagen, statt still eine andere zu nehmen
         if list.missing then
-            local what = list.missing.content and (L["ADVICE_content_" .. list.missing.content] or list.missing.content) or ""
+            local what = list.missing.content and Advice.PurposeName(list.missing.content) or ""
             local first = Templates.PresetName(list[1].preset)
             local m = list.missing
             local text
-            if m.styleNone then text = L.ADVICE_STYLE_NONE:format(m.style, first)
+            if m.related then
+                -- der verwandte Zweck zählt (Advice.Recommend, Plan Teil A6): „Für Dungeon gilt die Raid-Verteilung“
+                text = L.ADVICE_MISSING_RELATED:format(what, Advice.PurposeName(m.related), first)
+            elseif m.styleNone then text = L.ADVICE_STYLE_NONE:format(m.style, first)
             elseif m.style then text = L.ADVICE_MISSING:format(m.style, what, first)
             elseif m.role then text = L.ADVICE_MISSING_ROLE:format(what, first)
             else text = L.ADVICE_MISSING_ANY:format(what, first) end
@@ -3156,27 +3246,35 @@ function UI.AdviceLines(host, ctx)
         -- Empfehlung selbst zeigt nur das Wort „Empfohlen:“, keinen eigenen Hintergrund (Spieltest 21.11.2026: „die
         -- empfohlene vorlage brauch keinen extra hintergrund“).
         local plan = UI.ActivePlan(host, ctx)
+        -- Marke „gilt für ezGear“ (Plan Teil A6, Leitlinie 3: sichtbar): die Zeile, deren Verteilung ezGear nimmt
+        -- (UI.GearKey) – „Empfohlen:“ bleibt die Empfehlung
+        local gearKey = UI.GearKey()
+        local function GearMark(p) return (gearKey ~= nil and p.key == gearKey) and ns.Tone("hint", "  " .. L.ADVICE_FOR_GEAR) or "" end
+        local function GearTip(p, tip)
+            if gearKey == nil or p.key ~= gearKey then return tip end
+            return tip .. "\n" .. ns.Tone("hint", L.ADVICE_FOR_GEAR_TIP)
+        end
         for i = 1, math.min(UI.ADVICE_SHOWN, #list) do
             local cand = list[i]
             local p = cand.preset
             local split = type(p.split) == "string" and p.split or ""
             Add({ text = (i == 1 and (ns.Tone("good", L.ADVICE_FIRST) .. " ") or "") .. Templates.PresetName(p)
-                    .. (split ~= "" and ns.Tone("hint", " · " .. split) or ""),
+                    .. (split ~= "" and ns.Tone("hint", " · " .. split) or "") .. GearMark(p),
                 sub = #cand.reasons > 0 and table.concat(cand.reasons, " · ") or L.ADVICE_WHY_NONE,
                 indent = UI.ENTRY_INDENT, font = i == 1 and "GameFontHighlight" or "GameFontHighlightSmall", selected = UI.PresetLoaded(plan, p),
                 onClick = function() UI.LoadAdvice(host, i) end, tipTitle = Templates.PresetName(p),
-                tip = UI.AdviceTip(cand, answers), tipWide = true })
+                tip = GearTip(p, UI.AdviceTip(cand, answers)), tipWide = true })
         end
         -- andere Spielweisen, die für den Zweck gedacht sind: nur darunter, als Alternative
         for j = 1, math.min(UI.ADVICE_ALTS, #(list.alternatives or {})) do
             local cand = list.alternatives[j]
             local p = cand.preset
             Add({ text = ns.Tone("hint", L.ADVICE_ALTERNATIVE) .. " " .. Templates.PresetName(p)
-                    .. (type(p.split) == "string" and ns.Tone("hint", " · " .. p.split) or ""),
+                    .. (type(p.split) == "string" and ns.Tone("hint", " · " .. p.split) or "") .. GearMark(p),
                 sub = L.ADVICE_ALTERNATIVE_WHY:format(Advice.StyleLabel(ctx, p)), indent = UI.ENTRY_INDENT, font = "GameFontHighlightSmall",
                 before = j == 1 and 4 or nil, selected = UI.PresetLoaded(plan, p),
                 onClick = function() UI.LoadAdvice(host, nil, j) end,
-                tipTitle = Templates.PresetName(p), tip = UI.AdviceTip(cand, answers), tipWide = true })
+                tipTitle = Templates.PresetName(p), tip = GearTip(p, UI.AdviceTip(cand, answers)), tipWide = true })
         end
         if answers.ownPoints then
             local points = Advice.OwnPoints(ctx)

@@ -41,12 +41,15 @@ local Parts = {}
 ns.Parts = Parts
 
 Parts.ORDER = { "Defense", "Melee", "Ranged", "Spell", "Mana", "Regen", "Resist", "Items" }
--- Widerstand je Schule: Index von UnitResistance (Blizzards RESISTANCE<n>_NAME; ezCore PlayerStats.RESISTS) → Schlüssel
-Parts.RESIST = { [2] = "FIRERES", [3] = "NATURERES", [4] = "FROSTRES", [5] = "SHADOWRES", [6] = "ARCANERES" }
--- Zauberschaden und Durchschlag je Schule → Maske der Schule (Blizzard: 2 Heilig, 4 Feuer, 8 Natur, 16 Frost, 32 Schatten,
--- 64 Arkan; dieselbe Maske wie SpellValue.Coef und ezCore.EffectText.SCHOOLS)
-Parts.SCHOOL_SPELL = { HOLYSPELL = 2, FIRESPELL = 4, NATURESPELL = 8, FROSTSPELL = 16, SHADOWSPELL = 32, ARCANESPELL = 64 }
-Parts.SCHOOL_PEN = { FIREPEN = 4, NATUREPEN = 8, FROSTPEN = 16, SHADOWPEN = 32, ARCANEPEN = 64 }
+-- Schulen aus ezCore (Core.Schools, Kern/Schools.lua; Paket S2 der SSOT/DRY-Prüfung vom 03.12.2026 – vorher hier von Hand,
+-- SCHOOL_SPELL als Umkehrung von ezCore.ItemEffects.SCHOOL_SPELL):
+-- Widerstand je Schule: Index von UnitResistance (Blizzards RESISTANCE<n>_NAME; ezCore PlayerStats.RESISTS) → Schlüssel;
+-- nur Schulen mit wirksamem Widerstand (Heilig nicht)
+Parts.RESIST = Core.Schools.Map("resistIndex", "resItem", "resists")
+-- Zauberschaden und Durchschlag je Schule → Maske der Schule (dieselbe Maske wie SpellValue.Coef und
+-- ezCore.EffectText.SCHOOLS); Durchschlag ohne Heilig
+Parts.SCHOOL_SPELL = Core.Schools.Map("spellItem", "bit")
+Parts.SCHOOL_PEN = Core.Schools.Map("penItem", "bit")
 
 local Level = ns.Level
 
@@ -352,6 +355,36 @@ function Parts.Feral(env)
     return ctx.profile == "tank" or ctx.profile == "melee" or (N(ctx.formTimes) or 1) > 1
 end
 
+-- Anteil körperlichen Schadens am erlittenen (Value.PHYSICAL), verschoben durch Talente auf erlittenen Zauberschaden und
+-- seltener von Zaubern getroffen (Paket 5 des Plans „Eine Zielverteilung, jede Wirkungsart“, 02.12.2026): der magische
+-- Teil schrumpft um (1 − z) · (1 − s). Weniger erlittener Schaden für alles (ctx.damageReduction) ändert den Anteil nicht.
+function Parts.PhysShare(env)
+    local P, ctx = ns.Value.PHYSICAL, env.ctx
+    local z = math.min(99, math.max(0, N(ctx.spellDamageReduction) or 0)) / 100
+    local s = math.min(99, math.max(0, N(ctx.avoidSpell) or 0)) / 100
+    return P / (P + (1 - P) * (1 - z) * (1 - s))
+end
+
+-- Rüstung der Gegner ignorieren (Paket 5; IGNOREARMOR, ein Punkt ignorierte Rüstung): Rüstung eines Gegners der Stufe
+-- laut Spieltabelle (ClientData.Expected creatureArmor, Annahme ENEMY_ARMOR), gesenkt um Rüstungsdurchschlag aus Talenten
+-- (ctx.armorPenPct, ctx.armorPenFlat). m(A) = Level.Mitigation(A, eigene Stufe); ein Punkt bringt
+-- 100 · (m(A) − m(A − 1)) / (1 − m(A)) % mehr körperlichen Schaden. comp: "melee" bzw. "ranged".
+function Parts.ArmorPen(env, comp)
+    local e = Expected(env.attacker)
+    local armor = e and N(e.creatureArmor)
+    if not (armor and armor > 0 and env.level) then return end
+    local ctx = env.ctx
+    armor = armor * (1 - math.min(100, math.max(0, N(ctx.armorPenPct) or 0)) / 100) - (N(ctx.armorPenFlat) or 0)
+    if armor <= 0 then
+        env.Zero("IGNOREARMOR", comp, "CAP")   -- die Rüstung ist schon ganz durchschlagen
+        return
+    end
+    local m, m1 = Level.Mitigation(armor, env.level), Level.Mitigation(math.max(0, armor - 1), env.level)
+    if not (N(m) and N(m1) and m < 1) then return end
+    env.assumed.ENEMY_ARMOR = true
+    env.Add("IGNOREARMOR", comp, 100 * (m - m1) / (1 - m))
+end
+
 ---------------------------------------------------------------------------
 -- Bereiche
 ---------------------------------------------------------------------------
@@ -367,7 +400,8 @@ function Parts.Defense(env)
         Add("HEALTH", "health", 100 * Parts.HealthFactor(env) / health)
     end
 
-    local phys = V.PHYSICAL
+    local phys = Parts.PhysShare(env)
+    env.phys = phys
     local armor = type(snap.armor) == "table" and N(snap.armor.eff) or nil
     local armorMul = N(ctx.armorMul) or 1
     if armor and level then
@@ -411,18 +445,34 @@ function Parts.Defense(env)
         -- Blizzards Konstante: ab 1 als Stärke je Blockwert gelesen, darunter als Blockwert je Stärke
         local c = Parts.Const(env, "BLOCK_PER_STRENGTH", nil, 1 / V.BV_PER_STR)
         local perStr = c >= 1 and 1 / c or c
-        env.Per("BLOCKVALUE", "blockValue", 1)
-        env.Per("STRENGTH", "blockValue", perStr)
+        -- Talente auf den Blockwert (Paket 5, ctx.blockValuePct: „Schild-Spezialisierung“): jeder Punkt vom Gegenstand
+        -- bzw. aus Stärke zählt so vielfach
+        local bvMul = 1 + (N(ctx.blockValuePct) or 0) / 100
+        env.Per("BLOCKVALUE", "blockValue", bvMul)
+        env.Per("STRENGTH", "blockValue", perStr * bvMul)
         if perPoint ~= 0 then
-            Add("BLOCKVALUE", "taken", perPoint)
-            Add("STRENGTH", "taken", perPoint * perStr)
+            Add("BLOCKVALUE", "taken", perPoint * bvMul)
+            Add("STRENGTH", "taken", perPoint * perStr * bvMul)
         else
             Zero("BLOCKVALUE", "taken", "CAP")   -- blockt schon ganze Treffer: mehr bringt nichts
         end
     end
+    -- Paket 5: weniger erlittener Schaden in Prozent – für alles (−100 ÷ (100 − bisher)) bzw. nur Zauber (der magische
+    -- Anteil) – und fest je Treffer (Treffergröße wie beim Blockwert: Gesundheit × HIT_SHARE)
+    local dr = math.min(99, math.max(0, N(ctx.damageReduction) or 0))
+    Add("DAMAGEREDUCTION", "taken", -100 / (100 - dr))
+    local sdr = math.min(99, math.max(0, N(ctx.spellDamageReduction) or 0))
+    Add("SPELLREDUCTION", "taken", -(1 - phys) * 100 / (100 - sdr))
+    if health and health > 0 then
+        local hit = health * V.HIT_SHARE
+        env.assumed.HIT_SHARE = true
+        Add("TAKENFLAT", "taken", -phys * 100 / hit)
+        Add("SPELLTAKENFLAT", "taken", -(1 - phys) * 100 / hit)
+    end
     if env.pDodge ~= 0 then
-        -- Verteidigung: je Punkt 0,04 % auf Verfehlen, Ausweichen und – wo es sie gibt – Parieren und Blocken
-        Add("DEFENSE", "taken", 0.04 * (2 * env.pDodge + env.pParry + env.pBlock))
+        -- Verteidigung: je Punkt 0,04 % auf Verfehlen, Ausweichen und – wo es sie gibt – Parieren und Blocken (Blizzards
+        -- Regel, Core.WeaponSkill.PER_POINT – Paket S3)
+        Add("DEFENSE", "taken", Core.WeaponSkill.PER_POINT * (2 * env.pDodge + env.pParry + env.pBlock))
     end
 
     -- Beweglichkeit schützt auch: Ausweichen (Client) und Rüstung (Annahme); Stärke: Parieren (Client)
@@ -455,6 +505,10 @@ function Parts.Expertise(env, restMiss)
     env.assumed.EXPERTISE, env.assumed.ENEMY_DODGE = true, true
     -- schon gesenkt: Waffenkunde der Waffenhand (GetExpertise) × Blizzards 0,25 % je Punkt (Annahme, Probe A18)
     local done = (N(T(snap.expertise).mh) or 0) * V.EXPERTISE_PCT
+    -- Waffenkunde aus Talenten in Prozent (Paket 5, ctx.expertisePct: „Waffenkunde“ senkt Ausweichen und Parieren der
+    -- Gegner): zählt der Client sie nicht schon (weniger als das Talent), kommt sie dazu – Annahme EXPERTISE wie oben
+    local talent = N(ctx.expertisePct) or 0
+    if talent > 0 and done < talent then done = done + talent end
     -- ungekappt: liegt die Waffenkunde schon über der Obergrenze, kostet ein kleiner Verlust nichts (Review Paket 9)
     local dodge = V.ENEMY_DODGE + V.ENEMY_AVOID_LEVEL * env.diff - done
     local parry = ctx.profile == "tank" and V.ENEMY_PARRY + V.ENEMY_AVOID_LEVEL * env.diff - done or nil
@@ -473,7 +527,8 @@ function Parts.Melee(env)
     local V, snap, ctx, Add, Zero = ns.Value, env.snap, env.ctx, env.Add, env.Zero
     local class = env.class
     env.apm = Parts.Const(env, "ATTACK_POWER_MAGIC_NUMBER", nil, V.APM)
-    env.critPerAgi = Parts.Slope(env, "GetCritChanceFromStat", 2, V.CRIT_PER_AGI[class] or 1 / 20)
+    -- Rückfälle je Klasse aus ezCore (Core.Model.Rate, Paket S3; dieselben Zahlen wie ezTalents Rechenmodell)
+    env.critPerAgi = Parts.Slope(env, "GetCritChanceFromStat", 2, Core.Model.Rate("CRIT_PER_AGI", class))
     local m = T(snap.melee)
     local mh = Dps(m.mhMin, m.mhMax, m.mhSpeed)
     local oh = (N(m.ohMax) or 0) > 0 and Dps(m.ohMin, m.ohMax, m.ohSpeed) or nil
@@ -483,12 +538,14 @@ function Parts.Melee(env)
     env.has.melee = true
     -- Angriffskraft (Prozente auf Angriffskraft aus Talenten bzw. Gestalt: ein Punkt zählt so vielfach)
     local apMul = 1 + (N(ctx.apPct) or 0) / 100
-    local pAP = apMul * 100 * (1 + (oh and V.OFFHAND or 0)) / env.apm / dps
+    -- Schildhand: halber Schaden, mehr mit Talenten auf ihren Schaden (Value.OffhandFactor, ctx.offhandPct; Paket 5)
+    local ohF = V.OffhandFactor(ctx.offhandPct)
+    local pAP = apMul * 100 * (1 + (oh and ohF or 0)) / env.apm / dps
     Add("AP", "melee", pAP)
     Add("MELEEAP", "melee", pAP)
     if Parts.Feral(env) then Add("FERALAP", "melee", pAP) else Zero("FERALAP", "melee", "FORM") end
-    Add("STRENGTH", "melee", Parts.Slope(env, "GetAttackPowerForStat", 1, V.AP_PER_STR[class] or 1) * pAP)
-    Add("AGILITY", "melee", Parts.Slope(env, "GetAttackPowerForStat", 2, V.AP_PER_AGI[class] or 0) * pAP)
+    Add("STRENGTH", "melee", Parts.Slope(env, "GetAttackPowerForStat", 1, Core.Model.Rate("AP_PER_STR", class)) * pAP)
+    Add("AGILITY", "melee", Parts.Slope(env, "GetAttackPowerForStat", 2, Core.Model.Rate("AP_PER_AGI", class)) * pAP)
     local pCrit = Parts.Curve(env, "critMelee", "melee", { kind = "crit", c = N(snap.crit) or 0, kappa = Parts.Kappa(env, "phys") })
     Add("CRIT", "melee", pCrit)
     Add("AGILITY", "melee", env.critPerAgi * pCrit)
@@ -527,10 +584,12 @@ function Parts.Melee(env)
     Parts.Expertise(env, 100 - HitShare(hitCurve, hit))
     local haste = N(T(snap.haste).melee) or 0
     Add("HASTE", "melee", 100 / (100 + haste))
+    Add("ATTACKSPEED", "melee", 100 / (100 + haste))   -- Paket 5: Nahkampftempo in Prozent (Anlegen, Benutzen)
     Add("MELEEDPS", "melee", 100 / dps)
     -- körperlicher Schaden: ein Punkt mehr je Schlag (Schildhand halb)
-    local perSwing = 1 / m.mhSpeed + (oh and V.OFFHAND / m.ohSpeed or 0)
+    local perSwing = 1 / m.mhSpeed + (oh and ohF / m.ohSpeed or 0)
     Add("PHYSDMG", "melee", 100 * perSwing / dps)
+    Parts.ArmorPen(env, "melee")
 end
 
 -- eigener Fernkampfschaden
@@ -544,7 +603,7 @@ function Parts.Ranged(env)
     local apm = env.apm or Parts.Const(env, "ATTACK_POWER_MAGIC_NUMBER", nil, V.APM)
     local pRAP = (1 + (N(ctx.rapPct) or 0) / 100) * 100 / apm / rdps
     Add("RAP", "ranged", pRAP)
-    Add("AGILITY", "ranged", Parts.Slope(env, "GetRangedAttackPowerForStat", 2, env.class == "HUNTER" and 2 or 1) * pRAP)
+    Add("AGILITY", "ranged", Parts.Slope(env, "GetRangedAttackPowerForStat", 2, Core.Model.Rate("RAP_PER_AGI", env.class)) * pRAP)
     local pCrit = Parts.Curve(env, "critRanged", "ranged",
         { kind = "crit", c = N(snap.rangedCrit) or 0, kappa = Parts.Kappa(env, "phys") })
     Add("CRIT", "ranged", pCrit)
@@ -561,8 +620,10 @@ function Parts.Ranged(env)
     end
     local haste = N(T(snap.haste).ranged) or 0
     Add("HASTE", "ranged", 100 / (100 + haste))
+    Add("RANGEDSPEED", "ranged", 100 / (100 + haste))   -- Paket 5: Distanztempo in Prozent (Köcher, Munitionsbeutel)
     Add("RANGEDDPS", "ranged", 100 / rdps)
     Add("PHYSDMG", "ranged", 100 / r.speed / rdps)
+    Parts.ArmorPen(env, "ranged")
 end
 
 -- Zauberdurchschlag: senkt den Widerstand des Ziels. Gegner im PvE haben laut Blizzards Formel keinen Widerstand, der
@@ -571,7 +632,8 @@ end
 function Parts.Penetration(env, list)
     local V, ctx, Add, Zero = ns.Value, env.ctx, env.Add, env.Zero
     local level = env.level
-    if ctx.style ~= "pvp" or not (level and level > 0) then
+    -- PvP: der Zweck laut ezTalent (Antwort „Wofür?“, sonst der Verteilung; Value.ContentOf), sonst die Spielweise
+    if (ctx.content or ctx.style) ~= "pvp" or not (level and level > 0) then
         Zero("SPELLPEN", "spell", "PVE")
         for key in pairs(Parts.SCHOOL_PEN) do Zero(key, "spell", "PVE") end
         return
@@ -606,7 +668,7 @@ function Parts.Spell(env)
         end
         return slope
     end
-    local critPerInt = Parts.Slope(env, "GetSpellCritChanceFromStat", 4, V.CRIT_PER_INT[env.class] or 1 / 60)
+    local critPerInt = Parts.Slope(env, "GetSpellCritChanceFromStat", 4, Core.Model.Rate("CRIT_PER_INT", env.class))
     env.critPerInt = critPerInt
     local haste = N(T(snap.haste).spell) or 0
     local damage = V.MainSpells("damage")
@@ -631,6 +693,7 @@ function Parts.Spell(env)
         env.Per("SPELLHIT", "hitSpell", 1)
         if pHit > 0 then Add("SPELLHIT", "spell", pHit) else Zero("SPELLHIT", "spell", "CAP") end
         Add("HASTE", "spell", 100 / (100 + haste))
+        Add("SPELLHASTE", "spell", 100 / (100 + haste))   -- Paket 5: Zaubertempo in Prozent
         Parts.Penetration(env, damage)
     end
     local heals = V.MainSpells("heal")
@@ -646,27 +709,44 @@ function Parts.Spell(env)
         Add("SPELLCRIT", "heal", pCrit)
         Add("INTELLECT", "heal", critPerInt * pCrit)
         Add("HASTE", "heal", 100 / (100 + haste))
+        Add("SPELLHASTE", "heal", 100 / (100 + haste))
     end
 end
 
 -- Mana für einen Kampf (beim Leveln samt Pause davor)
 function Parts.Mana(env)
-    local V, snap, ctx, Add = ns.Value, env.snap, env.ctx, env.Add
+    local V, snap, ctx, Add, Zero = ns.Value, env.snap, env.ctx, env.Add, env.Zero
     local mana = N(snap.mana)
     if not (ctx.manaUser and mana and mana > 0) then return end
     env.has.mana, env.assumed.FIGHT = true, true
     local fight = ctx.solo and V.FIGHT.solo or V.FIGHT.group
     local pause = ctx.solo and V.DOWNTIME or 0
     local regen = T(snap.regen)
-    local pool = mana + (N(regen.casting) or 0) * fight + (ctx.solo and (N(regen.base) or 0) * pause or 0)
+    local spirit, fromSpirit = Parts.Eff(env, 5), T(snap.spiritRegen)
+    local combat, out = N(fromSpirit.combat) or 0, N(fromSpirit.out) or 0
+    -- Mana beim Zaubern aus Talenten (Paket 5, ctx.castRegen: „Meditation“, „Arkane Meditation“): meldet der Client
+    -- keine Regeneration aus Willenskraft beim Zaubern, gilt der Anteil der Talente (wie Trolls combatRegen in
+    -- Parts.Regen; Annahme CAST_REGEN). Im Vorrat des Kampfes nur, was die Regeneration beim Zaubern des Clients
+    -- (GetManaRegen, zweiter Wert) erkennbar nicht schon enthält – sonst zählte der Anteil doppelt (Review Paket 5)
+    local cast = math.min(100, math.max(0, N(ctx.castRegen) or 0))
+    local casting = N(regen.casting) or 0
+    if combat == 0 and cast > 0 and out > 0 then
+        combat = out * cast / 100
+        env.assumed.CAST_REGEN = true
+        casting = math.max(casting, combat)
+    end
+    local pool = mana + casting * fight + (ctx.solo and (N(regen.base) or 0) * pause or 0)
     Add("INTELLECT", "mana", 100 * Parts.ManaPerIntellect(env) / pool)
     Add("MANA", "mana", 100 * Parts.ManaFactor(env) / pool)
-    local spirit, fromSpirit = Parts.Eff(env, 5), T(snap.spiritRegen)
     if spirit and spirit > 0 then
-        local combat, out = (N(fromSpirit.combat) or 0) / spirit, (N(fromSpirit.out) or 0) / spirit
-        Add("SPIRIT", "mana", 100 * (combat * fight + out * pause) / pool)
+        Add("SPIRIT", "mana", 100 * (combat / spirit * fight + out / spirit * pause) / pool)
     end
     Add("MP5", "mana", 100 * (fight + pause) / 5 / pool)
+    -- je Prozent Regeneration beim Zaubern (CASTREGEN, Gegenstände): ein Hundertstel der Regeneration aus Willenskraft
+    -- außerhalb des Zauberns, solange beim Zaubern noch nicht alles weiterläuft
+    if out > 0 then
+        if combat >= out then Zero("CASTREGEN", "mana", "CAP") else Add("CASTREGEN", "mana", out / 100 * fight * 100 / pool) end
+    end
 end
 
 -- Gesundheitsregeneration: nur beim Leveln (allein heilt dich niemand, die Pause zwischen den Kämpfen zählt); in der
@@ -690,7 +770,10 @@ function Parts.Regen(env)
     local fight, pause = V.FIGHT.solo, V.DOWNTIME
     local avoid = math.min(95, env.avoid or V.ENEMY_MISS) / 100
     env.assumed.ENEMY_MISS = true
-    local taken = dps * fight * (1 - (env.mitigation or 0)) * (1 - avoid) / V.PHYSICAL
+    -- erlittener Schaden je Kampf: körperlicher Teil ÷ körperlicher Anteil (Parts.PhysShare), weniger um Talente auf
+    -- erlittenen Schaden für alles (ctx.damageReduction; Paket 5)
+    local dr = math.min(99, math.max(0, N(ctx.damageReduction) or 0)) / 100
+    local taken = dps * fight * (1 - (env.mitigation or 0)) * (1 - avoid) * (1 - dr) / Parts.PhysShare(env)
     if taken <= 0 then return end
     env.takenPerFight = taken
     Add("HP5", "taken", -(fight + pause) / 5 * 100 / taken)
@@ -715,7 +798,7 @@ function Parts.Resist(env)
     local cap = V.RESIST_CAP
     local count = 0
     for _ in pairs(Parts.RESIST) do count = count + 1 end
-    local share = (1 - V.PHYSICAL) / count
+    local share = (1 - Parts.PhysShare(env)) / count   -- Paket 5: verschoben durch Talente auf Zauberschaden
     local function M(r) return math.min(cap, cap * math.max(0, r) / (5 * level)) end
     -- ohne Wert des Clients für eine Schule (UnitResistance liefert nichts) fehlt die Schule – sie steht dann unter
     -- „Nicht bewertet“, statt still mit 0 Widerstand zu rechnen (Review Paket 8)
@@ -846,11 +929,14 @@ end
 -- Begleiters gegen deine (UnitDamage "pet"; der stärkste Hauptzauber beim Zauberer), angenommen (Value.PET_SHARE, nur wenn die
 -- Spielweise einen Begleiter hat). Ork: Begleiter macht laut Volkszauber mehr Schaden (ctx.petRace, nicht beim
 -- gemessenen Anteil – den rechnet der Client schon ein).
+-- Anteil 0 laut ezTalent (seit Paket S3, 03.12.2026: Zerstörung, der Begleiter ist geopfert – wie das Werkzeug rechnet)
+-- heißt „kein Schaden des Begleiters angenommen“: Ist doch einer draußen (vor Dämonische Opferung), gilt die Messung;
+-- sonst bleibt es bei 0 statt des Rückfalls Value.PET_SHARE.
 function Parts.PetShare(env)
     local V, snap, ctx = ns.Value, env.snap, env.ctx
     if ctx.petStyle == "none" then return nil end
     local s, source = N(ctx.petShare), "talent"
-    if s == nil then
+    if s == nil or s == 0 then
         local pet = snap.pet
         local petDps = type(pet) == "table" and Dps(pet.mhMin, pet.mhMax, pet.speed) or nil
         local own = Parts.OwnDps(env)

@@ -615,6 +615,8 @@ Intro.OWN_AGREE = {
     { "frameScale", "choice", group = "comfort", available = function() return NoOther("moveFrames") end },
     -- Kennungen im Tooltip sind ein Werkzeug zum Nachschlagen, kein Gewinn für jeden (Entscheidung vom 19.11.2026)
     { "ids", "choice", group = "tooltip", text = "ttIDs" },
+    -- Tooltip immer ausführlich: ab Werk kurz, Einzelheiten mit Umschalt (Entscheidung des Nutzers vom 01.12.2026)
+    { "detail", "choice", group = "tooltip", text = "ttDetail" },
     -- zusätzliche Münze an Taschenplätzen (dieselbe Auskunft steht am Händler und im Tooltip): Zeichen nach Geschmack
     { "worthBag", "choice", group = "priceOpts", text = "auctionWorthBag" },
     -- Gildengold geht ohne Klick aus (Reparatur am Händler)

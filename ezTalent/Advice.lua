@@ -24,20 +24,38 @@ local Advice = {}
 ns.Advice = Advice
 
 -- Fragen in der Reihenfolge der Anzeige; options = "roles" | "trees": hängt von der Klasse ab (Advice.Options).
+-- „Wofür?“: die Zwecke aus ezCore (Core.Content, Paket S4 der SSOT/DRY-Prüfung, 03.12.2026; vorher hier von Hand) –
+-- dieselben Schlüssel, gespeicherte Antworten bleiben gültig.
 Advice.QUESTIONS = {
-    { key = "content", options = { "leveling", "solo", "dungeon", "raid", "pvp" } },
+    { key = "content", options = Core.Content.Keys() },
     { key = "role", options = "roles" },
     { key = "tree", options = "trees" },
     { key = "survival", options = { "survival", "balanced", "damage" } },
     { key = "buttons", options = { "few", "any", "many" } },
 }
 Advice.ROLES = { "damage", "tank", "healer" }
--- verwandte Zwecke zählen halb (Leveln ≈ Solo, Dungeon ≈ Raid)
-Advice.RELATED = { leveling = "solo", solo = "leveling", dungeon = "raid", raid = "dungeon" }
+-- verwandte Zwecke zählen halb (Leveln ≈ Solo, Dungeon ≈ Raid): der andere Zweck derselben Gruppe laut ezCore
+-- (Core.Content.Related, Paket S4)
+Advice.RELATED = {}
+for _, key in ipairs(Core.Content.Keys()) do Advice.RELATED[key] = Core.Content.Related(key) end
 -- Punkte je Frage (Entwurf 3.2)
 Advice.SCORE = { content = 3, related = 1, role = 4, tree = 3, survival = 2, buttons = 2 }
--- Werte aus den Talenttexten, die als Überleben zählen (Effects.STATS-Schlüssel; Prozent bzw. Prozentpunkte)
-Advice.SURVIVAL_STATS = { "stamina", "health", "armor", "dodge", "parry", "block" }
+-- Werte aus den Talenttexten (und laut Client-Tabelle, wo der Text nichts nennt; Effects.StatTotals), die als Überleben
+-- zählen (Effects.STATS-Schlüssel; Prozent bzw. Prozentpunkte). Seit Paket 6 des Plans „Eine Zielverteilung, jede
+-- Wirkungsart“ (02.12.2026) dazu Blockwert, weniger erlittener Schaden bzw. Zauberschaden und seltener von Distanzangriffen
+-- bzw. Zaubern getroffen
+Advice.SURVIVAL_STATS = { "stamina", "health", "armor", "dodge", "parry", "block", "blockValue", "damageReduction",
+    "spellDamageReduction", "avoidRanged", "avoidSpell" }
+-- feste Werte, die als Überleben zählen: Prozentpunkte je Punkt (Verteidigung: je Punkt 0,04 % auf Verfehlen, Ausweichen,
+-- Parieren und Blocken – Blizzards Regel aus ezCore, Core.WeaponSkill.PER_POINT, wie ezGear Parts.Defense; Paket S3 vom
+-- 03.12.2026, vorher hier 0,16 von Hand). Die 4 – alle vier Chancen zählen gleich – ist ezTalents Annahme.
+Advice.SURVIVAL_CHANCES = 4
+Advice.SURVIVAL_FLAT = { defense = Advice.SURVIVAL_CHANCES * Core.WeaponSkill.PER_POINT }
+-- Werte, die als Schaden zählen (Paket 6): Begründung „Schaden: …“ bei der Antwort „mehr Schaden“
+Advice.DAMAGE_STATS = { "damage", "attackPower", "rangedAttackPower", "crit", "hit", "spellDamage", "spellCrit",
+    "spellHit", "expertise", "armorPen", "offhand", "attackSpeed" }
+-- so viele Werte nennt die Begründung; alle stehen mit Umschalt im Tooltip der Empfehlung (UI.AdviceTip)
+Advice.PARTS_SHOWN = 3
 
 local function Has(list, value)
     for _, v in ipairs(type(list) == "table" and list or {}) do if v == value then return true end end
@@ -107,6 +125,48 @@ end
 ---------------------------------------------------------------------------
 -- Eigenschaften einer Verteilung
 ---------------------------------------------------------------------------
+
+-- Ist value eine Antwort auf „Wofür?“ (leveling, solo, dungeon, raid, pvp)?
+function Advice.IsContent(value)
+    return value ~= nil and Has(Question("content").options, value)
+end
+
+-- Name eines Eintrags aus purpose (Advice.Purposes): ein Zweck heißt wie in ezCore (Core.Content.Name; Paket S4,
+-- Entscheidung des Nutzers vom 02.12.2026 „Ja, ein Name“ – vorher „Raid“ hier, „Schlachtzug“ in ezGear), eine Rolle
+-- (tank, healer, hybrid) wie in der Liste „Vorlagen“ (PRESET_PURPOSE_<Rolle>). Eine Stelle für Empfehlung, Liste
+-- „Vorlagen“ und ns.API.Builds. → Text
+function Advice.PurposeName(p)
+    if p == nil then return "" end
+    return Core.Content.Name(p) or L["PRESET_PURPOSE_" .. tostring(p)]
+end
+
+-- Zwecke einer Verteilung: purpose, dazu ihr Spielstil (style.key), wenn er ein Zweck ist – die eine Stelle für
+-- Empfehlung, ezGear und die Liste „Vorlagen“ (UI.PresetCategory, UI.PresetWhy, UI.PresetTip, UI.PvPNote,
+-- UI.PresetGaps, ns.API.Builds). Seit Paket 3 des Plans „Eine Zielverteilung, jede Wirkungsart“ (02.12.2026) leitet
+-- tools/talent_sim.lua purpose aus Stil und Rolle ab (Sim.STYLE_PURPOSE, Sim.Purpose); bis dahin standen beide getrennt,
+-- und „Schutz (berechnet)“ des Paladins hatte style.key "raid", aber purpose { "tank" } (Spieltest 02.12.2026). Der
+-- Stil zählt weiter mit: für Vorauswahlen ohne purpose und ältere Daten. → { Zweck … }
+function Advice.Purposes(preset)
+    local out = {}
+    if type(preset) ~= "table" then return out end
+    for _, v in ipairs(type(preset.purpose) == "table" and preset.purpose or {}) do out[#out + 1] = v end
+    local key = type(preset.style) == "table" and preset.style.key or nil
+    if Advice.IsContent(key) and not Has(out, key) then out[#out + 1] = key end
+    return out
+end
+
+-- Der eine Zweck einer Verteilung für ezGear (Gegnerstufe, Leveln): ihr Spielstil, wenn er ein Zweck ist (genauer als
+-- die Liste – „Vergeltung (berechnet)“ ist für Dungeon und Raid gedacht und rechnet mit Raid), sonst der erste Zweck
+-- aus purpose. → Zweck oder nil
+function Advice.PurposeContent(preset)
+    if type(preset) ~= "table" then return nil end
+    local key = type(preset.style) == "table" and preset.style.key or nil
+    if Advice.IsContent(key) then return key end
+    for _, v in ipairs(type(preset.purpose) == "table" and preset.purpose or {}) do
+        if Advice.IsContent(v) then return v end
+    end
+    return nil
+end
 
 -- Rolle: style.role (geplant, docs/talent-empfehlung.md Abschnitt 5), sonst aus purpose („tank“, „healer“, sonst Schaden).
 function Advice.Role(preset)
@@ -196,7 +256,11 @@ function Advice.Options(key, ctx, class, answers)
         end)
         out[#out + 1] = { value = "any", text = L.ADVICE_tree_any }
     else
-        for _, value in ipairs(q.options) do out[#out + 1] = { value = value, text = L["ADVICE_" .. key .. "_" .. value] } end
+        for _, value in ipairs(q.options) do
+            -- „Wofür?“: der eine Name des Zwecks aus ezCore (Paket S4), sonst der Text der Frage
+            local text = key == "content" and Core.Content.Name(value) or L["ADVICE_" .. key .. "_" .. value]
+            out[#out + 1] = { value = value, text = text }
+        end
     end
     return out
 end
@@ -212,29 +276,50 @@ end
 
 local facts = {}        -- [configID:treeID:Schlüssel] = Eigenschaften aus dem Client (Advice.Facts)
 
--- Was die Talente einer Verteilung im Client bedeuten: Überleben laut Talenttext und aktive Fähigkeiten.
--- → { survival (Summe der Prozent bzw. Prozentpunkte aus SURVIVAL_STATS; mit computed.parts: Anteil der Überlebens-Werte
---     in %), survivalParts = { { key, value, percent } } (die zwei größten, für die Begründung), buttons (Zahl der aktiven
---     Fähigkeiten oder nil, wenn der Client das nicht sagt), found, total }
+-- Was die Talente einer Verteilung im Client bedeuten: Überleben und Schaden laut Talenttext (bzw. Client-Tabelle) und
+-- aktive Fähigkeiten.
+-- → { survival (Summe der Prozent bzw. Prozentpunkte aus SURVIVAL_STATS und SURVIVAL_FLAT; mit computed.parts: Anteil der
+--     Überlebens-Werte in %), survivalAll = { { key, value, percent, weight } } (alle, größte zuerst), survivalParts (die
+--     PARTS_SHOWN größten, für die Begründung), damage, damageAll, damageParts (ebenso aus DAMAGE_STATS), buttons (Zahl
+--     der aktiven Fähigkeiten oder nil, wenn der Client das nicht sagt), found, total }
 function Advice.Facts(preset, ctx)
     if type(preset) ~= "table" or type(ctx) ~= "table" or not ctx.configID then return {} end
     local id = ctx.configID .. ":" .. tostring(ctx.treeID) .. ":" .. tostring(preset.key)
     if facts[id] then return facts[id] end
     local plan = Plan.FromPreset(preset, ctx) or { tpl = { nodes = {}, choices = {} } }
-    local out = { survival = 0, survivalParts = {}, found = plan.found, total = plan.total }
+    local out = { survival = 0, survivalParts = {}, survivalAll = {}, damage = 0, damageParts = {}, damageAll = {},
+        found = plan.found, total = plan.total }
     local Effects = ns.Effects
     -- ohne Teile mit Bedingung: die Rangfolge hängt nicht an Gestalt oder Schild in diesem Augenblick (der Wert bleibt
     -- in facts bis zum nächsten Laden; Review 30.11.2026)
     local totals = Effects.StatTotals(Effects.PlanItems(ctx.configID, ctx.treeID, plan), nil, { conditions = false })
-    for _, key in ipairs(Advice.SURVIVAL_STATS) do
-        local value = Effects.TotalOf(totals, key, true)
-        if value > 0 then
-            out.survival = out.survival + value
-            out.survivalParts[#out.survivalParts + 1] = { key = key, value = value, percent = true }
+    -- Prozent zählen wie sie sind, feste Werte mit ihren Prozentpunkten je Punkt (weight); größte zuerst
+    local function Collect(keys, flat, all)
+        local sum = 0
+        for _, key in ipairs(keys) do
+            local value = Effects.TotalOf(totals, key, true)
+            if value > 0 then
+                sum = sum + value
+                all[#all + 1] = { key = key, value = value, percent = true, weight = value }
+            end
         end
+        for key, per in pairs(flat or {}) do
+            local value = Effects.TotalOf(totals, key, false)
+            if value > 0 then
+                sum = sum + value * per
+                all[#all + 1] = { key = key, value = value, weight = value * per }
+            end
+        end
+        table.sort(all, function(a, b)
+            if a.weight ~= b.weight then return a.weight > b.weight end
+            return a.key < b.key
+        end)
+        return sum
     end
-    table.sort(out.survivalParts, function(a, b) return a.value > b.value end)
-    for i = #out.survivalParts, 3, -1 do out.survivalParts[i] = nil end
+    out.survival = Collect(Advice.SURVIVAL_STATS, Advice.SURVIVAL_FLAT, out.survivalAll)
+    out.damage = Collect(Advice.DAMAGE_STATS, nil, out.damageAll)
+    for i = 1, math.min(Advice.PARTS_SHOWN, #out.survivalAll) do out.survivalParts[i] = out.survivalAll[i] end
+    for i = 1, math.min(Advice.PARTS_SHOWN, #out.damageAll) do out.damageParts[i] = out.damageAll[i] end
     -- geplant: Werte getrennt nach Art (computed.parts) – dann zählt ihr Anteil an Überleben
     local parts = type(preset.computed) == "table" and type(preset.computed.parts) == "table" and preset.computed.parts
     if parts and type(parts.survival) == "table" and (preset.computed.value or 0) > 0 then
@@ -261,6 +346,17 @@ function Advice.Facts(preset, ctx)
     end
     facts[id] = out
     return out
+end
+
+-- Werte einer Begründung als Text: „Blockwert +30 %, Verteidigung +10“ (Name aus ezCore, Core.EffectKeys.Name – ein Name
+-- je Wert, Paket S5; Zahl wie Effects.StatValue)
+function Advice.PartsText(parts)
+    local out = {}
+    for _, part in ipairs(type(parts) == "table" and parts or {}) do
+        out[#out + 1] = (Core.EffectKeys.Name(part.key) or tostring(part.key)) .. " "
+            .. ns.Effects.StatValue(part.value, part.percent)
+    end
+    return table.concat(out, ", ")
 end
 
 function Advice.Forget()
@@ -304,11 +400,14 @@ end
 -- → Kandidaten { { preset, score, reasons = { Text }, facts } }, beste zuerst; leer ohne Antworten oder Verteilungen.
 -- Rolle und Spielweise sind feste Bedingungen (Spielbefund vom 20.11.2026: „Kampf“ gewählt, „Meucheln – PvP“
 -- empfohlen, weil es für Kampf keine PvP-Verteilung gibt – Nutzer: „macht das sinn?“): Die Liste enthält nur
--- Verteilungen der gewählten Rolle und Spielweise (solange es welche gibt). Dazu
---   list.missing      = { content, style, role, styleNone } – keine davon ist für den gewählten Zweck gedacht (die
---                       erste ist die nächstbeste dieser Spielweise); styleNone: zur gewählten Spielweise gibt es in
---                       der Rolle gar keine Verteilung, die Liste nimmt alle Spielweisen; role: Rolle beantwortet und
---                       vorhanden,
+-- Verteilungen der gewählten Rolle und Spielweise (solange es welche gibt). Zwecke: Advice.Purposes. Gibt es unter
+-- ihnen keine für den gewählten Zweck, aber eine für den verwandten (Advice.RELATED, Dungeon ↔ Raid), zählt der
+-- verwandte als Treffer (Plan Teil A6, 02.12.2026: Paladin „Wofür? Dungeon“ bekam „Schutz – Leveln“, weil keine
+-- Schutz-Verteilung für Dungeon gedacht ist). Dazu
+--   list.missing      = { content, style, role, styleNone, related } – keine davon ist für den gewählten Zweck gedacht
+--                       (die erste ist die nächstbeste dieser Spielweise); related: der verwandte Zweck, der darum
+--                       gilt; styleNone: zur gewählten Spielweise gibt es in der Rolle gar keine Verteilung, die Liste
+--                       nimmt alle Spielweisen; role: Rolle beantwortet und vorhanden,
 --   list.alternatives = { Kandidaten anderer Spielweisen derselben Rolle, die für den Zweck gedacht sind }.
 function Advice.Recommend(ctx, class, answers)
     answers = answers or Advice.Answers()
@@ -321,20 +420,38 @@ function Advice.Recommend(ctx, class, answers)
     local pool = {}
     for i, p in ipairs(presets) do
         if not (anyRole and Advice.Role(p) ~= answers.role) then
-            pool[#pool + 1] = { preset = p, score = 0, reasons = {}, order = i }
+            pool[#pool + 1] = { preset = p, score = 0, reasons = {}, order = i, purposes = Advice.Purposes(p) }
         end
+    end
+    -- Spielweise als feste Bedingung (unten): gibt es zur Antwort überhaupt eine Verteilung?
+    local anyStyle = false
+    for _, c in ipairs(pool) do if Advice.StyleMatches(c.preset, answers.tree) then anyStyle = true end end
+    local function Listed(c) return not anyStyle or Advice.StyleMatches(c.preset, answers.tree) end
+    -- Fehlt unter den gelisteten der Zweck, zählt der verwandte als Treffer (A6)
+    local related = answers.content and Advice.RELATED[answers.content] or nil
+    if related then
+        local own, other = false, false
+        for _, c in ipairs(pool) do
+            if Listed(c) and Has(c.purposes, answers.content) then own = true end
+            if Listed(c) and Has(c.purposes, related) then other = true end
+        end
+        if own or not other then related = nil end
     end
     local S = Advice.SCORE
     local lowS, highS, lowB, highB
     for _, c in ipairs(pool) do
         local p = c.preset
         if answers.content then
-            if Has(p.purpose, answers.content) then
+            if Has(c.purposes, answers.content) then
                 c.score = c.score + S.content
-                c.reasons[#c.reasons + 1] = L.ADVICE_WHY_CONTENT:format(L["ADVICE_content_" .. answers.content])
-            elseif Advice.RELATED[answers.content] and Has(p.purpose, Advice.RELATED[answers.content]) then
+                c.reasons[#c.reasons + 1] = L.ADVICE_WHY_CONTENT:format(Advice.PurposeName(answers.content))
+            elseif related and Has(c.purposes, related) then
+                c.score = c.score + S.content
+                c.reasons[#c.reasons + 1] = L.ADVICE_WHY_RELATED_FOR:format(Advice.PurposeName(related),
+                    Advice.PurposeName(answers.content))
+            elseif Advice.RELATED[answers.content] and Has(c.purposes, Advice.RELATED[answers.content]) then
                 c.score = c.score + S.related
-                c.reasons[#c.reasons + 1] = L.ADVICE_WHY_RELATED:format(L["ADVICE_content_" .. Advice.RELATED[answers.content]])
+                c.reasons[#c.reasons + 1] = L.ADVICE_WHY_RELATED:format(Advice.PurposeName(Advice.RELATED[answers.content]))
             end
         end
         if answers.role and Advice.Role(p) == answers.role then
@@ -360,16 +477,17 @@ function Advice.Recommend(ctx, class, answers)
         if f and answers.survival and answers.survival ~= "balanced" then
             local n = sk == "survival" and 1 or Norm(f.survival, lowS, highS)
             c.score = c.score + S.survival * (answers.survival == "survival" and n or (1 - n))
+            local damageParts = f.damageParts or {}
             if #f.survivalParts > 0 then
-                local parts = {}
-                for _, part in ipairs(f.survivalParts) do
-                    parts[#parts + 1] = (L["STAT_" .. part.key] or part.key) .. " " .. ns.Effects.StatValue(part.value, part.percent)
-                end
-                c.reasons[#c.reasons + 1] = L.ADVICE_WHY_SURVIVAL:format(table.concat(parts, ", "))
-            elseif answers.survival == "damage" then
+                c.reasons[#c.reasons + 1] = L.ADVICE_WHY_SURVIVAL:format(Advice.PartsText(f.survivalParts))
+            elseif answers.survival == "damage" and #damageParts == 0 then
                 -- keine Talente mit Ausdauer, Rüstung o. Ä.: für „mehr Schaden“ ein Grund, sonst keiner (Spielbefund
                 -- 20.11.2026: „kein Überlebenswert im Talenttext“ verstand niemand)
                 c.reasons[#c.reasons + 1] = L.ADVICE_WHY_DAMAGE_ONLY
+            end
+            -- Paket 6: für „mehr Schaden“ die Werte, die Schaden bringen
+            if answers.survival == "damage" and #damageParts > 0 then
+                c.reasons[#c.reasons + 1] = L.ADVICE_WHY_DAMAGE:format(Advice.PartsText(damageParts))
             end
         end
         if sk == "survival" and answers.survival == "survival" then
@@ -388,13 +506,11 @@ function Advice.Recommend(ctx, class, answers)
         return a.order < b.order
     end)
     -- Spielweise als feste Bedingung: die anderen höchstens als Alternative (nur solche für den gewählten Zweck)
-    local anyStyle = false
-    for _, c in ipairs(pool) do if Advice.StyleMatches(c.preset, answers.tree) then anyStyle = true end end
     list.alternatives = {}
     for _, c in ipairs(pool) do
-        if not anyStyle or Advice.StyleMatches(c.preset, answers.tree) then
+        if Listed(c) then
             list[#list + 1] = c
-        elseif answers.content and Has(c.preset.purpose, answers.content) then
+        elseif answers.content and Has(c.purposes, answers.content) then
             list.alternatives[#list.alternatives + 1] = c
         end
     end
@@ -404,9 +520,12 @@ function Advice.Recommend(ctx, class, answers)
         list.missing = { style = style or tostring(answers.tree), styleNone = true }
     elseif answers.content and #list > 0 then
         local found = false
-        for _, c in ipairs(list) do if Has(c.preset.purpose, answers.content) then found = true end end
+        for _, c in ipairs(list) do if Has(c.purposes, answers.content) then found = true end end
         if not found then
-            list.missing = { content = answers.content, style = style, role = (answers.role and anyRole) or nil }
+            -- „es gilt die Raid-Verteilung: X“ nur, wenn X wirklich eine ist (Überleben und Tasten können eine andere
+            -- nach vorn schieben; Review 02.12.2026) – sonst der Hinweis „nächstbeste“
+            list.missing = { content = answers.content, style = style, role = (answers.role and anyRole) or nil,
+                related = (related and Has(list[1].purposes, related)) and related or nil }
         end
     end
     return list

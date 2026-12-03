@@ -25,7 +25,11 @@ local Core = ezCore
     wenn die Fertigkeit geübt ist (Höchstwert der Linie = 5 · eigene Stufe; Nutzer am 01.12.2026: „Geübt zählen
     (Empfohlen)“). Bonus = Zuschlag des Clients auf die Linie (modifier: Gegenstände, Setboni).
       d ≤ 10:  5 + 0,04 · d      (die Gerade durch Blizzards Werte bei 0, 5 und 10; darunter – Bonus über der
-                                  Verteidigung – dieselbe Gerade)
+                                  Verteidigung – dieselbe Gerade). 0,04 ist WS.PER_POINT: Blizzards Regel „0,04 % je
+                                  Punkt Abstand zwischen Waffenfertigkeit und Verteidigung“, die Steigung zwischen 5,0,
+                                  5,2 und 5,4. Seit Paket S3 der SSOT/DRY-Prüfung (03.12.2026, Fund F8) steht sie nur
+                                  hier; ezGear (Parts.Defense, Value.ENEMY_AVOID_LEVEL = PER_LEVEL × PER_POINT) und
+                                  ezTalent (Advice.SURVIVAL_FLAT) lesen sie.
       d > 10:  6 + 0,2 · d       (durch Blizzards 9,0 bei 15; der Anstieg 0,2 je Punkt ist eine Annahme)
     Zauber hängen nicht an der Waffenfertigkeit: nur der Stufenabstand zählt.
 
@@ -48,13 +52,14 @@ local WS = {}
 Core.WeaponSkill = WS
 
 WS.PER_LEVEL = 5          -- SKILL_RANKS_PER_SKILL_LEVEL
+WS.PER_POINT = 0.04       -- Prozent je Punkt Abstand Fertigkeit ↔ Verteidigung (Steigung von MISS_MELEE[0] bis [2], oben)
 WS.FERAL = 3014           -- FERAL_WEAPON_SKILL
 WS.UNARMED = 162
 -- Linie zum Tragen » Linie, deren Fertigkeit den Treffer bestimmt (SkillLine 473 „Fist Weapons“)
 WS.HIT_LINE = { [473] = 162 }
 WS.MISS_MELEE = { [0] = 5.0, [1] = 5.2, [2] = 5.4, [3] = 9.0 }
 WS.MISS_SPELL = { [0] = 4, [1] = 5, [2] = 6, [3] = 17 }
-WS.NEAR = 10              -- bis hierhin 0,04 je Punkt, darüber 0,2 je Punkt
+WS.NEAR = 10              -- bis hierhin PER_POINT je Punkt, darüber 0,2 je Punkt
 
 local N = Core.Num
 local HAND = { main = true, off = true, ranged = true }
@@ -141,7 +146,7 @@ end
 
 function WS.MissMelee(d)
     d = N(d) or 0
-    local miss = d <= WS.NEAR and 5 + 0.04 * d or 6 + 0.2 * d
+    local miss = d <= WS.NEAR and 5 + WS.PER_POINT * d or 6 + 0.2 * d
     return math.max(0, miss), d <= WS.NEAR or d == 15
 end
 

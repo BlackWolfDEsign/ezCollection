@@ -164,11 +164,11 @@ end
 
 function C.ClearCache() wipe(cache); cached = 0 end
 
-local function LinesOf(s, q, long)
+local function LinesOf(s, q, long, central)
     local lines = {}
     if s then
         lines = ns.Drops.Lines(s, long, false, { short = C.LIMITS.short, long = C.LIMITS.long, rest = C.LIMITS.rest,
-            shift = L.CONTENTS_SHIFT })
+            shift = L.CONTENTS_SHIFT, central = central })
     end
     if q then
         local head = (q.shared and L.CONTENTS_LISTED_SHIP or L.CONTENTS_LISTED):format(q.label)
@@ -179,9 +179,9 @@ local function LinesOf(s, q, long)
     return lines
 end
 
-function C.Lines(itemID, long)
+function C.Lines(itemID, long, central)
     local s, q = C.Get(itemID)
-    return LinesOf(s, q, long)
+    return LinesOf(s, q, long, central)
 end
 function C.ObjectLines(objectID, long)
     local s, q = C.GetObject(objectID)
@@ -218,6 +218,19 @@ end
 
 function C.AddSection(tooltip, itemID)
     if not ns.Enabled("itemContents") then return 0 end
+    -- seit dem 01.12.2026 ezCores Umschalter (Umschalt oder „Tooltip immer ausführlich“) und seine Hinweiszeile;
+    -- ezCore zeichnet dann auch neu. Erst fragen, wenn es Inhalt gibt (sonst hinge jeder Tooltip an der Taste).
+    local T = Core.Tooltip
+    local central = type(T) == "table" and type(T.Detail) == "function" and type(T.More) == "function"
+    if central then
+        local s, q = C.Get(itemID)
+        if not (s or q) then return 0 end
+        local lines = LinesOf(s, q, T.Detail(tooltip), true)
+        if lines.more then T.More(tooltip) end
+        local n = Show(tooltip, lines)
+        if n > 0 then C.shownItem = Num(itemID) end
+        return n
+    end
     local n = Show(tooltip, C.Lines(itemID, ShiftDown()))
     if n > 0 then C.shownItem = Num(itemID) end   -- Shift wechselt: ItemLoot.OnModifier zeichnet neu
     return n

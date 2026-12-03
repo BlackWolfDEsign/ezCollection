@@ -828,6 +828,22 @@ local function WritePrice(frame, price)
     if frame.UpdatePostState then frame:UpdatePostState() end
 end
 
+-- Kann Blizzards Verkaufsbereich seine Kaution gerade rechnen? Blizzards GetDepositAmount gibt bei Waren die Antwort von
+-- C_AuctionHouse.CalculateCommodityDeposit weiter – laut Blizzards API-Doku darf die nil sein (depositCost Nilable) –,
+-- und Blizzards UpdateDeposit und CanPostItem rechnen damit ohne Prüfung (Spieltest vom 03.12.2026: „attempt to compare
+-- nil with number“ in SellFrame.lua:477, „rawCopper (a nil value)“ in MoneyFrame.lua:560). Jedes Schreiben von ezAuction
+-- in Preis, Menge oder Dauer löst Blizzards UpdatePostState aus; bei nil schreibt ezAuction darum nichts, damit nicht
+-- ezAuction Blizzards Fehler auslöst (der Wert steht als Vorschlag daneben). Ohne Gegenstand oder ohne die Methode: true.
+function Sell.DepositReady(frame)
+    if type(frame) ~= "table" or type(frame.GetDepositAmount) ~= "function" then return true end
+    local item = type(frame.GetItem) == "function" and frame:GetItem() or nil
+    if item == nil then return true end
+    local ok, deposit = pcall(frame.GetDepositAmount, frame)
+    if not ok then return false end
+    if Core.IsSecret(deposit) then return true end   -- gesperrt heißt: es gibt einen Wert (Leitlinie 6)
+    return deposit ~= nil
+end
+
 -- „Nur vorschlagen, nichts eintragen“ (AH-38): dann bleibt Blizzards Feld, wie es ist, und „Vorschlag: …“ steht daneben.
 -- Ebenso, solange Tor T1 für den Verkaufsbereich nicht „geht“ meldet (Prüfung auf Blizzards Regeln vom 17.11.2026,
 -- Risiko 15): Preisregel, „Zuletzt“, Menge und Dauer schreiben erst nach dem Spieltest in Blizzards Felder.
@@ -838,7 +854,7 @@ local function SetPrice(frame, price)
     if applying or not (price and frame.PriceInput) then return end
     local st = state[frame] or {}
     state[frame] = st
-    if Suggesting() then
+    if Suggesting() or not Sell.DepositReady(frame) then
         st.suggestPrice = price
         if Sell.UpdateExtras then Sell.UpdateExtras(frame) end
         return
@@ -1017,18 +1033,31 @@ function Sell.UpdatePriceButtons(frame)
 end
 
 -- Neuer Gegenstand im Verkaufsbereich: Menge und Dauer vom letzten Mal, Regel wieder scharf.
--- Dauer bzw. Menge in Blizzards Feld setzen (über Blizzards eigene SetDuration bzw. SetQuantity des Feldes).
+-- Dauer bzw. Menge in Blizzards Feld setzen (über Blizzards eigene SetDuration bzw. SetQuantity des Feldes) – nur
+-- Werte, die Blizzard selbst anbietet: Dauer 1 bis Sell.DURATIONS, Menge eine ganze Zahl ab 1 (bis Blizzards Höchstzahl).
+-- Ein gemerkter Eintrag von früher wird so nie ungeprüft zu Blizzards Kautionsrechnung (Spieltest vom 03.12.2026).
+Sell.DURATIONS = 3   -- Blizzards Auswahl AUCTION_DURATION_ONE … _THREE (AuctionHouseAlignedDurationMixin:OnLoad)
+
+-- Dauer, die Blizzards Auswahl kennt → 1 … Sell.DURATIONS | nil
+function Sell.CleanDuration(duration)
+    duration = Core.Num(duration)
+    if duration and duration >= 1 and duration <= Sell.DURATIONS and duration == math.floor(duration) then return duration end
+    return nil
+end
+
 local function WriteDuration(frame, duration)
+    duration = Sell.CleanDuration(duration)
     if duration and frame.Duration and frame.Duration.SetDuration and frame.Duration:GetDuration() ~= duration then
         frame.Duration:SetDuration(duration)
     end
 end
 
 local function WriteQuantity(frame, qty)
+    qty = Core.Num(qty)
     local quantity = frame.QuantityInput
-    if qty and quantity and quantity:IsShown() and frame.GetMaxQuantity then
-        local maximum = Core.Call(frame.GetMaxQuantity, frame) or qty
-        quantity:SetQuantity(math.max(1, math.min(qty, maximum)))
+    if qty and qty >= 1 and quantity and quantity:IsShown() and frame.GetMaxQuantity then
+        local maximum = Core.Num(Core.Call(frame.GetMaxQuantity, frame)) or qty
+        quantity:SetQuantity(math.max(1, math.min(math.floor(qty), maximum)))
         if frame.UpdatePostState then frame:UpdatePostState() end
     end
 end
@@ -1038,9 +1067,11 @@ function Sell.AfterSetItem(frame, location)
     state[frame] = st
     local itemID = ItemIDAt(location)
     local last = itemID and ns.Enabled("rememberPost") and ns.LastPost(itemID)
+    -- Kann Blizzard die Kaution nicht rechnen, schreibt ezAuction nichts (Sell.DepositReady) – nur Vorschläge
+    local write = not Suggesting() and Sell.DepositReady(frame)
     if last then
-        if Suggesting() then
-            st.suggestDuration, st.suggestQty = last.duration, last.qty
+        if not write then
+            st.suggestDuration, st.suggestQty = Sell.CleanDuration(last.duration), last.qty
         else
             WriteDuration(frame, last.duration)
             WriteQuantity(frame, last.qty)
@@ -1049,7 +1080,7 @@ function Sell.AfterSetItem(frame, location)
     -- AH-19: Standard je Gegenstand bzw. Kategorie – eingetragen nur mit Tor T1 „geht“, sonst als Vorschlag
     local default = itemID and Sell.DefaultFor(itemID)
     if default then
-        if ns.SellSetsValues() and not Suggesting() then
+        if ns.SellSetsValues() and write then
             WriteDuration(frame, default.duration)
             WriteQuantity(frame, default.qty)
         else
@@ -1316,8 +1347,7 @@ function Sell.CleanDefault(value)
     if type(value) ~= "table" then return nil end
     local qty = Core.Num(value.qty)
     qty = qty and qty >= 1 and math.min(math.floor(qty), Sell.MAX_QTY) or nil
-    local duration = Core.Num(value.duration)
-    duration = duration and (duration == 1 or duration == 2 or duration == 3) and duration or nil
+    local duration = Sell.CleanDuration(value.duration)
     if not (qty or duration) then return nil end
     return { qty = qty, duration = duration }
 end
@@ -1517,7 +1547,8 @@ function Sell.UpdateExtras(frame)
         and L.SUGGEST:format(DurationText(st.suggestDuration)) or nil)
     local bid = has and Sell.BidFor(frame)
     local bidShown = bid and x.bidInput and Core.Num(Core.Call(x.bidInput.GetAmount, x.bidInput))
-    if bid and ns.SellSetsValues() and not Suggesting() and x.bidInput and type(x.bidInput.SetAmount) == "function" then
+    if bid and ns.SellSetsValues() and not Suggesting() and Sell.DepositReady(frame) and x.bidInput
+        and type(x.bidInput.SetAmount) == "function" then
         if bidShown ~= bid and not writingBid then
             writingBid = true
             ns.Try("SetBid", x.bidInput.SetAmount, x.bidInput, bid)

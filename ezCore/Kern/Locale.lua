@@ -17,6 +17,10 @@ local de = {
     FMT_THOUSAND = "%sk", FMT_MILLION = "%s Mio.",   -- Zahl schon im Format der Spielsprache (Core.Decimal, T16-2)
     FMT_PERCENT = "%s %%",
     DECIMAL_SEP = ",",   -- Dezimalzeichen (Core.Decimal; Entscheidung des Nutzers vom 16.11.2026, Nr. 41)
+    -- Zwecke (Core.Content, Kern/Content.lua; Paket S4, Entscheidung des Nutzers vom 02.12.2026 „Ja, ein Name“): ein Name
+    -- je Zweck für ezTalent („Wofür?“, Liste „Vorlagen“) und ezGear (Gegnerstufe); Wortlaut wie in ezTalents Fragen
+    CONTENT_leveling = "Leveln", CONTENT_solo = "Solo", CONTENT_dungeon = "Dungeon", CONTENT_raid = "Raid",
+    CONTENT_pvp = "PvP",
     -- Kleinhelfer und Kleindienste (Welle 3)
     -- Daten-Zeilen im Selbsttest (/ez test, DG-45)
     SELFTEST_DATA_HEAD = "Daten-Zeilen (liefert der Client Daten? – Beobachtung, kein Fehler):",
@@ -606,6 +610,7 @@ local de = {
     -- Zerlegen (Salvage.lua)
     SALVAGE_disenchant = "Entzaubern", SALVAGE_prospect = "Sondieren", SALVAGE_mill = "Mahlen",
     SALVAGE_UNVERIFIED = "ungeprüft – im Spiel abgleichen",
+    SALVAGE_UNVERIFIED_SHORT = "ungeprüft",
 
     -- Seite „ezCollection“: eigene Schalter zurücksetzen (V-018)
     RESET_OWN_LABEL = "Schalter dieser Seite zurücksetzen",
@@ -1062,6 +1067,10 @@ local de = {
     TTC_BAG_NOTE = "Läuft ezBag in einer älteren Fassung, zeigt ezBag diesen Abschnitt noch selbst – dann gilt sein Schalter auf der ezBag-Seite.",
     TTC_BAGS = "Taschen", TTC_BANK = "Bank", TTC_MAIL = "Post", TTC_EQUIPPED = "angelegt",
     TTC_GUILD_BANK = "Gildenbank %s", TTC_TOTAL = "Gesamt",
+    -- Kurz und ausführlich (Bausteine/Tooltip.lua, Entscheidung des Nutzers vom 01.12.2026)
+    OPT_ttDetail = "Tooltip immer ausführlich",
+    OPT_ttDetail_TIP = "Ab Werk zeigen Tooltips je Modul nur das Wichtigste; unten steht dann grau „Umschalt: Einzelheiten“. Mit gedrückter Umschalttaste steht alles da: Quellen, Annahmen, alle Werte, alle Namen. Mit diesem Haken steht immer alles da, ohne Umschalttaste.",
+    TT_MORE_HINT = "Umschalt: Einzelheiten",
     -- Alles sichern: Positionen als Haken (EC-45)
     BACKUP_POSITIONS = "Positionen mitnehmen",
     BACKUP_POSITIONS_TIP = "Nimmt die Lage verschobener Teile (Leisten, Anzeigen, Fenster der ezCollection) mit in den Text. Ab Werk aus, weil eine Lage an der Bildschirmauflösung hängt – auf einem anderen Bildschirm stehen die Teile womöglich anders.",
@@ -1157,6 +1166,44 @@ local de = {
     MACROBADGE_group = "wirkt den nächsten fehlenden Buff der Gruppe",
     -- Welle 23b: Grund der letzten Antwort einer Datenquelle (Sources.ReasonText, A60)
     SOURCES_ENTRY = "%s kennt den Eintrag, seine Angaben passen aber nicht",
+    -- Paket 6 des Plans „Eine Zielverteilung, jede Wirkungsart“ (02.12.2026): Art eines Talents ohne Wert laut
+    -- Client-Tabelle (ClientData.TalentAuras kinds) – ezTalent („Auswirkungen“) und ezGear (Umschalt-Zeile)
+    TALENT_KIND_text = "Wirkung steht nur im Text",
+    TALENT_KIND_proc = "löst nur zeitweise aus",
+    TALENT_KIND_unrated = "laut Client-Tabelle kein Wert",
+    TALENT_KIND_cond = "gilt nur mit Waffe, Gestalt, Begleiter oder für einzelne Zauber oder Schulen",
+    -- Paket S5 (Fund F6): Talentteil laut Text nur für einzelne Zauber oder Schulen (ezGear; vorher eigener Text
+    -- UNRATED_TARGETED); „cond“ laut Tabelle schließt das ein, die Tabelle kennt die Bedingung nicht
+    TALENT_KIND_targeted = "gilt nur für einzelne Zauber oder Schulen",
+    -- Paket S5 der SSOT/DRY-Prüfung (03.12.2026, Funde F5 und F6; Entscheidung des Nutzers vom 02.12.2026 „Ja, ein
+    -- Name“): ein Name je Wert aus dem Schlüsselverzeichnis (Core.EffectKeys.Name, Kern/EffectKeys.lua), der genaueste
+    -- Wortlaut; ein Gegenstandswert derselben Größe trägt denselben Namen (Knowledge.StatName). Erklärungen im Tooltip
+    -- (STATNAME_<key>_TIP). Vorher je Modul: ezTalent STAT_<key>, ezGear STAT_<GROSS>, KnowledgeData.STAT_NAMES.
+    STATNAME_strength = "Stärke", STATNAME_agility = "Beweglichkeit", STATNAME_stamina = "Ausdauer",
+    STATNAME_intellect = "Intelligenz", STATNAME_spirit = "Willenskraft", STATNAME_health = "Gesundheit",
+    STATNAME_mana = "Mana", STATNAME_hp5 = "Gesundheit alle 5 Sek.", STATNAME_mp5 = "Mana alle 5 Sek.",
+    STATNAME_healthRegen = "Gesundheitsregeneration", STATNAME_combatRegen = "Gesundheitsregeneration im Kampf",
+    STATNAME_castRegen = "Manaregeneration beim Zaubern (%)", STATNAME_maxPower = "Höchste Energie bzw. Wut",
+    STATNAME_power = "Höchste Kraft", STATNAME_powerRegen = "Wut- bzw. Energieregeneration",
+    STATNAME_attackPower = "Angriffskraft", STATNAME_rangedAttackPower = "Distanzangriffskraft", STATNAME_damage = "Schaden",
+    STATNAME_offhand = "Schaden der Schildhandwaffe", STATNAME_weaponDamage = "Schaden mit einer Waffenart",
+    STATNAME_armorPen = "Ignorierte Rüstung des Ziels", STATNAME_expertise = "Waffenkunde",
+    STATNAME_weaponSkill = "Waffenfertigkeit", STATNAME_crit = "Kritische Trefferchance", STATNAME_hit = "Trefferchance",
+    STATNAME_attackSpeed = "Nahkampftempo (%)", STATNAME_rangedSpeed = "Distanztempo (%)", STATNAME_haste = "Tempo",
+    STATNAME_spellDamage = "Zauberschaden", STATNAME_healing = "Heilung",
+    STATNAME_spellCrit = "Kritische Trefferchance (Zauber)", STATNAME_spellHit = "Trefferchance (Zauber)",
+    STATNAME_spellHaste = "Zaubertempo (%)", STATNAME_spellPen = "Zauberdurchschlag", STATNAME_armor = "Rüstung",
+    STATNAME_defense = "Verteidigung", STATNAME_dodge = "Ausweichen", STATNAME_parry = "Parieren", STATNAME_block = "Blocken",
+    STATNAME_blockValue = "Blockwert", STATNAME_damageReduction = "Weniger erlittener Schaden (%)",
+    STATNAME_spellDamageReduction = "Weniger erlittener Zauberschaden (%)",
+    STATNAME_takenFlat = "Weniger körperlicher Schaden je Treffer",
+    STATNAME_spellTakenFlat = "Weniger Zauberschaden je Treffer", STATNAME_avoidRanged = "Seltener getroffen (Distanz)",
+    STATNAME_avoidSpell = "Seltener getroffen (Zauber)", STATNAME_allRes = "Widerstand gegen alle Schulen",
+    STATNAME_holyRes = "Heiligwiderstand", STATNAME_fireRes = "Feuerwiderstand", STATNAME_natureRes = "Naturwiderstand",
+    STATNAME_frostRes = "Frostwiderstand", STATNAME_shadowRes = "Schattenwiderstand", STATNAME_arcaneRes = "Arkanwiderstand",
+    STATNAME_speed = "Bewegungsgeschwindigkeit",
+    STATNAME_expertise_TIP = "Senkt die Chance der Gegner, auszuweichen und zu parieren.",
+    STATNAME_power_TIP = "Mana, Wut oder Energie, je nach Klasse.",
 }
 
 local en = {
@@ -1172,6 +1219,9 @@ local en = {
     FMT_THOUSAND = "%sk", FMT_MILLION = "%sM",   -- number already in the game language format (Core.Decimal)
     FMT_PERCENT = "%s%%",
     DECIMAL_SEP = ".",   -- decimal separator (Core.Decimal)
+    -- purposes (Core.Content, Kern/Content.lua; package S4): one name per purpose, wording as in ezTalent's questions
+    CONTENT_leveling = "Leveling", CONTENT_solo = "Solo", CONTENT_dungeon = "Dungeon", CONTENT_raid = "Raid",
+    CONTENT_pvp = "PvP",
     -- small helpers and services (wave 3)
     -- data lines in the self test (/ez test, DG-45)
     SELFTEST_DATA_HEAD = "Data lines (does the client deliver data? – an observation, not an error):",
@@ -1743,6 +1793,7 @@ local en = {
 
     SALVAGE_disenchant = "Disenchant", SALVAGE_prospect = "Prospecting", SALVAGE_mill = "Milling",
     SALVAGE_UNVERIFIED = "unverified – compare in game",
+    SALVAGE_UNVERIFIED_SHORT = "unverified",
 
     RESET_OWN_LABEL = "Reset the switches of this page",
     RESET_OWN_ASK = "Reset every switch of the \"ezCollection\" page (comfort, tooltip, glow colours) to its default?",
@@ -2192,6 +2243,10 @@ local en = {
     TTC_BAG_NOTE = "If an older version of ezBag is running, ezBag still shows this section itself – then its switch on the ezBag page applies.",
     TTC_BAGS = "Bags", TTC_BANK = "Bank", TTC_MAIL = "Mail", TTC_EQUIPPED = "equipped",
     TTC_GUILD_BANK = "Guild bank %s", TTC_TOTAL = "Total",
+    -- Short and detailed (Bausteine/Tooltip.lua, user decision of 01.12.2026)
+    OPT_ttDetail = "Always show detailed tooltips",
+    OPT_ttDetail_TIP = "By default, tooltips show only the essentials per module, with a grey “Shift: details” at the bottom. Holding Shift shows everything: sources, assumptions, all values, all names. With this box checked, everything is always shown, without Shift.",
+    TT_MORE_HINT = "Shift: details",
     -- Save all: positions as a check box (EC-45)
     BACKUP_POSITIONS = "Include positions",
     BACKUP_POSITIONS_TIP = "Adds where you moved parts to (bars, displays, ezCollection windows) to the text. Off by default because a position depends on the screen resolution – on another screen the parts may end up elsewhere.",
@@ -2287,6 +2342,37 @@ local en = {
     MACROBADGE_group = "casts the next missing buff of the group",
     -- Welle 23b (wave 23b): reason of the last answer of a data source (Sources.ReasonText, A60)
     SOURCES_ENTRY = "%s knows the entry, but its data does not fit",
+    -- package 6 of the plan "one target build, every kind of effect" (02.12.2026): talent without a stat per the client
+    -- tables (ClientData.TalentAuras kinds)
+    TALENT_KIND_text = "effect only in the text",
+    TALENT_KIND_proc = "only triggers now and then",
+    TALENT_KIND_unrated = "no stat per the client tables",
+    TALENT_KIND_cond = "only with a weapon, form or pet, or for certain spells or schools",
+    TALENT_KIND_targeted = "only for certain spells or schools",
+    -- package S5 (03.12.2026): one name per value of the key registry (Core.EffectKeys.Name)
+    STATNAME_strength = "Strength", STATNAME_agility = "Agility", STATNAME_stamina = "Stamina",
+    STATNAME_intellect = "Intellect", STATNAME_spirit = "Spirit", STATNAME_health = "Health", STATNAME_mana = "Mana",
+    STATNAME_hp5 = "Health per 5 sec.", STATNAME_mp5 = "Mana per 5 sec.", STATNAME_healthRegen = "Health Regeneration",
+    STATNAME_combatRegen = "Health Regeneration in Combat", STATNAME_castRegen = "Mana Regeneration while Casting (%)",
+    STATNAME_maxPower = "Maximum Energy or Rage", STATNAME_power = "Maximum Power",
+    STATNAME_powerRegen = "Rage or Energy Regeneration", STATNAME_attackPower = "Attack Power",
+    STATNAME_rangedAttackPower = "Ranged Attack Power", STATNAME_damage = "Damage",
+    STATNAME_offhand = "Off-Hand Weapon Damage", STATNAME_weaponDamage = "Damage with a Weapon Type",
+    STATNAME_armorPen = "Target Armor Ignored", STATNAME_expertise = "Expertise", STATNAME_weaponSkill = "Weapon Skill",
+    STATNAME_crit = "Critical Strike Chance", STATNAME_hit = "Hit Chance", STATNAME_attackSpeed = "Melee Attack Speed (%)",
+    STATNAME_rangedSpeed = "Ranged Attack Speed (%)", STATNAME_haste = "Haste", STATNAME_spellDamage = "Spell Damage",
+    STATNAME_healing = "Healing", STATNAME_spellCrit = "Critical Strike Chance (Spells)",
+    STATNAME_spellHit = "Hit Chance (Spells)", STATNAME_spellHaste = "Casting Speed (%)",
+    STATNAME_spellPen = "Spell Penetration", STATNAME_armor = "Armor", STATNAME_defense = "Defense", STATNAME_dodge = "Dodge",
+    STATNAME_parry = "Parry", STATNAME_block = "Block", STATNAME_blockValue = "Block Value",
+    STATNAME_damageReduction = "Less Damage Taken (%)", STATNAME_spellDamageReduction = "Less Spell Damage Taken (%)",
+    STATNAME_takenFlat = "Less Physical Damage per Hit", STATNAME_spellTakenFlat = "Less Spell Damage per Hit",
+    STATNAME_avoidRanged = "Hit Less Often (Ranged)", STATNAME_avoidSpell = "Hit Less Often (Spells)",
+    STATNAME_allRes = "Resistance to All Schools", STATNAME_holyRes = "Holy Resistance", STATNAME_fireRes = "Fire Resistance",
+    STATNAME_natureRes = "Nature Resistance", STATNAME_frostRes = "Frost Resistance",
+    STATNAME_shadowRes = "Shadow Resistance", STATNAME_arcaneRes = "Arcane Resistance", STATNAME_speed = "Movement Speed",
+    STATNAME_expertise_TIP = "Lowers the enemy's chance to dodge and parry.",
+    STATNAME_power_TIP = "Mana, rage or energy, depending on the class.",
 }
 
 -- Welle 23a (Zweig kern/reste-23a, Liste „Reste vor der Doku-Welle“): neue Texte, je Schlüssel deutsch und englisch.
@@ -2356,6 +2442,8 @@ for key, text in pairs({
     D_PROF_AT = "(%s erst ab Stufe %d)", D_NOT_CLASS = "Nicht für deine Klasse",
     D_NOT_CLASS_TYPE = "Nicht für deine Klasse (%s)",
     D_ALT_LATER = "%s (ab %d)",
+    D_ALTS_WEAR = "%d können es tragen", D_ALTS_USE = "%d können es nutzen", D_ALTS_FROM = "(ab %d)",
+    D_ALTS_SOME_FROM = ", %d davon ab %d", D_ALTS_LATER_ONLY = "(später)", D_ALTS_SOME_LATER = ", %d davon später",
     DL_GOOD = "Gut für", DL_NEEDS = "Braucht", DL_LEARN = "Erlernbar", DL_LEARN_NOW = "jetzt (Fertigkeit %d, du: %d)",
     DL_LEARN_LATER = "ab Fertigkeit %d (du: %d)", DL_TRADEGOOD = "Handwerksware für", DL_RECIPES = "In %d Rezepten",
     DL_CRAFTED = "Herstellbar mit", DL_WEAR = "Tragbar ab Stufe", DL_USE = "Benutzbar ab Stufe", DL_ONLY = "Nur für",
@@ -2393,6 +2481,8 @@ for key, text in pairs({
     D_PROF_AT = "(%s only from level %d)", D_NOT_CLASS = "Not for your class",
     D_NOT_CLASS_TYPE = "Not for your class (%s)",
     D_ALT_LATER = "%s (from %d)",
+    D_ALTS_WEAR = "%d can wear it", D_ALTS_USE = "%d can use it", D_ALTS_FROM = "(from %d)",
+    D_ALTS_SOME_FROM = ", %d of them from %d", D_ALTS_LATER_ONLY = "(later)", D_ALTS_SOME_LATER = ", %d of them later",
     DL_GOOD = "Good for", DL_NEEDS = "Needs", DL_LEARN = "Learnable", DL_LEARN_NOW = "now (skill %d, you: %d)",
     DL_LEARN_LATER = "at skill %d (you: %d)", DL_TRADEGOOD = "Trade good for", DL_RECIPES = "In %d recipes",
     DL_CRAFTED = "Crafted with", DL_WEAR = "Wearable from level", DL_USE = "Usable from level", DL_ONLY = "Only for",

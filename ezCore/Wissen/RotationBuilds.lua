@@ -17,8 +17,11 @@ local Core = ezCore
     Wonach zugeordnet ist (Leitlinien 11 und 12 – aus den Daten, nichts nach Namen):
       * derselbe Talentbaum (tree auf beiden Seiten) und
       * die Erkennung der Rotation (pick.known, pick.unknown) passt zu den Talenten der Vorlage;
-      * Vorlagen zum Leveln (purpose) haben die Rotation fürs Leveln als Vorgabe (pick.leveling), die übrigen die andere;
-        die jeweils andere steht dahinter – „Nach Talentbaum“ wechselt zwischen beiden nach der Stufe;
+      * Vorlagen zum Leveln haben die Rotation fürs Leveln als Vorgabe (pick.leveling), die übrigen die andere; die
+        jeweils andere steht dahinter – „Nach Talentbaum“ wechselt zwischen beiden nach der Stufe. Zum Leveln ist eine
+        berechnete Verteilung mit dem Stil solo (style.key, ein Inhalt der Gruppe „allein“); ohne Inhalt als Stil
+        (recherchierte Vorlagen, Überleben, Spielstile) zählt purpose (RotationBuilds.ForLeveling). Eine Grundverteilung, die den Zweck einer entfallenen gleichen Abweichung trägt (etwa
+        leveling), bleibt die der Höchststufe (Entscheidung des Nutzers vom 03.12.2026 „A: Zweck anhängen“);
       * an Vorlagen zum Leveln steht dahinter auch die Rotation für die Zeit, bevor das entscheidende Talent gelernt ist
         („Nach Talentbaum“ nimmt sie bis dahin): Zerstörung beim Hexenmeister, Überleben – Fernkampf beim Jäger;
       * Gestalt (Druide: Katze, Bär) und Nah- oder Fernkampf (Jäger) laut Vorlage (style.form, style.range; ohne diese
@@ -33,6 +36,7 @@ local Core = ezCore
       RotationBuilds.Builds(klasse, rotation)    → { Vorlagen-Schlüssel … } (erste = Vorgabe; leer ohne Zuordnung)
       RotationBuilds.Why(klasse, rotation)       → Grund, warum es zu dieser Rotation keine Vorlage gibt | nil
       RotationBuilds.WhyBuild(klasse, vorlage)   → Grund, warum es zu dieser Vorlage keine Rotation gibt | nil
+      RotationBuilds.ForLeveling(vorlage)        → true, wenn die Vorlage eine zum Leveln ist (Regel oben)
     Geliefert werden Kopien; die Schlüssel löst das jeweilige Modul auf (ezCombat bzw. ezTalent, über ezCore.API).
 ]]
 
@@ -54,10 +58,12 @@ RotationBuilds.LINKS = {
     WARRIOR = {
         { rotations = { "arms", "arms_level" }, builds = { "arms-2h", "sim-arms", "sim-arms-pvp" } },
         { rotations = { "arms_level", "arms" }, builds = { "arms-leveling", "sim-arms-leveling", "sim-arms-survival" } },
+        -- seit Rechenmodell 5 (02.12.2026, Talentwerte über die Auren) gleicht Furor – Leveln der Grundverteilung und
+        -- entfällt (tools/talent_sim.lua) – vorher stand unten sim-fury-leveling
         -- sim-fury-2h (Zweihand-Axt): Furor hat nur diese Rotation. Ihre Erklärung spricht von zwei Waffen, kein Schritt
         -- hängt aber an der Zweitwaffe.
         { rotations = { "fury", "fury_level" }, builds = { "fury-dual", "sim-fury", "sim-fury-pvp", "sim-fury-2h" } },
-        { rotations = { "fury_level", "fury" }, builds = { "sim-fury-leveling", "sim-fury-survival" } },
+        { rotations = { "fury_level", "fury" }, builds = { "sim-fury-survival" } },
         { rotations = { "protection", "protection_level" }, builds = { "prot-tank", "sim-prot" } },
         { rotations = { "protection_level", "protection" }, builds = { "prot-leveling" } },
     },
@@ -97,18 +103,20 @@ RotationBuilds.LINKS = {
         { rotations = { "shadow", "shadow_level" }, builds = { "shadow-end" } },
         { rotations = { "shadow_level", "shadow" }, builds = { "shadow-leveling" } },
         { rotations = { "shadow", "shadow_level", "sim-shadow" }, builds = { "sim-shadow" } },
-        { rotations = { "shadow_level", "shadow", "sim-shadow-leveling" }, builds = { "sim-shadow-leveling" } },
+        -- seit Rechenmodell 5 (02.12.2026) gleicht Schatten – Leveln der Grundverteilung und entfällt samt seiner
+        -- berechneten Rotation – vorher stand hier sim-shadow-leveling
         { rotations = { "shadow", "shadow_level", "sim-shadow-pvp" }, builds = { "sim-shadow-pvp" } },
         { rotations = { "shadow_level", "shadow", "sim-shadow-survival" }, builds = { "sim-shadow-survival" } },
     },
     SHAMAN = {
         { rotations = { "elemental" }, builds = { "ele-aoe", "ele-leveling" } },
         { rotations = { "elemental", "sim-ele" }, builds = { "sim-ele" } },
-        { rotations = { "elemental", "sim-ele-leveling" }, builds = { "sim-ele-leveling" } },
-        { rotations = { "elemental", "sim-ele-pvp" }, builds = { "sim-ele-pvp" } },
+        -- seit Rechenmodell 5 (02.12.2026) gleichen Elementar – Leveln, Elementar – PvP und Verstärkung – Fläche der
+        -- Grundverteilung und entfallen (die ersten beiden samt berechneter Rotation) – vorher standen hier
+        -- sim-ele-leveling, sim-ele-pvp und unten sim-enh-aoe
         { rotations = { "elemental", "sim-ele-survival" }, builds = { "sim-ele-survival" } },
         { rotations = { "enhancement_level", "enhancement" }, builds = { "enh-leveling", "sim-enh-leveling", "sim-enh-survival" } },
-        { rotations = { "enhancement", "enhancement_level" }, builds = { "enh-end", "sim-enh", "sim-enh-aoe", "sim-enh-pvp" } },
+        { rotations = { "enhancement", "enhancement_level" }, builds = { "enh-end", "sim-enh", "sim-enh-pvp" } },
         { rotations = { "restoration" }, builds = { "resto-healer" } },
         { rotations = { "restoration", "sim-resto" }, builds = { "sim-resto" } },
         { rotations = { "restoration", "sim-resto-leveling" }, builds = { "sim-resto-leveling" } },
@@ -136,7 +144,8 @@ RotationBuilds.LINKS = {
         { rotations = { "affliction_level", "affliction", "sim-aff-leveling" }, builds = { "sim-aff-leveling" } },
         { rotations = { "affliction", "affliction_level", "sim-aff-pvp" }, builds = { "sim-aff-pvp" } },
         { rotations = { "affliction_level", "affliction", "sim-aff-survival" }, builds = { "sim-aff-survival" } },
-        { rotations = { "affliction_level", "affliction" }, builds = { "sim-aff-voidwalker" } },
+        -- seit dem Anteil über Zeit (Rest 3 aus Paket 3, 03.12.2026) gleicht Gebrechen – Leerwandler der Abweichung
+        -- Leveln und entfällt (tools/talent_sim.lua) – vorher stand hier sim-aff-voidwalker
         { rotations = { "demonology", "demonology_level" }, builds = { "demo-pact" } },
         { rotations = { "demonology", "demonology_level", "sim-demo" }, builds = { "sim-demo" } },
         { rotations = { "demonology_level", "demonology", "sim-demo-leveling" }, builds = { "sim-demo-leveling" } },
@@ -155,7 +164,8 @@ RotationBuilds.LINKS = {
         -- Grundverteilung ab, PvP nicht mehr (tools/talent_sim.lua, M.TREE_HOTFIXES) – vorher stand hier sim-balance-pvp
         { rotations = { "balance", "sim-balance-leveling" }, builds = { "sim-balance-leveling" } },
         { rotations = { "balance", "sim-balance-survival" }, builds = { "sim-balance-survival" } },
-        { rotations = { "feral" }, builds = { "feral-cat", "sim-cat", "sim-cat-pvp", "sim-cat-survival" } },
+        -- seit Rechenmodell 5 (02.12.2026) gleicht Katze – PvP der Grundverteilung und entfällt – vorher stand hier sim-cat-pvp
+        { rotations = { "feral" }, builds = { "feral-cat", "sim-cat", "sim-cat-survival" } },
         { rotations = { "feral", "feral_bear" }, builds = { "feral-leveling" } },
         { rotations = { "feral_bear", "feral" }, builds = { "feral-hybrid" } },
         { rotations = { "feral_bear" }, builds = { "sim-bear" } },
@@ -219,3 +229,22 @@ end
 
 function RotationBuilds.Why(class, rotation) return Reason(RotationBuilds.WITHOUT_BUILD, class, rotation) end
 function RotationBuilds.WhyBuild(class, build) return Reason(RotationBuilds.WITHOUT_ROTATION, class, build) end
+
+-- Vorlage zum Leveln? Die eine Stelle der Regel oben („Zum Leveln ist …“), für die Prüfungen der Zuordnung
+-- (tools/Tests/rotation_talente_test.lua) und von „Nach Talentbaum“ (ezCombat/Tests/rotation_talentbaum.lua). Ist
+-- style.key ein Inhalt (Core.Content), zählt allein er: Leveln heißt ein Inhalt der Gruppe „allein“ (Core.Content.Group;
+-- berechnete Verteilungen tragen dort den Stil solo, tools/talent_sim.lua M.VARIANTS.leveling). Sonst – recherchierte
+-- Vorlagen ohne Stil, Überleben, Spielstile wie pet – purpose. Grund: seit Rest 2 aus Paket 3 trägt eine
+-- Grundverteilung auch den Zweck einer entfallenen gleichen Abweichung, etwa leveling, und bleibt trotzdem die der
+-- Höchststufe (Entscheidung des Nutzers vom 03.12.2026 „A: Zweck anhängen“). Core.Content wird erst beim Aufruf gelesen
+-- (im Spiel lädt ezCore.toc Kern/Content.lua vor dieser Datei, die Prüfungen danach). → true | false
+function RotationBuilds.ForLeveling(build)
+    if type(build) ~= "table" then return false end
+    local key = type(build.style) == "table" and build.style.key or nil
+    local Content = Core.Content
+    if key ~= nil and Content and Content.Is(key) then return Content.Group(key) == "alone" end
+    for _, p in ipairs(type(build.purpose) == "table" and build.purpose or {}) do
+        if p == "leveling" then return true end
+    end
+    return false
+end

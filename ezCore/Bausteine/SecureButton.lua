@@ -45,6 +45,18 @@ local Core = ezCore
       knopf:Show() / :Hide() / :SetShown(an) / :Shown() → gewünschte Sichtbarkeit
       knopf:Size(breite, höhe)
       knopf:Anchor(punkt, zu, zuPunkt, x, y) | knopf:Anchor(fn(rahmen, knopf))   fn setzt die Punkte selbst
+      knopf:Cover(ziel, opts)         legt den Knopf deckungsgleich über ziel (Rahmen oder Region) – mit Bildschirm-
+                                      koordinaten an UIParent statt eines Ankers an ziel. Der Client verweigert einem
+                                      geschützten Rahmen jeden Anker an einer Region (Text, Textur) und an einem Rahmen,
+                                      dessen Anker-Kette zu einer führt („Cannot anchor protected frames to regions“;
+                                      Blizzards Rückfrage-Fenster hängt seine Knöpfe unter den Text, Spieltest vom
+                                      03.12.2026). Außerhalb des Kampfes folgt der Knopf ziel in jedem Bild (Lage, Größe,
+                                      Schicht); ist ziel nicht sichtbar oder ohne Lage, ist er ausgeblendet und ohne Punkte
+                                      (nimmt keinen Klick an; mit hideInCombat nur ohne Punkte). Beim Kampfbeginn blendet
+                                      ezCore ihn aus (folgen geht im Kampf nicht), danach ist er wieder da.
+                                      opts: level = Rahmenstufe über ziel (Standard SecureButtons.COVER_LEVEL).
+                                      knopf:Cover(nil), :Anchor und :Release beenden das Folgen.
+      knopf:Covering()                → ziel oder nil
       knopf:Bind(taste | { tasten }, opts)   Taste als Übersteuerung auf den Knopf (SetOverrideBindingClick).
                                       opts: priority (Standard false), mouse (Standard "LeftButton"),
                                       inCombat = false → im Kampf gilt wieder die normale Belegung, danach wieder
@@ -222,6 +234,122 @@ local function ApplyAnchor(state, anchor)
     end
 end
 
+---------------------------------------------------------------------------
+-- Deckungsgleich über einem Ziel (knopf:Cover): Lage in Bildschirmpunkten an UIParent statt eines Ankers an ziel
+---------------------------------------------------------------------------
+
+SecureButtons.COVER_LEVEL = 10      -- Rahmenstufe über ziel: der Knopf bekommt den Klick vor ziel
+SecureButtons.COVER_EPSILON = 0.01  -- kleinere Abweichungen gelten als dieselbe Lage
+local covering = {}                 -- [state] = true, solange ein Knopf seinem Ziel folgt
+local follower                      -- eigener ungeschützter Rahmen; OnUpdate nur, solange ein Knopf folgt
+
+local Num = Core.Num   -- Zahl, die kein geheimer Wert ist, sonst nil
+
+-- Lage eines Rahmens oder einer Region in Bildschirmpunkten → links, unten, breite, höhe | nil (noch ohne Lage, geheim)
+local function ScreenRect(region)
+    if type(region) ~= "table" or type(region.GetRect) ~= "function" then return nil end
+    local ok, left, bottom, width, height = pcall(region.GetRect, region)
+    if not ok then return nil end
+    left, bottom, width, height = Num(left), Num(bottom), Num(width), Num(height)
+    local scale = 1
+    if type(region.GetEffectiveScale) == "function" then scale = region:GetEffectiveScale() end
+    if Core.IsSecret(scale) then return nil end
+    if type(scale) ~= "number" or scale <= 0 then scale = 1 end
+    if not (left and bottom and width and height) then return nil end
+    return left * scale, bottom * scale, width * scale, height * scale
+end
+SecureButtons.ScreenRect = ScreenRect
+
+-- Der Rahmen, dessen Schicht und Stufe für ziel gelten (eine Region hat keine eigenen: die ihres Rahmens)
+local function LayerOwner(region)
+    if type(region.GetFrameLevel) == "function" then return region end
+    local parent = type(region.GetParent) == "function" and region:GetParent() or nil
+    if type(parent) == "table" and type(parent.GetFrameLevel) == "function" then return parent end
+    return nil
+end
+
+local function Same(a, b) return math.abs(a - b) < SecureButtons.COVER_EPSILON end
+
+-- Ohne Lage: ein Rahmen ohne Punkte wird nicht gezeichnet und nimmt keinen Klick an – nie liegt ein scharfer Knopf an
+-- einer alten Stelle, auch nicht, wenn ein Zustandstreiber (hideInCombat) die Sichtbarkeit für sich behält.
+local function Unplace(state, cover)
+    if cover.rect or state.frame:GetNumPoints() > 0 then state.frame:ClearAllPoints() end
+    cover.rect = nil
+end
+
+-- Eine Runde (nur außerhalb des Kampfes): Lage, Größe und Schicht von ziel übernehmen; ist ziel nicht sichtbar, den
+-- Knopf ausblenden und lösen (ein Zustandstreiber von hideInCombat behält die Sichtbarkeit für sich – gelöst wird er
+-- trotzdem); hat ziel noch keine Lage, ebenso lösen
+local function PlaceCover(state)
+    local cover, frame = state.cover, state.frame
+    if not (cover and frame) then return end
+    local target = cover.target
+    local seen = false
+    if type(target.IsVisible) == "function" then seen = target:IsVisible() end
+    if Core.IsSecret(seen) or not seen then
+        if not state.driver and frame:IsShown() then
+            frame:Hide()
+            cover.hidden = true
+        end
+        Unplace(state, cover)
+        return
+    end
+    local left, bottom, width, height = ScreenRect(target)
+    if not left then   -- noch ohne Lage: Blizzard baut das Fenster erst im nächsten Bild fertig
+        Unplace(state, cover)
+        return
+    end
+    local last = cover.rect
+    if not (last and Same(last[1], left) and Same(last[2], bottom) and Same(last[3], width) and Same(last[4], height)) then
+        local scale = Num(frame:GetEffectiveScale()) or 1
+        if scale <= 0 then scale = 1 end
+        local baseLeft, baseBottom = ScreenRect(UIParent)
+        frame:ClearAllPoints()
+        frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", (left - (baseLeft or 0)) / scale,
+            (bottom - (baseBottom or 0)) / scale)
+        frame:SetSize(width / scale, height / scale)
+        cover.rect = { left, bottom, width, height }
+    end
+    local owner = LayerOwner(target)
+    if owner then
+        local strata, level = Core.Plain(owner:GetFrameStrata()), Num(owner:GetFrameLevel())   -- seit 1.60.1 ggf. gesperrt
+        if type(strata) == "string" and Core.Plain(frame:GetFrameStrata()) ~= strata then frame:SetFrameStrata(strata) end
+        if level and frame:GetFrameLevel() ~= level + cover.level then frame:SetFrameLevel(level + cover.level) end
+    end
+    if cover.hidden then
+        cover.hidden = nil
+        if state.shown and not state.driver and state.pending.shown == nil then frame:Show() end
+    end
+end
+SecureButtons.PlaceCover = PlaceCover
+
+local function Follow()
+    if Core.InCombat() then return end
+    for state in pairs(covering) do
+        local ok, err = pcall(PlaceCover, state)
+        if not ok then
+            Report(state, err, "Cover")
+            covering[state] = nil
+        end
+    end
+    if next(covering) == nil and follower then follower:SetScript("OnUpdate", nil) end
+end
+SecureButtons.Follow = Follow
+
+local function StartCover(state)
+    covering[state] = true
+    if not follower and type(CreateFrame) == "function" then follower = CreateFrame("Frame") end
+    if follower then follower:SetScript("OnUpdate", Follow) end
+end
+
+-- Folgen beenden. Hatte ezCore den Knopf ausgeblendet (ziel unsichtbar), gilt wieder die gewünschte Sichtbarkeit.
+local function StopCover(state)
+    local cover = state.cover
+    state.cover, covering[state] = nil, nil
+    if cover and cover.hidden and state.frame and state.pending.shown == nil then state.pending.shown = state.shown end
+    if next(covering) == nil and follower then follower:SetScript("OnUpdate", nil) end
+end
+
 local function ClearKey(state, key)
     local spec = state.bound[key]
     if not spec then return end
@@ -371,12 +499,36 @@ end
 
 local function StageAnchor(state, point, rel, relPoint, x, y)
     if type(point) == "function" then
+        StopCover(state)
         state.pending.anchor = { fn = point }
         return true
     end
     if Core.IsSecret(point) or Core.IsSecret(x) or Core.IsSecret(y) then return false, "secret" end
     if type(point) ~= "string" or point == "" then return false, "invalid" end
+    StopCover(state)
     state.pending.anchor = { point = point, rel = rel, relPoint = relPoint, x = x, y = y }
+    return true
+end
+
+-- knopf:Cover (Kopf oben): die erste Lage gleich bzw. nach dem Kampf, danach folgt der Knopf ziel in jedem Bild
+local function StageCover(state, target, opts)
+    if target == nil then
+        StopCover(state)
+        return true
+    end
+    if Core.IsSecret(target) or type(target) ~= "table" or type(target.GetRect) ~= "function" then return false, "invalid" end
+    if opts ~= nil and type(opts) ~= "table" then return false, "invalid" end
+    local level = opts and opts.level
+    if Core.IsSecret(level) then return false, "secret" end
+    if level ~= nil and type(level) ~= "number" then return false, "invalid" end
+    StopCover(state)
+    local cover = { target = target, level = level or SecureButtons.COVER_LEVEL }
+    state.cover = cover
+    state.pending.anchor = { fn = function()
+        if state.cover ~= cover then return end   -- inzwischen ersetzt oder beendet
+        StartCover(state)
+        PlaceCover(state)
+    end }
     return true
 end
 
@@ -482,6 +634,16 @@ function Handle:Anchor(point, rel, relPoint, x, y)
     return Staged(state, StageAnchor(state, point, rel, relPoint, x, y))
 end
 
+function Handle:Cover(target, opts)
+    local state = states[self]
+    return Staged(state, StageCover(state, target, opts))
+end
+
+function Handle:Covering()
+    local cover = states[self].cover
+    return cover and cover.target or nil
+end
+
 function Handle:Bind(keys, opts)
     local state = states[self]
     return Staged(state, StageBind(state, keys, opts))
@@ -531,6 +693,7 @@ end
 function Handle:Release()
     local state = states[self]
     for suffix in pairs(state.suffixes) do StageAction(state, nil, suffix ~= "" and suffix or nil) end
+    StopCover(state)
     StageShown(state, false)
     StageUnbind(state, nil)
     return Flush(state)
@@ -697,6 +860,12 @@ function SecureButtons.OnCombatStart()
             if state.hideInCombat and not state.driver and state.shown and state.pending.shown == nil then
                 state.frame:Hide()
                 state.combatHidden = true
+            end
+            -- knopf:Cover: im Kampf kann er ziel nicht folgen – ausblenden, solange es noch erlaubt ist (ein Treiber
+            -- blendet selbst aus); nach dem Kampf zeigt ihn Follow wieder, sobald ziel sichtbar ist und eine Lage hat
+            if state.cover and covering[state] and not state.driver and state.frame:IsShown() then
+                state.frame:Hide()
+                state.cover.hidden = true
             end
         end
     end

@@ -38,8 +38,10 @@ Level.PERCENT = { "HIT", "CRIT", "SPELLHIT", "SPELLCRIT", "HASTE", "EXPERTISE", 
 -- alle anderen 0,35.
 Level.TOP = 60
 Level.TAKEN_PER_HEALTH = 1.875
-Level.PHYSICAL = 0.8
-Level.HEALTH_PER_STAMINA = 10        -- hppersta laut Client-Tabellen, auf jeder Stufe 10
+-- Körperlicher Anteil und Gesundheit je Ausdauer aus ezCore (Core.Model, Paket S3 vom 03.12.2026; vorher hier und in
+-- Value.lua je eine Kopie): die Namen bleiben als Weiterleitungen (Leitlinie 8)
+Level.PHYSICAL = Core.Model.PHYSICAL
+Level.HEALTH_PER_STAMINA = Core.Model.HEALTH_PER_STA   -- hppersta laut Client-Tabellen, auf jeder Stufe 10
 Level.HEALTH_SHARE = { tank = 1.35, other = 1 }
 Level.ARMOR_SHARE = { tank = { 0.55, 1.1 }, other = { 0.35, 0.35 } }
 Level.ARMOR_FROM = 20                -- ab dieser Stufe wächst der Anteil bis Level.TOP
@@ -256,7 +258,7 @@ local function AttackPower(stat, diff)
     return before and after and after - before or 0
 end
 
-Level.AP_PER_DPS = 14               -- Blizzard: ATTACK_POWER_MAGIC_NUMBER
+Level.AP_PER_DPS = Core.Model.AP_PER_DPS   -- Blizzard: ATTACK_POWER_MAGIC_NUMBER (dieselbe Zahl wie Value.APM)
 Level.EFFECT_MIN = 0.05             -- darunter nichts zu sagen
 
 -- diff: { [Wert] = neu − alt }; melee: eigener Nahkampfschaden zählt (Nahkämpfer, Tank) – nicht bei Waffen

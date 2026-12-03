@@ -170,8 +170,10 @@ local function CraftedLines(out, itemID)
     end
 end
 
--- Wofür der Gegenstand Zutat ist (all: mit Shift alle, sonst höchstens fünf).
-local function UsesLines(out, itemID, all)
+-- Wofür der Gegenstand Zutat ist (all: mit Shift alle, sonst höchstens fünf). central = true: statt „(Shift: alle)“
+-- hinter der Zeile meldet out.more, dass etwas fehlt – ezCore schreibt dann seine eine Hinweiszeile (Core.Tooltip.More,
+-- Entscheidung des Nutzers vom 01.12.2026 „Hinweiszeile + Schalter“).
+local function UsesLines(out, itemID, all, central)
     local list = Data.RecipesUsing(itemID)
     local note = Data.ProductSourceText(list.source)
     if #list == 0 and not list.pending then
@@ -196,22 +198,31 @@ local function UsesLines(out, itemID, all)
         return
     end
     local shown = all and #list or math.min(#list, MAX_USES)
+    -- hängt die Zeile an der Umschalt-Taste? Nur dann meldet Tip.Draw den Tooltip bei ezCore an (Review: sonst zeichnete
+    -- jede Umschalt-Taste jeden Gegenstands-Tooltip neu)
+    if #list > MAX_USES then out.cut = true end
     local parts = {}
     for i = 1, shown do parts[i] = L.TIP_USE_PART:format(list[i].name, list[i].count) end
     local text = table.concat(parts, ", ")
     -- „A, B und 2 weitere (Shift: alle)“ – Core.More plus Zusatz (Welle 23; vorher eigener Text TIP_MORE)
-    if shown < #list then text = text .. " " .. Core.Grey(Core.More(#list - shown, true) .. " " .. L.TIP_MORE_SHIFT) end
+    if shown < #list and central then
+        text = text .. " " .. Core.Grey(Core.More(#list - shown, true))
+        out.more = true
+    elseif shown < #list then
+        text = text .. " " .. Core.Grey(Core.More(#list - shown, true) .. " " .. L.TIP_MORE_SHIFT)
+    end
     if pending > 0 then text = text .. ", " .. Core.Grey(L.TIP_USES_PENDING:format(pending)) end
     if note then text = text .. " " .. Core.Grey("(" .. note .. ")") end
     Line(out, Labeled(L.TIP_USED_FOR, text))
 end
 
--- Zeilen { left, right, color, rightColor } für einen Gegenstand (auch für die Tests).
-function Tip.Lines(itemID, all)
+-- Zeilen { left, right, color, rightColor } für einen Gegenstand (auch für die Tests); out.more mit central (UsesLines),
+-- out.cut, wenn die Liste länger ist als MAX_USES (die Zeile hängt dann an der Umschalt-Taste).
+function Tip.Lines(itemID, all, central)
     local out = {}
     if not itemID then return out end
     CraftedLines(out, itemID)
-    UsesLines(out, itemID, all)
+    UsesLines(out, itemID, all, central)
     return out
 end
 
@@ -238,8 +249,16 @@ function Tip.Covers(kind, itemID)
 end
 
 function Tip.Draw(tooltip, itemID)
-    local lines = Tip.Lines(itemID, IsShiftKeyDown and IsShiftKeyDown() or false)
+    -- seit dem 01.12.2026 ezCores Umschalter (Umschalt oder „Tooltip immer ausführlich“) und seine Hinweiszeile
+    local T = Core.Tooltip
+    local central = type(T.Detail) == "function" and type(T.More) == "function"
+    local all
+    -- ohne Tooltip fragen; angemeldet wird er nur, wenn die Liste gekürzt werden kann (lines.cut)
+    if central then all = T.Detail() else all = IsShiftKeyDown and IsShiftKeyDown() or false end
+    local lines = Tip.Lines(itemID, all, central)
     if #lines == 0 then return 0 end
+    if central and lines.cut then T.Detail(tooltip) end
+    if lines.more then T.More(tooltip) end
     Core.Tooltip.Gap(tooltip)   -- ezCores einer Trenner (S-1811-Tooltipabstand): keine doppelte Leerzeile
     ns.TipLines(tooltip, lines)
     return #lines

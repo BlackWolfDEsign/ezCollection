@@ -14,7 +14,8 @@ local Core = ezCore
       Client      Quests im Log (C_QuestLog: GetInfo, GetQuestObjectives, IsComplete, GetQuestDifficultyLevel,
                   IsEliteQuest, IsQuestTrivial, GetTimeAllowed), EP je Quest (GetQuestLogRewardXP(questID) → totalXp,
                   baseXp; genommen wird totalXp – was du jetzt bekämst), Ort je Quest (C_QuestLog.GetQuestsOnMap der
-                  eigenen Zone: bei fertigen Quests die Abgabe, sonst das Gebiet der Ziele), Stufe und Erfahrung
+                  eigenen Zone: bei fertigen Quests die Abgabe, sonst ein Punkt beim Gebiet der Ziele), Blizzards blaue
+                  Flächen der Ziele (eigener QuestPOIFrame, QuestBlobs.lua; seit dem 03.12.2026), Stufe und Erfahrung
                   (UnitLevel, UnitXP, UnitXPMax), Farbgrenze „grau“ (UnitQuestTrivialLevelRange – Blizzards Forever-
                   Quelle, Blizzard_FrameXMLUtil/Mainline/DifficultyUtil.lua, GetRelativeDifficultyColor: grau, wenn
                   Spielerstufe − Queststufe größer ist als dieser Wert).
@@ -33,7 +34,7 @@ local Core = ezCore
     Rechnung: Stationen je offenem Teilziel und je Abgabe (erst nach allen Zielen der Quest – Vorrang). Seit der
     Entscheidung des Nutzers vom 22.11.2026 („Gebiet mit Rundgang (Empfohlen)“) ist ein Teilziel ein Gebiet aus den
     Nestern seiner Fundorte laut Questie mit einem Rundgang durch so viele Nester, wie die Restzahl braucht; Blizzards
-    Questpunkt wählt nur das Gebiet (RouteAreas.lua, dort Begriffe, Wahl und Navigation). Weg in Weltkoordinaten
+    blaue Flächen bzw. sein Questpunkt wählen nur das Gebiet (RouteAreas.lua, dort Begriffe, Wahl und Navigation). Weg in Weltkoordinaten
     (Core.Route.WorldDistance, Yards) vom Ausgang des vorigen Schritts (LR.LegDist), Zeit = Weg / LR.SPEED + Rundgang
     + Arbeit am Ziel; Bewertung = Summe der EP mal Ankunftszeit der Abgaben (viel EP früh) plus
     eine große Strafe je Quest, die bis zu ihrer Abgabe grau würde (Stufe entlang des Wegs hochgerechnet). Die EP jeder
@@ -532,9 +533,9 @@ end
     (nur mit „Schwere Quests einplanen“ aus), "zone" (Ziel in einer anderen Zone), "continent", "noplace" (Ziel ohne Ort),
     "noturnin" (Abgabe ohne Ort), "capped" (mehr als LR.MAX_STATIONS Stationen). tick (freiwillig) zählt Rechenschritte.
     Ein Ziel ist seit dem 22.11.2026 ein Gebiet mit Rundgang (RouteAreas.lua: LR.AreaPart, LR.BuildTour); der Ort der
-    Station ist das erste Nest ihres Rundgangs, s.parts nennt die Teilziele (je { quest, obj, area … }). Blizzards Punkt
-    der Quest wählt das Gebiet; ohne Fundorte laut Questie – oder liegen sie bei keinem Gebiet um ihn – bleibt er allein
-    der Ort (wie vorher).
+    Station ist das erste Nest ihres Rundgangs, s.parts nennt die Teilziele (je { quest, obj, area … }). Blizzards blaue
+    Flächen der Quest (laut Client, QuestBlobs.lua) bzw. ihr Punkt wählen das Gebiet (Reihenfolge bei LR.AreaPart); ohne
+    Gebiet laut Questie ist der Ort die Mitte der nächsten blauen Fläche (s.blue), sonst Blizzards Punkt allein.
 ]]
 function LR.Stations(quests, ctx, client, tick)
     local stations, after, outside = { ctx.start }, {}, {}
@@ -606,19 +607,24 @@ function LR.Stations(quests, ctx, client, tick)
                                 list[#list + 1] = s
                             end
                         elseif cp then
-                            -- Blizzards Punkt allein. Ziele derselben Quest am selben Punkt sind ein Schritt (laut Spiel
-                            -- steht jede Quest an einem Punkt; Spielbefund vom 18.11.2026: „lvl route wirkt komisch“ –
-                            -- vorher je Ziel ein Schritt am selben Ort, auf der Karte Knicke ohne eigenes Ziel)
-                            local cpart = { quest = q, obj = o, src = "client" }
-                            s = LR.SameArea(list, cp)
+                            -- Ort laut Spiel: die Mitte der nächsten blauen Fläche der Quest, wenn der Client sie
+                            -- beantwortet (RouteAreas.lua, LR.BlueSpot; Spielbefund vom 03.12.2026 – Blizzards Punkt liegt
+                            -- nicht immer in einer Fläche), sonst Blizzards Punkt allein. Ziele derselben Quest am selben
+                            -- Ort sind ein Schritt (Spielbefund vom 18.11.2026: „lvl route wirkt komisch“ – vorher je Ziel
+                            -- ein Schritt am selben Ort, auf der Karte Knicke ohne eigenes Ziel)
+                            local spot = LR.BlueSpot(q, cp.map, ctx.start, ctx, tick)
+                            local place = spot or cp
+                            local cpart = { quest = q, obj = o, src = "client", blue = spot and true or nil }
+                            s = LR.SameArea(list, place)
                             if s then
                                 s.parts[#s.parts + 1] = cpart
                                 s.work = s.work + Work(o)
                             else
-                                s = Station("obj", q, cp, "client")
+                                s = Station("obj", q, place, "client")
                                 s.parts, s.work, s.groups = { cpart }, Work(o), 1
                                 list[#list + 1] = s
                             end
+                            if spot and s.src == "client" then s.blue = true end
                             LR.SyncParts(s)
                         else
                             reason = (why == "zone" or why == "continent") and why or "noplace"
@@ -2022,6 +2028,7 @@ function LR.StepTip(s)
             -- vorher nur der Stand
             local area = LR.AreaLines(s)
             for _, line in ipairs(area) do lines[#lines + 1] = line end
+            if #area == 0 and s.blue then lines[#lines + 1] = L.ROUTE_TIP_BLUE_SPOT end
             if #area == 0 and (s.groups or 1) > 1 then lines[#lines + 1] = L.ROUTE_TIP_GROUPS:format(s.groups - 1) end
         end
     elseif s.kind == "vendor" then

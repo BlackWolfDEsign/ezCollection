@@ -150,9 +150,9 @@ function block:OnTooltip(tooltip)
             for _, line in ipairs(lines) do ns.TipDoubleLine(tooltip, line[1], line[2], "highlight", "highlight") end
         end
     end
-    -- Widerstände
+    -- Widerstände (Schulen laut ezCore.PlayerStats.RESISTS: Feuer bis Arkan, aus ezCore.Schools)
     local res = {}
-    for school = 2, 6 do
+    for _, school in ipairs(PlayerStats.RESISTS) do
         local _, total = Call(UnitResistance, "player", school)
         total = ns.Num(total)
         local name = _G["RESISTANCE" .. school .. "_NAME"]

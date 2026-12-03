@@ -78,10 +78,12 @@ local L = ns.L
 local Value = {}
 ns.Value = Value
 
-Value.VERSION = 4               -- gespeicherte Grundlage (char.own); 2 seit dem Review vom 29.11.2026 (Einträge mit 0,
+Value.VERSION = 5               -- gespeicherte Grundlage (char.own); 2 seit dem Review vom 29.11.2026 (Einträge mit 0,
                                 -- gemessener Rüstungsfaktor, Talente auf Werte); 3 seit Paket 8 (alle Werte, Gegnerstufe,
                                 -- Gründe für 0); 4 seit Paket 11 (Treffer nach Blizzards Forever-Werten statt 0,
-                                -- Waffenfertigkeit) – Twinks fallen bis zum nächsten Anmelden auf den bisherigen Weg
+                                -- Waffenfertigkeit); 5 seit Paket 5 des Plans „Eine Zielverteilung, jede Wirkungsart“
+                                -- (02.12.2026: neue Werte, Talente ohne Bewertung) – Twinks fallen bis zum nächsten
+                                -- Anmelden auf den bisherigen Weg
 Value.EPS = 0.02                -- relative Änderung eines Teilwerts, ab der neu gewichtet wird
 Value.MIN_GOAL = 0.05           -- Bestandteile mit kleinerem Gewicht zählen nicht
 Value.STEP = 10                 -- Schritt für Rüstung und die Umrechnungen des Clients
@@ -89,10 +91,12 @@ Value.SPELLS = 3                -- so viele Hauptzauber je Art (die mit dem meis
 Value.EFFECT_MIN = 0.05         -- darunter steht der Bestandteil nicht in der Zeile
 Value.RETRY = 5                 -- Sekunden bis zum nächsten Leseversuch ohne Grundlage (sonst läse jeder Vergleich neu)
 Value.ARMOR_TIMES = { min = 0.98, max = 6 }   -- glaubhafter Bereich des gemessenen Rüstungsfaktors (Terrorbär 4,6)
-Value.PRIMARY = { STRENGTH = "str", AGILITY = "agi", STAMINA = "sta", INTELLECT = "int", SPIRIT = "spi" }
+-- Die fünf Grundwerte aus ezCores Schlüsselverzeichnis (Core.EffectKeys; Paket S1 der SSOT/DRY-Prüfung vom 02.12.2026,
+-- vorher hier von Hand): Gegenstandswert → Kurzname, Kurzname → Nummer für UnitStat (snap.stat)
+Value.PRIMARY = Core.EffectKeys.Map("item", "short")
 Value.CONV_KEY = {}             -- Kurzname → Schlüssel (Umkehrung von PRIMARY, für die Umrechnungen gelernter Talente)
 for key, short in pairs(Value.PRIMARY) do Value.CONV_KEY[short] = key end
-Value.STAT_INDEX = { str = 1, agi = 2, sta = 3, int = 4, spi = 5 }   -- Reihenfolge von UnitStat (snap.stat)
+Value.STAT_INDEX = Core.EffectKeys.Map("short", "unitStat")
 Value.TALENT_RETRY = 5          -- Sekunden bis zum nächsten Lesen, solange ein gelerntes Talent keinen Text hat …
 Value.TALENT_TRIES = 3          -- … höchstens so oft (manche Talente haben dauerhaft keinen Text)
 -- Annahme → Text in der Umschalt-Zeile (ASSUME_<Text>); seit Paket 8 jede Annahme, die eine Rechnung nimmt (Leitlinie 11)
@@ -104,52 +108,136 @@ Value.ASSUME = { HIT_SHARE = "HIT", ARMOR_PER_AGI = "ARMOR_AGI", BLOCK_PER_STREN
     ENEMY_DODGE = "ENEMY_DODGE", EXPERTISE = "EXPERTISE", RESIST = "RESIST", PVP_RESIST = "PVP_RESIST", PET = "PET",
     ABILITY = "ABILITY", BONUSARMOR = "BONUSARMOR", TREE = "TREE",
     -- Paket 10 (Score.Extras; nur in der Umschalt-Zeile, wenn ein Gegenstand sie braucht)
-    AVERAGE = "AVERAGE", PROC_EVENTS = "PROC_EVENTS", PROC_OWN = "PROC_OWN", EQUIP_EFFECT = "EQUIP_EFFECT" }
+    AVERAGE = "AVERAGE", PROC_EVENTS = "PROC_EVENTS", PROC_OWN = "PROC_OWN", EQUIP_EFFECT = "EQUIP_EFFECT",
+    -- Paket 5 des Plans „Eine Zielverteilung, jede Wirkungsart“ (02.12.2026)
+    ENEMY_ARMOR = "ENEMY_ARMOR", CAST_REGEN = "CAST_REGEN" }
 -- Angriffstempo der Gegner in Sekunden (Auslöser „getroffen werden“ für Procs, Paket 10; der Client nennt es für Gegner
 -- nicht – Annahme PROC_EVENTS)
 Value.ENEMY_SWING = 2
--- Gegnerstufe nach Spielweise (ezTalent styleKey; Entscheidung des Nutzers vom 30.11.2026 „Nach Spielweise
--- (Empfohlen)“): so viele Stufen über deiner; ohne ezTalent oder bei anderen Spielweisen deine eigene Stufe
+-- Gegnerstufe nach Zweck (Entscheidung des Nutzers vom 30.11.2026 „Nach Spielweise (Empfohlen)“): so viele Stufen über
+-- deiner; ohne ezTalent oder bei anderen Spielweisen deine eigene Stufe. Seit 02.12.2026 (Plan „Eine Zielverteilung“,
+-- Teil A4) zählt ezTalents content – die Antwort „Wofür?“, sonst der Zweck der Verteilung; dieselben Schlüssel wie
+-- ezTalents Advice.QUESTIONS.content –, styleKey nur als Rückfall (vorher kam „Dungeon“ nie an: Gegner +0 statt +1).
+-- Die Zwecke selbst stehen in ezCore (Core.Content, Paket S4 vom 03.12.2026); die Prüfung zweck0312 stellt sicher, dass
+-- hier jeder steht – sonst fiele ein neuer Zweck still auf die eigene Stufe zurück (Value.ContentOf gäbe nil).
 Value.ENEMY_LEVEL = { raid = 3, dungeon = 1, solo = 0, leveling = 0, pvp = 0 }
--- Schlüssel der Texte von Talenten und Völkern (ezCore.EffectText, RaceEffects) → Kurzname wie Value.PRIMARY
-Value.TEXT_SHORT = { strength = "str", agility = "agi", stamina = "sta", intellect = "int", spirit = "spi" }
+-- Zwecke, bei denen „Leveln“ gilt (allein, mehr Schaden heißt kürzere Kämpfe): die Gruppe „allein“ laut ezCore
+-- (Core.Content, Paket S4; vorher hier von Hand)
+Value.SOLO_CONTENT = Core.Content.InGroup("alone")
+
+-- Zweck laut ezTalent: content, sonst styleKey, wenn er ein Zweck ist → Schlüssel von Value.ENEMY_LEVEL | nil
+function Value.ContentOf(talent)
+    if type(talent) ~= "table" then return nil end
+    if type(talent.content) == "string" and Value.ENEMY_LEVEL[talent.content] then return talent.content end
+    if type(talent.styleKey) == "string" and Value.ENEMY_LEVEL[talent.styleKey] then return talent.styleKey end
+    return nil
+end
+-- Schlüssel der Texte von Talenten und Völkern (ezCore.EffectText, RaceEffects) → Kurzname wie Value.PRIMARY (aus dem
+-- Schlüsselverzeichnis, Paket S1)
+Value.TEXT_SHORT = Core.EffectKeys.Map("key", "short")
+
+-- Jede Wirkung, die ezCore liest (EffectText.STATS aus Talenttexten, Völker-Passiva, Anlegen- und Benutzen-Zauber), und
+-- was ezGear mit einem gelernten Wert tut (Paket 5 des Plans „Eine Zielverteilung, jede Wirkungsart“ vom 02.12.2026;
+-- Nutzer: „nur blockwert? wieso immer nur stückchenweise?“ – vorher fiel alles außer Gesundheit, Mana und Angriffskraft
+-- still weg). pct: Prozent, flat: fester Wert (ohne Angabe "client"):
+--   "stat"            einer der fünf Werte (ctx.mul)
+--   "ctx:<Feld>"      Summe in ctx[Feld], Formel in Parts.lua
+--   "client"          steckt im Wert, den ezGear vom Client liest (Krit, Ausweichen, Tempo, gemessener Rüstungsfaktor …)
+--   "none"            ändert nicht, was ein Gegenstand bringt: wirkt auf alles seiner Art gleich (Schaden, Heilung) bzw.
+--                     ist keine Kampfgröße (Laufgeschwindigkeit)
+--   "unrated:<Grund>" steht mit Grund in der Umschalt-Zeile („Talente und Volk nicht bewertet“, Text UNRATED_<Grund>)
+-- Ein Schlüssel, der hier fehlt, gilt als „unrated:UNKNOWN“ – nichts fällt still weg. Was ein Gegenstand mit dem
+-- Schlüssel bringt, sagen ezCores ItemEffects.ITEM_KEYS (fest), CHANCE_KEYS und PERCENT_KEYS (Prozent). Prüfung:
+-- ezGear/Tests/wirkungen0212_test.lua (hier stehen genau die Schlüssel von ezCores Schlüsselverzeichnis Core.EffectKeys;
+-- dass Text, Auren und ausgelieferte Daten nur solche liefern, prüfen ezCore und die Werkzeuge, Paket S1).
+Value.EFFECTS = {
+    strength = { pct = "stat" }, agility = { pct = "stat" }, stamina = { pct = "stat" }, intellect = { pct = "stat" },
+    spirit = { pct = "stat" },
+    health = { pct = "ctx:healthPct" }, mana = { pct = "ctx:manaPct" },
+    attackPower = { pct = "ctx:apPct" }, rangedAttackPower = { pct = "ctx:rapPct" },
+    -- Paket 5: Blockwert × Faktor, Waffenkunde senkt Ausweichen und Parieren der Gegner, Mana beim Zaubern, erlittener
+    -- Schaden verschiebt den körperlichen Anteil bzw. den Schaden je Kampf, Rüstungsdurchschlag senkt die Rüstung der
+    -- Gegner
+    blockValue = { pct = "ctx:blockValuePct" }, expertise = { pct = "ctx:expertisePct" },
+    offhand = { pct = "ctx:offhandPct" },
+    castRegen = { pct = "ctx:castRegen" }, combatRegen = { pct = "ctx:combatRegen" },
+    damageReduction = { pct = "ctx:damageReduction" }, spellDamageReduction = { pct = "ctx:spellDamageReduction" },
+    avoidSpell = { pct = "ctx:avoidSpell" }, armorPen = { pct = "ctx:armorPenPct", flat = "ctx:armorPenFlat" },
+    avoidRanged = { pct = "unrated:RANGED" },
+    maxPower = { pct = "unrated:MODEL", flat = "unrated:MODEL" },
+    powerRegen = { pct = "unrated:MODEL", flat = "unrated:MODEL" },
+    power = { pct = "unrated:MODEL", flat = "unrated:MODEL" },
+    crit = { pct = "client" }, spellCrit = { pct = "client" }, hit = { pct = "client" }, spellHit = { pct = "client" },
+    dodge = { pct = "client" }, parry = { pct = "client" }, block = { pct = "client" }, defense = { pct = "client" },
+    armor = { pct = "client" }, attackSpeed = { pct = "client" }, rangedSpeed = { pct = "client" },
+    spellHaste = { pct = "client" }, haste = { pct = "client" }, healthRegen = { pct = "client" },
+    spellPen = { pct = "client" }, weaponSkill = { pct = "client" },
+    holyRes = { pct = "client" }, fireRes = { pct = "client" }, natureRes = { pct = "client" },
+    frostRes = { pct = "client" }, shadowRes = { pct = "client" }, arcaneRes = { pct = "client" },
+    allRes = { pct = "client" },
+    damage = { pct = "none" }, spellDamage = { pct = "none" }, healing = { pct = "none" }, weaponDamage = { pct = "none" },
+    speed = { pct = "none", flat = "none" }, mp5 = { pct = "none", flat = "none" }, hp5 = { pct = "none", flat = "none" }, takenFlat = { pct = "none", flat = "none" },
+    spellTakenFlat = { pct = "none", flat = "none" },
+}
+
+-- Was ezGear mit einem gelernten Wert tut (Value.EFFECTS) → Art ("stat", "ctx", "client", "none", "unrated"), Feld bzw.
+-- Grund
+function Value.EffectHandling(key, percent)
+    local e = type(key) == "string" and Value.EFFECTS[key] or nil
+    local h
+    if e then h = percent and e.pct or (not percent and (e.flat or "client")) or nil end
+    if type(h) ~= "string" then return "unrated", "UNKNOWN" end
+    local kind, arg = h:match("^(%a+):(.+)$")
+    if kind then return kind, arg end
+    return h, nil
+end
 -- Orc „Befehlsgewalt“: Volkszauber, der den Schaden des Begleiters erhöht (Client-Tabellen Build 1.60.1.71037,
 -- ClientData.RaceSpells: 20575 Hexenmeister, 20576 Jäger, SpellEffect Aura 107 mit Wert 5)
 Value.PET_RACE_SPELLS = { [20575] = true, [20576] = true }
 Value.COMPONENTS = { "health", "taken", "melee", "ranged", "spell", "heal", "mana" }
 Value.DEALT = { "melee", "ranged", "spell" }
--- ANNAHMEN
-Value.FIGHT = { solo = 30, group = 60 }   -- Sekunden je Kampf: allein, in der Gruppe (Mana je Kampf)
+-- ANNAHMEN. Was ezGear mit ezTalents Rechenmodell teilt, steht seit Paket S3 der SSOT/DRY-Prüfung (03.12.2026, Fund F8)
+-- in ezCore (Core.Model, Kern/Model.lua; Regelzahl je Fertigkeitspunkt: Core.WeaponSkill.PER_POINT); die Namen hier
+-- bleiben als Weiterleitungen (Leitlinie 8). Prüfung: ezGear/Tests/annahmen0312_test.lua.
+local Model, WS = Core.Model, Core.WeaponSkill
+Value.FIGHT = Model.FIGHT       -- Sekunden je Kampf: allein, in der Gruppe (Mana je Kampf)
 Value.DOWNTIME = 10             -- Sekunden Pause zwischen zwei Kämpfen beim Leveln (Regeneration außerhalb des Kampfes)
-Value.PHYSICAL = 0.8            -- Anteil körperlichen Schadens am erlittenen (wie Level.PHYSICAL)
+Value.PHYSICAL = Model.PHYSICAL -- Anteil körperlichen Schadens am erlittenen (wie Level.PHYSICAL)
 Value.ENEMY_MISS = 5            -- Grundchance eines Gegners der eigenen Stufe, zu verfehlen
 Value.HIT_SHARE = 0.05          -- Treffer eines Gegners als Anteil der eigenen Gesundheit (für Blockwert)
 Value.ARMOR_PER_AGI = 2         -- Rüstung je Beweglichkeit
 Value.OFFHAND = 0.5             -- Schildhand-Waffe: halber Schaden
 Value.DUAL_MISS = 19            -- mehr Verfehlen weißer Schläge mit zwei Waffen
 Value.WHITE_SHARE = 0.7         -- Anteil weißer Schläge am Nahkampfschaden mit zwei Waffen
-Value.CRIT_PHYS, Value.CRIT_SPELL = 2, 1.5   -- Faktor eines kritischen Treffers (ohne Talente)
-Value.CRIT_HEAL = 1.5           -- Faktor einer kritischen Heilung (ohne Talente)
+Value.CRIT_PHYS, Value.CRIT_SPELL = Model.CRIT_MULT.phys, Model.CRIT_MULT.spell   -- Faktor eines kritischen Treffers (ohne Talente)
+Value.CRIT_HEAL = Model.CRIT_MULT.heal   -- Faktor einer kritischen Heilung (ohne Talente)
 Value.ENEMY_DODGE = 5           -- Ausweichen eines Gegners der eigenen Stufe in Prozent (für Waffenkunde) …
 Value.ENEMY_PARRY = 5           -- … und Parieren von vorn (Tank) …
-Value.ENEMY_AVOID_LEVEL = 0.2   -- … je Stufe darüber mehr (0,04 % je Punkt Verteidigung, 5 Punkte je Stufe)
+Value.ENEMY_AVOID_LEVEL = WS.PER_LEVEL * WS.PER_POINT   -- … je Stufe darüber mehr (0,04 % je Punkt Verteidigung, 5 Punkte je Stufe)
 Value.EXPERTISE_PCT = 0.25      -- Rückfall: Prozent weniger Ausweichen und Parieren je Punkt Waffenkunde
 Value.RESIST_CAP = 0.75         -- höchste mittlere Minderung durch Widerstand (Blizzards Formel)
 Value.PVP_RESIST = 30           -- Widerstand eines Spielers im PvP (für Zauberdurchschlag)
-Value.PET_SHARE = { HUNTER = 0.3, WARLOCK = 0.1 }   -- Anteil des Begleiters am Schaden, wenn die Spielweise einen hat
+-- Anteil des Begleiters am Schaden, wenn ezTalents Spielweise einen Begleiter nennt, aber keinen Anteil liefert und nichts
+-- gemessen ist. Seit Paket S3 (03.12.2026) liefert ezTalents Rechenmodell den Anteil jeder Spielweise mit Begleiter, auch 0
+-- (Zerstörung: Wichtel bzw. Sukkubus geopfert; eine Prüfung verlangt den Anteil bei jeder solchen Spielweise). Über
+-- ezTalent greift dieser Rückfall darum nur noch bei älteren Daten oder Verteilungen ohne goals (Parts.PetShare).
+Value.PET_SHARE = { HUNTER = 0.3, WARLOCK = 0.1 }
 Value.PET_MAX = 0.9             -- höchstens so viel des Schadens macht der Begleiter (gemessen ist sonst alles möglich)
 Value.ABILITY_SHARE = 0.3       -- Anteil von Fähigkeiten einer Gruppe am Schaden (Krit-Talente nur für Fähigkeiten)
-Value.MISS = { phys = 5, spell = 4, spellMin = 1 }   -- Rückfall ohne ezCore.WeaponSkill (Annahme HIT_CAP)
+-- Rückfall, wenn ezCore.WeaponSkill keine Fehlchance rechnet (Annahme HIT_CAP): Blizzards Werte gegen einen Gegner gleicher
+-- Stufe aus ezCore (wie das Werkzeug, M.MECH; vorher hier eine Kopie)
+Value.MISS = { phys = WS.MISS_MELEE[0], spell = WS.MISS_SPELL[0], spellMin = 1 }
 -- Zeile „bis geübt …“ beim Waffenvergleich erst ab so vielen Prozentpunkten mehr Fehlchance (Paket 11; ein Rückstand
 -- von wenigen Punkten beim Leveln ist normal und kostet unter 0,5)
 Value.SKILL_NOTE_MIN = 1
-Value.APM = 14                  -- Rückfall für ATTACK_POWER_MAGIC_NUMBER (Angriffskraft je Schaden pro Sekunde)
-Value.MANA_PER_INT = 15         -- Rückfall für MANA_PER_INTELLECT
+Value.APM = Model.AP_PER_DPS    -- Rückfall für ATTACK_POWER_MAGIC_NUMBER (Angriffskraft je Schaden pro Sekunde)
+Value.MANA_PER_INT = Model.MANA_PER_INT   -- Rückfall für MANA_PER_INTELLECT
 Value.BV_PER_STR = 0.05         -- Rückfall für BLOCK_PER_STRENGTH (Blockwert je Stärke)
-Value.AP_PER_STR = { WARRIOR = 2, PALADIN = 2, SHAMAN = 2, DRUID = 2 }   -- Rückfall, sonst 1 (wie ezTalents Modell)
-Value.AP_PER_AGI = { ROGUE = 1, HUNTER = 1, DRUID = 1 }                  -- Rückfall, sonst 0
-Value.CRIT_PER_AGI = { ROGUE = 1 / 29, HUNTER = 1 / 53 }                 -- Rückfall, sonst 1/20
-Value.CRIT_PER_INT = { PALADIN = 1 / 54 }                                -- Rückfall, sonst 1/60
+-- Rückfälle je Klasse (wie ezTalents Modell); ohne Eintrag gilt Model.DEFAULT – gelesen über Core.Model.Rate
+Value.AP_PER_STR = Model.AP_PER_STR       -- sonst 1
+Value.AP_PER_AGI = Model.AP_PER_AGI       -- sonst 0
+Value.CRIT_PER_AGI = Model.CRIT_PER_AGI   -- sonst 1/20
+Value.CRIT_PER_INT = Model.CRIT_PER_INT   -- sonst 1/60
 Value.MANA_CLASSES = { PALADIN = true, SHAMAN = true, HUNTER = true, PRIEST = true, MAGE = true, WARLOCK = true, DRUID = true }
 
 local Level = ns.Level
@@ -162,6 +250,13 @@ local metaOf = setmetatable({}, { __mode = "k" })
 -- Zahl oder nil: zuerst auf geheim geprüft (Leitlinie 6), dann kein NaN (eine Fassung: Parts.N)
 local N = Parts.N
 local function Round(v, d) local m = 10 ^ (d or 4) return math.floor(v * m + 0.5) / m end
+
+-- Anteil der Schildhand-Waffe am Schaden: halber Schaden (Value.OFFHAND), mehr mit Talenten auf ihren Schaden (Paket 5 des
+-- Plans „Eine Zielverteilung, jede Wirkungsart“, 02.12.2026: „Beidhändigkeit“ +25 % → 0,625; ctx.offhandPct bzw.
+-- meta.offhandPct), höchstens 1. Für Angriffskraft und Schaden je Schlag (Parts.Melee) und den Paarwert (Score.lua).
+function Value.OffhandFactor(pct)
+    return math.min(1, Value.OFFHAND * (1 + math.max(0, N(pct) or 0) / 100))
+end
 
 -- Hauptzauber einer Art ("damage" | "heal"): die bis zu Value.SPELLS bekannten Zauber (höchster Rang) mit dem meisten
 -- Schaden bzw. der meisten Heilung je Sekunde → Liste { { id, sp, time, dps, school (Maske), name } }
@@ -189,13 +284,17 @@ end
 
 --[[
     Value.Partials(snap, ctx): je Schlüssel die Änderung in Prozent je +1 – die Rechnungen je Bereich in Parts.lua.
-    ctx = { level, attacker (Stufe des Gegners), class, profile, style (Spielweise laut ezTalent), armorMul (Rüstung der
+    ctx = { level, attacker (Stufe des Gegners), class, profile, style (Spielweise laut ezTalent), content (Zweck laut
+            ezTalent: Antwort „Wofür?“, sonst der Verteilung; Value.ContentOf), armorMul (Rüstung der
             Gegenstände zählt so vielfach: Bär, Talente), critPhys, critSpell, critHeal (Talent-Faktor auf den Bonus
             kritischer Treffer, 1 ohne), mul = { str, agi, sta, int, spi } (Talente, Volk und Gestalt auf Werte, ein Punkt
             vom Gegenstand zählt so vielfach), conv = { { from, to, pct } } (Umrechnungen gelernter Talente,
             Value.Learned), apPct, rapPct (Prozent auf Angriffskraft), healthPct, manaPct (Prozent auf Gesundheit bzw.
             Mana, nur wenn der Client keinen Modifikator liefert), combatRegen (Troll), petShare, petStyle, petRace,
-            formTimes (Faktor der Gestalt laut Level.FormTimes, ungemessen), manaUser, solo }
+            formTimes (Faktor der Gestalt laut Level.FormTimes, ungemessen), manaUser, solo; seit Paket 5 (02.12.2026,
+            Value.EFFECTS) blockValuePct, expertisePct, offhandPct, castRegen, damageReduction, spellDamageReduction,
+            avoidSpell (Prozent aus Talenten und Volk), armorPenPct, armorPenFlat, talentUnrated (Talente ohne Bewertung
+            mit Grund) }
     Ein Wert, dessen Formel gilt, aber gerade nichts bringt (Treffer über der Obergrenze), steht mit 0 da – er kommt dann
     nicht über die Brücke; den Grund nennt zero.
 ]]
@@ -217,7 +316,11 @@ Value.KEYS = { STAMINA = true, ARMOR = true, DODGE = true, PARRY = true, BLOCK =
     -- Paket 10: Schaden und Heilung ausgelöster Effekte, Waffenart-Talente (nur aus Score.Extras, nie auf Gegenständen)
     PROCDPS = true, PROCHPS = true, WEAPONMH = true, WEAPONOH = true, WEAPONRANGED = true,
     -- Paket 11: Waffenfertigkeit je Hand in Prozentpunkten Fehlchance (nur aus Score.Extras, nie auf Gegenständen)
-    SKILLMH = true, SKILLOH = true, SKILLRANGED = true }
+    SKILLMH = true, SKILLOH = true, SKILLRANGED = true,
+    -- Paket 5 des Plans „Eine Zielverteilung, jede Wirkungsart“ (02.12.2026): Werte aus Anlegen- und Benutzen-Zaubern
+    -- (ezCore ItemEffects.ITEM_KEYS, SCHOOL_KEYS, PERCENT_KEYS; Formeln in Parts.lua)
+    IGNOREARMOR = true, TAKENFLAT = true, SPELLTAKENFLAT = true, CASTREGEN = true, ATTACKSPEED = true, RANGEDSPEED = true,
+    SPELLHASTE = true, DAMAGEREDUCTION = true, SPELLREDUCTION = true }
 for _, list in ipairs({ Parts.SCHOOL_SPELL, Parts.SCHOOL_PEN }) do
     for key in pairs(list) do Value.KEYS[key] = true end
 end
@@ -264,8 +367,9 @@ end
 --[[
     Value.Goals(key, level, class, talent) → Prioritäten (flach), solo?, profil
       key = "TALENT" (ezTalent: talent.goals, sonst nach Rolle) oder "DEF:<Klasse>_<Rolle>"; PAWN: nil.
-      solo: ezTalent sagt es (goals.solo bzw. styleKey "solo"); ohne diese Angabe gilt unter Stufe 60 „Leveln“
-      (Entscheidung des Nutzers vom 29.11.2026).
+      solo: der Zweck laut ezTalent (talent.content: leveling, solo – Teil A4, 02.12.2026); ohne ihn wie bisher
+      goals.solo bzw. styleKey "solo"; ohne diese Angaben gilt unter Stufe 60 „Leveln“ (Entscheidung des Nutzers vom
+      29.11.2026).
 ]]
 function Value.Goals(key, level, class, talent)
     if type(key) ~= "string" or key:sub(1, 5) == "PAWN:" then return nil end
@@ -274,13 +378,17 @@ function Value.Goals(key, level, class, talent)
     local profile = Value.Profile(defKey, useTalent and talent or nil)
     if not profile then return nil end
     local solo
+    -- Zweck aus der Antwort „Wofür?“ bzw. der Verteilung (nicht der Rückfall styleKey: der folgt unten wie bisher)
+    local content = useTalent and type(talent.content) == "string" and Value.ENEMY_LEVEL[talent.content] and talent.content or nil
     if useTalent and type(talent.goals) == "table" then
         solo = talent.goals.solo == true or talent.styleKey == "solo"
         if not solo and talent.styleKey == nil and talent.goals.solo == nil then solo = (level or 60) < Level.TOP end
+        if content then solo = Value.SOLO_CONTENT[content] == true end
         local g = Flat(talent.goals)
         if next(g) then return Value.WithMana(g, class, profile), solo, profile end
     end
     if useTalent and talent.styleKey ~= nil then solo = talent.styleKey == "solo" end
+    if content then solo = Value.SOLO_CONTENT[content] == true end
     if solo == nil then solo = (level or 60) < Level.TOP end
     local row = ns.Weights.GOALS[profile]
     if not row then return nil end
@@ -524,12 +632,14 @@ function Value.Context(key, talent)
     -- Mana immer rechnen, wo die Klasse Mana hat: ob es zählt, sagen die Prioritäten (Value.WithMana)
     ctx.manaUser = Value.MANA_CLASSES[class or ""] == true
     local useTalent = type(talent) == "table" and key == "TALENT"
-    -- Gegnerstufe nach Spielweise (Value.ENEMY_LEVEL; ohne ezTalent die eigene Stufe) und Begleiter der Spielweise
+    -- Gegnerstufe nach Zweck (Value.ENEMY_LEVEL über Value.ContentOf: content, sonst styleKey; ohne ezTalent die eigene
+    -- Stufe) und Begleiter der Spielweise
     if useTalent then
         local style = type(talent.styleKey) == "string" and talent.styleKey or nil
-        ctx.style = style
-        local up = style and Value.ENEMY_LEVEL[style]
-        if level and up then ctx.attacker, ctx.enemyStyle = level + up, style end
+        local content = Value.ContentOf(talent)
+        ctx.style, ctx.content = style, content
+        local up = content and Value.ENEMY_LEVEL[content]
+        if level and up then ctx.attacker, ctx.enemyStyle = level + up, content end
         if type(talent.pet) == "string" then ctx.petStyle = talent.pet end
     end
     -- Talente laut ezTalent (computed.gear.goals): Faktoren auf kritischen Schaden und auf Werte (1,1 = +10 %)
@@ -548,13 +658,40 @@ function Value.Context(key, talent)
         local share = N(g.petShare)
         if share and share >= 0 and share < 1 then ctx.petShare = share end
     end
-    -- Prozente außer auf die fünf Werte (Gesundheit, Mana, Angriffskraft …) und auf die Werte aus Gestalt und Volk
-    local pct, extra = {}, {}
-    local function AddPct(k, v)
+    -- Prozente außer auf die fünf Werte (Gesundheit, Mana, Angriffskraft …) und auf die Werte aus Gestalt und Volk, feste
+    -- Werte; je Schlüssel die Namen der Talente bzw. Volkszauber (für „Talente und Volk nicht bewertet“, Paket 5) und ob
+    -- das Volk beiträgt (fromRace)
+    local pct, extra, flat = {}, {}, {}
+    local src, fromRace = { pct = {}, flat = {} }, { pct = {}, flat = {} }
+    local unrated = {}
+    local function Source(kind, k, names, race)
+        local list = src[kind][k] or {}
+        src[kind][k] = list
+        if race then fromRace[kind][k] = true end
+        for _, n in ipairs(type(names) == "table" and names or {}) do
+            if not Core.IsSecret(n) and type(n) == "string" then
+                local dup = false
+                for _, m in ipairs(list) do dup = dup or m == n end
+                if not dup then list[#list + 1] = n end
+            end
+        end
+    end
+    local function AddPct(k, v, names, race)
         v = N(v)
         if type(k) ~= "string" or not v then return end
         local short = Value.TEXT_SHORT[k]
-        if short then extra[short] = (extra[short] or 0) + v else pct[k] = (pct[k] or 0) + v end
+        if short then
+            extra[short] = (extra[short] or 0) + v
+        else
+            pct[k] = (pct[k] or 0) + v
+            Source("pct", k, names, race)
+        end
+    end
+    local function AddFlat(k, v, names, race)
+        v = N(v)
+        if type(k) ~= "string" or not v then return end
+        flat[k] = (flat[k] or 0) + v
+        Source("flat", k, names, race)
     end
     -- gelernte Talente (Value.Learned) gehen vor: was du hast, nicht was die nächste Verteilung hätte – für jede Wahl
     -- der Gewichtung außer Pawn (dort rechnet Value nicht)
@@ -586,10 +723,50 @@ function Value.Context(key, talent)
             if not Core.IsSecret(name) and type(name) == "string" then ctx.talents[#ctx.talents + 1] = name end
         end
         -- Paket 6: allgemeine Prozente (Gesundheit, Mana, Angriffskraft …), Prozente in der aktiven Gestalt, Krit-Schaden
-        for k, v in pairs(type(learned.pct) == "table" and learned.pct or {}) do AddPct(k, v) end
+        -- Namen je Schlüssel laut ezTalent (from.pct, from.flat; Paket 5)
+        local from = type(learned.from) == "table" and learned.from or {}
+        local fromPct = type(from.pct) == "table" and from.pct or {}
+        local fromFlat = type(from.flat) == "table" and from.flat or {}
+        for k, v in pairs(type(learned.pct) == "table" and learned.pct or {}) do AddPct(k, v, fromPct[k]) end
         for _, c in ipairs(type(learned.conditional) == "table" and learned.conditional or {}) do
-            if type(c) == "table" and c.percent and Value.Applies(c) then AddPct(c.key, c.value) end
+            if type(c) == "table" and c.percent and Value.Applies(c) then AddPct(c.key, c.value, { c.name }) end
         end
+        -- feste Werte (Paket 5; vorher nie gelesen): nur, was Value.EFFECTS mit flat rechnet oder begründet
+        for k, v in pairs(type(learned.flat) == "table" and learned.flat or {}) do AddFlat(k, v, fromFlat[k]) end
+        -- Talentteile nur für einzelne Zauber oder Schulen (learned.targeted): ezGear rechnet je Wert für alle Zauber –
+        -- „nicht bewertet“ mit Grund statt still (Paket 5). Seit Paket S5 (Fund F6) als Talent-Art „targeted“ von ezCore
+        -- (Text TALENT_KIND_targeted, wie die Arten laut Client-Tabelle unten): ein Grund, ein Text
+        local seenTarget = {}
+        for _, t in ipairs(type(learned.targeted) == "table" and learned.targeted or {}) do
+            local name = type(t) == "table" and t.name or nil
+            if not Core.IsSecret(name) and type(name) == "string" and not seenTarget[name] then
+                seenTarget[name] = true
+                unrated[#unrated + 1] = { names = { name }, reason = "KIND", kind = "targeted" }
+            end
+        end
+        -- Paket 6: Talente mit Wirkung ohne Wert laut Client-Tabelle (ezTalent learned.unrated: nur im Text, Auslöser, kein
+        -- Wert) mit ihrer Art als Grund (Text TALENT_KIND_<Art> von ezCore), und die Talente, deren Werte ezTalent laut
+        -- Client-Tabelle nimmt, weil der Text sie nicht nennt (learned.fromTable; Leitlinie 11: die Quelle steht dabei)
+        local seenKind = {}
+        for _, u in ipairs(type(learned.unrated) == "table" and learned.unrated or {}) do
+            local name = type(u) == "table" and u.name or nil
+            local kind = type(u) == "table" and u.kind or nil
+            if not Core.IsSecret(name) and type(name) == "string" and type(kind) == "string"
+                and not seenKind[name .. ":" .. kind] then
+                seenKind[name .. ":" .. kind] = true
+                unrated[#unrated + 1] = { names = { name }, reason = "KIND", kind = kind }
+            end
+        end
+        local fromTable, seenTable = {}, {}
+        for _, t in ipairs(type(learned.fromTable) == "table" and learned.fromTable or {}) do
+            local name = type(t) == "table" and t.name or nil
+            if not Core.IsSecret(name) and type(name) == "string" and not seenTable[name] then
+                seenTable[name] = true
+                fromTable[#fromTable + 1] = name
+            end
+        end
+        table.sort(fromTable)
+        ctx.fromTable = #fromTable > 0 and fromTable or nil
         -- Waffenart-Talente (Paket 10): Schaden bzw. Werte nur mit einer Waffenart; was davon mit den angelegten Waffen
         -- schon gilt (ctx.weaponPct), braucht Parts.Items für den Teilwert, der Rest zählt beim Waffenvergleich
         ctx.weaponTalents = {}
@@ -625,14 +802,38 @@ function Value.Context(key, talent)
             local name = not seen[id] and Core.SpellName and Core.SpellName(id) or nil
             if name then seen[id], names[#names + 1] = true, name end
         end
+        -- Namen der Volkszauber hinter einem Wert (RaceEffects.Totals from, Paket 5)
+        local rf = type(race.from) == "table" and race.from or {}
+        local function SpellNames(kind, key)
+            local out = {}
+            local ids = type(rf[kind]) == "table" and rf[kind][key] or nil
+            for _, id in ipairs(type(ids) == "table" and ids or {}) do
+                local name = Core.SpellName and Core.SpellName(id) or nil
+                if not Core.IsSecret(name) and type(name) == "string" then out[#out + 1] = name end
+            end
+            return out
+        end
         for k, v in pairs(type(race.percent) == "table" and race.percent or {}) do
-            if k == "combatRegen" then ctx.combatRegen = N(v) else AddPct(k, v) end
+            AddPct(k, v, SpellNames("percent", k), true)
+        end
+        -- feste Werte und Wut bzw. Energie (power je Kraft) – vorher nie gelesen (Review Paket 5)
+        for k, v in pairs(type(race.flat) == "table" and race.flat or {}) do AddFlat(k, v, SpellNames("flat", k), true) end
+        for p, v in pairs(type(race.power) == "table" and race.power or {}) do
+            AddPct("power", v, SpellNames("power", p), true)
         end
         for _, id in ipairs(type(race.spells) == "table" and race.spells or {}) do Named(id) end
+        -- Wirkungen, die sich nicht als Wert lesen lassen (Schaden gegen Wesenarten, Zauber-Modifikatoren …): außer dem
+        -- Begleiter der Orcs „nicht bewertet“ mit Grund EFFECT, je Zauber einmal
+        local seenOther = {}
         for _, x in ipairs(type(race.other) == "table" and race.other or {}) do
             if type(x) == "table" and Value.PET_RACE_SPELLS[x.spell] and N(x.value) then
                 ctx.petRace = 1 + x.value / 100
                 Named(x.spell)
+            elseif type(x) == "table" and x.spell and not seenOther[x.spell] and not Value.PET_RACE_SPELLS[x.spell] then
+                seenOther[x.spell] = true
+                local name = Core.SpellName and Core.SpellName(x.spell) or nil
+                local valid = not Core.IsSecret(name) and type(name) == "string"
+                unrated[#unrated + 1] = { names = valid and { name } or nil, reason = "EFFECT", race = true }
             end
         end
         ctx.race = #names > 0 and names or nil
@@ -641,8 +842,30 @@ function Value.Context(key, talent)
         local m = (ctx.mul[short] or 1) * (1 + v / 100)
         if m >= 0.5 and m <= 2 then ctx.mul[short] = m end
     end
-    ctx.healthPct, ctx.manaPct = pct.health, pct.mana
-    ctx.apPct, ctx.rapPct = pct.attackPower, pct.rangedAttackPower
+    -- jeder Wert nach Value.EFFECTS: Formeln in ctx-Feldern (Parts.lua), Gründe in ctx.talentUnrated – nichts still
+    -- (Paket 5); Gesundheit, Mana und Angriffskraft wie bisher als ctx.healthPct, manaPct, apPct, rapPct
+    local function Resolve(list, percent)
+        local kind0 = percent and "pct" or "flat"
+        for k, v in pairs(list) do
+            local kind, arg = Value.EffectHandling(k, percent)
+            if kind == "ctx" then
+                ctx[arg] = (N(ctx[arg]) or 0) + v
+            elseif kind == "unrated" then
+                local names = src[kind0][k]
+                unrated[#unrated + 1] = { names = names and #names > 0 and names or nil, reason = arg,
+                    race = fromRace[kind0][k] or nil }
+            end
+        end
+    end
+    Resolve(pct, true)
+    Resolve(flat, false)
+    table.sort(unrated, function(a, b)
+        local x, y = table.concat(a.names or {}, ","), table.concat(b.names or {}, ",")
+        if x ~= y then return x < y end
+        if a.reason ~= b.reason then return a.reason < b.reason end
+        return tostring(a.kind or "") < tostring(b.kind or "")
+    end)
+    ctx.talentUnrated = #unrated > 0 and unrated or nil
     return ctx
 end
 
@@ -788,8 +1011,10 @@ end
 -- (Paket 9) die Kurven der Größen und die Einheiten je Punkt (Parts.Curve, env.Per) für die genaue Wirkung. Eine
 -- Grundlage ohne Kurven (gespeichert vor Paket 9) rechnet linear wie bisher.
 -- Paket 10: Auslöser je Sekunde für Procs (env.events) und die gelernten Waffenart-Talente (ctx.weaponTalents).
+-- Paket 5 (02.12.2026): Talente ohne Bewertung (ctx.talentUnrated) für die Umschalt-Zeile, Schaden der Schildhand-Waffe
+-- (ctx.offhandPct) für den Paarwert.
 Value.BASIS_EXTRA = { "zero", "attacker", "enemyStyle", "race", "petShare", "petSource", "crit", "curves", "qper",
-    "events", "weaponTalents" }
+    "events", "weaponTalents", "talentUnrated", "offhandPct", "fromTable" }
 local function CopyExtra(from, to)
     for _, k in ipairs(Value.BASIS_EXTRA) do to[k] = from[k] end
     return to
@@ -846,9 +1071,11 @@ function Value.Refresh()
     local function Names(list) return type(list) == "table" and table.concat(list, "\n") or "" end
     if basis and basis.level == ctx.level and basis.class == ctx.class and basis.source == "live"
         and Same(basis.partials, partials) and Names(basis.talents) == Names(ctx.talents)
-        and Names(basis.race) == Names(ctx.race) and basis.attacker == ctx.attacker
+        and Names(basis.race) == Names(ctx.race) and basis.attacker == ctx.attacker and basis.enemyStyle == ctx.enemyStyle
         and SameNested(basis.curves, env.curves) and SameNested(basis.qper, env.qper)
-        and SameFlat(basis.events, env.events) and SameNested(basis.weaponTalents, ctx.weaponTalents) then
+        and SameFlat(basis.events, env.events) and SameNested(basis.weaponTalents, ctx.weaponTalents)
+        and Value.UnratedSignature(basis.talentUnrated) == Value.UnratedSignature(ctx.talentUnrated)
+        and basis.offhandPct == ctx.offhandPct and Names(basis.fromTable) == Names(ctx.fromTable) then
         return false
     end
     stamp = stamp + 1
@@ -856,7 +1083,8 @@ function Value.Refresh()
         at = ns.Call(rawget(_G, "time")) or 0, uptime = Core.Uptime and Core.Uptime() or 0, source = "live",
         talents = ctx.talents, zero = zero, attacker = ctx.attacker, enemyStyle = ctx.enemyStyle, race = ctx.race,
         petShare = env.petShare, petSource = env.petSource, curves = env.curves, qper = env.qper,
-        events = env.events, weaponTalents = ctx.weaponTalents,
+        events = env.events, weaponTalents = ctx.weaponTalents, talentUnrated = ctx.talentUnrated, offhandPct = ctx.offhandPct,
+        fromTable = ctx.fromTable,
         crit = { phys = ctx.critPhys or 1, spell = ctx.critSpell or 1, heal = ctx.critHeal or ctx.critSpell or 1 } }
     cached = {}
     Save(basis)
@@ -907,9 +1135,19 @@ function Value.WeightsFor(key, adapted)
         meta.source, meta.at, meta.uptime, meta.assumed = b.source, b.at, b.uptime, b.assumed
         meta.level, meta.talents = b.level, b.talents
         CopyExtra(b, meta)
+        meta.target = Value.TargetOf(talent)
     end
     cached[id] = weights or false
     return weights
+end
+
+-- Woher ezTalents Zielverteilung stammt, für die Umschalt-Zeile (Teil A4, 02.12.2026): { source ("preview" |
+-- "remembered" | "applied" | "advice" | "talents"), name, weightsFrom, pct } | nil
+function Value.TargetOf(talent)
+    if type(talent) ~= "table" then return nil end
+    local source = talent.targetSource or talent.reason
+    return { source = type(source) == "string" and source or nil, name = type(talent.name) == "string" and talent.name or nil,
+        weightsFrom = type(talent.weightsFrom) == "string" and talent.weightsFrom or nil, pct = N(talent.pct) }
 end
 
 -- Gewichte eines Twinks aus seiner gespeicherten Grundlage (char.own) und seinen Prioritäten → Gewichte | nil
@@ -917,7 +1155,8 @@ function Value.ForChar(own, key, class, level, talentGoals, adapted)
     own = Value.Saved(own, class, level)
     if not own then return nil end
     local talent = key == "TALENT" and type(talentGoals) == "table" and { goals = talentGoals.goals,
-        styleKey = talentGoals.styleKey, role = talentGoals.role, range = talentGoals.range } or nil
+        styleKey = talentGoals.styleKey, content = talentGoals.content, role = talentGoals.role,
+        range = talentGoals.range } or nil
     local goals, solo = Value.Goals(key, level, class, talent)
     if not goals then return nil end
     local weights, meta = Value.Combine(own.partials, own.has, goals, solo, adapted)
@@ -1051,7 +1290,11 @@ end
 
 -- Umschalt-Zeile: „Gewichtet: Gesundheit 31 %, erlittener Schaden 60 %, eigener Nahkampfschaden 9 % · Leveln: … ·
 -- Grundlage: deine Werte (gelesen vor 4 Min.) · geschätzt: …“
-function Value.SourceText(meta, extraAssumed)
+-- Dieselben Angaben als Zeilen für den ausführlichen Tooltip (Entscheidung des Nutzers vom 01.12.2026: „Viel zu viel
+-- Text und unübersichtlich“ – vorher ein einziger Absatz): Gewichtung · Grundlage und Gegner · Verteilung aus ezTalent
+-- und ihre Herkunft (meta.target, 02.12.2026) · Talente, Volk, Begleiter · Tabelle deiner Stufe · Annahmen.
+-- → { Zeile … } | nil
+function Value.SourceLines(meta, extraAssumed)
     if type(meta) ~= "table" then return nil end
     local parts = {}
     for _, c in ipairs(Value.COMPONENTS) do
@@ -1061,51 +1304,110 @@ function Value.SourceText(meta, extraAssumed)
             parts[#parts + 1] = L.TIP_OWN_GOAL:format(name, Core.Percent(math.floor(g * 100 + 0.5)))
         end
     end
-    local text = L.TIP_OWN_GOALS:format(table.concat(parts, ", "))
-    if meta.solo then text = text .. " · " .. L.TIP_OWN_SOLO end
-    if meta.source == "saved" then
-        text = text .. " · " .. L.TIP_OWN_SAVED
-    else
-        text = text .. " · " .. L.TIP_OWN_LIVE
-    end
+    local lines = {}
+    local weighted = L.TIP_OWN_GOALS:format(table.concat(parts, ", "))
+    if meta.solo then weighted = weighted .. " · " .. L.TIP_OWN_SOLO end
+    lines[#lines + 1] = weighted
+    local base = meta.source == "saved" and L.TIP_OWN_SAVED or L.TIP_OWN_LIVE
     local have, now = N(meta.level), N(Level.Player())
-    if have and now and have ~= now then text = text .. " " .. L.TIP_OWN_LEVEL:format(have) end
-    -- Gegnerstufe nach Spielweise („Gegner: Stufe 63 (Schlachtzug)“)
+    if have and now and have ~= now then base = base .. " " .. L.TIP_OWN_LEVEL:format(have) end
+    -- Gegnerstufe nach Spielweise („Gegner: Stufe 63 (Raid)“; Name des Zwecks aus ezCore, Paket S4)
     local attacker = N(meta.attacker)
     if attacker then
-        local style = L["ENEMY_" .. tostring(meta.enemyStyle or "own")] or L.ENEMY_own
-        text = text .. " · " .. L.TIP_OWN_ENEMY:format(attacker, style)
+        local style = Core.Content.Name(meta.enemyStyle) or L.ENEMY_own
+        base = base .. " · " .. L.TIP_OWN_ENEMY:format(attacker, style)
+    end
+    lines[#lines + 1] = base
+    -- Zielverteilung aus ezTalent und ihre Herkunft („deine Vorschau“, „übernommen“, „Empfehlung“; Plan.Target, Teil A4)
+    local target = type(meta.target) == "table" and meta.target or nil
+    if target and target.name then
+        local from = L["TARGET_" .. tostring(target.source)] or L.TARGET_talents
+        local line = L.TIP_OWN_TARGET:format(target.name, from)
+        if target.weightsFrom then line = line .. " · " .. L.TIP_OWN_WEIGHTS_FROM:format(target.weightsFrom) end
+        lines[#lines + 1] = line
     end
     -- Talente und Völker-Passiva, die in die Grundlage eingehen (Leitlinie 11: jede Angabe nennt ihre Quelle)
+    local who = {}
     if type(meta.talents) == "table" and #meta.talents > 0 then
-        text = text .. " · " .. L.TIP_OWN_TALENTS:format(table.concat(meta.talents, ", "))
+        who[#who + 1] = L.TIP_OWN_TALENTS:format(table.concat(meta.talents, ", "))
     end
     -- Faktoren auf den Krit-Bonus aus Talenten, nur wenn einer nicht 1 ist (kritische Heilung getrennt, Paket 8)
     local crit = type(meta.crit) == "table" and meta.crit or nil
     if crit and (crit.phys ~= 1 or crit.spell ~= 1 or crit.heal ~= 1) then
         local function D(v) return Core.Decimal(N(v) or 1, 2) end
-        text = text .. " · " .. L.TIP_OWN_CRIT:format(D(crit.phys), D(crit.spell), D(crit.heal))
+        who[#who + 1] = L.TIP_OWN_CRIT:format(D(crit.phys), D(crit.spell), D(crit.heal))
     end
     if type(meta.race) == "table" and #meta.race > 0 then
-        text = text .. " · " .. L.TIP_OWN_RACE:format(table.concat(meta.race, ", "))
+        who[#who + 1] = L.TIP_OWN_RACE:format(table.concat(meta.race, ", "))
     end
     local pet = N(meta.petShare)
     if pet and pet > 0 then
         local from = L["PET_SOURCE_" .. tostring(meta.petSource)] or L.PET_SOURCE_assumed
-        text = text .. " · " .. L.TIP_OWN_PET:format(Core.Percent(math.floor(pet * 100 + 0.5)), from)
+        who[#who + 1] = L.TIP_OWN_PET:format(Core.Percent(math.floor(pet * 100 + 0.5)), from)
     end
+    -- Paket 6: Werte laut Client-Tabelle, weil der Text eines Talents sie nicht nennt (Leitlinie 11)
+    if type(meta.fromTable) == "table" and #meta.fromTable > 0 then
+        who[#who + 1] = L.TIP_OWN_FROM_TABLE:format(table.concat(meta.fromTable, ", "))
+    end
+    if #who > 0 then lines[#lines + 1] = table.concat(who, " · ") end
+    -- Talente und Völker-Passiva, deren Wert ezGear nicht rechnet, mit Grund (Paket 5: nichts still)
+    local skipped = Value.TalentUnratedText(meta.talentUnrated)
+    if skipped then lines[#lines + 1] = L.TIP_OWN_TALENT_UNRATED:format(skipped) end
     if type(meta.bridged) == "table" and #meta.bridged > 0 then
         local names = {}
         for i, key in ipairs(meta.bridged) do names[i] = ns.Stats.Name(key) end
-        text = text .. " · " .. L.TIP_OWN_BRIDGE:format(table.concat(names, ", "))
+        lines[#lines + 1] = L.TIP_OWN_BRIDGE:format(table.concat(names, ", "))
     end
     -- Annahmen der Grundlage und – Paket 10 – des Tauschs (Gegenstandswirkungen, Score.Extras)
     local all = {}
     for name in pairs(type(meta.assumed) == "table" and meta.assumed or {}) do all[name] = true end
     for name in pairs(type(extraAssumed) == "table" and extraAssumed or {}) do all[name] = true end
     local assumed = AssumedText(all)
-    if assumed then text = text .. " · " .. L.TIP_OWN_ASSUMED:format(assumed) end
-    return text
+    if assumed then lines[#lines + 1] = L.TIP_OWN_ASSUMED:format(assumed) end
+    return lines
+end
+
+-- Talente und Volkszauber ohne Bewertung (ctx.talentUnrated) → „Geschärfte Sinne (Grund), …“ | nil; ohne Namen „ein
+-- Talent“ bzw. „ein Volkszauber“
+-- Seit Paket 6 nach Grund zusammengefasst („Rätsel, Wutanfall (Grund), …“, Reihenfolge der Liste); die Art eines Talents
+-- ohne Wert laut Client-Tabelle (reason "KIND", kind) nennt ezCores Text TALENT_KIND_<Art>.
+function Value.TalentUnratedText(list)
+    if type(list) ~= "table" or #list == 0 then return nil end
+    local order, byReason = {}, {}
+    for _, u in ipairs(list) do
+        local prefix = "UNRATED_"   -- Grund wie in Value.Unrated (L.UNRATED_RANGED, L.UNRATED_MODEL, L.UNRATED_UNKNOWN)
+        local reason = u.kind and L["TALENT_KIND_" .. tostring(u.kind)] or L[prefix .. tostring(u.reason)]
+            or L.UNRATED_UNKNOWN
+        local group = byReason[reason]
+        if not group then
+            group = { reason = reason, names = {}, seen = {} }
+            byReason[reason] = group
+            order[#order + 1] = group
+        end
+        local who = type(u.names) == "table" and #u.names > 0 and u.names or { u.race and L.RACE_SOME or L.TALENT_SOME }
+        for _, name in ipairs(who) do
+            if not group.seen[name] then group.seen[name], group.names[#group.names + 1] = true, name end
+        end
+    end
+    local parts = {}
+    for i, group in ipairs(order) do parts[i] = L.TIP_REASON:format(table.concat(group.names, ", "), group.reason) end
+    return table.concat(parts, ", ")
+end
+
+-- Kennung der Talente ohne Bewertung für den Vergleich zweier Grundlagen (Value.Refresh)
+function Value.UnratedSignature(list)
+    local out = {}
+    for _, u in ipairs(type(list) == "table" and list or {}) do
+        out[#out + 1] = table.concat(type(u.names) == "table" and u.names or {}, ",") .. ":" .. tostring(u.reason)
+            .. (u.kind and (":" .. tostring(u.kind)) or "")
+    end
+    return table.concat(out, "|")
+end
+
+-- Alles in einer Zeile (für /ezg status und die Schnittstelle; der Tooltip nimmt Value.SourceLines)
+function Value.SourceText(meta, extraAssumed)
+    local lines = Value.SourceLines(meta, extraAssumed)
+    return lines and table.concat(lines, " · ") or nil
 end
 
 --[[

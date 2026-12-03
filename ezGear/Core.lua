@@ -123,6 +123,8 @@ Core.NewModule(ADDON, ns, {
         "EquipSlots.ButtonName", "SlotText.AverageLevel", "Menu.Tip", "SlotMarks.Add", "Style.IconSize",
         -- Einstellungs-Prüfung 19.11.2026: gespeicherte Werte einmal umstellen (Core.MigrateOnce)
         "MigrateOnce",
+        -- Paket S4 (03.12.2026): Wortschatz der Zwecke (Core.Content; Value.SOLO_CONTENT, Name hinter der Gegnerstufe)
+        "Content",
         -- Profile vergessen den Charakter selbst (P.Forget bei CHAR_FORGOTTEN): ezCore Welle 23a, ohne neue Nummer
         -- nach 1.13.0 – laut docs/ezcore.md gehört es zur Fähigkeit ApplySetting
         "ApplySetting",

@@ -67,18 +67,30 @@ function Tip.SaidByKnowledge(kind, link)
     return ok and shows == true
 end
 
--- Tip.Line(link) → Text, Farbe, Stand (Score.Verdict), info oder nil (kein Ausrüstungsgegenstand, angelegt, oder
--- Blizzard bzw. das Item-Wissen sagt es schon)
-function Tip.Line(link)
+-- Kurz oder ausführlich (Entscheidung des Nutzers vom 01.12.2026; ezCore.Tooltip.Detail: Umschalt oder Schalter
+-- „Tooltip immer ausführlich“). Mit tooltip zeichnet ezCore ihn beim Drücken der Umschalt-Taste neu.
+function Tip.Detail(tooltip)
+    local T = Core.Tooltip
+    if type(T.Detail) == "function" then return T.Detail(tooltip) == true end
+    return ns.Plain(ns.Call(IsShiftKeyDown)) == true
+end
+
+-- Tip.Line(link, short) → Text, Farbe, Stand (Score.Verdict), info, Weg oder nil (kein Ausrüstungsgegenstand, angelegt,
+-- oder Blizzard bzw. das Item-Wissen sagt es schon). short = true: „+12 % für dich (Schutz)“; was noch fehlt („erst
+-- Zweihandäxte lernen (Waffenmeister)“) kommt dann als fünfter Wert für eine eigene Zeile.
+function Tip.Line(link, short)
     local info = ns.Score.Compare(link)
-    local text, _, kind = ns.Score.Describe(info)
+    local text, _, kind = ns.Score.Describe(info, nil, short)
     if not text or Tip.SaidByBlizzard(kind) then return nil end
     -- Die Stufe fehlt noch (Mindeststufe des Gegenstands, Platte ab 40): Nennt das Item-Wissen im selben Tooltip
     -- „Tragbar ab Stufe: 40 …“, bleibt der Vergleich ohne die Stufe (GEAR-01: je Fall höchstens eine Zeile zur
     -- Tragbarkeit); was beim Waffenmeister zu lernen ist, steht weiter da
-    if info and (info.usableFrom or ns.Score.LearnByLevel(info)) and Tip.SaidByKnowledge("level", link) then
-        text = ns.Score.Describe(info, true)
+    local withoutLevel = info and (info.usableFrom or ns.Score.LearnByLevel(info)) and Tip.SaidByKnowledge("level", link)
+    if withoutLevel then
+        text = ns.Score.Describe(info, true, short)
     end
+    local way = short and kind ~= "pending" and info and (info.learn or info.usableFrom)
+        and ns.Score.WayText(info, withoutLevel) or nil
     -- „−8 %“ steht immer (Einstellungs-Prüfung 19.11.2026, Nr. 42): sonst wüsste man nicht, ob das Teil schlechter
     -- ist oder gar nicht bewertet wurde
     local color = GREY
@@ -93,7 +105,7 @@ function Tip.Line(link)
     elseif kind == "worse" then
         color = RED
     end
-    return text, color, kind, info
+    return text, color, kind, info, way
 end
 
 -- Stände, deren Aussage aus der Gewichtung kommt – nur dort nennt die Umschalt-Zeile deren Quelle.
@@ -103,7 +115,7 @@ local WEIGHTED = { better = true, learn = true, level = true, worse = true, same
 -- bei einem Stand, der aus der Gewichtung kommt; sonst nil
 function Tip.SourceLine(kind)
     if not WEIGHTED[kind] then return nil end
-    if ns.Plain(ns.Call(IsShiftKeyDown)) ~= true then return nil end
+    if not Tip.Detail() then return nil end
     local _, text = ns.Weights.Source()
     return text
 end
@@ -112,7 +124,7 @@ end
 -- und nur, wenn der Vergleich einen Weg nennt: Stufe laut Client-Tabellen, Lehrer und Ort aus deinem Lehrerfenster
 -- (Entdecker-Datenbank), aus Beiträgen anderer Spieler (way.shared, seit 25.11.2026) oder nach der Classic-Regel (Waffen beim Waffenmeister, Rüstung beim Klassenlehrer); sonst nil
 function Tip.WaySourceLine(link)
-    if ns.Plain(ns.Call(IsShiftKeyDown)) ~= true then return nil end
+    if not Tip.Detail() then return nil end
     local info = ns.Score.Compare(link)
     local way = info and info.learn
     if type(way) ~= "table" then return nil end
@@ -136,6 +148,15 @@ function Tip.WeaponLine(link)
     name = tostring(name or ns.L.WEIGHTS_TALENT_NAME)
     if fit == "match" then return (shield and ns.L.TIP_SHIELD_MATCH or ns.L.TIP_WEAPON_MATCH):format(name), GREEN end
     return ns.L.TIP_WEAPON_OTHER:format(name, tostring(want)), ORANGE
+end
+
+-- Kurze Form für die Wirkungszeile ohne Umschalt, nur wenn die Waffe nicht passt: „Schutz nutzt einen Schild“ (die
+-- Quelle ezTalent nennt die Zeile mit Umschalt) → Text | nil
+function Tip.WeaponBrief(link)
+    local fit, want, name = ns.Weights.WeaponFit(link)
+    if fit ~= "other" then return nil end
+    name = ns.Weights.Short(tostring(name or ns.L.WEIGHTS_TALENT_NAME))
+    return ns.L.BRIEF_WEAPON_OTHER:format(name, tostring(want))
 end
 
 -- Wem der Gegenstand etwas bringt (Alts.lua) → Zeile oder nil, laden noch Daten?
@@ -201,7 +222,45 @@ Core.Tooltip.AddItemSection("ezGear.upgrade", 25, function(tooltip, _, data)
     -- der ersten Zeile ezCores einer Trenner (Core.Tooltip.Gap) – eine Leerzeile, nur wenn der Abschnitt schreibt
     local out = {}
     local function Add(text, rgb, wrap) out[#out + 1] = { text, rgb, wrap } end
-    if ns.Active("tooltip") then
+    -- Kurz oder ausführlich (Entscheidung des Nutzers vom 01.12.2026, „Kurz, je Modul 1 Zeile“): ohne Umschalt der
+    -- Vergleich, was noch fehlt, und eine Zeile mit den größten Wirkungen; alles Weitere meldet ezCore mit der
+    -- Hinweiszeile „Umschalt: Einzelheiten“ (Core.Tooltip.More)
+    -- ohne tooltip: nur fragen; angemeldet (Neuzeichnen beim Drücken) wird er unten, wenn er Zeilen aus der Gewichtung
+    -- oder „Für Twinks“ zeigt – sonst zeichnete jede Umschalt-Taste auch Tooltips ohne ezGear-Zeile neu
+    local detail = Tip.Detail()
+    local held = false
+    local weaponDone = false
+    if ns.Active("tooltip") and not detail then
+        local text, color, kind, info, way = Tip.Line(link, true)
+        if text then
+            Add(text, color, info and info.armorRule ~= nil)
+            if way then Add("   " .. way, color, true) end
+            local parts = {}
+            local brief = WEIGHTED[kind] and ns.Enabled("tooltipEffect") and ns.Score.EffectBrief(link, info)
+            if brief then parts[1] = brief end
+            if WEIGHTED[kind] then
+                for _, tag in ipairs(ns.Score.ExtrasBrief(info)) do parts[#parts + 1] = tag end
+            end
+            -- Waffe passt nicht zur Spielweise: gehört in dieselbe Zeile, orange
+            local weapon = Tip.WeaponBrief(link)
+            if weapon then
+                parts[#parts + 1] = Core.Style.ColorText("orange", weapon)
+                weaponDone = true
+                held = true      -- die ganze Zeile mit Quelle („… (ezTalent)“) steht mit Umschalt da
+            end
+            -- schlechter, obwohl ein gezählter Wert steigt: ohne Wirkungszeile die kurze Gegenüberstellung
+            if not brief then
+                local trade = (kind == "worse" or kind == "armor") and ns.Score.TradeText(link, info)
+                if trade then table.insert(parts, 1, trade) end
+            end
+            if #parts > 0 then Add("   " .. table.concat(parts, " · "), GREY, true) end
+            if WEIGHTED[kind] then
+                Watch(tooltip)
+                weightedShown[tooltip] = true
+                held = true      -- „Für dich“ genau, Quellen, Annahmen, „Nicht bewertet“ stehen mit Umschalt da
+            end
+        end
+    elseif ns.Active("tooltip") then
         local text, color, kind, info = Tip.Line(link)
         if text then
             -- mit dem Gegenstück bzw. der Rüstungsart wird die Zeile lang: umbrechen
@@ -234,9 +293,10 @@ Core.Tooltip.AddItemSection("ezGear.upgrade", 25, function(tooltip, _, data)
                 local source = Tip.SourceLine(kind)
                 local part = source and ns.Score.PartText(info)
                 if part then Add(part, GREY, true) end
-                -- Gewichtung, Leveln, Grundlage und Annahmen der Wirkung auf dich (Value.lua)
-                local own = source and ns.Score.EffectSourceText(info)
-                if own then Add(own, GREY, true) end
+                -- Gewichtung, Leveln, Grundlage und Annahmen der Wirkung auf dich (Value.lua), je Thema eine Zeile
+                -- (vorher ein Absatz; Spieltest 01.12.2026: „Viel zu viel Text und unübersichtlich“)
+                local own = source and ns.Score.EffectSourceLines(info)
+                for _, line in ipairs(own or {}) do Add(line, GREY, true) end
                 if source and zero then Add(zero, GREY, true) end
                 if source then Add(source, GREY, true) end
                 local way = Tip.WaySourceLine(link)
@@ -244,14 +304,21 @@ Core.Tooltip.AddItemSection("ezGear.upgrade", 25, function(tooltip, _, data)
             end
         end
     end
-    if ns.Active("tooltip") then
+    if ns.Active("tooltip") and not weaponDone then
         local weapon, rgb = Tip.WeaponLine(link)
-        if weapon then Add(weapon, rgb, true) end
+        -- „Waffe passt zu …“ ist eine Bestätigung: nur ausführlich; „… nutzt Dolche“ steht immer
+        if weapon and (detail or rgb ~= GREEN) then
+            Add(weapon, rgb, true)
+        elseif weapon then
+            held = true
+        end
+        -- die Zeile hängt an der Umschalt-Taste: anmelden, damit Loslassen wieder kürzt (Review)
+        if weapon then Tip.Detail(tooltip) end
     end
     local alts, altsPending = Tip.AltsLine(link, data)
     if alts then
         Add(alts, GREY, true)
-        if ns.Plain(ns.Call(IsShiftKeyDown)) == true then Add(ns.L.TIP_ALTS_SOURCE, GREY, true) end
+        if detail then Add(ns.L.TIP_ALTS_SOURCE, GREY, true) else held = true end
     end
     if alts or altsPending then
         Watch(tooltip)
@@ -263,6 +330,8 @@ Core.Tooltip.AddItemSection("ezGear.upgrade", 25, function(tooltip, _, data)
     if value then Add(value, { 1, 0.82, 0 }) end
     local enchant = Tip.EnchantLine(tooltip)
     if enchant then Add(enchant, RED, true) end
+    if weightedShown[tooltip] then Tip.Detail(tooltip) end
+    if held and type(Core.Tooltip.More) == "function" then Core.Tooltip.More(tooltip) end
     if #out == 0 then return end
     if Core.Tooltip.Gap then Core.Tooltip.Gap(tooltip) end
     for _, line in ipairs(out) do
@@ -294,8 +363,14 @@ function Tip.OnModifier(key)
     key = ns.Plain(key)
     if key ~= "LSHIFT" and key ~= "RSHIFT" then return false end
     if not (ns.Active("tooltip") or ns.Enabled("tooltipAlts")) then return false end
-    local main = Redraw(GameTooltip)
-    local ref = Redraw(ItemRefTooltip)
+    -- Zeichnet ezCore den Tooltip schon selbst neu (Core.Tooltip.Aware, seit dem 01.12.2026), nicht noch einmal
+    local function Mine(tooltip)
+        local aware = Core.Tooltip.Aware
+        if type(aware) == "function" and aware(tooltip) then return false end
+        return Redraw(tooltip)
+    end
+    local main = Mine(GameTooltip)
+    local ref = Mine(ItemRefTooltip)
     return main or ref
 end
 

@@ -10,23 +10,19 @@ local Core = ezCore
     Schlüssel: STAMINA STRENGTH AGILITY INTELLECT SPIRIT MP5 HP5 AP RAP SPELL HEAL HIT CRIT SPELLHIT SPELLCRIT HASTE
     EXPERTISE ARMORPEN SPELLPEN MASTERY VERSATILITY DEFENSE DODGE PARRY BLOCK BLOCKVALUE ARMOR MELEEDPS RANGEDDPS
     und die Widerstände (…RES), seit dem 30.11.2026 auch Bonusrüstung, Zauberschaden und Durchschlag je Schule,
-    Nahkampf- und Tiergestalt-Angriffskraft, körperlicher Schaden, feste Gesundheit und festes Mana (Stats.ORDER). Waffenschaden zählt getrennt als Nahkampf (MELEEDPS) oder Distanz (RANGEDDPS), wie bei
+    Nahkampf- und Tiergestalt-Angriffskraft, körperlicher Schaden, feste Gesundheit und festes Mana (Stats.ORDER, aus
+    ezCores Knowledge.StatOrder). Waffenschaden zählt getrennt als Nahkampf (MELEEDPS) oder Distanz (RANGEDDPS), wie bei
     Pawn – das entscheidet ezCore nach dem Platz.
 ]]
 
 local Stats = {}
 ns.Stats = Stats
 
--- Reihenfolge für Anzeigen (Status, Gewichtung)
-Stats.ORDER = {
-    "STRENGTH", "AGILITY", "STAMINA", "INTELLECT", "SPIRIT", "AP", "RAP", "SPELL", "HEAL", "HIT", "CRIT",
-    "SPELLHIT", "SPELLCRIT", "HASTE", "EXPERTISE", "ARMORPEN", "SPELLPEN", "MASTERY", "VERSATILITY", "MP5", "HP5",
-    "DEFENSE", "DODGE", "PARRY", "BLOCK", "BLOCKVALUE", "ARMOR", "MELEEDPS", "RANGEDDPS",
-    "FIRERES", "FROSTRES", "NATURERES", "SHADOWRES", "ARCANERES", "HOLYRES",
-    -- Werte aus Paket 4 und 8 des Plans „Wirkung auf dich vollständig“ (30.11.2026), Namen aus ezCores Item-Wissen
-    "ALLRES", "BONUSARMOR", "MELEEAP", "FERALAP", "HOLYSPELL", "FIRESPELL", "NATURESPELL", "FROSTSPELL", "SHADOWSPELL",
-    "ARCANESPELL", "PHYSDMG", "FIREPEN", "FROSTPEN", "NATUREPEN", "SHADOWPEN", "ARCANEPEN", "HEALTH", "MANA",
-}
+-- Reihenfolge für Anzeigen (Zeile „Gewichtung“ im Status, Weights.lua): eine Liste mit ezCores Item-Wissen
+-- (Knowledge.StatOrder aus KnowledgeData.STAT_ORDER; Paket S1 der SSOT/DRY-Prüfung vom 02.12.2026, Fund F3 – vorher
+-- dieselben Schlüssel hier noch einmal, anders geordnet: Stärke vorn, MP5 und HP5 nach Vielseitigkeit, ALLRES vor
+-- Bonusrüstung, MELEEAP vor FERALAP)
+Stats.ORDER = Core.Knowledge.StatOrder()
 
 local function Knowledge(link)
     local K = Core.Knowledge
@@ -70,11 +66,22 @@ end
 -- Schlüssel der Wirkungen für Chancen in Prozentpunkten → Gegenstandswert (Paket 10): eine Stelle in ezCore
 -- (Core.ItemEffects.CHANCE_KEYS, Leitlinie 2)
 Stats.CHANCE_KEYS = Core.ItemEffects and Core.ItemEffects.CHANCE_KEYS or {}
+-- Weitere Prozent-Wirkungen mit eigenem Gegenstandswert (Paket 5 des Plans „Eine Zielverteilung, jede Wirkungsart“,
+-- 02.12.2026): Mana beim Zaubern, Tempo je Bereich, weniger erlittener Schaden – ebenfalls aus ezCore
+Stats.PERCENT_KEYS = Core.ItemEffects and Core.ItemEffects.PERCENT_KEYS or {}
+
+-- Gegenstandswert einer Wirkung, die ezCore nicht als festen Wert liest (Rest von ToItemStats): Chancen
+-- (Stats.CHANCE_KEYS) und – nur in Prozent – Stats.PERCENT_KEYS; mit Schule keiner → Schlüssel | nil
+function Stats.RestKey(e)
+    if type(e) ~= "table" or e.school then return nil end
+    return Stats.CHANCE_KEYS[e.key] or (e.percent and Stats.PERCENT_KEYS[e.key]) or nil
+end
 
 --[[
     Stats.EquipEffects(link, facts?) → added, unreadable, name, covered, skills: Anlegen-Effekte, die GetItemStats nicht als Wert nennt
     (Knowledge facts.equipEffects: der Rest der Anlegen-Zauber aus den Client-Tabellen, Paket 5 des Plans „Wirkung auf dich
-    vollständig“). added = { [Schlüssel] = Prozentpunkte } für Chancen (Stats.CHANCE_KEYS) – nur, wenn das Spiel denselben
+    vollständig“). added = { [Schlüssel] = Prozentpunkte } für Chancen und Prozent-Werte (Stats.RestKey: CHANCE_KEYS,
+    seit Paket 5 vom 02.12.2026 auch PERCENT_KEYS) – nur, wenn das Spiel denselben
     Wert nicht schon nennt (sonst zählte er doppelt; Annahme EQUIP_EFFECT bis zur Probe A18); unreadable = { Wirkung … }
     (Prozente auf andere Werte, einzelne Schulen …) für „Nicht bewertet“; name = Name des Gegenstands; covered = Zahl der
     Chancen, die nicht zählen, weil das Spiel denselben Wert schon nennt (Annahme EQUIP_EFFECT: derselbe Effekt; Review
@@ -88,7 +95,7 @@ function Stats.EquipEffects(link, facts)
     if type(facts) ~= "table" or type(facts.equipEffects) ~= "table" then return added, unreadable, nil, 0, skills end
     local game = type(facts.stats) == "table" and facts.stats or {}
     for _, e in ipairs(facts.equipEffects) do
-        local key = type(e) == "table" and not e.school and Stats.CHANCE_KEYS[e.key] or nil
+        local key = Stats.RestKey(e)
         local value = key and ns.Num(e.value)
         -- „+N <Waffenart>“ (Paket 11): Score.Extras rechnet es je Hand in Fehlchance um
         local line = type(e) == "table" and e.key == "weaponSkill" and ns.Num(e.skill) or nil
@@ -120,15 +127,16 @@ function Stats.Quality(link)
     return type(facts) == "table" and ns.Num(facts.quality) or nil
 end
 
--- Anzeigename eines Werts: aus dem Item-Wissen (Blizzards Texte), sonst ezGears eigener Text.
+-- Anzeigename eines Werts: einer je Wert aus ezCore (Knowledge.StatName; Paket S5 der SSOT/DRY-Prüfung, 03.12.2026,
+-- Entscheidung des Nutzers vom 02.12.2026 „Ja, ein Name“), eigene Texte STAT_<Wert> nur für Werte, die ezGear selbst
+-- bildet (PROCDPS, WEAPON*, SKILL* …). Vorher standen ezGears Texte für 18 Werte vor ezCores Namen.
 function Stats.Name(key)
     local K = Core.Knowledge
-    local L = ns.L
-    local own = rawget(L, "STAT_" .. key) or L["STAT_" .. key]
-    if own and own ~= "STAT_" .. key then return own end
     if K and K.StatName then
         local name = K.StatName(key)
-        if name and name ~= key then return name end
+        if type(name) == "string" and name ~= key then return name end
     end
+    local own = ns.L["STAT_" .. tostring(key)]
+    if type(own) == "string" and own ~= "STAT_" .. tostring(key) then return own end
     return key
 end

@@ -22,7 +22,15 @@ local Core = ezCore
                                             um bis zu 33“, Auren 13 und 135) zählen als SPELL – Zaubermacht heilt in ezGear
                                             mit – und nur ein Überschuss der Heilung als HEAL.
       ItemEffects.EquipStats(gegenstand)  → stats, rest, Einträge | nil (die Tabelle kennt keinen Anlegen-Effekt des Teils)
+      ItemEffects.ITEM_KEYS               Wirkungs-Schlüssel fester Werte » Gegenstandswert (strength → STRENGTH …)
       ItemEffects.CHANCE_KEYS             Wirkungs-Schlüssel für Chancen in Prozentpunkten » Gegenstandswert (crit → CRIT …)
+      ItemEffects.PERCENT_KEYS            weitere Prozent-Wirkungen mit eigenem Gegenstandswert in ezGear (castRegen →
+                                            CASTREGEN, Tempo je Bereich, weniger erlittener Schaden)
+      ItemEffects.SCHOOL_KEYS             feste Wirkungen nur einer Schule » Gegenstandswert (takenFlat mit Schule 1 →
+                                            TAKENFLAT)
+                                          Diese vier Tabellen baut das Schlüsselverzeichnis (Core.EffectKeys, Kern/EffectKeys.lua;
+                                          Paket S1 der SSOT/DRY-Prüfung vom 02.12.2026) – dort steht je Schlüssel sein
+                                          Gegenstandswert mit Quelle.
       ItemEffects.Uptime(dauer, abklingzeit, kampf, pause)
                                           → Anteil der Kampfzeit (0–1), in dem ein Benutzen-Effekt wirkt (Entscheidung des
                                             Nutzers vom 30.11.2026: „Durchschnitt (Empfohlen)“): zu Kampfbeginn benutzt; ist
@@ -53,18 +61,24 @@ Core.ItemEffects = ItemEffects
 
 local Num = Core.Num
 
--- Wirkungs-Schlüssel » Gegenstandswert (ezCore.Knowledge, KnowledgeData.STAT_ORDER); nur feste Werte
-ItemEffects.ITEM_KEYS = { strength = "STRENGTH", agility = "AGILITY", stamina = "STAMINA", intellect = "INTELLECT",
-    spirit = "SPIRIT", attackPower = "AP", rangedAttackPower = "RAP", spellDamage = "SPELL", healing = "HEAL", mp5 = "MP5",
-    armor = "BONUSARMOR", spellPen = "SPELLPEN", holyRes = "HOLYRES", fireRes = "FIRERES", natureRes = "NATURERES",
-    frostRes = "FROSTRES", shadowRes = "SHADOWRES", arcaneRes = "ARCANERES", defense = "DEFENSE" }
--- Wirkungs-Schlüssel für Chancen in Prozentpunkten » Gegenstandswert (ezGear Stats.EquipEffects und Score.Extras, Paket 10
--- des Plans „Wirkung auf dich vollständig“): ToItemStats lässt sie im Rest, ezGear zählt sie als Krit, Treffer …
-ItemEffects.CHANCE_KEYS = { crit = "CRIT", hit = "HIT", spellCrit = "SPELLCRIT", spellHit = "SPELLHIT", dodge = "DODGE",
-    parry = "PARRY", block = "BLOCK" }
--- Zauberschaden einer einzelnen Schule (Schulmaske) » Gegenstandswert
-ItemEffects.SCHOOL_SPELL = { [2] = "HOLYSPELL", [4] = "FIRESPELL", [8] = "NATURESPELL", [16] = "FROSTSPELL",
-    [32] = "SHADOWSPELL", [64] = "ARCANESPELL" }
+-- Wirkungs-Schlüssel » Gegenstandswert, gebaut aus dem Schlüsselverzeichnis (Core.EffectKeys, Kern/EffectKeys.lua;
+-- Paket S1 der SSOT/DRY-Prüfung vom 02.12.2026 – vorher hier von Hand, dazu die Kurznamen in ezGear und den Werkzeugen).
+-- Quelle und Paket je Schlüssel stehen dort.
+local Keys = Core.EffectKeys
+-- nur feste Werte (Grundwerte, AP, RAP, SPELL, HEAL, MP5, HP5, BONUSARMOR, SPELLPEN, Widerstände, Verteidigung, Blockwert,
+-- ignorierte Rüstung, weniger Zauberschaden je Treffer)
+ItemEffects.ITEM_KEYS = Keys.Map("key", "item")
+-- Feste Wirkungen nur einer Schule (takenFlat mit Schule 1); Zauberschaden einer Schule steht in SCHOOL_SPELL
+ItemEffects.SCHOOL_KEYS = Keys.Map("key", "schoolItem")
+-- Chancen in Prozentpunkten (ezGear Stats.EquipEffects und Score.Extras, Paket 10 des Plans „Wirkung auf dich
+-- vollständig“): ToItemStats lässt sie im Rest, ezGear zählt sie als Krit, Treffer …
+ItemEffects.CHANCE_KEYS = Keys.Map("key", "chance")
+-- Weitere Prozent-Wirkungen mit eigenem Gegenstandswert (Mana beim Zaubern, Tempo je Bereich, weniger erlittener
+-- Schaden): ToItemStats lässt sie im Rest, ezGear zählt sie wie die Chancen – nur in Prozent und ohne Schule.
+ItemEffects.PERCENT_KEYS = Keys.Map("key", "percentItem")
+-- Zauberschaden einer einzelnen Schule (Schulmaske) » Gegenstandswert, aus den Zauberschulen (Core.Schools,
+-- Kern/Schools.lua; Paket S2 der SSOT/DRY-Prüfung vom 03.12.2026, vorher hier von Hand)
+ItemEffects.SCHOOL_SPELL = Core.Schools.Map("bit", "spellItem")
 -- Ereignisklassen der Proc-Maske (SpellAuraOptions.ProcTypeMask_0, Bits laut Blizzards Proc-Flags). Im Build: 20 eigener
 -- Nahkampf, 680 getroffen werden, 65536 eigene schädliche Zauber, 16384 hilfreiche Zauber, 2 Gegner getötet. Hilfreiche
 -- und schädliche Zauber getrennt (Review Paket 5: die Zauberrate eines Heilers löst keine schädlichen Procs aus).
@@ -110,7 +124,8 @@ function ItemEffects.ToItemStats(effects, stats, rest)
         local key
         if v and not e.percent then
             if e.school then
-                key = e.key == "spellDamage" and ItemEffects.SCHOOL_SPELL[e.school] or nil
+                key = e.key == "spellDamage" and ItemEffects.SCHOOL_SPELL[e.school]
+                    or ItemEffects.SCHOOL_KEYS[e.key] and ItemEffects.SCHOOL_KEYS[e.key][e.school] or nil
             else
                 key = ItemEffects.ITEM_KEYS[e.key]
             end
