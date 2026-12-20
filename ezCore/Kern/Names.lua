@@ -335,11 +335,14 @@ function Core.AltRecipient(key)
     return Core.MailTarget(name, realm, c.faction)
 end
 
--- Auktionshaus als Name „Realm-Fraktion“ – die eine Stelle für diesen Schlüssel (Core.Prices.Key und damit ezAuctions
--- „Zuletzt“, der Einstell-Verlauf je Haus, Core.SameHouse). Ohne Angaben der gespielte Charakter. Verbundene Realms
--- gelten wie die Preis-Bereiche (Keys.Market) als eigene Häuser; klärt eine Probe, dass sie ein Haus teilen, ändert sich
--- nur diese Zuordnung (T4-NR7).
-function Core.HouseKey(realm, faction)
+-- Steht der gespielte Charakter gerade an einem neutralen Auktionshaus (Seite „N“, Schalter an)?
+local function NeutralHouseOpen()
+    local Keys = Core.DB and Core.DB.Keys
+    return Keys ~= nil and Keys.AuctionSide ~= nil and Keys.AuctionSide() == "N"
+end
+
+-- „Realm-Fraktion“ ohne den Wechsel auf das neutrale Haus; ohne Realm bzw. Fraktion die des gespielten Charakters.
+local function FactionHouseKey(realm, faction)
     if Core.IsSecret(realm) or realm == "" then realm = nil end
     if realm == nil then
         realm = Core.realm or (GetRealmName and Core.RealmKey(GetRealmName())) or nil
@@ -351,20 +354,50 @@ function Core.HouseKey(realm, faction)
     return tostring(realm or "?") .. "-" .. tostring(faction or "?")
 end
 
--- Haus eines eigenen Charakters (Schlüssel) → „Realm-Fraktion“ oder nil, solange seine Fraktion unbekannt ist.
-function Core.CharHouseKey(key)
-    if key == nil or key == Core.charKey then return Core.HouseKey() end
+-- Auktionshaus als Name „Realm-Fraktion“ – die eine Stelle für diesen Schlüssel (Core.Prices.Key und damit ezAuctions
+-- „Zuletzt“, der Einstell-Verlauf je Haus, Core.SameHouse). Ohne Angaben der gespielte Charakter. Verbundene Realms
+-- gelten wie die Preis-Bereiche (Keys.Market) als eigene Häuser; klärt eine Probe, dass sie ein Haus teilen, ändert sich
+-- nur diese Zuordnung (T4-NR7). Ohne Angaben und bei offenem neutralem Auktionshaus (Keys.AuctionSide, P3-ezCore-23)
+-- „Realm-Neutral“ – derselbe Wechsel wie die Seite „N“ der Preis-Bereiche.
+function Core.HouseKey(realm, faction)
+    if realm == nil and faction == nil and NeutralHouseOpen() then faction = "Neutral" end
+    return FactionHouseKey(realm, faction)
+end
+
+-- Realm und Fraktion eines eigenen Charakters (Schlüssel) und ob es der gespielte ist (dann nil, nil, true: es gelten
+-- seine eigenen). Leere Angaben sind nil.
+local function CharRealmFaction(key)
+    if key == nil or key == Core.charKey then return nil, nil, true end
     local c = Core.Char and Core.Char(key)
     local realm = type(c) == "table" and c.realm or (type(key) == "string" and key:match("%-([^%-]+)$")) or nil
     local faction = type(c) == "table" and c.faction or nil
-    if type(realm) ~= "string" or realm == "" or type(faction) ~= "string" or faction == "" then return nil end
-    return Core.HouseKey(realm, faction)
+    if type(realm) ~= "string" or realm == "" then realm = nil end
+    if type(faction) ~= "string" or faction == "" then faction = nil end
+    return realm, faction, false
 end
 
--- Steht ein eigener Charakter am selben Auktionshaus wie der gespielte (Core.HouseKey)?
+-- Haus eines eigenen Charakters (Schlüssel) → „Realm-Fraktion“ oder nil, solange seine Fraktion unbekannt ist. Immer
+-- das Haus seiner Fraktion, auch für den gespielten Charakter an einem neutralen Haus: Einstellungen ohne gemerktes
+-- Haus (vor T4-NR6, History.PostHouse) zählen wie damals zum Haus der Fraktion, nicht zum gerade offenen.
+function Core.CharHouseKey(key)
+    local realm, faction, own = CharRealmFaction(key)
+    if own then return FactionHouseKey() end
+    if realm == nil or faction == nil then return nil end
+    return FactionHouseKey(realm, faction)
+end
+
+-- Steht ein eigener Charakter am selben Auktionshaus wie der gespielte (Core.HouseKey)? Am Haus der Fraktion: gleicher
+-- Realm und gleiche Fraktion. Am neutralen Haus (P3-ezCore-23) nur gleicher Realm – jeder Charakter des Realms
+-- erreicht es, gleich welcher Fraktion (auch einer, dessen Fraktion ezCore noch nicht kennt).
 function Core.SameHouse(key)
+    local here = Core.HouseKey():lower()
+    local realm, _, own = CharRealmFaction(key)
+    if NeutralHouseOpen() then
+        if own then return true end
+        return realm ~= nil and FactionHouseKey(realm, "Neutral"):lower() == here
+    end
     local house = Core.CharHouseKey(key)
-    return house ~= nil and house:lower() == Core.HouseKey():lower()
+    return house ~= nil and house:lower() == here
 end
 
 -- Realms, an die Post gehen kann: der eigene und verbundene Realms (als RealmKey-Menge).

@@ -541,7 +541,7 @@ end
     erreichbar (Leitlinie 3); „Wo am dichtesten?“ wird je Menü nur einmal gerechnet (Gather.WithDenseMemo).
 ]]
 MapButton.SECTIONS = {
-    { id = "way", title = "MSEC_WAY", icon = "own", entries = { "enter", "here", "clear", "link", "destFlight", "recent" } },
+    { id = "way", title = "MSEC_WAY", icon = "own", entries = { "enter", "here", "clear", "link", "wayTrack", "destFlight", "recent" } },
     { id = "town", title = "OPT_tree_town", icon = "town", entries = { "trainers", "vendors" } },
     { id = "journey", title = "OPT_tree_journey", icon = "journey", entries = { "flightsHere", "flightNodes", "entrances", "zones", "levelRoute" } },
     { id = "gather", title = "OPT_tree_gather", icon = "gather", entries = { "gather" } },
@@ -560,6 +560,9 @@ MapButton.ENTRIES = {
     link = { icon = "menuLink", build = function(root)
         if ns.Way.Get() then Tip(Menu.Button(root, L.MENU_LINK, ns.Way.ShareLink), L.MENU_LINK, L.MENU_LINK_TIP) end
     end },
+    -- Haken „Zielverfolgung“ (19.12.2026, Antwort des Nutzers Nr. 12): derselbe Schalter wie „Zielverfolgung
+    -- einschalten“ der Einstellungsseite (wayTrack, ab Werk aus), mit dessen Tooltip
+    wayTrack = { icon = "own", build = function(root) MapButton.Toggle(root, L.MENU_WAYTRACK, "wayTrack") end },
     -- „Flugmeister am Ziel: …“ und die gelernte Flugzeit dorthin
     destFlight = { icon = "travel", build = function(root) if ns.Way.Get() then MapButton.AddDestinationFlight(root) end end },
     recent = { icon = "wayRecent", build = function(root) MapButton.AddRecent(root) end },

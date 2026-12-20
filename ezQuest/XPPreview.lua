@@ -14,8 +14,11 @@ local Core = ezCore
                   Erfahrung (UnitLevel, UnitXP, UnitXPMax), „keine Erfahrung“ (Core.XPBlocked: Höchststufe, beim Lehrer
                   ausgeschaltet, Stufengrenze eines Probe-Kontos; Core.XPLevelCap für „nach Abgabe“). Nennt das
                   Questlog für keine Quest EP, zeigt die Leiste nichts und der Tooltip sagt warum.
-      geschätzt   Über eine Stufe hinaus rechnet Core.LevelAfterXP jede weitere Stufe mit den EP der jetzigen (der Client
-                  nennt nur UnitXPMax); der Tooltip schreibt dann „geschätzt“.
+      Tabellen    Über eine Stufe hinaus rechnet Core.LevelAfterXP jede weitere Stufe mit den EP laut Client-Tabellen
+                  (Spieltabelle xp in ezCores Client/Expected.lua, ClientData.XPToNext; der Client nennt zur Laufzeit
+                  nur UnitXPMax der jetzigen Stufe); der Tooltip nennt dann diese Quelle (seit dem 15.12.2026,
+                  P3-ezQuest-01 – vorher mit den EP der jetzigen Stufe, „geschätzt“). „geschätzt“ steht nur noch, wo die
+                  Tabelle für eine Stufe keinen Wert hat oder für die jetzige Stufe von UnitXPMax abweicht.
     Leiste (Blizzards Forever-Quelle, Gethe/wow-ui-source Zweig forever, Blizzard_StatusTrackingBar:
     Mainline/StatusTrackingBar.xml, Mainline/StatusTrackingManagerOverrides.lua, Shared/ExpBar.lua, Mainline/ExpBar.xml):
     StatusTrackingBarManager.barContainers[i].bars[StatusTrackingBarInfo.BarsEnum.Experience] – je Container eine Leiste
@@ -394,23 +397,39 @@ end
 local GoldSwatch = XP.GoldSwatch
 
 -- „nach Abgabe …“ einer Summe (Höchststufe bzw. Stufengrenze eines Probe-Kontos über Core.XPLevelCap: dort bleibt die
--- Stufe stehen, die Erfahrung wird gesammelt) → Text oder nil, geschätzt
+-- Stufe stehen, die Erfahrung wird gesammelt) → Text oder nil, geschätzt, laut Client-Tabellen (eine weitere Stufe aus der
+-- Spieltabelle xp gerechnet; P3-ezQuest-01)
 local function AfterText(gain, level, xp, max)
     local cap, trial = Core.XPLevelCap()
-    local lvl, frac, estimated, top = Core.LevelAfterXP(gain, level, xp, max, cap)
-    if not lvl then return nil, false end
-    if top then return (trial and L.XPP_AFTER_CAP or L.XPP_AFTER_MAX):format(lvl), estimated end
+    local lvl, frac, estimated, top, fromTable, why = Core.LevelAfterXP(gain, level, xp, max, cap)
+    if not lvl then return nil, false, false end
+    if top then return (trial and L.XPP_AFTER_CAP or L.XPP_AFTER_MAX):format(lvl), estimated, fromTable, why end
     local text = L.XPP_AFTER:format(lvl, Core.Percent(math.floor(frac * 100)))
     if estimated then text = text .. L.XPP_GUESS end
-    return text, estimated
+    return text, estimated, fromTable, why
 end
 
--- eine Summe: Farbprobe und Name links, Menge rechts, darunter eingerückt „nach Abgabe …“ → geschätzt
+-- eine Summe: Farbprobe und Name links, Menge rechts, darunter eingerückt „nach Abgabe …“ → geschätzt, laut
+-- Client-Tabellen, warum geschätzt ("missing" | "scaled", Core.XPAdvance)
 local function AddSum(lines, swatch, fmt, count, gain, level, xp, max)
     lines[#lines + 1] = { swatch .. " " .. fmt:format(count), "highlight", right = L.XPP_AMOUNT:format(Core.FormatNumber(gain)) }
-    local after, estimated = AfterText(gain, level, xp, max)
+    local after, estimated, fromTable, why = AfterText(gain, level, xp, max)
     if after then lines[#lines + 1] = { after, "highlight", indent = true } end
-    return estimated
+    return estimated, fromTable, why
+end
+
+-- Erklärung zu „(geschätzt)“ mit dem richtigen Grund (Befund P2-ezQuest-R1-3, Leitlinie 11): "scaled" – das Spiel nennt
+-- für die jetzige Stufe andere EP als die Tabelle, die weiteren im selben Verhältnis; sonst – kein Tabellenwert für eine
+-- Stufe – die EP der jetzigen Stufe → Text
+function XP.GuessTip(why)
+    return why == "scaled" and L.XPP_SCALED_TIP or L.XPP_GUESS_TIP
+end
+
+-- Quelle der Stufen danach (Leitlinie 11): „Erfahrung je weitere Stufe laut Client-Tabellen (wago.tools, Build …)“
+function XP.TableTip()
+    local CD = Core.ClientData
+    local source = CD and type(CD.SourceText) == "function" and CD.SourceText("expected") or nil
+    return type(source) == "string" and L.XPP_TABLE_TIP:format(source) or nil
 end
 
 -- Erholung, wie ezQuest sie auf der Leiste zeichnet (eine Rechnung über XP.Segments). Blizzard: GetRestState() → 1
@@ -497,15 +516,22 @@ function XP.Lines()
     local level = Core.PlayerLevel()
     local xp = Num(Core.Call(rawget(_G, "UnitXP"), "player"))
     local max = Num(Core.Call(rawget(_G, "UnitXPMax"), "player"))
-    local guess = false
+    local guess, tabled, why = false, false, nil
+    local function Merge(g, t, w)
+        guess, tabled = g or guess, t or tabled
+        if w == "missing" or (w and not why) then why = w end     -- „kein Tabellenwert“ geht vor
+    end
     if s.done > 0 then
-        guess = AddSum(lines, GoldSwatch(XP.ALPHA_DONE), L.XPP_DONE, s.doneCount, s.done, level, xp, max) or guess
+        Merge(AddSum(lines, GoldSwatch(XP.ALPHA_DONE), L.XPP_DONE, s.doneCount, s.done, level, xp, max))
     else
         lines[#lines + 1] = { GoldSwatch(XP.ALPHA_DONE) .. " " .. L.XPP_DONE_NONE, "highlight" }
     end
-    guess = AddSum(lines, GoldSwatch(XP.ALPHA_ALL), L.XPP_ALL, s.allCount, s.all, level, xp, max) or guess
+    Merge(AddSum(lines, GoldSwatch(XP.ALPHA_ALL), L.XPP_ALL, s.allCount, s.all, level, xp, max))
     if s.unknown > 0 then lines[#lines + 1] = { Core.Plural(s.unknown, L.XPP_UNKNOWN_ONE, L.XPP_UNKNOWN_MANY), "gray" } end
-    if guess then lines[#lines + 1] = { L.XPP_GUESS_TIP, "gray" } end
+    -- Quelle der Stufen danach (Client-Tabellen) bzw. „geschätzt“, wo die Tabelle für eine Stufe nichts nennt
+    local source = tabled and XP.TableTip() or nil
+    if source then lines[#lines + 1] = { source, "gray" } end
+    if guess then lines[#lines + 1] = { XP.GuessTip(why), "gray" } end
     for _, line in ipairs(XP.Legend()) do lines[#lines + 1] = line end
     return lines
 end
@@ -579,3 +605,43 @@ end)
 ns.OnSettingChanged(function(key)
     if key == "xpPreview" or key == "xpTickFollow" then ns.Try("XPPreview", XP.Refresh) end
 end)
+
+---------------------------------------------------------------------------
+-- Prüfschritt „erfahrungroute“ (15.12.2026, P3-ezQuest-01): Stufe nach Abgabe aller Quests (Vorschau) und am Ende der
+-- Leveling-Route mit derselben Rechnung (Core.LevelAfterXP bzw. Core.XPAdvance), Grenze und Verhältnis zur Tabelle – nur
+-- mit „/ez debug entwickler an“ (docs/ezcore.md). Ob die Spieltabelle zu UnitXPMax passt, zeigt ezCores Prüfschritt
+-- „erfahrung“; hier nur das Verhältnis, mit dem ezQuest rechnet.
+---------------------------------------------------------------------------
+
+function XP.CheckLevels(out)
+    local CD = Core.ClientData
+    local level = Core.PlayerLevel()
+    local max = Num(Core.Call(rawget(_G, "UnitXPMax"), "player"))
+    out("Stufe (UnitLevel)", level or "unbekannt")
+    out("Grenze (Core.XPLevelCap)", (Core.XPLevelCap()))
+    out("Quelle der Tabelle", CD and type(CD.SourceText) == "function" and CD.SourceText("expected") or "keine")
+    out("Verhältnis UnitXPMax zur Tabelle (Core.XPScale)", level and max and Core.XPScale(level, max) or "gleich bzw. ohne Tabelle")
+    out("Tabelle gegen UnitXPMax", "/ez debug pruefe erfahrung")
+    local blocked, why = Core.XPBlocked()
+    out("Keine Erfahrung (Core.XPBlocked)", blocked and (why or "ja") or "nein")
+    local s = Core.QuestLogXP()
+    if s and not blocked then
+        local xp = Num(Core.Call(rawget(_G, "UnitXP"), "player"))
+        local lvl, frac, estimated, top, fromTable, why = Core.LevelAfterXP(s.all, level, xp, max, (Core.XPLevelCap()))
+        out("Nach Abgabe aller Quests", lvl and (("Stufe %d, %s%s%s%s"):format(lvl,
+            Core.Percent(math.floor((frac or 0) * 100)), top and ", Grenze" or "", fromTable and ", laut Client-Tabellen" or "",
+            estimated and (why == "scaled" and ", geschätzt (im Verhältnis zu UnitXPMax)"
+                or ", geschätzt (ohne Tabellenwert)") or "")) or "unbekannt")
+    end
+    local LR = ns.LevelRoute
+    local st = LR and LR.State and LR.State()
+    out("Stufe am Ende der Leveling-Route", st and st.level or "keine Route")
+end
+
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("erfahrungroute", {
+        owner = "ezQuest", combat = true,
+        title = "Erfahrung: Stufe nach Abgabe aller Quests und am Ende der Leveling-Route",
+        run = function(out) XP.CheckLevels(out) end,
+    })
+end

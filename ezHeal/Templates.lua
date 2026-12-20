@@ -68,33 +68,47 @@ T.RESERVED = { ["left:"] = "target", ["right:"] = "menu" }
 
 -- Je Klasse: heal = Heilen, Bannen, Wiederbeleben; buffs = Buffs auf Mitspieler. Wert eines Platzes ist die Herkunft
 -- in ezCore, keine Zauber-ID (HL-03; die Rollen in ezCore heißen nach dem Zauber, nicht nach ezHeals Platz):
---   { "heal", Rolle }    Spells.HEALS[Klasse][Rolle]       (fast, big, hot, shield, group, emergency)
+--   { "heal", Rolle, … } Spells.HEALS[Klasse][Rolle]       (fast, big, hot, shield, group, emergency, instant, bounce,
+--                                                          channel; mehrere Rollen: ihre Listen nacheinander)
 --   { "dispel", Art }    Spells.DISPELS[Klasse][Art]       (magic, curse, poison, disease)
---   { "res" }            Spells.RESURRECTS[Klasse]
+--   { "res" }            Spells.RESURRECTS[Klasse]         (außerhalb des Kampfes; Spells.ResurrectSpells)
+--   { "res", "combat" }  Spells.RESURRECTS[Klasse].combat  (im Kampf; Spells.CombatResurrectSpells)
 --   { "helper", n }      Spells.HELPERS[Klasse][n]         (in Reihenfolge)
 --   "schlüssel"          Buff-Schlüssel (Spells.IsBuff)    (Buff mit Rang-Liste: Spells.BuffField(…, "spells"))
--- Der Schamane führt Kettenheilung (HEALS.SHAMAN.group) auf dem Platz hot; der Paladin bannt auf dispel mit der
--- Liste für Gift (Läutern-Ersatz in Reihenfolge wie bisher).
+-- Der Paladin bannt auf dispel mit der Liste für Gift (Läutern-Ersatz in Reihenfolge wie bisher).
+-- Talent- und Volkszauber auf freien Plätzen (Prüfung aller Module vom 05.12.2026, P3-ezHeal-02/-03 und P3-ezCore-04;
+-- Entscheidungen des Nutzers vom 14.12.2026 „Ja, beides“ und „Ja, auf freie Plätze“; IDs, Stufen und Ziele im Kopf
+-- von Spells.HEALS): Der Schamane legt Springflut auf hot, Kettenheilung zieht auf extra. Der Druide belebt auf res mit
+-- Wiederbelebung (nur außerhalb des Kampfes), Wiedergeburt liegt auf extra3 (der Platz für den Kampf), Rasche Heilung auf
+-- extra, Wildwuchs auf extra2. Der Priester legt Göttliche Anmut bzw. Notfallplan (Volkszauber, schließen sich aus) auf
+-- extra2 und Gebet der Besserung, sonst Sühne auf extra3 – mehr freie Plätze hat seine Vorlage nicht; wer beide Talente
+-- hat, bekommt Gebet der Besserung (30 Punkte Heilig, also der Schwerpunkt des Baums). Belegt wird ein Talent- oder
+-- Volkszauber erst, wenn du ihn gelernt hast (sonst „noch nicht gelernt“, die Taste bleibt frei; T.Resolve).
 -- Prüfung je Klasse für den Forever-Client (Welle 14, Wunsch des Nutzers vom 15.11.2026; Beleg je ID im Kopf von
 -- Spells.HELPERS in ezCore/Wissen/SpellData.lua und in docs/roadmap/ezHeal.md): Der Paladin verliert die Segen der
 -- Rettung, des Lichts und des Refugiums (der Forever-Client kennt sie nicht) und bekommt Segen der Opferung; der
 -- Schamane bekommt eine Vorlage „Buffs“ (Wasseratmung, Wasserwandeln), der Hexenmeister Unsichtbarkeit entdecken.
 -- Krieger, Schurke und Jäger haben keine Zauber auf Mitspieler und darum keine Vorlage (Jäger: Makro für das Tier,
--- Macros.lua).
+-- Macros.lua). Der Magier verliert Langsamer Fall (Prüfung aller Module vom 05.12.2026): Der Zauber wirkt laut den
+-- Client-Tabellen des Builds 1.60.1.71309 nur auf dich (Beleg bei Spells.HELPERS) – ein Klick auf einen Mitspieler gab
+-- ihn dem Magier selbst. Seine Vorlage „Buffs“ hat darum drei Plätze; jeder Zauber einer Vorlage wirkt laut Client auf
+-- Mitspieler (Prüfung in Tests/pruefung0512.lua).
 T.SOURCES = {
     PRIEST = {
         heal = { fast = { "heal", "fast" }, big = { "heal", "big" }, hot = { "heal", "hot" }, dispel = { "dispel", "magic" },
-            res = { "res" }, dispel2 = { "dispel", "disease" }, extra = { "heal", "shield" } },
+            res = { "res" }, dispel2 = { "dispel", "disease" }, extra = { "heal", "shield" },
+            extra2 = { "heal", "emergency" }, extra3 = { "heal", "bounce", "channel" } },
         buffs = { buff1 = "fort", buff2 = "spirit", buff3 = "shadowProt", buff4 = { "helper", 1 } },
     },
     DRUID = {
         heal = { fast = { "heal", "fast" }, big = { "heal", "big" }, hot = { "heal", "hot" }, dispel = { "dispel", "curse" },
-            res = { "res" }, dispel2 = { "dispel", "poison" } },
+            res = { "res" }, dispel2 = { "dispel", "poison" }, extra = { "heal", "instant" }, extra2 = { "heal", "group" },
+            extra3 = { "res", "combat" } },
         buffs = { buff1 = "motw", buff2 = "thorns", buff3 = { "helper", 1 } },
     },
     SHAMAN = {
-        heal = { fast = { "heal", "fast" }, big = { "heal", "big" }, hot = { "heal", "group" }, dispel = { "dispel", "poison" },
-            res = { "res" }, dispel2 = { "dispel", "disease" } },
+        heal = { fast = { "heal", "fast" }, big = { "heal", "big" }, hot = { "heal", "hot" }, dispel = { "dispel", "poison" },
+            res = { "res" }, dispel2 = { "dispel", "disease" }, extra = { "heal", "group" } },
         buffs = { buff1 = { "helper", 1 }, buff2 = { "helper", 2 } },
     },
     PALADIN = {
@@ -104,7 +118,7 @@ T.SOURCES = {
     },
     MAGE = {
         heal = { dispel = { "dispel", "curse" } },
-        buffs = { buff1 = "int", buff2 = { "helper", 1 }, buff3 = { "helper", 2 }, buff4 = { "helper", 3 } },
+        buffs = { buff1 = "int", buff2 = { "helper", 1 }, buff3 = { "helper", 2 } },
     },
     WARLOCK = {
         buffs = { buff1 = { "helper", 1 }, buff2 = { "helper", 2 } },
@@ -119,9 +133,15 @@ local function FromCore(class, source)
     if type(source) ~= "table" or type(Sp) ~= "table" then return nil end
     local kind, key, list = source[1], source[2], nil
     if kind == "heal" and type(Sp.HealSpells) == "function" then
-        list = Sp.HealSpells(class, key)
+        -- mehrere Rollen: ihre Listen nacheinander (die erste gelernte ID gilt)
+        list = {}
+        for i = 2, #source do
+            for _, id in ipairs(Sp.HealSpells(class, source[i])) do list[#list + 1] = id end
+        end
     elseif kind == "dispel" and type(Sp.DispelSpells) == "function" then
         list = Sp.DispelSpells(class, key)
+    elseif kind == "res" and key == "combat" then
+        list = type(Sp.CombatResurrectSpells) == "function" and Sp.CombatResurrectSpells(class) or nil
     elseif kind == "res" and type(Sp.ResurrectSpells) == "function" then
         list = Sp.ResurrectSpells(class)
     elseif kind == "helper" then
@@ -178,19 +198,121 @@ local function Candidates(value)
     return {}
 end
 
+-- Wirkt der Zauber laut Client nicht auf dich? SpellMisc Attributes_1 Bit 0x80000 über ezCore
+-- (ClientData.SpellCondition, Feld notSelf; Göttliche Anmut 1277370, Segen der Opferung 6940). Gefragt wird die ID und –
+-- für einen höheren Rang – ihre Grund-ID (ClientData.ClassSpell). Ohne Tabelle oder ohne Eintrag: false (Prüfung vom
+-- 15.12.2026, P4-ezHeal-03: Makro „ezH Notfall“ ohne „sonst du selbst“, Klick-Legende am eigenen Rahmen).
+function T.NotSelf(id)
+    local CD = Core.ClientData
+    id = tonumber(id)
+    if not (id and CD and type(CD.SpellCondition) == "function") then return false end
+    local cond = Core.Call(CD.SpellCondition, id)
+    if type(cond) == "table" and cond.notSelf == true then return true end
+    local entry = type(CD.ClassSpell) == "function" and Core.Call(CD.ClassSpell, id) or nil
+    local base = type(entry) == "table" and tonumber(entry.base) or nil
+    if not base or base == id then return false end
+    cond = Core.Call(CD.SpellCondition, base)
+    return type(cond) == "table" and cond.notSelf == true
+end
+
+-- Gestalten, die einen Zauber sperren (Prüfung vom 15.12.2026, P4-ezHeal-04; Entscheidung „nur Anzeige“): laut
+-- Client-Tabelle SpellShapeshift (ezCore ClientData.FormExcludes) sperrt Schattengestalt die Heilzauber des Priesters,
+-- Mondkingestalt die des Druiden. Belegt wird weiter alles; Klick-Legende und Vorschau sagen es nur.
+-- Nummer der Gestalt, in der du gerade bist (Blizzards GetShapeshiftFormID, dieselbe Nummer wie SpellShapeshiftForm.ID)
+-- → Nummer | nil (keine Gestalt, gesperrt, unbekannt)
+function T.CurrentForm()
+    local api = rawget(_G, "GetShapeshiftFormID")
+    if type(api) ~= "function" then return nil end
+    local ok, form = pcall(api)
+    if not ok or Core.IsSecret(form) then return nil end   -- zuerst IsSecret (Leitlinie 6)
+    form = tonumber(form)
+    if not form or form <= 0 then return nil end
+    return form
+end
+
+-- Name einer Gestalt in der Sprache des Clients: der Zauber, der sie anlegt (ezCores Spells.FORM_IDS, sonst die
+-- Gestaltleiste über ClientData.FormSpell) → Name | nil
+function T.FormName(form)
+    form = tonumber(form)
+    if not form then return nil end
+    local Sp, CD = Core.Spells, Core.ClientData
+    local spell
+    for id, number in pairs(Sp and type(Sp.FORM_IDS) == "table" and Sp.FORM_IDS or {}) do
+        if number == form and (not spell or id < spell) then spell = id end
+    end
+    if not spell and Sp and type(Sp.FormNames) == "function" and CD and type(CD.FormSpell) == "function" then
+        for _, entry in ipairs(Core.Call(Sp.FormNames) or {}) do
+            local info = Core.Call(CD.FormSpell, entry.spell)
+            if type(info) == "table" and info.form == form then return entry.name end
+        end
+    end
+    local name = spell and Sp and type(Sp.Name) == "function" and Sp.Name(spell) or nil
+    if Core.IsSecret(name) or type(name) ~= "string" or name == "" then return nil end
+    return name
+end
+
+-- Sperrt die Gestalt form den Zauber id? → true | false (auch ohne Tabelle)
+function T.FormBlocks(id, form)
+    local CD = Core.ClientData
+    if not (tonumber(id) and tonumber(form) and CD and type(CD.FormExcludes) == "function") then return false end
+    return Core.Call(CD.FormExcludes, tonumber(id), tonumber(form)) == true
+end
+
+-- Gestalten, die den Zauber sperren und die du kennst (Spells.FORM_IDS, gelernt laut Spells.IsKnown) → { Name … }
+-- (Zeilen-Tooltip der Vorschau: „Nicht in Schattengestalt …“); leer, wenn keine
+function T.BlockingFormNames(id)
+    local Sp, out, seen = Core.Spells, {}, {}
+    if not (tonumber(id) and Sp and type(Sp.FORM_IDS) == "table") then return out end
+    local spells = {}
+    for spell in pairs(Sp.FORM_IDS) do spells[#spells + 1] = spell end
+    table.sort(spells)
+    for _, spell in ipairs(spells) do
+        local form = Sp.FORM_IDS[spell]
+        if not seen[form] and type(Sp.IsKnown) == "function" and Core.Call(Sp.IsKnown, spell) == true
+            and T.FormBlocks(id, form) then
+            seen[form] = true
+            out[#out + 1] = T.FormName(form) or tostring(form)
+        end
+    end
+    return out
+end
+
 function T.SpellName(id)
     local name = Core.Spells and Core.Spells.Name and Core.Spells.Name(id)
     if name then return name end   -- Client, sonst ezCores Ersatzname (Spells.FALLBACK)
     return "#" .. tostring(id)
 end
 
--- Plätze einer Vorlage für eine Klasse: { [platz] = Wert } (bei "all" beide zusammen)
+-- Volkszauber (Prüfung vom 15.12.2026, P4-ezHeal-01): Göttliche Anmut lernen laut Client nur Menschen, Notfallplan nur
+-- Gnome (SkillLineAbility.RaceMasks_0; ezCore ClientData.RaceAllowsSpell). Für die eigene Klasse zählen nur Zauber, die
+-- dein Volk lernen kann: Ein Zwergenpriester sah sonst für immer „Göttliche Anmut – noch nicht gelernt“, und der Platz
+-- sperrte über T.Conflicts eine Taste, die er nie belegen kann. Bleibt kein Zauber, fehlt der Platz (keine Zeile, keine
+-- Sperre); ein Gnom unter Stufe 20 sieht „Notfallplan“. Andere Klassen (Schnittstelle) bleiben ungefiltert – ihr Volk
+-- kennt ezHeal nicht. Ohne Tabelle oder ohne bekanntes Volk gilt jeder Zauber (wie vorher).
+local function ForOwnRace(list, class)
+    local CD = Core.ClientData
+    if type(list) ~= "table" or not (CD and type(CD.RaceAllowsSpell) == "function") then return list end
+    local out, dropped = {}, false
+    for _, id in ipairs(list) do
+        if Core.Call(CD.RaceAllowsSpell, id, nil, class) ~= false then out[#out + 1] = id else dropped = true end
+    end
+    if not dropped then return list end
+    return out[1] ~= nil and out or nil
+end
+
+-- Plätze einer Vorlage für eine Klasse: { [platz] = Wert } (bei "all" beide zusammen); für die eigene Klasse ohne
+-- Zauber, die dein Volk nicht lernen kann (ForOwnRace)
 function T.Slots(kind, class)
-    local data = T.CLASSES[class or PlayerClass() or ""]
+    local own = class == nil or class == PlayerClass()
+    class = class or PlayerClass()
+    local data = T.CLASSES[class or ""]
     local out = {}
     if not data then return out end
     for _, part in ipairs(kind == "all" and { "heal", "buffs" } or { kind }) do
-        for slot, value in pairs(data[part] or {}) do out[slot] = value end
+        for slot, value in pairs(data[part] or {}) do
+            if own then value = ForOwnRace(value, class) end
+            out[slot] = value
+        end
     end
     return out
 end
@@ -291,7 +413,8 @@ local function CharStore(field, create, stale)
 end
 T.CharStore = CharStore      -- auch für die Heil-Makros (Macros.lua: db.macros[charKey])
 
--- Eigene Tasten des Charakters: db.keys[charKey][vorlage][platz] = { Maustaste, Umschalttasten }
+-- Eigene Tasten des Charakters: db.keys[charKey][vorlage][platz] = { Maustaste, Umschalttasten }; dazu der Merker
+-- moved1512 (T.MigrateMovedKeys)
 local function OwnStore(create)
     return CharStore("keys", create)
 end
@@ -317,6 +440,48 @@ function T.ForgetApplied(charKey)
     if type(db) == "table" and type(db.applied) == "table" and not OldApplied(db.applied) and charKey then
         db.applied[charKey] = nil
     end
+end
+
+-- Zauber, die in der Vorlage „Heilen“ den Platz gewechselt haben (15.12.2026, P3-ezHeal-03): Klasse → { von, nach }.
+-- Beim Schamanen kam Springflut auf hot, Kettenheilung zog nach extra.
+T.MOVED_SLOTS = { SHAMAN = { "hot", "extra" } }
+
+-- Eigene Tasten hängen am Platz (db.keys[charKey].heal[platz]), nicht am Zauber: Eine selbst gewählte Taste für
+-- Kettenheilung ginge sonst still auf Springflut über (Gegenprüfung vom 15.12.2026, Befund P2-ezHeal-R1-2). Einmal je
+-- Charakter (Merker moved1512 in db.keys[charKey], Core.MigrateOnce; ein vergessener Charakter verliert ihn mit seinen
+-- Tasten): Hat der alte Platz eine eigene Taste und der neue keine, zieht sie mit – der Zauber behält seine Taste, der
+-- neue Zauber auf dem alten Platz bekommt den Vorschlag (eine Doppelbelegung sperrt das Übernehmen wie immer,
+-- T.Conflicts). Ebenso die Merkliste (db.applied[charKey].slots), wenn dort derselbe Zauber steht (auch ohne eigene
+-- Taste), damit „Wird entfernt“ und das nächste Übernehmen seine Taste weiter als ezHeals eigene kennen. Wer danach eine
+-- eigene Taste für den alten Platz wählt, behält sie (der Merker verhindert ein zweites Umziehen). Nur Daten, darum
+-- auch im Kampf. → true (eigene Taste umgezogen) | false | nil (schon erledigt, andere Klasse, keine Datenbank)
+function T.MigrateMovedKeys(class)
+    class = class or PlayerClass()
+    local move = class and T.MOVED_SLOTS[class]
+    if not move then return nil end
+    local mine = OwnStore(true)
+    if not mine then return nil end
+    local from, to = move[1], move[2]
+    return Core.MigrateOnce(mine, "moved1512", function()
+        local part = mine[T.PartOf(from)]
+        local moved = false
+        if T.PartOf(from) == T.PartOf(to) and type(part) == "table" and type(part[from]) == "table" and part[to] == nil then
+            part[to], part[from] = part[from], nil
+            moved = true
+        end
+        local applied = AppliedStore(false)
+        local slots = applied and type(applied.slots) == "table" and applied.slots or nil
+        local old = slots and slots[from]
+        if type(old) == "table" and slots[to] == nil then
+            for _, id in ipairs(Candidates(T.Slots("heal", class)[to])) do
+                if T.SameSpell(old[3], id) then
+                    slots[to], slots[from] = old, nil
+                    break
+                end
+            end
+        end
+        return moved
+    end)
 end
 
 -- Eigene Tasten gelten nur für die eigene Klasse (die Schnittstelle kann auch nach anderen Klassen fragen).
@@ -447,6 +612,46 @@ function T.SlotLabel(slot, class)
     return Text("SLOT_" .. tostring(slot)) or L.SLOT_buff
 end
 
+-- Art eines Platzes für Vorschau und Zeilen-Tooltip („Heilen“, „Bannen“ …). Ein Bann-Platz nennt die Arten, die sein
+-- Zauber nimmt (Spieltest 06.12.2026 „ezheal/ezbuff auch für flüche und co“, Entscheidung „Bannen per Klick“ vom
+-- 14.12.2026): „Bannen: Gift, Krankheit“ – laut ezCore (Spells.DispelKindsOf, abgeglichen mit den Client-Tabellen).
+-- spellID: Grund-ID der Vorlage (row.base) oder der geschriebene Rang; ohne Arten bleibt der Text des Platzes.
+T.DISPEL_SLOTS = { dispel = true, dispel2 = true }
+
+-- Herkunft eines Platzes in ezCore für eine Klasse (Eintrag aus T.SOURCES: Tabelle oder Buff-Schlüssel) oder nil
+function T.SourceOf(slot, class)
+    local parts = T.SOURCES[class or PlayerClass() or ""]
+    if type(parts) ~= "table" then return nil end
+    local part = parts[T.PartOf(slot)]
+    return type(part) == "table" and part[slot] or nil
+end
+
+-- Text der Rolle eines Platzes („Notfall“, „Gruppenheilung“, „Wiederbeleben im Kampf“) aus SLOT_<Art>_<Rolle>, oder
+-- nil: Die Plätze extra bis extra3 tragen je Klasse Verschiedenes (P3-ezHeal-03), ihr Text allein passte nicht mehr.
+-- Bei mehreren Rollen zählt die, deren Liste spellID führt (Priester: Gebet der Besserung oder Sühne).
+local function RoleText(slot, spellID, class)
+    local source = T.SourceOf(slot, class)
+    if type(source) ~= "table" or type(source[2]) ~= "string" then return nil end
+    local role = source[2]
+    local Sp = Core.Spells
+    if source[1] == "heal" and #source > 2 and spellID and Sp and type(Sp.HealSpells) == "function" then
+        for i = 2, #source do
+            if Listed(Sp.HealSpells(class or PlayerClass(), source[i]), spellID) then role = source[i] break end
+        end
+    end
+    return Text("SLOT_" .. tostring(source[1]) .. "_" .. role)
+end
+
+function T.SlotWhat(slot, spellID, class)
+    local what = RoleText(slot, spellID, class) or Text("SLOT_" .. tostring(slot)) or L.SLOT_buff
+    local Sp = Core.Spells
+    if T.DISPEL_SLOTS[slot] and spellID and Sp and type(Sp.DispelKindsOf) == "function" then
+        local kinds = Sp.DispelKindsOf(spellID, class or PlayerClass())
+        if #kinds > 0 then return L.SLOT_DISPEL_KINDS:format(Sp.DispelKindsText(kinds)) end
+    end
+    return what
+end
+
 -- Tastentexte kommen aus ezCore (Core.ClickBindings, EC-109: eine Stelle für ezMacro und ezHeal). T.KeyText,
 -- T.ModifierText und T.ButtonText bleiben als Weiterleitung (Leitlinie 8); ezHeals eigene Fassung samt den Texten
 -- MOD_*, BUTTON_*, ACTION_*, MACRO und OTHER ist entfernt.
@@ -475,14 +680,14 @@ function T.ConflictText(conflict, class)
     return L.CONFLICT_DOUBLE:format(table.concat(names, ", "))
 end
 
--- Text einer Taste: „Umschalt + Strg + Linksklick“ (Core.ClickBindings.KeyText)
+-- Text einer Taste: „Umschalt-Strg-Linksklick“ (Core.ClickBindings.KeyText)
 function T.KeyText(button, modifiers)
     local cb = CB()
     if cb and cb.KeyText then return cb.KeyText(button, modifiers) end
     return tostring(modifiers or "") .. " " .. tostring(button)
 end
 
--- Kurzer Text der Umschalttasten für die Auswahlfelder: „Umschalt+Strg“, ohne Umschalttaste „keine“
+-- Kurzer Text der Umschalttasten für die Auswahlfelder: „Umschalt-Strg“, ohne Umschalttaste „keine“
 -- (Core.ClickBindings.ModifierText)
 function T.ModifierText(modifiers)
     local cb = CB()
@@ -552,7 +757,7 @@ function T.KeyUseText(use, name)
 end
 
 -- Vorlage für den Spieler auflösen → Zeilen in fester Reihenfolge:
---   { slot, button, modifiers, key, own, conflict, spellID, name, rank,
+--   { slot, button, modifiers, key, own, conflict, spellID, base (Grund-ID aus der Vorlage), name, rank,
 --     state = "ok" | "unknown" | Grund aus CB.Spell, entry, replaces }
 -- Tasten: eigene Wahl des Charakters, sonst der Vorschlag (T.Key); conflict = Grund einer Doppelbelegung (Text).
 -- current: aktuelle Belegung (CB.List()) für „ersetzt“; ohne Angabe wird sie gelesen.
@@ -567,14 +772,16 @@ function T.Resolve(kind, class, current)
         if value ~= nil then
             local button, modifiers, own = T.Key(slot, class)
             local candidates = Candidates(value)
-            local chosen, rank
+            local chosen, rank, base
             for _, id in ipairs(candidates) do
                 local maxID, maxRank = Core.Spells.Highest(id)
-                if maxID then chosen, rank = maxID, maxRank break end
+                if maxID then chosen, rank, base = maxID, maxRank, id break end
             end
+            -- base: Grund-ID aus der Vorlage (für die Bann-Arten des Platzes, T.SlotWhat)
             local row = { slot = slot, button = button, modifiers = modifiers, key = T.KeyText(button, modifiers),
                 own = own, conflict = T.ConflictText(conflicts[slot], class),
-                spellID = chosen or candidates[1], rank = rank, buff = type(value) == "string" and value or nil }
+                spellID = chosen or candidates[1], base = base or candidates[1], rank = rank,
+                buff = type(value) == "string" and value or nil }
             row.name = row.spellID and T.SpellName(row.spellID) or "?"
             if not chosen then
                 row.state = "unknown"
@@ -640,6 +847,25 @@ function T.Removals(rows, current)
             end
         end
     end
+    -- Ein Zauber, der den Platz gewechselt hat (15.12.2026, P3-ezHeal-03: Kettenheilung zieht beim Schamanen von hot
+    -- auf extra, weil Springflut auf hot kommt): Belegt sein alter Platz jetzt nichts (Talent noch nicht gelernt), legt
+    -- die Vorlage aber denselben Zauber über einen anderen Platz auf eine neue Taste, ist die alte Taste ebenso eine
+    -- eigene alte Taste – sonst läge er doppelt. Gilt nur, solange dort noch derselbe Zauber liegt.
+    for _, row in ipairs(rows or {}) do
+        local old = slots[row.slot]
+        if not row.entry and type(old) == "table" then
+            local entry = cb.Find(current, old[1], old[2])
+            local moved = false
+            for _, other in ipairs(rows or {}) do
+                if other.entry and T.SameSpell(other.entry.id, old[3]) then moved = true break end
+            end
+            if moved and entry and entry.kind == "spell" and T.SameSpell(entry.id, old[3])
+                and not used[UsedKey(entry.button, entry.modifiers)] then
+                out[#out + 1] = { slot = row.slot, button = old[1], modifiers = old[2], spellID = entry.id,
+                    key = T.KeyText(old[1], old[2]), name = T.SpellName(entry.id) }
+            end
+        end
+    end
     return out
 end
 
@@ -652,7 +878,7 @@ function T.Entries(kind, class)
     return list
 end
 
--- Vorschau als Zeilen: „Umschalt + Linksklick → Blitzheilung (Rang 7) – schnelle Heilung“
+-- Vorschau als Zeilen: „Umschalt-Linksklick → Blitzheilung (Rang 7) – schnelle Heilung“
 -- → zeilen, rows (T.Resolve), removals (T.Removals: eigene alte Tasten, die entfernt werden)
 function T.PreviewLines(kind, class)
     class = class or PlayerClass()
@@ -673,7 +899,7 @@ function T.PreviewLines(kind, class)
     for _, row in ipairs(rows) do
         local spell = row.name
         if row.rank and row.rank > 0 then spell = spell .. " (" .. L.RANK:format(row.rank) .. ")" end
-        local what = Text("SLOT_" .. row.slot) or L.SLOT_buff
+        local what = T.SlotWhat(row.slot, row.base or row.spellID, class)
         local line = row.key .. " " .. Core.ARROW .. " " .. spell .. " – " .. what
         if row.own then line = line .. " (" .. L.OWN_KEY .. ")" end
         if row.conflict then line = line .. " [" .. row.conflict .. "]" end

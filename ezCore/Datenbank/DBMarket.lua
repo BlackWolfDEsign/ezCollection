@@ -376,6 +376,79 @@ function Market.Stats()
     return out
 end
 
+-- Warnschwelle der Preise (Prüfung vom 15.12.2026, P4-ezMarket-01; Entscheidung des Nutzers vom 15.12.2026 „Alle nach
+-- Empfehlung“: gleiche Schwelle und gleicher Ablauf wie beim Weltwissen). Ein zu großer Träger meldet beim nächsten
+-- Laden SAVED_VARIABLES_TOO_LARGE; dann gibt es nur den Arbeitsspeicher, und im Spiel lässt sich die Datei nicht mehr
+-- kürzen – deshalb vorher einmal je Sitzung DB_LIMIT (Träger, geschätzte Byte) mit dem Angebot zum Aufräumen.
+-- Schätzung ohne Core.Serialize (das bräuchte den ganzen Text im Speicher): je Satz ROW_BYTES, je Tagespunkt (auch einer
+-- Abwandlung) POINT_BYTES, je Abwandlung VAR_BYTES, je Eintrag im Protokoll LOG_BYTES. Geeicht an der Messung vom
+-- 22.11.2026 (Abschnitt „Preis-Schicht“ in docs/roadmap/ezCore.md): 965 Zeichen je Satz mit 14 Tagespunkten
+-- (125 + 14 × 60), ein beobachteter mit 30 Punkten etwa doppelt so viel. Genau misst der Prüfschritt „preisgroesse“.
+Market.ROW_BYTES, Market.POINT_BYTES, Market.VAR_BYTES, Market.LOG_BYTES = 125, 60, 80, 60
+
+local function Points(d)
+    return type(d) == "table" and math.floor(#d / Market.NCOL) or 0
+end
+
+-- → geschätzte Byte der Ablage r (ohne r: die aktuelle), Zahl der Sätze
+function Market.EstimatedBytes(r)
+    if r == nil then r = Market.Root() end
+    local bytes, items = 0, 0
+    for _, area in pairs(type(r) == "table" and type(r.area) == "table" and r.area or {}) do
+        if type(area) == "table" then
+            for _, e in pairs(type(area.items) == "table" and area.items or {}) do
+                items = items + 1
+                bytes = bytes + Market.ROW_BYTES
+                if type(e) == "table" then
+                    bytes = bytes + Points(e.days) * Market.POINT_BYTES
+                    for _, v in pairs(type(e.var) == "table" and e.var or {}) do
+                        bytes = bytes + Market.VAR_BYTES + Points(type(v) == "table" and v.d) * Market.POINT_BYTES
+                    end
+                end
+            end
+            bytes = bytes + (type(area.log) == "table" and #area.log or 0) * Market.LOG_BYTES
+        end
+    end
+    return bytes, items
+end
+
+-- Datei, in der die Preise gerade liegen: der Träger oder im Rückfall ezCore (nil im Arbeitsspeicher)
+local function FileOf(where)
+    if where == "carrier" then return DB.CARRIERS.market end
+    if where == "core" then return "ezCore" end
+    return nil
+end
+
+local limitWarned = false
+local CheckNow
+-- Einmal je Sitzung: über LIMITS.PRICE_WARN_BYTES DB_LIMIT(Datei, Byte); nie im Kampf (Core.AfterCombat: einmal
+-- danach), nicht im Arbeitsspeicher und nicht bei einer Ablage, die nur gelesen wird. Erfasst wird weiter.
+-- → true, wenn gemeldet
+function Market.CheckLimit()
+    if limitWarned then return false end
+    local result = false
+    Core.AfterCombat(function() result = CheckNow() end, "DB.Market.CheckLimit")
+    return result
+end
+
+CheckNow = function()
+    if limitWarned then return false end
+    local r, where = Market.Root()
+    local file = FileOf(where)
+    if not file or Market.Readonly(r) then return false end
+    local bytes = Market.EstimatedBytes(r)
+    if bytes < LIMITS.PRICE_WARN_BYTES then return false end
+    limitWarned = true
+    Core.Fire("DB_LIMIT", file, bytes)
+    return true
+end
+
+-- → Byte der Schätzung, Schwelle, schon gemeldet?, Datei (für /ez status und den Prüfschritt)
+function Market.LimitState()
+    local r, where = Market.Root()
+    return (Market.EstimatedBytes(r)), LIMITS.PRICE_WARN_BYTES, limitWarned, FileOf(where)
+end
+
 ns.On("ADDON_LOADED", function(_, name)
     if name == DB.CARRIERS.market then lastRoot = nil end
 end)

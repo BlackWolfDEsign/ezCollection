@@ -500,9 +500,14 @@ local function KindIcon(kind)
     return icon or Gather.KIND_ICON[kind] or Gather.KIND_ICON.chest
 end
 
+-- Gebiet eines Angelplatzes: node.id ist meist der Notschlüssel der Unterzone („~deDE~area~Goldküste“, ezCores
+-- Keys.Area), seltener eine Gebiets-ID. Spielbefund vom 03.12.2026 (/ez fehler vom 30.11.2026: „bad argument #1 to '?'
+-- (outside of expected range …) – Usage: local name = C_Map.GetAreaInfo(areaID)“): vorher ging der Notschlüssel
+-- ungeprüft an den Client, der Tooltip nannte nie das Gebiet. ezCores Keys.AreaText liest beide Formen und gibt nur
+-- gültige Gebiets-IDs an den Client.
 local function FishAreaName(area)
-    local api = rawget(_G, "C_Map")
-    local name = api and Core.Plain(Core.Call(api.GetAreaInfo, area))
+    local Keys = Core.DB and Core.DB.Keys
+    local name = Keys and type(Keys.AreaText) == "function" and Keys.AreaText(area) or nil
     if type(name) == "string" and name ~= "" then return name end
     return nil
 end
@@ -578,19 +583,11 @@ local function Recent(mapID)
 end
 Gather.Recent = Recent
 
-local function Yards(mapID)
-    local D = Core.Discovery
-    if D and type(D.MapYards) == "function" then return D.MapYards(mapID) end
-    return nil
-end
+-- Kartengröße und Abstände: Weiterleitungen auf ezMaps eine Stelle (ns.MapYards, ns.MapNear in Core.lua; P4-ezMap-06)
+local function Yards(mapID) return ns.MapYards(mapID) end
 
--- Liegen zwei Stellen auf der Karte mapID im Umkreis yards? Ohne Kartengröße: 1 % der Karte (wie ezCore).
-local function Close(mapID, ax, ay, bx, by, yards)
-    if not (ax and ay and bx and by) then return false end
-    local w, h = Yards(mapID)
-    if w and h then return math.sqrt(((ax - bx) * w) ^ 2 + ((ay - by) * h) ^ 2) <= yards end
-    return math.abs(ax - bx) < 0.01 and math.abs(ay - by) < 0.01
-end
+-- Liegen zwei Stellen auf der Karte mapID im Umkreis yards? Ohne Kartengröße: 1 % der Karte (ns.MAP_NEAR, wie ezCore).
+local function Close(mapID, ax, ay, bx, by, yards) return ns.MapNear(mapID, ax, ay, bx, by, yards) end
 Gather.Close = Close        -- auch für QuestieSpawns.lua (Punkte laut Questie neben eigenen Funden, Paket „Fundorte“)
 
 -- Fundorte aus Beiträgen anderer Spieler (ezData, 22.11.2026): Haken gatherShip, nur solange ezData geladen ist
@@ -610,10 +607,10 @@ function Gather.ShipWanted() return ns.Enabled("gatherShip") and Gather.ShipRead
 function Gather.WithShip(own, mapID, kind)
     local G = GatherAPI()
     if not (G and type(G.ShipNodes) == "function") then return own end
-    -- eigene Stellen je Vorkommen in Zellen von SHIP_TWIN_YARDS (ohne Kartengröße 1 % der Karte, wie Close); x, y
+    -- eigene Stellen je Vorkommen in Zellen von SHIP_TWIN_YARDS (ohne Kartengröße ns.MAP_NEAR, wie Close); x, y
     -- liegen bei beiden schon auf mapID – geprüft werden nur die 3×3 Nachbarzellen
     local w, h = Yards(mapID)
-    local cx, cy = 0.01, 0.01
+    local cx, cy = ns.MAP_NEAR, ns.MAP_NEAR
     if w and h and w > 0 and h > 0 then cx, cy = Gather.SHIP_TWIN_YARDS / w, Gather.SHIP_TWIN_YARDS / h end
     local out, cells = {}, {}
     local function Key(id, i, j) return tostring(id) .. "|" .. i .. "|" .. j end
@@ -633,13 +630,7 @@ function Gather.WithShip(own, mapID, kind)
         for di = -1, 1 do
             for dj = -1, 1 do
                 for _, mine in ipairs(cells[Key(node.id, i + di, j + dj)] or {}) do
-                    local near
-                    if w and h and w > 0 and h > 0 then
-                        near = math.sqrt(((x - mine.x) * w) ^ 2 + ((y - mine.y) * h) ^ 2) <= Gather.SHIP_TWIN_YARDS
-                    else
-                        near = math.abs(x - mine.x) < 0.01 and math.abs(y - mine.y) < 0.01
-                    end
-                    if near then return true end
+                    if Close(mapID, x, y, ns.Num(mine.x), ns.Num(mine.y), Gather.SHIP_TWIN_YARDS) then return true end
                 end
             end
         end
@@ -961,18 +952,13 @@ function Gather.NextOf(node, mapID)
     local where, x, y = Core.PlayerPosition(mapID)
     if where == mapID then px, py = x, y end
     local fromX, fromY = px or node.x, py or node.y
-    local w, h = Yards(mapID)
     local recent = Recent(mapID)
     local best, bestD, spare, spareD
     for _, other in ipairs(G.Nodes(mapID, { kind = node.kind, explorer = true })) do
         if other.id == node.id and not (other.x == node.x and other.y == node.y) then
-            local d
-            if w and h then
-                d = math.sqrt(((other.x - fromX) * w) ^ 2 + ((other.y - fromY) * h) ^ 2)
-            else
-                d = math.sqrt((other.x - fromX) ^ 2 + (other.y - fromY) ^ 2) * 1000
-            end
-            local here = px and w and d <= Gather.NEAR_YARDS
+            -- Abstand in Yards, ohne Kartengröße in Kartenanteilen – verglichen wird nur auf derselben Karte (P4-ezMap-06)
+            local d = ns.MapDistance(mapID, other.x, other.y, fromX, fromY) or math.huge
+            local here = px and Close(mapID, other.x, other.y, fromX, fromY, Gather.NEAR_YARDS)
             if not here then
                 if Gather.DimAge(other, recent, mapID) then
                     if not spareD or d < spareD then spare, spareD = other, d end
@@ -1237,7 +1223,9 @@ function Gather.Dense(mapID)
     for _, kind in ipairs(Gather.KINDS) do
         if kind ~= "chest" or ChestsWanted() then
             local seen, items = {}, {}
-            for _, e in ipairs(G.Items(kind) or {}) do
+            -- Kisten auf Wunsch auch ohne „Entdecker-Wissen“ (ezMaps Haken; P4-ezMap-08: vorher filterte ezCore sie
+            -- allein nach Entdecker-Wissen, die Art blieb trotz Haken leer)
+            for _, e in ipairs(G.Items(kind, kind == "chest" and { explorer = true } or nil) or {}) do
                 local main = ns.Num(type(e) == "table" and e.item or nil)
                 if main and not seen[main] and not AllHidden(kind, main) then
                     seen[main] = true
@@ -1316,7 +1304,8 @@ function Gather.AddDenseMenu(root, mapID)
 end
 
 -- Zeilen „Fortschritt: Kräuter: 37 Fundorte, zuletzt neu vor 3 Tagen“ der gezeigten Zone (Auskunft aus ezCore,
--- Core.Gathering.ProgressLines je Speicherkarte) → { Text … }; auf Welt- und Kontinentkarten keine
+-- Core.Gathering.ProgressLines je Speicherkarte) → { Text … }; auf Welt- und Kontinentkarten keine. Kisten nur auf
+-- Wunsch (ezMaps Haken „Kisten“ oder „Entdecker-Wissen“, Gather.ChestsWanted; P4-ezMap-07 – vorher immer)
 function Gather.ProgressLines(mapID)
     local G = GatherAPI()
     mapID = ns.Num(mapID)
@@ -1324,7 +1313,7 @@ function Gather.ProgressLines(mapID)
     local Keys = Core.DB and Core.DB.Keys
     local store = Keys and Keys.MapOf and Keys.MapOf(mapID) or mapID
     local out = {}
-    for _, line in ipairs(G.ProgressLines(store) or {}) do
+    for _, line in ipairs(G.ProgressLines(store, { explorer = ChestsWanted() }) or {}) do
         if type(line) == "string" then out[#out + 1] = L.GMAP_PROGRESS:format((line:gsub("^%s+", ""))) end
     end
     return out
@@ -1367,10 +1356,15 @@ function Gather.BuildSection(root, mapID)
             ns.Icons.Apply(AddKind(root, kind, mapID), Tree.Icon(Gather.KEY[kind]))
         end
     end
-    -- die Untergruppen der Gruppe „Sammeln“ wie im Baum: „Auf der Minikarte“ (SAM-11), „Nach Farbe“ (Teilwelle 15b),
-    -- „Route“ (Route.lua) – vor dem 18.11.2026 stand hier nur „Nach Farbe“, die übrigen kamen über den Baum
+    -- die übrigen Kinder der Gruppe „Sammeln“ in der Reihenfolge des Baums: Blätter, die keine Sammel-Art sind („Aus
+    -- Beiträgen anderer Spieler“, gatherShip, solange ezData geladen ist – P4-ezMap-02: vorher fehlte der Haken hier,
+    -- Kopf und „Alle“ zählten ihn aber mit), und die Untergruppen „Auf der Minikarte“ (SAM-11), „Nach Farbe“
+    -- (Teilwelle 15b), „Route“ (Route.lua) – vor dem 18.11.2026 stand hier nur „Nach Farbe“
+    local kindKey = {}
+    for _, key in pairs(Gather.KEY) do kindKey[key] = true end
     for _, child in ipairs(ns.Tree.Children("gather")) do
-        if child.id then Tree.AddMenu(root, child.id, mapID) end
+        local id = child.id or child.key
+        if id and not kindKey[id] then Tree.AddMenu(root, id, mapID) end
     end
     Gather.SectionFoot(root, mapID)
     if ns.Route then ns.Route.AddMenu(root, mapID) end     -- „Route durch diese Zone“ (SAM-21)
@@ -1697,12 +1691,12 @@ end
 local function Nearest(filter, mapID)
     local list = Gather.Find(mapID, filter)
     local where, x, y = Core.PlayerPosition(mapID)
-    local w, h = Yards(mapID)
     local best, bestD
-    if where == mapID and x and y and w and h then
+    -- vom Spieler aus nur mit Kartengröße (Abstand über ns.MapDistance, P4-ezMap-06)
+    if where == mapID and x and y and Yards(mapID) then
         for _, node in ipairs(list) do
-            local d = ((node.x - x) * w) ^ 2 + ((node.y - y) * h) ^ 2
-            if not bestD or d < bestD then best, bestD = node, d end
+            local d = ns.MapDistance(mapID, node.x, node.y, x, y)
+            if d and (not bestD or d < bestD) then best, bestD = node, d end
         end
         if best then return best, #list end
     end

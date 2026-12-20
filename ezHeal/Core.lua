@@ -13,6 +13,8 @@ local Core = ezCore
       Legend.lua     Klick-Legende im Tooltip von Blizzards Gruppen- und Raidrahmen (ezCore.Tooltip.AddUnitSection)
       HoTs.lua       eigene HoTs als abschaltbare Symbolreihe an Blizzards Rahmen (ezCore.GroupFrames, ezCore.AuraRow)
       Blizzard.lua   Knopf „Vorlagen“ an Blizzards Fenster „Klick-Zauber“
+      Mouseover.lua  je Zeile in Blizzards Fenster „Klick-Zauber“ ein Haken „Mouseover“: dieselbe Taste wirkt auch über
+                     einer Figur in der Welt (Übersteuerung auf ezCores sicheren Knopf, nur mit Figur unter der Maus)
       Preview.lua    Vorschau mit Tastenwahl je Platz in Blizzards Fenster „Klick-Zauber“ (über der Liste)
       Entries.lua    weitere Einstiege zu Blizzards Fenster: Schlachtzug-Liste, Gruppenverwaltung, Zauberbuch, Makros
       Tour.lua       Rundgang mit Erklärblasen beim ersten Öffnen von Blizzards Fenster „Klick-Zauber“
@@ -25,7 +27,16 @@ local Core = ezCore
 
 ns.DEFAULTS = {
     template = "heal",      -- gewählte Vorlage: "heal" | "buffs" | "all"
-    hots = true,            -- eigene HoTs als Symbolreihe an Blizzards Gruppen- und Raidrahmen
+    -- eigene HoTs als Symbolreihe an Blizzards Gruppen- und Raidrahmen; ab Werk aus, weil Blizzards Raidrahmen deine
+    -- Buffs schon selbst zeigen (P3-ezHeal-06, Entscheidung des Nutzers vom 14.12.2026 „Abschaltbar, ab Werk aus“;
+    -- vorher an). ezCore schreibt die Standardwerte mit in den Speicher, ein „an“ aus der Zeit davor ist von einem selbst
+    -- gesetzten nicht zu unterscheiden – darum stellt ezHeal ein gespeichertes „an“ nach dem Update einmal aus und sagt es
+    -- im Chat (ns.MigrateHotsOff, Entscheidung des Nutzers vom 15.12.2026 „Einmal ausschalten (Empfohlen)“); danach
+    -- bleibt jede Wahl
+    hots = false,
+    -- gezählte HoTs am Rahmen (Counted.lua, Vorschlag V-4 vom 20.12.2026): eigene Würfe über ezHeals Klicks zählen mit
+    -- der Dauer laut Client, auch im Kampf bei gesperrten Auren. Ab Werk aus (Grauzone: gezählt statt gelesen)
+    hotsCounted = false,
     clickLegend = true,     -- Klick-Legende im Tooltip von Blizzards Gruppen- und Raidrahmen (Legend.lua, HL-01)
     -- weitere Einstiege zu Blizzards Fenster „Klick-Zauber“ (Entries.lua, HL-07), je abschaltbar
     entryRaid = true,       -- Seitenreiter an der Schlachtzug-Liste (Kontakte)
@@ -40,12 +51,25 @@ ns.DEFAULTS = {
     -- Der Rechtsklick ohne Umschalttaste bleibt Blizzards „Menü“ (MenuClick.lua; Nutzer am 25.11.2026: „Einfaches
     -- Rechtsklick muss im ezheal verboten sein, dann entsteht das Problem nicht“)
     keepMenu = true,
+    -- Haken „Mouseover“ an jeder Zeile von Blizzards Fenster „Klick-Zauber“ (Mouseover.lua; Wunsch des Nutzers vom
+    -- 05.12.2026). An zeigt nur die Haken – eine Taste in der Welt entsteht erst, wenn der Spieler einen setzt.
+    mouseoverRows = true,
+    -- Bann-Zeichen „das kannst du bannen“ in der Reihe am Rahmen (Dispel.lua; Entscheidung des Nutzers vom 14.12.2026
+    -- „Anzeige am Rahmen“): dispelFrames ist seit dem 15.12.2026 ein gemeinsamer Schalter mit ezCombats Bann-Hinweis
+    -- (ns.SHARED unten, ezCore Gruppe dispel, ab Werk an). An wirkt nur mit gelerntem Bann-Zauber.
 }
 
 -- Neu seit v1.0.0-beta3 und ab Werk an; Einträge bleiben stehen (ezCore, Werkzeuge/ConsentNews.lua: Intro.NewsOnRows;
 -- Nutzer am 24.11.2026): Die Blase „Neu seit dem Update“ nennt sie einmal mit gesetztem Häkchen. tools/Tests/agree_test.lua
 -- ist rot, wenn ein neuer Schalter mit true hier fehlt.
-ns.NEWS = { "noAutoSelfCast", "keepMenu" }
+ns.NEWS = { "noAutoSelfCast", "keepMenu", "mouseoverRows" }
+
+-- „Allem zustimmen“ (ezCore, Werkzeuge/FirstStart.lua: Intro.Registered): jeder Schalter oben, der ab Werk aus ist.
+-- "choice": Geschmack – die HoT-Reihe zeigt, was Blizzards Raidrahmen schon zeigen, an einem festen eigenen Platz
+-- (P3-ezHeal-06); „Allem zustimmen“ lässt sie aus. tools/Tests/agree_test.lua prüft die Einordnung.
+ns.AGREE = { hots = "choice",
+    -- gezählt statt gelesen (Grauzone, V-4): bleibt auch mit „Allem zustimmen“ aus
+    hotsCounted = "risk" }
 
 -- Befehle zusätzlich zu den Standardwörtern des Gerüsts (Optionen, Status, Hilfe)
 local COMMANDS = {
@@ -97,6 +121,8 @@ Core.NewModule(ADDON, ns, { title = "ezHeal", db = "ezHealDB", login = true, cor
     needs = { "ClickBindings", "scaffoldHelpers", "Now", "Spells.HealSpells", "Spells.MacroLogic", "Spells.MacroCondition",
         "TruncateChars", "Style.SetTextColor", "Macro.Find", "Macro.Write", "Macro.Limits", "Macro.Free", "MacroBadge.Register",
         "More", "GroupFrames.TooltipUnit",
+        -- gezählte HoTs am Rahmen (Counted.lua, 20.12.2026)
+        "Uptime", "OwnCasts", "Ticker", "Seconds",
         -- Welle 27 (kern/buff-schnittstelle, ohne neue Nummer): Buff-Wissen nur über ezCores Leseschnittstelle (F7)
         "Spells.BuffField",
         -- Oberflächen-Einheit (Gesamtreview 18.11.2026, P13 D2): Addon-Fach und Befehl ohne Wort nach Entscheidung 5,
@@ -110,12 +136,113 @@ Core.NewModule(ADDON, ns, { title = "ezHeal", db = "ezHealDB", login = true, cor
         "ClickBindings.SelfCastKey", "ClickBindings.HitsSelfCast", "ClickBindings.AutoSelfCast", "Panels.SettingsIDByName",
         "SettingsPathText",
         -- „Menü“ und „Ziel“ auf ihren Tasten (Spieltest 24.11.2026; ohne neue Nummer)
-        "ClickBindings.Interactions", "ClickBindings.RestoreInteractions" },
+        "ClickBindings.Interactions", "ClickBindings.RestoreInteractions",
+        -- Haken „Mouseover“ je Klick-Belegung (05.12.2026; ohne neue Nummer): sichere Knöpfe, Tastentexte und Konflikte
+        -- der Tastaturbelegung, Zauberart (Freund/Gegner)
+        "SecureButton", "SecureButtons.Get", "Keys.NormalizeKey", "Keys.Conflict", "ClickBindings.ModifierNames",
+        "SpellKinds.Of",
+        -- Bannen (14.12.2026, ohne neue Nummer): Bann-Arten und Schwächungen aus ezCore (Spells.lua, Auras.lua)
+        "Spells.DispelKindsOf", "Spells.DispelKindsText", "Spells.DispelKindName",
+        "Spells.DispelSpellFor", "Auras.Dispellable", "ICON_FALLBACK_ID",
+        -- Einheiten der Gruppe für den Prüfschritt „bannen“ (15.12.2026, P4-uebergreifend-01; ohne neue Nummer)
+        "GroupUnits",
+        -- Bann-Vorlage mit ezCombat geteilt (Gegenprüfung, 14.12.2026): Zwischenspeicher, Wortlaut, Gruppen, wer wo zeigt
+        "Spells.KnownDispels", "Spells.ForgetKnownDispels", "Spells.DispelsText", "Spells.DispelsLine",
+        "AuraRows.SyncDispels", "AuraRows.DispelsShownBy", "CVar",
+        -- ein Schalter für die Bann-Zeichen mit ezCombat (15.12.2026, ohne neue Nummer): gemeinsamer Schalter in ezCore
+        "ShareSettings", "AdoptModuleShared", "SharedOn", "AuraRows.DISPEL_SHARED",
+        -- Prüfung aller Module vom 05.12.2026 (15.12.2026, ohne neue Nummer): Wiederbeleben im Kampf getrennt
+        -- (P3-ezCore-04); die eigene Taste eines Zaubers, der in der Vorlage den Platz gewechselt hat, einmal je
+        -- Charakter mitnehmen (P3-ezHeal-03, Templates.lua: T.MigrateMovedKeys)
+        "Spells.CombatResurrectSpells", "MigrateOnce",
+        -- HoT-Reihe nach dem Update einmal aus (15.12.2026, ohne neue Nummer): ns.MigrateHotsOff, Weg im Chat
+        "OptInOnce", "SettingsPathText",
+        -- Prüfung vom 15.12.2026 (ohne neue Nummer): Volkszauber nur für dein Volk (P4-ezHeal-01), Zauber, die nicht auf
+        -- dich wirken (P4-ezHeal-03), Gestalten, die einen Zauber sperren (P4-ezHeal-04)
+        "ClientData.RaceAllowsSpell", "ClientData.SpellCondition", "ClientData.FormExcludes", "ClientData.FormSpell",
+        "Spells.FormNames", "UnitIs" },
+    -- der alte Wert von dispelFrames geht einmal an ezCores gemeinsamen Schalter (ns.SHARED unten) und verlässt
+    -- db.settings; ein „aus“ zählt, das gespeicherte alte „an“ ist der frühere Standard und keine Wahl. Danach die eigene
+    -- HoT-Reihe einmal aus (ns.MigrateHotsOff); was dabei ausging, sagt ns.HotsOffNotice beim Anmelden im Chat.
+    onLoad = function(db)
+        if Core.AdoptModuleShared then Core.AdoptModuleShared(ns, db) end
+        ns.hotsSwitched = ns.MigrateHotsOff(db)
+    end,
     -- main: „/ezheal“ ohne Wort öffnet wie der Linksklick im Addon-Fach Blizzards Fenster „Klick-Zauber“ (Entscheidung 5,
     -- T18-3); reset: „/ezheal zuruecksetzen“ fragt wie der Knopf „Einstellungen zurücksetzen“ (T18-20)
     slash = { extra = Slash, main = function() ns.OpenBlizzard() end, mainText = L.MAIN_TEXT, reset = true } })
 
-ns.OnReady(function() ns.playerClass = Core.PlayerClass() end)
+-- Gemeinsamer Schalter mit ezCombat (Entscheidung vom 15.12.2026 zur Sammelfrage „ein gemeinsamer Bann-Schalter“, „Alle so
+-- lassen (Empfohlen)“): ezHeals Bann-Zeichen (dispelFrames, Dispel.lua) und ezCombats Bann-Hinweis lesen denselben Wert in
+-- ezCore (Core.AuraRows.DISPEL_SHARED, ab Werk an). ns.Enabled("dispelFrames"), ns.SetSetting, das Kästchen der Seite
+-- (Spiegel) und „Einstellungen zurücksetzen“ führen dorthin; die erste Quelle mit gespeichertem Wert setzt ihn, jede
+-- weitere kann nur einschalten. old = ezHeals früherer Standard (an): ein gespeichertes „an“ ist keine Wahl.
+if Core.ShareSettings and Core.AuraRows and Core.AuraRows.DISPEL_SHARED then
+    local shared = Core.AuraRows.DISPEL_SHARED
+    ns.SHARED = Core.ShareSettings(ns, { dispelFrames = { shared[1], shared[2], mode = "first", old = true } })
+end
+
+-- Eigene HoT-Reihe nach dem Update einmal aus (Entscheidung des Nutzers vom 15.12.2026 auf die Frage „Soll sie bei allen,
+-- die ezHeal schon haben, nach dem Update einmal ausgehen, oder gilt „aus“ nur für neue Installationen?“: „Einmal
+-- ausschalten (Empfohlen)“). Seit dem 14.12.2026 ist sie ab Werk aus (P3-ezHeal-06); ezCore speichert Standardwerte mit,
+-- ein gespeichertes „an“ aus der Zeit davor ist darum von einem selbst gewählten nicht zu unterscheiden und wird einmal
+-- aus (Core.OptInOnce). Der Merker db.migrated.hotsOff1512 gilt für den ganzen Account – ezHeals Einstellungen sind
+-- nicht je Charakter –, der alte Wert steht in db.migrated.hotsOff1512Was. Wer sie danach selbst einschaltet, behält sie;
+-- eine neue Installation (FillDefaults mit „aus“) bekommt den Merker ohne Umstellung und ohne Chatzeile.
+-- → Liste der umgestellten Schlüssel ({ "hots" }) oder nil
+ns.HOTS_OFF = { { "hots", "hotsOff1512Was" } }
+function ns.MigrateHotsOff(db)
+    if type(db) ~= "table" or type(db.settings) ~= "table" then return nil end
+    return Core.OptInOnce(db, "hotsOff1512", ns.HOTS_OFF, "migrated")
+end
+
+-- Chatzeile beim Anmelden, wenn die Umstellung eben ausgeschaltet hat (ns.hotsSwitched aus onLoad): was aus ist, warum,
+-- und der Weg zum Schalter. Nur einmal je Sitzung. → die Zeile oder nil
+function ns.HotsOffNotice()
+    local keys = ns.hotsSwitched
+    ns.hotsSwitched = nil
+    if type(keys) ~= "table" or #keys == 0 then return nil end
+    local line = L.HOTS_OFF_NOTICE:format(Core.L.SETTINGS_PATH_OPTION:format(L.OPT_hots),
+        Core.SettingsPathText(ns.moduleName or ADDON, "OPT_HEADER_DISPLAY", "OPT_hots", L))
+    ns.Print(line)
+    return line
+end
+
+-- Spielprüfung „hotreihe“: stellt den Stand vor der Umstellung nach – Merker und alter Wert in db.migrated weg, die Reihe
+-- an (ns.SetSetting, wie ein Klick). Nach /reload läuft ns.MigrateHotsOff noch einmal und sagt es im Chat. Ändert
+-- Gespeichertes: nur nach Rückfrage. Ausgabe deutsch (Leitlinie 7, Diagnose).
+function ns.HotsOffReplay(out)
+    local db = ns.db
+    if type(db) ~= "table" or type(db.settings) ~= "table" then return out("ezHealDB", "fehlt") end
+    if type(db.migrated) ~= "table" then db.migrated = {} end
+    db.migrated.hotsOff1512 = nil
+    for _, pair in ipairs(ns.HOTS_OFF) do
+        db.migrated[pair[2]] = nil
+        ns.SetSetting(pair[1], true)
+    end
+    out("Merker hotsOff1512", db.migrated.hotsOff1512, "nil")
+    for _, pair in ipairs(ns.HOTS_OFF) do
+        out(pair[2], db.migrated[pair[2]], "nil")
+        out(pair[1] .. " (" .. tostring(L["OPT_" .. pair[1]]) .. ")", db.settings[pair[1]], true)
+    end
+    return true
+end
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("hotreihe", {
+        owner = ADDON, reload = true,
+        title = "HoT-Reihe: Stand vor der Umstellung vom 15.12.2026 nachstellen",
+        ask = "ezHeal: Stand vor dem 15.12.2026 nachstellen? „Eigene HoTs am Rahmen“ wird eingeschaltet und die einmalige "
+            .. "Umstellung vergessen. Danach /reload: Die Reihe geht einmal aus, eine Chatzeile sagt es.",
+        run = function(out) ns.HotsOffReplay(out) end,
+    })
+end
+
+ns.OnReady(function()
+    ns.Try("HoT-Reihe", ns.HotsOffNotice)
+    ns.playerClass = Core.PlayerClass()
+    -- je Charakter einmal: eigene Taste eines Zaubers, der den Platz gewechselt hat (Schamane: Kettenheilung, 15.12.2026)
+    ns.Try("Tasten", function() ns.Templates.MigrateMovedKeys(ns.playerClass) end)
+end)
 
 -- Ein Twink wird vergessen (/ez vergessen): seine eigenen Tasten der Vorlagen auch (db.keys[charKey], Templates.lua).
 if Core.Listen then
@@ -127,6 +254,8 @@ if Core.Listen then
         if ns.Macros then ns.Macros.Forget(key) end
         -- und die Meldung zu Menü und Ziel (db.menuClick[charKey], MenuClick.lua)
         if ns.MenuClick then ns.MenuClick.Forget(key) end
+        -- und seine Haken „Mouseover“ (db.mouseover[charKey], Mouseover.lua)
+        if ns.Mouseover then ns.Mouseover.Forget(key) end
         -- und seinen gemerkten Wert für „Selbstwirken“, wenn das Spiel ihn je Charakter speichert (db.selfCast.chars)
         local selfCast = ns.db and ns.db.selfCast
         if type(selfCast) == "table" and type(selfCast.chars) == "table" and key then selfCast.chars[key] = nil end
@@ -361,6 +490,33 @@ ns.OnSettingChanged(function(key)
     if ns.Enabled("noAutoSelfCast") then ns.SelfCastApply() else ns.SelfCastRestore() end
 end)
 
+-- ezCores Sammelstelle der umgestellten Spiel-Optionen (Core.GameOptions, 19.12.2026; Antwort des Nutzers: „Ja, alter
+-- Wert je Eintrag (Empfohlen)“). Umgestellt: ezHeal hat „Automatisch“ ausgestellt, den alten Wert gemerkt, und das
+-- Spiel steht noch darauf (stand es schon aus oder hat der Spieler selbst wieder „Automatisch“ gewählt, gibt es nichts
+-- zurückzuholen). Zurückholen nimmt den eigenen Rückweg: Schalter aus → ns.SelfCastRestore (der alte Wert des Spielers).
+function ns.SelfCastChanged()
+    if not ns.Enabled("noAutoSelfCast") then return false end
+    local store = SelfCastStore()
+    if not (store and store.saved ~= nil) then return false end
+    return ns.AutoSelfCast() == false
+end
+
+-- → true, wenn der gemerkte Wert zurück ist (im Kampf lehnt ezCore vorher ab). Gemessen am Merker, nicht am Schalter:
+-- ns.SelfCastChanged ist mit ausgestelltem Schalter immer falsch – lehnt das Spiel den alten Wert ab, bleibt der Merker
+-- (ns.SelfCastRestore, SELFCAST_FAILED) und ezCore meldet „Zurückholen ging nicht“ statt „Zurückgeholt“ (Gegenprüfung
+-- vom 19.12.2026).
+function ns.SelfCastRevert()
+    ns.SetSetting("noAutoSelfCast", false)
+    local store = SelfCastStore()
+    if store and store.saved ~= nil then return false end
+    return not ns.SelfCastChanged()
+end
+
+if Core.GameOptions and Core.GameOptions.Add then
+    Core.GameOptions.Add("ezHeal.autoSelfCast", { owner = "ezHeal", switch = "noAutoSelfCast",
+        changed = ns.SelfCastChanged, restore = ns.SelfCastRevert })
+end
+
 -- Hinweis beim Zustimmen in ezCores Einführung (Core.Intro.Notes; Wortlaut vom Nutzer am 23.11.2026 bestätigt): mit dem
 -- Schalter „Selbstwirken ist ab Werk aus …“; ohne ihn, solange „Automatisch“ an ist, die Empfehlung „Tastendruck“
 -- „ab Werk aus“ nur, wenn es auch wirklich aus ist (hat der Spieler danach wieder „Automatisch“ gewählt oder ist noch
@@ -401,7 +557,10 @@ ns.AddStatusLine(function()
     if type(applied) == "table" and applied.kind then
         lines[#lines + 1] = L.STATUS_APPLIED:format(ns.KindLabel(applied.kind), tonumber(applied.count) or 0)
     end
-    lines[#lines + 1] = L.STATUS_HOTS:format(ns.Enabled("hots") and L.ON or L.OFF, ns.HoTs and ns.HoTs.Count() or 0)
+    -- Die Reihe bleibt auch für die Bann-Zeichen allein (Dispel.lua): Rahmen mit HoTs zählen nur, wenn die HoTs an sind
+    local hotsOn = ns.Enabled("hots")
+    lines[#lines + 1] = L.STATUS_HOTS:format(hotsOn and L.ON or L.OFF, hotsOn and ns.HoTs and ns.HoTs.Count() or 0)
+    if ns.Counted then lines[#lines + 1] = ns.Counted.StatusLine() end
     if ns.Legend then lines[#lines + 1] = ns.Legend.StatusLine() end
     local macros = ns.Macros and ns.Macros.StatusLine()
     if macros then lines[#lines + 1] = macros end

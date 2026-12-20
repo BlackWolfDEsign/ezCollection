@@ -129,19 +129,37 @@ local function ImportOptions(id, titanId, p)
     end
 end
 
+-- Was nicht übernommen wurde (P4-ezPanel-05; bis zum 15.12.2026 fiel es still weg, die Meldung nannte nur eine Zahl
+-- und der Hinweis danach versprach „ezPanel übernimmt alles“):
+--   skipped  Titans eigene Plugins ohne Baustein in ezPanel („TITAN_…“). Titans Knöpfe „AutoHide_…“ zählen nicht: das
+--            automatische Ausblenden übernimmt die Leiste (unten, Titan_Bar__Display_Bar.auto_hide).
+--   pending  Plugins anderer Addons, deren LDB-Anzeige noch kein Addon gemeldet hat: vorgemerkt, der Baustein erscheint,
+--            sobald das Addon sie meldet (Broker.lua); sie zählen nicht als übernommene Bausteine. Gefragt wird
+--            LibDataBroker selbst (ns.BrokerKnown): beim ersten Start sind die LDB-Bausteine noch nicht angemeldet.
+-- → Zahl der eingeschalteten Bausteine, skipped, pending (Titans Kennungen, je einmal)
 local function ImportLayout(profile)
     local panel = profile.Panel
-    if type(panel) ~= "table" or type(panel.Buttons) ~= "table" then return 0 end
+    if type(panel) ~= "table" or type(panel.Buttons) ~= "table" then return 0, {}, {} end
     local plugins = type(profile.Plugins) == "table" and profile.Plugins or {}
 
     -- Alles aus, dann Titans Auswahl in Titans Reihenfolge einschalten.
     -- Titan setzt das erste Plugin der rechten Seite an den rechten Rand und die
     -- folgenden links davon; ezPanel ordnet von links nach rechts – rechts also absteigend.
     for _, def in ipairs(ns.blockList) do def.cfg.enabled = false end
-    local count, seen = 0, {}
+    local count, seen, skipped, pending, listed = 0, {}, {}, {}, {}
     for i = 1, table.maxn(panel.Buttons) do     -- maxn wie Titan: Lücken in der Liste überspringen
         local titanId = panel.Buttons[i]
         local id = type(titanId) == "string" and Target(titanId)
+        local waiting = id and id:match("^ldb:") ~= nil and not ns.BrokerKnown(titanId)
+        if type(titanId) == "string" and not listed[titanId] then
+            if not id and titanId:match("^TITAN_") then
+                listed[titanId] = true
+                skipped[#skipped + 1] = titanId
+            elseif waiting then
+                listed[titanId] = true
+                pending[#pending + 1] = titanId
+            end
+        end
         if id then
             ns.db.blocks[id] = ns.db.blocks[id] or {}
             local cfg = ns.db.blocks[id]
@@ -153,7 +171,7 @@ local function ImportLayout(profile)
                 cfg.zone = zone
                 seen[zone] = (seen[zone] or 0) + 1
                 cfg.order = zone == "right" and (1000 - seen[zone] * 10) or seen[zone] * 10
-                count = count + 1
+                if not waiting then count = count + 1 end
             end
             ImportOptions(id, titanId, p)
         end
@@ -176,7 +194,7 @@ local function ImportLayout(profile)
     if tonumber(panel.Scale) then Set("scale", math.max(0.5, math.min(2, tonumber(panel.Scale)))) end
     if Truthy(panel.LockButtons) then Set("locked", true) end
     if panel.HideTipsInCombat ~= nil then Set("tooltipsInCombat", not Truthy(panel.HideTipsInCombat)) end
-    return count
+    return count, skipped, pending
 end
 
 -- Charakterdaten aus Titans „Info“-Tabellen (nur Lücken füllen, nichts überschreiben).
@@ -236,6 +254,16 @@ local function ImportCommands()
     end
 end
 
+-- Titans Kennungen für die Meldung: die ersten LIST_MAX, dann ezCores „… und n weitere“
+local LIST_MAX = 10
+local function ListText(list)
+    local shown = {}
+    for i = 1, math.min(#list, LIST_MAX) do shown[i] = list[i] end
+    local text = table.concat(shown, ", ")
+    if #list > LIST_MAX then text = text .. " " .. ezCore.More(#list - LIST_MAX, true) end
+    return text
+end
+
 -- force: von /ep titan (wiederholt die Übernahme und meldet das Ergebnis).
 function ns.ImportTitan(force)
     local db = ns.db
@@ -246,12 +274,15 @@ function ns.ImportTitan(force)
         return
     end
     local profile = Profile()
-    local blocks = 0
-    if profile then blocks = ImportLayout(profile) end
+    local blocks, skipped, pending = 0, {}, {}
+    if profile then blocks, skipped, pending = ImportLayout(profile) end
     local chars = ImportCharacters()
     ImportCommands()
     db.titanImported = true
     ns.Print(L.IMPORT_DONE:format(blocks, chars))
+    -- was keinen Baustein bekam bzw. noch wartet, nennt die Übernahme beim Namen (P4-ezPanel-05)
+    if #skipped > 0 then ns.Print(L.IMPORT_SKIPPED:format(ListText(skipped))) end
+    if #pending > 0 then ns.Print(L.IMPORT_PENDING:format(ListText(pending))) end
     ns.Print(L.IMPORT_DISABLE_TITAN)
 
     if force and ns.ready then

@@ -16,7 +16,29 @@ local Core = ezCore
     MerchantItemTemplate (gleiche Optik, gleiche Klicks, Tooltips und Bestätigungen von Blizzard).
     Blizzards zehn Plätze und Blätter-Knöpfe werden dort nur ausgeblendet; auf dem Reiter „Rückkauf“
     und bei Gamepad-Steuerung bleibt alles Blizzards Original. Taint-sicher: nur hooksecurefunc und
-    HookScript, ezMerchant schreibt keinen Wert in Blizzards Tabellen (Seite, Plätze, Konstanten).
+    HookScript; ezMerchants eigener Code schreibt keinen Wert in Blizzards Tabellen (Seite, Plätze, Konstanten).
+    Blizzards Kauf-Bestätigung an den eigenen Plätzen (P3-ezMerchant-06, Ausnahme zu Leitlinie 5): Klick, Tooltip und
+    Rückfrage der Vorlage MerchantItemTemplate laufen aus ezMerchants Plätzen, und M.Buy ruft für Sonderwährung und
+    nicht Erstattbares Blizzards MerchantFrame_ConfirmExtendedItemCost selbst auf. Dabei setzt Blizzards Code –
+    verunreinigt – MerchantFrame.extendedCost, highPrice, itemHover, itemIndex, count und price (Forever-Quelle
+    Blizzard_UIPanels_Game/Mainline/MerchantFrame.lua: MerchantItemButton_OnClick 675–694, MerchantItemButton_OnEnter
+    761 und das OnLeave der Vorlage, MerchantFrame.xml 65, für itemHover; MerchantFrame_ConfirmExtendedItemCost 802–803;
+    MerchantFrame_ConfirmHighCostItem 924–926, auch aus dem Rechtsklick der Vorlage). Gelesen werden die Felder von
+    Blizzards Kauf-Rückfragen (GameDialogDefs.lua: BuyMerchantItem mit itemIndex und count, MoneyFrame_Update mit price),
+    vom Mauszeiger im OnUpdate des Händlerfensters (itemHover: CanAffordMerchantItem, SetCursor) und von Blizzards
+    Klicks auf Taschen- und Charakterplätze, solange Händlerware am Mauszeiger hängt (ContainerFrameItemButton_OnClick:
+    extendedCost, highPrice; PaperDollItemSlotButton_OnClick: extendedCost – dann wieder eine Kauf-Rückfrage, sonst
+    PickupContainerItem bzw. PickupInventoryItem). Keiner dieser Wege ruft eine geschützte Funktion. Neu setzen die
+    Felder erst Blizzards eigene Plätze: im breiten Fenster sind sie auf dem Reiter „Händler“ ausgeblendet, es sind also
+    die auf dem Reiter „Rückkauf“ oder die in Blizzards Original (docs/blizzard-regeln.md, T24).
+    Blizzards Anzahl-Fenster beim Blättern (Fremdbefund #9b vom 17.12.2026): Hängt StackSplitFrame an einem von
+    ezMerchants eigenen Plätzen, schließt SetPage es (StackSplitFrame:Hide()) – wie Blizzards eigenes Blättern
+    (MerchantPrevPageButton_OnClick/MerchantNextPageButton_OnClick → MerchantFrame_CloseStackSplitFrame →
+    StackSplitCancelButton_OnClick, MerchantFrame.lua 613/625/629–638, StackSplitFrame.lua 337–338) und wie das OnHide
+    der Vorlage (MerchantFrame.xml 67–71); sonst kaufte „Okay“ nach dem Blättern die neue Ware auf demselben Platz.
+    Blizzards OnHide (StackSplitMixin:OnHide, StackSplitFrame.lua 284–299) läuft dabei aus Addon-Code: es schreibt
+    hasStackSplit = 0 an ezMerchants eigenen Knopf, und nur wenn gerade eine Taste im Fenster gehalten ist, ruft es für
+    sie RunBinding(…, "up") und leert ihren Eintrag in StackSplitFrame.down. An einem fremden Platz bleibt das Fenster.
 ]]
 
 local M = {}
@@ -88,12 +110,13 @@ function M.Collect(link)
     return facts and type(facts.collect) == "table" and facts.collect or nil
 end
 
--- Schon bekannt: Rezept gelernt (Tooltip „Bereits bekannt“) oder Reittier, Haustier, Spielzeug gesammelt.
+-- Schon bekannt: Rezept gelernt (Tooltip „Bereits bekannt“), anderes Lernbares bekannt (Rune, Notiz, Schriftrolle;
+-- facts.known, auch gemerkt, etwa ein Grimoire ohne gerufenen Dämon) oder Reittier, Haustier, Spielzeug gesammelt.
 -- Ein gesammeltes Aussehen zählt nicht: die Rüstung selbst kann man trotzdem brauchen.
 function M.IsKnown(link)
     local facts = Facts(link)
     if not facts then return false end
-    if facts.recipe ~= nil and facts.recipe.known == true then return true end
+    if (facts.recipe ~= nil and facts.recipe.known == true) or facts.known == true then return true end
     local c = M.Collect(link)
     return c and c.kind ~= "appearance" and c.known == true or false
 end
@@ -117,6 +140,55 @@ function M.SetMark(f, missing, otherClass)
 end
 function M.Mark(f) return marks[f] end
 
+-- Marke unten links am Warenplatz (Prüfung vom 15.12.2026, P4-ezMerchant-02; Schalter markList; Entscheidung „Alle nach
+-- Empfehlung“: Einkaufslisten-Zutaten und Zutaten gelernter Rezepte markieren):
+--   - "list": eine Einkaufsliste braucht die Ware (ezCore, Core.Lists.NeedFor über Restock.ListNeed) – dieselbe Marke
+--     wie ezBags am Taschenplatz (Core.Lists.MARK_TEXTURE);
+--   - "recipe": sonst Zutat eines Rezepts, das du kannst, auch Gifte (Restock.RecipeUse: ezCores Knowledge.RecipesUsing,
+--     gelernt laut Knowledge.KnowsRecipe) – eine eigene Textur (M.RECIPE_MARK_TEXTURE, eine Schriftrolle), damit man
+--     beides auseinanderhält; „Zutat für …“ nennt der Tooltip der Ware (ezCore bzw. ezCraft).
+-- Eigene Textur am eigenen Platz, nichts in Blizzards Tabellen. → Textur oder nil; M.ListMarkKind(f) → "list" | "recipe" | nil
+M.RECIPE_MARK_TEXTURE = "Interface\\Icons\\INV_Scroll_03"
+local listMarks = setmetatable({}, { __mode = "k" })
+local listKinds = setmetatable({}, { __mode = "k" })
+function M.ListMark(f) return listMarks[f] end
+function M.ListMarkKind(f)
+    local mark = listMarks[f]
+    return mark and mark:IsShown() and listKinds[f] or nil
+end
+
+-- Art und Textur der Marke für eine Ware → "list" | "recipe" | nil, Textur
+function M.ListMarkFor(itemID)
+    local Rs = ns.Restock
+    if not (itemID and Rs) then return nil end
+    local listTexture = Core.Lists and Core.Lists.MARK_TEXTURE
+    if listTexture and type(Rs.ListNeed) == "function" and Rs.ListNeed(itemID) then return "list", listTexture end
+    if type(Rs.RecipeUse) == "function" and Rs.RecipeUse(itemID) then return "recipe", M.RECIPE_MARK_TEXTURE end
+    return nil
+end
+
+function M.SetListMark(f, itemID)
+    local button = f and f.ItemButton
+    local kind, texture = M.ListMarkFor(itemID)
+    local mark = listMarks[f]
+    if f then listKinds[f] = kind end
+    if not kind then
+        if mark then mark:Hide() end
+        return nil
+    end
+    if not mark then
+        if not (button and button.CreateTexture) then return nil end
+        mark = button:CreateTexture(nil, "OVERLAY", nil, 2)
+        local size = Core.SlotMarks and Core.SlotMarks.SIZE or 13
+        mark:SetSize(size, size)
+        mark:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 2, 2)
+        listMarks[f] = mark
+    end
+    mark:SetTexture(texture)
+    mark:Show()
+    return mark
+end
+
 ---------------------------------------------------------------------------
 -- „Besser als angelegt“: Bewertung und Pfeil kommen aus ezGear (ezCore.API("ezGear")), nicht nachgebaut (V-120, V-125)
 ---------------------------------------------------------------------------
@@ -136,12 +208,16 @@ end
 
 -- Bleibt die Ware unter „Nur Verbesserungen“ stehen? Grüner und gelber Pfeil (besser – jetzt oder sobald gelernt bzw. die
 -- Stufe reicht; Entscheidung des Nutzers vom 24.11.2026, „Auch gelbe zeigen (Recommended)“, dieselbe Regel wie ezAuction).
--- true/false, nil = ezGear fehlt oder die Daten laden noch. Ein älteres ezGear kennt nur den grünen Pfeil.
+-- true/false, nil = ezGear fehlt oder die Daten laden noch. Gefragt wird ezGears WorthShowing – mit der Grenze des gelben
+-- Pfeils wie am Warenplatz; WorthKeeping schützt vor Verkaufen und Zerlegen auch weit Vorausliegendes ohne Pfeil (Review
+-- vom 15.12.2026). Ein älteres ezGear kennt nur WorthKeeping bzw. nur den grünen Pfeil.
 function M.WorthShowing(link)
     local gear = M.Gear()
     if not (gear and link) then return nil end
-    if type(gear.WorthKeeping) ~= "function" then return M.IsUpgrade(link) end
-    return (Core.AskModule(ns, "ezGear", "WorthKeeping", link))
+    local ask = (type(gear.WorthShowing) == "function" and "WorthShowing")
+        or (type(gear.WorthKeeping) == "function" and "WorthKeeping") or nil
+    if not ask then return M.IsUpgrade(link) end
+    return (Core.AskModule(ns, "ezGear", ask, link))
 end
 
 -- Pfeil am Warenplatz setzen oder leeren (link = nil). → true, wenn ezGear gefragt wurde.
@@ -349,6 +425,7 @@ local function FillFrame(f, index)
     local missing, otherClass = false, false
     if ns.Enabled("markMissing") then missing, otherClass = M.Missing(link) end
     M.SetMark(f, missing, otherClass)
+    M.SetListMark(f, ns.Enabled("markList") and itemID or nil)
     M.SetUpgrade(f, ns.Enabled("markUpgrade") and link or nil)
     f.plus:SetShown(ns.Enabled("stackButton") and MaxStack(index) > 1)
 end
@@ -357,21 +434,32 @@ end
 -- Mehrere kaufen
 ---------------------------------------------------------------------------
 
-local buying
+local buying          -- der Kauf, der gerade seine Teile abschickt (Step); nil dazwischen
+local waiting = {}    -- Käufe, die nichts mehr abschicken, aber noch auf Antworten warten (ältester zuerst)
+local open = {}       -- abgeschickte Teile ohne Antwort, ältester zuerst: { job, n } (der Server antwortet in Reihenfolge)
 
--- Wie viele Stück sind bezahlbar? nil = unbekannt (dann entscheidet der Server).
+-- Wie viele ganze Bündel bezahlt have (Kupfer bzw. Stück eines Kosten-Gegenstands) bei cost je Bündel? Gerechnet wird
+-- in ganzen Bündeln, nie über den Stückpreis cost / Bündelgröße: 9 / (9 / 7) ergibt in Gleitkomma 6,999…, also ein
+-- Stück zu wenig, und M.Buy kaufte dann ein Bündel zu wenig oder gar nichts (Fremdbefund #4 vom 17.12.2026). Ganze
+-- Zahlen unter 2^53 teilt Lua exakt. Eine Rechnung für M.Affordable und „Vorrat auffüllen“ (Restock.lua, Rs.Plan).
+function M.Bundles(have, cost)
+    return math.floor(have / cost)
+end
+
+-- Wie viele Stück sind bezahlbar? nil = unbekannt (dann entscheidet der Server). Immer ganze Bündel (M.Bundles):
+-- der Preis (info.price) und die Kosten-Gegenstände (GetMerchantItemCostItem) gelten je Bündel, wie bei Blizzard
+-- (MerchantFrame_ConfirmExtendedItemCost: Kosten je Stapel mal Zahl der Stapel).
 function M.Affordable(index, info)
     info = info or C_MerchantFrame.GetItemInfo(index)
     if not info then return 0 end
     local unit = math.max(1, info.stackCount or 1)
     local can
-    if (info.price or 0) > 0 then can = math.floor(GetMoney() / (info.price / unit)) end
+    if (info.price or 0) > 0 then can = M.Bundles(GetMoney(), info.price) * unit end
     if info.hasExtendedCost then
         for i = 1, MAX_COST do
             local _, value, link, currencyName = GetMerchantItemCostItem(index, i)
             if link and not currencyName and (value or 0) > 0 then
-                local mine = Core.ItemCount(link)
-                local n = math.floor(mine / (value / unit))
+                local n = M.Bundles(Core.ItemCount(link), value) * unit
                 can = can and math.min(can, n) or n
             end
         end
@@ -396,59 +484,135 @@ end
 
 -- Ein Kauf in Teilen (auch für „Vorrat auffüllen“, Restock.lua): job = { index, link, name, left, total, bought = 0,
 -- chunk, onDone(job), onStop(job, gekauft) }. Ohne onDone/onStop meldet der Kauf selbst im Chat.
-local function Step()
-    local job = buying
-    if not job then return end
+-- Antworten (Gegenprüfung vom 17.12.2026 zu Fremdbefund #9c): Jeder abgeschickte Teil wartet in open auf seine Antwort
+-- – die Ware (BAG_UPDATE_DELAYED) oder „Inventar voll“ bzw. „zu wenig Geld“ (UI_ERROR_MESSAGE); kommt binnen
+-- M.SETTLE_WAIT keine, gilt er als angekommen. Der Server antwortet in der Reihenfolge der Käufe, also gehört jede
+-- Antwort dem ältesten wartenden Teil, auch wenn inzwischen ein neuer Kauf läuft (schnelle Alt+Klicks, „Vorrat
+-- auffüllen“): Ein später Fehler zählt nie beim neuen Kauf. Ein Teil mit Fehler zählt nicht mit (job.lost), auch wenn
+-- bei hohem Ping schon der nächste unterwegs war. Gemeldet wird ein Kauf, sobald er nichts mehr abschickt und jeder
+-- seiner Teile geantwortet hat (Settle); ein neuer Kauf schließt einen wartenden nicht vorzeitig ab.
+
+-- Kauf melden: gekauft ist, was abgeschickt ist, ohne die Teile mit Fehler (job.lost). stopped = true: angehalten
+-- (Knopf „Anhalten“, Händler zu; P3-ezMerchant-02) – es gilt, was bis jetzt bekannt ist, „Vorrat auffüllen“ bekommt
+-- dann immer onStop. War alles abgeschickt und kam kein Fehler, heißt es „gekauft“ (bzw. onDone).
+local function Report(job, stopped)
+    for i = #waiting, 1, -1 do
+        if waiting[i] == job then table.remove(waiting, i) end
+    end
+    if job.reported then return end
+    job.reported = true
+    local got = job.bought - job.lost
+    local all = job.left <= 0 and job.lost == 0
+    if job.onStop and (stopped or not all) then return job.onStop(job, got) end
+    if all then
+        if job.onDone then return job.onDone(job) end
+        return ns.Print(L.STACK_BOUGHT:format(got, job.link or job.name))
+    end
+    return ns.Print(L.STACK_STOPPED:format(got, job.total))
+end
+
+-- Kauf anhalten und gleich melden (M.StopBuying, auch beim Schließen des Händlers): Er schickt nichts mehr ab; was
+-- danach noch antwortet, gehört weiter zu seinen Teilen (zählt nicht beim nächsten Kauf).
+local function Halt(job)
+    if buying == job then buying = nil end
+    job.closed = true
+    return Report(job, true)
+end
+
+-- Fremdbefund #9c vom 17.12.2026: „gekauft“ erst, wenn jeder Teil geantwortet hat – nicht schon nach dem Abschicken
+-- des letzten. Meldet, sobald der Kauf nichts mehr abschickt (job.closed) und kein Teil mehr wartet (job.open).
+local function Settle(job)
+    if job.closed and job.open == 0 then return Report(job) end
+end
+
+-- Kauf schickt nichts mehr ab (alles abgeschickt, Fehler, Händler zu, Liste verschoben): wartet auf die Antworten.
+local function Close(job)
+    if buying == job then buying = nil end
+    if job.closed then return end
+    job.closed = true
+    waiting[#waiting + 1] = job
+    return Settle(job)
+end
+
+-- Antwort auf einen Teil: failed = Fehlermeldung des Spiels, sonst angekommen (Ware da oder M.SETTLE_WAIT um).
+local function Answer(part, failed)
+    if part.answered then return end
+    part.answered = true
+    for i = 1, #open do
+        if open[i] == part then
+            table.remove(open, i)
+            break
+        end
+    end
+    local job = part.job
+    job.open = job.open - 1
+    if failed then job.lost, job.failed = job.lost + part.n, true end
+    return Settle(job)
+end
+
+-- Nächster Teil von job – nur, solange job der laufende Kauf ist (ein Zeitgeber eines angehaltenen Kaufs schickt für
+-- einen neuen nichts ab).
+local function Step(job)
+    if not job or buying ~= job then return end
     if job.failed or not MerchantFrame:IsShown() or GetMerchantItemLink(job.index) ~= job.link then
-        buying = nil
-        local got = job.failed and job.bought - (job.lastChunk or 0) or job.bought
-        if job.onStop then return job.onStop(job, got) end
-        return ns.Print(L.STACK_STOPPED:format(got, job.total))
+        return Close(job)
     end
     local n = math.min(job.left, job.chunk)
+    local part = { job = job, n = n }
+    open[#open + 1] = part              -- vor dem Kauf: die Fehlermeldung kann schon während BuyMerchantItem kommen
+    job.left, job.bought, job.open = job.left - n, job.bought + n, job.open + 1
+    C_Timer.After(M.SETTLE_WAIT, function() Answer(part) end)
     BuyMerchantItem(job.index, n)
-    job.left, job.bought, job.lastChunk = job.left - n, job.bought + n, n
-    if job.left > 0 then
-        C_Timer.After(M.STEP_DELAY, Step)
-    else
-        buying = nil
-        if job.onDone then return job.onDone(job) end
-        ns.Print(L.STACK_BOUGHT:format(job.total, job.link or job.name))
+    if job.left > 0 and not job.failed then
+        C_Timer.After(M.STEP_DELAY, function() Step(job) end)
+        return
     end
+    return Close(job)
 end
 M.STEP_DELAY = 0.3
+M.SETTLE_WAIT = 2      -- längstes Warten eines Teils auf Ware oder Fehler (Sekunden), danach gilt er als angekommen
 
--- Kauf in Teilen beginnen (job wie bei Step). → false, wenn schon ein Kauf läuft.
+-- Ware angekommen: Antwort auf den ältesten wartenden Teil.
+ns.On("BAG_UPDATE_DELAYED", function()
+    if open[1] then return Answer(open[1]) end
+end)
+
+-- Kauf in Teilen beginnen (job wie oben). → false, wenn schon ein Kauf Teile abschickt. Käufe, die nur noch auf
+-- Antworten warten, halten einen neuen nicht auf (schnelle Alt+Klicks auf mehrere Stapel) und melden sich selbst.
 function M.StartBuying(job)
     if buying or type(job) ~= "table" then return false end
-    job.bought = job.bought or 0
+    job.bought, job.lost, job.open = job.bought or 0, 0, 0
     buying = job
-    Step()
+    Step(job)
     return true
 end
 
--- Läuft gerade ein Kauf in Teilen?
+-- Schickt gerade ein Kauf seine Teile ab? (Wartet er nur noch auf Antworten, nicht: ein neuer Kauf darf beginnen.)
 function M.Buying() return buying ~= nil end
 
--- Laufenden Kauf anhalten (Knopf „Anhalten“ von „Vorrat auffüllen“). → true, wenn einer lief.
+-- Wartet ein Kauf, der nichts mehr abschickt, noch auf Antworten (Ware oder Fehler)?
+function M.Settling() return waiting[1] ~= nil end
+
+-- Käufe anhalten (Knopf „Anhalten“ von „Vorrat auffüllen“, Schließen des Händlers): Der laufende schickt nichts mehr
+-- ab; er und jeder wartende melden gleich, was bis jetzt bekannt ist. → true, wenn einer lief oder wartete.
 function M.StopBuying()
-    local job = buying
-    if not job then return false end
-    buying = nil
-    if job.onStop then job.onStop(job, job.bought) else ns.Print(L.STACK_STOPPED:format(job.bought, job.total)) end
-    return true
+    local any = buying ~= nil or waiting[1] ~= nil
+    if buying then Halt(buying) end
+    while waiting[1] do Halt(waiting[1]) end
+    return any
 end
 
 -- So viele Stück gibt der Händler auf einmal ab (mindestens ein Bündel).
 function M.Chunk(index, unit) return math.max(unit or 1, MaxStack(index)) end
 
--- Meldet das Spiel „Inventar voll“ oder „nicht genug Geld“, hört der Kauf nach diesem Teil auf
--- (sonst käme bei jedem weiteren Teil dieselbe Fehlermeldung).
+-- Meldet das Spiel „Inventar voll“ oder „nicht genug Geld“, kam der älteste wartende Teil nicht an: Er zählt nicht mit,
+-- und sein Kauf hört nach diesem Teil auf (sonst käme bei jedem weiteren Teil dieselbe Fehlermeldung).
 local STOP_ERRORS = { "ERR_INV_FULL", "ERR_NOT_ENOUGH_MONEY", "ERR_ITEM_MAX_COUNT", "ERR_BAG_FULL" }
 ns.On("UI_ERROR_MESSAGE", function(_, _, message)
-    if not buying or type(message) ~= "string" or ns.IsSecret(message) then return end
+    local part = open[1]
+    if not part or type(message) ~= "string" or ns.IsSecret(message) then return end
     for _, key in ipairs(STOP_ERRORS) do
-        if _G[key] and message == _G[key] then buying.failed = true return end
+        if _G[key] and message == _G[key] then return Answer(part, true) end
     end
 end)
 
@@ -462,7 +626,7 @@ M.MAX_AMOUNT = 99999
 function M.Buy(button, amount)
     local index = button:GetID()
     local info = C_MerchantFrame.GetItemInfo(index)
-    if not info or buying then return false end
+    if not info or M.Buying() then return false end
     amount = Core.FiniteNumber(amount, 1, M.MAX_AMOUNT)
     if not amount then
         ns.Print(L.STACK_INVALID:format(M.MAX_AMOUNT))
@@ -471,8 +635,8 @@ function M.Buy(button, amount)
     amount = math.floor(amount)
     local unit = math.max(1, info.stackCount or 1)
     amount = math.ceil(amount / unit) * unit
-    local can = M.Affordable(index, info)
-    if can then amount = math.min(amount, math.floor(can / unit) * unit) end
+    local can = M.Affordable(index, info)             -- ganze Bündel, also schon ein Vielfaches von unit
+    if can then amount = math.min(amount, can) end
     if amount <= 0 then
         ns.Print(L.STACK_NONE)
         return false
@@ -488,7 +652,9 @@ function M.Buy(button, amount)
     local function Start()
         M.StartBuying({ index = index, link = link, name = info.name, left = amount, total = amount, bought = 0, chunk = chunk })
     end
-    local cost = (info.price or 0) / unit * amount
+    -- ganze Bündel mal Bündelpreis (amount ist hier ein Vielfaches von unit): Über den Stückpreis ergab 1500000 / 87 * 87
+    -- in Gleitkomma 1499999,99…, und Blizzards Rückfrage bei hohem Preis blieb genau an der Schwelle aus
+    local cost = (info.price or 0) * (amount / unit)
     if cost >= (MERCHANT_HIGH_PRICE_COST or 1500000) then
         Core.Confirm(L.STACK_CONFIRM:format(amount, link or info.name, ns.Money(cost)), Start)
     else
@@ -946,7 +1112,7 @@ end
 ---------------------------------------------------------------------------
 
 local MERCHANT_KEYS = { merchant = true, columns = true, rows = true, markMissing = true,
-    markUpgrade = true, stackButton = true }
+    markUpgrade = true, stackButton = true, markList = true }
 for _, key in ipairs(M.FILTERS) do MERCHANT_KEYS[key] = true end
 
 function M.Setup()
@@ -962,7 +1128,9 @@ function M.Setup()
         Render()
     end)
     MerchantFrame:HookScript("OnHide", function()
-        buying = nil
+        -- Händler zu: ein laufender Kauf in Teilen hört sofort auf und meldet, wie viel gekauft ist (einfacher Kauf:
+        -- „Kauf abgebrochen: n von m“, „Vorrat auffüllen“: sein onStop) – vorher stand er still ohne Meldung
+        ns.Try("StopBuying", M.StopBuying)
         if ui.search then ui.search:SetText("") end
         state.query = ""
     end)
@@ -975,6 +1143,9 @@ function M.Setup()
     if K and K.OnReady then K.OnReady(function() if state.taken then RenderSoon() end end) end
     -- ezGear hat neu bewertet (Gewichte, Profil): Pfeile und Filter „Nur Verbesserungen“ neu
     Core.Listen("GEAR_SCORES_CHANGED", function() if state.taken then RenderSoon() end end, ADDON)
+    -- Einkaufslisten geändert oder neues Rezept-Wissen: Marken neu (P4-ezMerchant-02)
+    Core.Listen("LISTS_CHANGED", function() if state.taken then RenderSoon() end end, ADDON)
+    Core.Listen("RECIPES_CHANGED", function() if state.taken then RenderSoon() end end, ADDON)
 end
 
 ns.OnSettingChanged(function(key)

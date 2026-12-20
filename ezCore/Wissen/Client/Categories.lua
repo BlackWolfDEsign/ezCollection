@@ -1,11 +1,11 @@
--- Kategorien und geteilte Abklingzeiten der Klassenzauber (F10) – laut wago.tools, Produkt wowf, Build 1.60.1.71139 (Client-Tabellen SpellCategories, SpellCategory).
--- Erzeugt am 2026-12-01 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Kategorien und geteilte Abklingzeiten der Klassenzauber (F10) – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen SpellCategories, SpellCategory).
+-- Erzeugt am 2026-12-19 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: spells[Zauber] = { Kategorie (nur mit Kategorie-Abklingzeit, sonst 0), Aufladungs-Kategorie } (gleiche Kategorie = geteilte Abklingzeit); categories[Kategorie] = { Aufladungen, Aufladezeit ms }
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.categories = {build="1.60.1.71139",data={categories={
+ns.ClientTables.categories = {build="1.60.1.71427",data={categories={
 [2]={0,0},
 [12]={0,0},
 [19]={0,0},
@@ -94,6 +94,7 @@ ns.ClientTables.categories = {build="1.60.1.71139",data={categories={
 [2414]={0,0},
 [2491]={0,0},
 [2492]={0,0},
+[2521]={0,0},
 [2522]={0,0},
 [2576]={0,0},
 [2595]={0,0},
@@ -139,6 +140,7 @@ ns.ClientTables.categories = {build="1.60.1.71139",data={categories={
 [1464]={2412,0},
 [1495]={65,0},
 [1499]={411,0},
+[1510]={2521,0},
 [1513]={33,0},
 [1543]={2368,0},
 [1671]={88,0},
@@ -391,6 +393,8 @@ ns.ClientTables.categories = {build="1.60.1.71139",data={categories={
 [14285]={1173,0},
 [14286]={1173,0},
 [14287]={1173,0},
+[14294]={2521,0},
+[14295]={2521,0},
 [14302]={411,0},
 [14303]={411,0},
 [14304]={411,0},
@@ -786,6 +790,7 @@ ns.ClientTables.categories = {build="1.60.1.71139",data={categories={
 [1240826]={1181,0},
 [1240827]={1181,0},
 [1242634]={1135,0},
+[1250468]={46,0},
 [1253568]={46,0},
 [1256867]={38,0},
 [1259823]={0,2595},
@@ -882,6 +887,7 @@ ns.ClientTables.categories = {build="1.60.1.71139",data={categories={
 [1311606]={892,0},
 [1312002]={19,0},
 [1316995]={2414,0},
+[1317257]={2,0},
 [1318432]={19,0},
 [1325256]={591,0},
 [1326047]={1224,0},
@@ -892,4 +898,4 @@ ns.ClientTables.categories = {build="1.60.1.71139",data={categories={
 [1328372]={33,0},
 [1328373]={33,0},
 [1328374]={33,0},
-}},date="2026-12-01"}
+}},date="2026-12-19"}

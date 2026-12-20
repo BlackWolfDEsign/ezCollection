@@ -55,8 +55,34 @@ local Core = ezCore
                                       (nimmt keinen Klick an; mit hideInCombat nur ohne Punkte). Beim Kampfbeginn blendet
                                       ezCore ihn aus (folgen geht im Kampf nicht), danach ist er wieder da.
                                       opts: level = Rahmenstufe über ziel (Standard SecureButtons.COVER_LEVEL).
+                                            strata = Schicht des Knopfs: "above" (die nächste über der von ziel,
+                                            SecureButtons.StrataAbove) oder ein Name aus SecureButtons.STRATA;
+                                            ohne: die Schicht von ziel. Eine höhere Schicht liegt im Spiel immer
+                                            darüber. In derselben Schicht liegen angehobene Fenster (toplevel,
+                                            Raise – Blizzards Rückfrage-Fenster, das Berufefenster) vermutlich auch
+                                            über einer höheren Rahmenstufe: Im Spieltest vom 15.12.2026 bekam
+                                            Blizzards Knopf den Klick, obwohl der sichere Knopf 10 Stufen höher lag.
+                                            Nicht im Quelltext belegt; ezCrafts Prüfschritt „entzaubern“ zeigt, wen
+                                            das Spiel obenauf sieht.
                                       knopf:Cover(nil), :Anchor und :Release beenden das Folgen.
       knopf:Covering()                → ziel oder nil
+      Core.SecureButtons.MouseFoci()  → die Rahmen mit Mausfokus laut Spiel (Blizzards GetMouseFoci) als eigene Liste,
+                                      der oberste zuerst (Blizzard_Menu/Menu.lua nimmt foci[1] als „top focus“), oder
+                                      nil (Funktion fehlt, Liste oder ein Eintrag gesperrt). Blizzards Doku nennt nur
+                                      den Rückgabewert, eine Liste von Regionen (InputDocumentation.lua). Annahme, im
+                                      Forever-Quelltext nicht belegt (Retail-Engine seit 11.0): Ab Werk steht darin nur
+                                      der oberste Rahmen; einen Rahmen darunter nennt das Spiel nur, wenn der darüber
+                                      seine Mausbewegung weitergibt (Blizzards SetPropagateMouseMotion, geschützt: nur
+                                      außerhalb des Kampfes, etwa in onCreate oder über knopf:Do). Eine kurze Liste
+                                      heißt also nie, dass darunter nichts liegt.
+      Core.SecureButtons.MouseFocus() → der oberste Rahmen daraus oder nil – ob ein Klick einen Knopf wirklich träfe
+                                      (Prüfschritte, Meldungen bei einem Klick daneben)
+      Core.SecureButtons.Beneath(rahmen) | knopf:Beneath()  → der Rahmen direkt unter rahmen laut Spiel | false
+                                      (rahmen steht in der Liste, darunter nennt das Spiel nichts) | nil (unbekannt:
+                                      rahmen liegt nicht unter der Maus, Liste fehlt oder gesperrt). Wer damit prüft, ob
+                                      zwischen einem Knopf und seinem Ziel ein fremdes Fenster liegt, lässt den Knopf
+                                      die Mausbewegung weitergeben und handelt bei false und nil nicht – unklare Lage
+                                      (ezCrafts Entzaubern)
       knopf:Bind(taste | { tasten }, opts)   Taste als Übersteuerung auf den Knopf (SetOverrideBindingClick).
                                       opts: priority (Standard false), mouse (Standard "LeftButton"),
                                       inCombat = false → im Kampf gilt wieder die normale Belegung, danach wieder
@@ -245,6 +271,60 @@ local follower                      -- eigener ungeschützter Rahmen; OnUpdate n
 
 local Num = Core.Num   -- Zahl, die kein geheimer Wert ist, sonst nil
 
+-- Blizzards Schichten von unten nach oben (FrameStrata, Blizzard_APIDocumentationGenerated; „PARENT“ ist keine Schicht)
+SecureButtons.STRATA = { "BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG", "TOOLTIP" }
+local strataRank = {}
+for index, name in ipairs(SecureButtons.STRATA) do strataRank[name] = index end
+
+-- Rang einer Schicht (1 = BACKGROUND … 8 = TOOLTIP) oder nil
+function SecureButtons.StrataRank(strata)
+    if Core.IsSecret(strata) then return nil end
+    return strataRank[strata]
+end
+
+-- Die nächste Schicht über strata (TOOLTIP bleibt TOOLTIP) oder nil (unbekannt, gesperrt)
+function SecureButtons.StrataAbove(strata)
+    local rank = SecureButtons.StrataRank(strata)
+    if not rank then return nil end
+    return SecureButtons.STRATA[math.min(rank + 1, #SecureButtons.STRATA)]
+end
+
+-- Die Rahmen mit Mausfokus laut Spiel, der oberste zuerst → eigene Liste | nil (unbekannt, gesperrt). Blizzards Doku
+-- (InputDocumentation.lua) nennt nur den Rückgabewert von GetMouseFoci, eine Liste von Regionen; dass darin ab Werk nur
+-- der oberste steht und ein Rahmen darunter nur über weitergegebene Mausbewegung (SetPropagateMouseMotion), ist eine
+-- Annahme (Kopf oben). Ist ein Eintrag gesperrt, ist die Reihenfolge unbekannt: nil.
+function SecureButtons.MouseFoci()
+    local foci = rawget(_G, "GetMouseFoci")
+    if type(foci) ~= "function" then return nil end
+    local ok, list = pcall(foci)
+    if not ok or Core.IsSecret(list) or type(list) ~= "table" then return nil end
+    local copy = {}
+    for _, frame in ipairs(list) do
+        if Core.IsSecret(frame) or type(frame) ~= "table" then return nil end
+        copy[#copy + 1] = frame
+    end
+    return copy
+end
+
+-- Der oberste Rahmen unter der Maus laut Spiel oder nil
+function SecureButtons.MouseFocus()
+    local list = SecureButtons.MouseFoci()
+    return list and list[1] or nil
+end
+
+-- Der Rahmen direkt unter frame laut Spiel → rahmen | false (frame steht in der Liste, darunter nennt das Spiel nichts)
+-- | nil (unbekannt: frame nicht unter der Maus, keine Liste). Einen Rahmen darunter nennt das Spiel nur, wenn frame die
+-- Mausbewegung weitergibt (Annahme, Kopf oben) – false und nil heißen „unklar“, nie „frei“.
+function SecureButtons.Beneath(frame)
+    if frame == nil or Core.IsSecret(frame) then return nil end
+    local list = SecureButtons.MouseFoci()
+    if not list then return nil end
+    for index, f in ipairs(list) do
+        if f == frame then return list[index + 1] or false end
+    end
+    return nil
+end
+
 -- Lage eines Rahmens oder einer Region in Bildschirmpunkten → links, unten, breite, höhe | nil (noch ohne Lage, geheim)
 local function ScreenRect(region)
     if type(region) ~= "table" or type(region.GetRect) ~= "function" then return nil end
@@ -313,6 +393,12 @@ local function PlaceCover(state)
     local owner = LayerOwner(target)
     if owner then
         local strata, level = Core.Plain(owner:GetFrameStrata()), Num(owner:GetFrameLevel())   -- seit 1.60.1 ggf. gesperrt
+        -- opts.strata: eine eigene Schicht ("above": die nächste über der von ziel), sonst die von ziel
+        if cover.strata == "above" then
+            strata = SecureButtons.StrataAbove(strata)
+        elseif cover.strata then
+            strata = cover.strata
+        end
         if type(strata) == "string" and Core.Plain(frame:GetFrameStrata()) ~= strata then frame:SetFrameStrata(strata) end
         if level and frame:GetFrameLevel() ~= level + cover.level then frame:SetFrameLevel(level + cover.level) end
     end
@@ -518,11 +604,12 @@ local function StageCover(state, target, opts)
     end
     if Core.IsSecret(target) or type(target) ~= "table" or type(target.GetRect) ~= "function" then return false, "invalid" end
     if opts ~= nil and type(opts) ~= "table" then return false, "invalid" end
-    local level = opts and opts.level
-    if Core.IsSecret(level) then return false, "secret" end
+    local level, strata = opts and opts.level, opts and opts.strata
+    if Core.IsSecret(level) or Core.IsSecret(strata) then return false, "secret" end
     if level ~= nil and type(level) ~= "number" then return false, "invalid" end
+    if strata ~= nil and strata ~= "above" and not strataRank[strata] then return false, "invalid" end
     StopCover(state)
-    local cover = { target = target, level = level or SecureButtons.COVER_LEVEL }
+    local cover = { target = target, level = level or SecureButtons.COVER_LEVEL, strata = strata }
     state.cover = cover
     state.pending.anchor = { fn = function()
         if state.cover ~= cover then return end   -- inzwischen ersetzt oder beendet
@@ -642,6 +729,13 @@ end
 function Handle:Covering()
     local cover = states[self].cover
     return cover and cover.target or nil
+end
+
+-- Der Rahmen direkt unter dem Knopf laut Spiel (SecureButtons.Beneath)
+function Handle:Beneath()
+    local frame = states[self].frame
+    if not frame then return nil end
+    return SecureButtons.Beneath(frame)
 end
 
 function Handle:Bind(keys, opts)

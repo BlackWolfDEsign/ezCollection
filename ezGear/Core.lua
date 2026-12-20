@@ -18,6 +18,10 @@ local Core = ezCore
       Character.lua  Itemlevel je Platz am Charakterfenster und beim Betrachten
       GroupCheck.lua Ausrüstungs-Check der Gruppe: Bewertung je Mitglied (über ezCores Betrachten-Dienst)
       GroupPanel.lua Seitenteil „Ausrüstungs-Check“ am Reiter „Schlachtzug“
+      Goals.lua      Ausrüstungsziele: beste erreichbare Ausrüstung je Platz und Stufe mit Fundort (ns.API.BestFor)
+      Hunt.lua       Jagdliste: gemerkte Ziele, Kartenpunkte, „erledigt“
+      GoalsPanel.lua Seitenteil „Ausrüstungsziele“ mit Reiter „Jagd“ am Charakterfenster, Platzmarken
+      GoalsCheck.lua Spielprüfungen ausruestungsziele, nachladen, zufallswurf
       Sets.lua       Knopf „Sets“ am Charakterfenster (Blizzards Ausrüstungsmanager)
       Swap.lua       automatisch umziehen beim Reiten und Angeln
       Profiles.lua   Profile je Charakter, Klasse oder Spezialisierung (ezCore.NewProfiles)
@@ -32,11 +36,20 @@ local Core = ezCore
 ]]
 
 ns.DEFAULTS = {
+    -- Gewichtung: unter Stufe 60 mit „Leveln“ rechnen, solange „Wofür?“ in ezTalent offen ist, auch wenn ezTalents
+    -- Zielverteilung für Gruppen gedacht ist (Value.AssumesLeveling; Spieltest vom 16.12.2026, Schutz-Paladin Stufe 26).
+    -- Ab Werk aus: Ohne Antwort gilt der Zweck der Zielverteilung (Teil A4 vom 02.12.2026), bis der Nutzer die Frage in
+    -- docs/roadmap/ezGear.md beantwortet (bei „ja“: ab Werk an, aus ns.AGREE in ns.NEWS)
+    levelBelowTop = true,
     -- Pfeil „besser“
     bagArrows = true,       -- Taschenplätze und Handelsfenster (Trade.lua)
     questArrows = true,     -- Questbelohnung
-    questCoin = true,       -- Gold-Symbol auf der Belohnung mit dem höchsten Verkaufswert
+    questCoin = true,       -- Gold-Symbol auf der wertvollsten Belohnung (Score.RewardValue)
     minPercent = 1,         -- ab so viel Prozent besser gilt ein Gegenstand als „besser“
+    -- gelber Pfeil (und Vergleich) nur für Teile, die höchstens so viele Stufen über der eigenen tragbar werden (0–10;
+    -- Spieltest vom 15.12.2026, Nutzer: „max 5lvl wäre sinnvoll oder so“; Score.Ahead). Eigene Einstellung, nicht
+    -- goalsAhead: die Vorausschau der Ausrüstungsziele bleibt ab Werk 3 (Antwort „Ab Werk 3, 0–10“)
+    arrowAhead = 5,
     downArrows = true,      -- roter Pfeil nach unten auf tragbaren Teilen, die schlechter sind (Tasche, Quest, Handel, Beute)
     -- „besseres Teil in der Tasche“ bei ezPanels Meldungen: kein eigener Schalter mehr, ezPanels Auswahl der
     -- Meldungsquellen ist die eine Stelle (Einstellungs-Prüfung 19.11.2026, Nr. 77)
@@ -57,14 +70,29 @@ ns.DEFAULTS = {
     -- Ausrüstungs-Check der Gruppe (Seitenteil am Reiter „Schlachtzug“; liest nur nach Klick, Gesamtreview I3)
     groupCheck = true,
 
+    -- Ausrüstungsziele (15.12.2026): Seitenreiter „Ausrüstungsziele“ und „Jagd“ am Charakterfenster, Platzmarken,
+    -- Vorausschau in Stufen (Antwort des Spielers „Ab Werk 3, 0–10“), Questie und AtlasLoot als Quellen (AtlasLoot nur
+    -- mit geladenem Modul – „Wenn geladen + Knopf“), Kartenpunkte der Jagdliste
+    goals = true,
+    goalsMarks = true,
+    goalsAhead = 3,
+    goalsQuestie = true,
+    goalsAtlas = true,
+    huntPins = true,
+
     -- Automatisch umziehen (die Sets wählt jeder Charakter selbst)
     swapMount = true,
     swapFishing = true,
     fishIdle = 120,         -- Sekunden ohne Angeln, dann zurück
 }
 
+-- „Allem zustimmen“ (ezCore, Werkzeuge/FirstStart.lua: Intro.Registered; Spieltest 20.11.2026): jeder Schalter oben,
+-- der ab Werk aus ist und kein Ablauf ohne Klick (die stehen in Intro.CONSENT). "on": mit der Zustimmung gesetzt;
+-- "risk": bleibt aus, riskiert Blizzards Regeln oder Schutz; "choice": Geschmack, Filter, Leitlinie 9 oder 11.
+-- tools/Tests/agree_test.lua prüft, dass jeder neue Schalter mit false hier oder in Intro.CONSENT steht.
 -- Seit der letzten Veröffentlichung neu und ab Werk an: die Blase „Neu seit dem Update“ nennt sie (ezCore, ConsentNews.lua)
-ns.NEWS = { "tooltipAlts", "tooltipEffect" }
+-- levelBelowTop: ab Werk an seit der Entscheidung des Nutzers vom 16.12.2026 („Ja, ab Werk an (Empfohlen)“)
+ns.NEWS = { "tooltipAlts", "tooltipEffect", "goals", "goalsMarks", "goalsQuestie", "goalsAtlas", "huntPins", "levelBelowTop" }
 
 -- Einstellungs-Prüfung vom 19.11.2026 (Entscheidung des Nutzers „Ja, alle umsetzen“): fest statt Schalter. Ihr alter
 -- Wert gilt nicht mehr; die Schlüssel fliegen einmal aus Einstellungen und Profilen (ns.MigrateSettings1911).
@@ -102,6 +130,10 @@ local function SlashExtra(cmd, rest)
         ns.PrintEquipped()
     elseif cmd == "profil" or cmd == "profile" or cmd == "profiles" then
         ns.SwitchProfileByName(rest)
+    elseif cmd == "ziele" or cmd == "goals" then
+        if ns.GoalsPanel then ns.GoalsPanel.Open("goals") end
+    elseif cmd == "jagd" or cmd == "hunt" then
+        if ns.GoalsPanel then ns.GoalsPanel.Open("hunt") end
     else
         return false
     end
@@ -125,6 +157,9 @@ Core.NewModule(ADDON, ns, {
         "MigrateOnce",
         -- Paket S4 (03.12.2026): Wortschatz der Zwecke (Core.Content; Value.SOLO_CONTENT, Name hinter der Gegnerstufe)
         "Content",
+        -- Talentvorschläge je Charakter (15.12.2026; ohne neue Nummer): Gegnerstufe je Zweck und die Zahlen für zwei Waffen
+        -- stehen in ezCore (Value.ENEMY_LEVEL, Value.DUAL_MISS, Value.WHITE_SHARE leiten weiter)
+        "Content.EnemyLevels", "WeaponSkill.DUAL_MISS", "WeaponSkill.WHITE_SHARE",
         -- Profile vergessen den Charakter selbst (P.Forget bei CHAR_FORGOTTEN): ezCore Welle 23a, ohne neue Nummer
         -- nach 1.13.0 – laut docs/ezcore.md gehört es zur Fähigkeit ApplySetting
         "ApplySetting",
@@ -132,6 +167,8 @@ Core.NewModule(ADDON, ns, {
         -- Nummer
         "Inspect.NewQueue", "Inspect.GroupUnits", "NewSidePanel", "Style.SetTextColor", "UnitIs",
         "ClassOfGUID", "PlainCall", "EquipSlots.IsTwoHand",
+        -- Einhänder für die Waffenhand nach ezCores einer Regel (15.12.2026, P4-uebergreifend-03; ohne neue Nummer)
+        "EquipSlots.IsMainHandWeapon",
         -- Paket ezgear/talent-empfehlung (ohne neue Nummer): Waffenart eines Gegenstands
         "ItemWeaponKind",
         -- Oberflächen-Einheit (Gesamtreview 18.11.2026, P13 D2): Addon-Fach und Befehl ohne Wort nach Entscheidung 5,
@@ -150,7 +187,19 @@ Core.NewModule(ADDON, ns, {
         "SpellValue.Of", "Spells.ForEachKnown", "CopyTable", "Uptime", "Percent",
         -- alle Werte (Parts.lua, Paket 8 des Plans „Wirkung auf dich vollständig“; ohne neue Nummer): Völker-Passiva,
         -- Wertungen des Clients, Zaubernamen
-        "RaceEffects.Player", "PlayerStats.Rating", "SpellName" },
+        "RaceEffects.Player", "PlayerStats.Rating", "SpellName",
+        -- Tooltip-Breite (Spielbefund 03.12.2026, ohne neue Nummer): Zeilen über Core.Tooltip.Line, eine eigene Farbe
+        -- bricht nach derselben Grenze um (Core.Tooltip.Chars); r, g, b einer Rolle für Tip.Line (Core.RoleRGB)
+        "Tooltip.Line", "Tooltip.Chars", "RoleRGB",
+        -- Prüfung aller Module vom 05.12.2026 (ohne neue Nummer): Anteil-Umrechnungen, Blockwert je Stärke, Ausweichen und
+        -- Parieren der Gegner, Klassen mit Mana aus den Client-Tabellen
+        "PlayerStats.FRACTION", "Model.BV_PER_STR", "WeaponSkill.EnemyDodge", "ClientData.MANA_CLASSES",
+        -- dieselbe Prüfung, gebaut am 14.12.2026 (ohne neue Nummer): Wertungen je Punkt, Gegner gegen dich, Hauptzauber
+        "PlayerStats.RatingPct", "WeaponSkill.EnemyMiss", "WeaponSkill.EnemyCrit", "SpellValue.Cycle",
+        "SpellValue.Conditional", "SpellValue.Family",
+        -- Ausrüstungsziele (15.12.2026, ohne neue Nummer): Kandidaten-Index, Zufallssuffixe, Lader, Fundort, Kartenknopf
+        "ItemInstant", "ItemLoad", "Where.Show", "Sources.Brief", "EquipSlots.SlotInvTypes", "ClientData.GearCandidates",
+        "ClientData.SuffixRolls", "Proficiency.ClassID", "CreateSideTab", "PanelLook" },
     db = "ezGearDB", tables = { "scales", "chars", "hints", "ui" },
     onLoad = function(db) ns.MigrateSettings1911(db) end,
     login = true,
@@ -189,6 +238,13 @@ ns.FOREIGN = {
     swapFishing = "gearSwap",
     charLevels = "slotLevels",      -- Itemlevel an den Plätzen des Charakterfensters (Winter Essentials; W-38, VP-47)
     charEnchant = "slotLevels",     -- dasselbe Addon zeigt dort auch die Verzauberung
+    -- Itemlevel beim Betrachten (Simple Item Level, README: „The inspect panel“; P3-ezCore-47). Eigener Schlüssel statt
+    -- slotLevels: Für Winter Essentials ist das Betrachten-Fenster nicht belegt.
+    inspectLevels = "inspectLevels",
+    -- Liste der besten Ausrüstung je Platz und Stufe samt Platzmarken (GearQuest Forever, Forever Leveling BiS,
+    -- Pathwise: Gear; 15.12.2026, Antwort des Spielers „ezGear blendet aus“): das Seitenteil zeigt dann nur den Hinweis
+    goals = "gearGoals",
+    goalsMarks = "gearGoals",
 }
 
 -- Erklärung eines Schalters für die Einstellungsseite: hält sich ezGear gerade zurück, nennt sie das Addon, das
@@ -310,6 +366,10 @@ ns.OnReady(function()
     RefreshOwn()
 end)
 Core.Listen("TALENTS_CHANGED", function() RefreshOwn() end, "ezGear")
+-- ezCombat hat eine andere Rotation gewählt oder ihre Schritte geändert (EZCOMBAT_ROTATION_CHANGED, 15.12.2026): Die
+-- Hauptzauber ohne Rotation zur Talentvorlage kommen aus ezCombats gewählter Rotation (Value.RotationSpells) – neu
+-- lesen; Value.Refresh meldet ns.Changed nur, wenn sich dabei ein Teilwert spürbar ändert.
+Core.Listen("EZCOMBAT_ROTATION_CHANGED", function() RefreshOwn() end, "ezGear")
 
 ns.OnReady(function()
     -- PLAYER_LEVEL_CHANGED: dann liefert UnitLevel schon die neue Stufe (die Gewichte hängen seit dem 25.11.2026 an ihr)
@@ -352,6 +412,7 @@ ns.TOGGLES = {
     { "charEnchant", "verzauberung", en = "enchant" },
     { "setsButton", "sets", en = "sets" },
     { "swapMount", "reiten", en = "riding" },
+    { "goalsMarks", "platzmarke", en = "slotmark" },
 }
 
 -- Weg zu einer Einstellung auf ezGears Seite (Core.SettingsPathText, T18-18): Abschnitt und Option als Schlüssel

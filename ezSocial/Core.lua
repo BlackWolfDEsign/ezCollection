@@ -55,7 +55,7 @@ ns.DEFAULTS = {
     -- Rechtsklick-Menü der Spieler (GuildInvite.lua)
     menuGuildInvite = true,     -- Eintrag „In Gilde einladen“, nur mit Gilde und Recht zum Einladen
 
-    -- Automatik (Rücksicht auf Leatrix Plus: ns.SHARED)
+    -- Automatik (Rücksicht auf Leatrix Plus: ns.FOREIGN)
     acceptSummon = false,
     acceptResurrect = false,
     blockDuels = false,
@@ -99,11 +99,21 @@ Core.NewModule(ADDON, ns, {
     -- Prüfung der Einstellungen vom 19.11.2026: einmalige Umstellung (ns.MigrateSettings1911)
     "MigrateOnce",
     -- Paket ezsocial/levelfarbe (ezCore ohne neue Versionsnummer): Stufenfarbe aus ezCore
-    "QuestDifficultyRGB" },
+    "QuestDifficultyRGB",
+    -- 03.12.2026: Duelle und Einladungen von Fremden einmal aus (ns.MigrateStrangersOff)
+    "OptInOnce",
+    -- Prüfung vom 05.12.2026 (ezCore ohne neue Versionsnummer): Fremde über die GUID (P3-ezSocial-05), wirksame Stufe
+    -- (P3-ezSocial-03)
+    "ContactSourceByGUID", "EffectivePlayerLevel",
+    -- Prüfung vom 15.12.2026 (ohne neue Versionsnummer): Zahl des Bausteins in der Rolle „good“ (Panel.lua, P4-ezSocial-02)
+    "Style.ColorText" },
     db = "ezSocialDB",
-    -- migrated: Merker der einmaligen Umstellungen (ns.MigrateSettings1911)
+    -- migrated: Merker der einmaligen Umstellungen (ns.MigrateSettings1911, ns.MigrateStrangersOff)
     tables = { "chat", "tour", "migrated" },
-    onLoad = function(db) ns.MigrateSettings1911(db) end,
+    onLoad = function(db)
+        ns.MigrateSettings1911(db)
+        ns.strangersSwitched = ns.MigrateStrangersOff(db)
+    end,
     login = true,
     -- main: ohne Wort der Reiter „Aus dem Chat“ wie der Linksklick im Addon-Fach (Entscheidung 5); reset:
     -- „/ezsocial zuruecksetzen“ fragt wie der Knopf (Core.SlashReset über page:AskReset; Gesamtreview T18-3, T18-20)
@@ -163,8 +173,10 @@ end
 ---------------------------------------------------------------------------
 
 -- Funktionen, die es auch in fremden Addons gibt (heute Leatrix Plus). Ist eine dort an, überlässt
--- ezSocial ihm die Arbeit.
-ns.SHARED = { "readyTimer", "acceptSummon", "acceptResurrect", "blockDuels", "blockInvites" }
+-- ezSocial ihm die Arbeit. Name wie bei ezGear (ns.FOREIGN): ns.SHARED gehört dem Gerüst – die Karte gemeinsamer
+-- Schalter aus Core.ShareSettings, die ns.Enabled, ns.SetSetting und „Einstellungen zurücksetzen“ lesen (Prüfung vom
+-- 05.12.2026, P3-ezSocial-08; vorher hieß diese Liste ns.SHARED).
+ns.FOREIGN = { "readyTimer", "acceptSummon", "acceptResurrect", "blockDuels", "blockInvites" }
 -- Funktionen ohne eigenen Schalter (immer an, solange kein fremdes Addon sie erledigt) und ihr Name im Status
 -- (Prüfung der Einstellungen vom 19.11.2026, Nr. 28: der Bereitschafts-Timer ist eine reine Anzeige)
 ns.ALWAYS = { readyTimer = "READY_TIMER" }
@@ -222,6 +234,87 @@ function ns.ImportLegacy(values)
     return values
 end
 
+-- Einmalige Umstellung vom 03.12.2026 (Entscheidungen des Nutzers: „Ja, einmal ausschalten“ für die Einladungen und auf
+-- die Nachfrage für die Duelle „Ja, Duelle auch (Empfohlen)“): „Allem zustimmen“ in ezCores Einführung schaltete
+-- „Duelle von Fremden ablehnen“ und „Einladungen von Fremden ablehnen“ mit ein; seitdem lässt es beide aus
+-- (agree = "risk" in Intro.CONSENT). Ein gespeichertes „an“ wird darum einmal aus – auch ein selbst gewähltes, denn ezCore
+-- speichert Standardwerte mit und beides ist nicht zu unterscheiden (über Core.OptInOnce). Der alte Wert steht in
+-- db.migrated.<Schlüssel>Off0312Was; der Merker db.migrated.strangersOff0312 verhindert ein zweites Umstellen – wer danach
+-- selbst einschaltet, behält es. Gesagt wird es beim Anmelden im Chat (ns.StrangersOffNotice); die Blase an der
+-- Freundesliste nennt es nur, wenn sie noch kommt (wer sie gesehen hat, etwa über „Allem zustimmen“, bekommt sie nicht
+-- noch einmal). → Liste der umgestellten Schlüssel oder nil
+ns.STRANGERS_OFF = { { "blockDuels", "blockDuelsOff0312Was" }, { "blockInvites", "blockInvitesOff0312Was" } }
+function ns.MigrateStrangersOff(db)
+    return Core.OptInOnce(db, "strangersOff0312", ns.STRANGERS_OFF, "migrated")
+end
+
+-- Hat die Umstellung diesen Schalter ausgeschaltet? (Zusatz in der Blase an der Freundesliste, falls sie noch kommt;
+-- Auto.RegisterOptInHints) → true/false
+function ns.StrangersWasOn(key)
+    local store = type(ns.db) == "table" and ns.db.migrated or nil
+    if type(store) ~= "table" then return false end
+    for _, pair in ipairs(ns.STRANGERS_OFF) do
+        if pair[1] == key then return store[pair[2]] == true end
+    end
+    return false
+end
+
+-- Chatzeile beim Anmelden, wenn die Umstellung eben etwas ausgeschaltet hat (ns.strangersSwitched aus onLoad): welche
+-- Schalter, dass „Allem zustimmen“ (Name von ezCores Knopf) sie nicht mehr einschaltet, und der Weg zu ihnen. Nur einmal
+-- je Sitzung.
+-- → die Zeile oder nil
+function ns.StrangersOffNotice()
+    local keys = ns.strangersSwitched
+    ns.strangersSwitched = nil
+    if type(keys) ~= "table" or #keys == 0 then return nil end
+    local names = {}
+    for _, key in ipairs(keys) do names[#names + 1] = Core.L.SETTINGS_PATH_OPTION:format(L["OPT_" .. key] or key) end
+    local line = L.STRANGERS_OFF:format(table.concat(names, ", "),
+        Core.L.SETTINGS_PATH_OPTION:format(Core.L.INTRO_AGREE_BUTTON),
+        Core.SettingsPathText(ns.moduleName or "ezSocial", "OPT_HEADER_AUTO", nil, L))
+    ns.Print(line)
+    return line
+end
+
+-- Spielprüfung „ablehner“ (03.12.2026, Spielbefund „die run befehle sind zu lang“; ersetzt die /run-Zeile in Schritt 1 von
+-- „Im Spiel prüfen (03.12.2026, Ablehner nicht bei „Allem zustimmen“)“ in docs/roadmap/ezSocial.md): stellt den Stand vor
+-- der Umstellung nach – Merker und alte Werte in db.migrated weg, beide Schalter an (ns.SetSetting), beide Hinweise an der
+-- Freundesliste wieder ungesehen (ezCores Core.OptInHint.UnmarkIds, nie selbst in ezCoreDB). Nach /reload läuft
+-- ns.MigrateStrangersOff noch einmal. Ändert Gespeichertes: nur nach Rückfrage. Ausgabe deutsch (Leitlinie 7, Diagnose).
+ns.STRANGERS_HINTS = { "ezSocial.blockInvites", "ezSocial.blockDuels" }
+function ns.StrangersReplay(out)
+    local db = ns.db
+    if type(db) ~= "table" or type(db.settings) ~= "table" then return out("ezSocialDB", "fehlt") end
+    if type(db.migrated) ~= "table" then db.migrated = {} end
+    db.migrated.strangersOff0312 = nil
+    for _, pair in ipairs(ns.STRANGERS_OFF) do
+        db.migrated[pair[2]] = nil
+        ns.SetSetting(pair[1], true)
+    end
+    local Hint = Core.OptInHint
+    local unmarked = Hint and Hint.UnmarkIds and Hint.UnmarkIds(ns.STRANGERS_HINTS) or 0
+    out("Merker strangersOff0312", db.migrated.strangersOff0312, "nil")
+    for _, pair in ipairs(ns.STRANGERS_OFF) do
+        out(pair[2], db.migrated[pair[2]], "nil")
+        out(pair[1] .. " (" .. tostring(L["OPT_" .. pair[1]]) .. ")", db.settings[pair[1]], true)
+    end
+    for _, id in ipairs(ns.STRANGERS_HINTS) do
+        out("Hinweis " .. id .. " gesehen", Hint and Hint.Seen and Hint.Seen(id), false)
+    end
+    out("Hinweise wieder ungesehen", unmarked)
+    return unmarked
+end
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("ablehner", {
+        owner = ADDON, reload = true,
+        title = "Ablehner: Stand vor der Umstellung vom 03.12.2026 nachstellen",
+        ask = "ezSocial: Stand vor dem 03.12.2026 nachstellen? „Duelle von Fremden ablehnen“ und „Einladungen von "
+            .. "Fremden ablehnen“ werden eingeschaltet, die einmalige Umstellung und ihre Hinweise an der Freundesliste "
+            .. "vergessen. Danach /reload.",
+        run = function(out) ns.StrangersReplay(out) end,
+    })
+end
+
 -- Addons mit derselben Aufgabe wie die Gruppensuche (ezCore: Funktion „lfgBoard“): ezSocial zeigt einen
 -- Hinweis. Eigener Text je Addon, weil jedes etwas anderes doppelt macht; neue bekommen den allgemeinen.
 ns.LFG_BOARD = "lfgBoard"
@@ -247,11 +340,11 @@ end
 
 -- Eigene Stufe für die Farben unten: wie Blizzard die wirksame Stufe (Stufensynchronisierung, Zeitwanderung) –
 -- Forever-Quelle Blizzard_FrameXMLUtil/Mainline/DifficultyUtil.lua: GetQuestDifficultyColor rechnet mit
--- UnitEffectiveLevel("player"); ohne sie die Stufe aus ezCore, 1, solange der Client sie nicht kennt.
+-- UnitEffectiveLevel("player"). Seit der Prüfung vom 05.12.2026 (P3-ezSocial-03) aus ezCore (Core.EffectivePlayerLevel,
+-- eine Stelle): dieselbe Stufe nehmen ezCores Dungeons.Label (Reiter „Aus dem Chat“) und Chat.Unseen („neu für deine
+-- Stufe“) – vorher die echte. 1, solange der Client keine kennt.
 local function PlayerLevel()
-    local effective = Core.Num(Core.Call(rawget(_G, "UnitEffectiveLevel"), "player"))
-    if effective and effective > 0 then return effective end
-    return Core.PlayerLevel() or 1
+    return Core.EffectivePlayerLevel() or 1
 end
 
 -- r, g, b für die Stufe eines Spielers aus deiner Sicht: Blizzards Quest-Farben (rot … gelb … grau) über ezCore
@@ -308,6 +401,20 @@ function ns.HidePopup(which)
     if type(StaticPopup_Hide) == "function" then pcall(StaticPopup_Hide, which) end
 end
 
+-- Blizzards Sonderfenster (StaticPopupSpecial_Show), etwa die Gruppeneinladung mit Rollenwahl LFGInvitePopup: nur, wenn
+-- es offen ist, über Blizzards eigenes StaticPopupSpecial_Hide – derselbe Aufruf wie Blizzards Ablehnen
+-- (Blizzard_LFGUtil/Shared/LFGInvitePopup.lua) und bei PARTY_INVITE_CANCEL (Blizzard_Game/Shared/EventImplementation.lua;
+-- Prüfung vom 05.12.2026, P3-ezSocial-02). → true, wenn geschlossen
+function ns.HideSpecialPopup(name)
+    local frame = rawget(_G, name)
+    if type(frame) ~= "table" or type(frame.IsShown) ~= "function" or type(StaticPopupSpecial_Hide) ~= "function" then
+        return false
+    end
+    local ok, shown = pcall(frame.IsShown, frame)
+    if not ok or Core.Bool(shown, false) ~= true then return false end
+    return (pcall(StaticPopupSpecial_Hide, frame))
+end
+
 ---------------------------------------------------------------------------
 -- Fenster „Gruppe suchen“ öffnen: über ezCores Fenster-Dienst (Core.OpenPanel("groupfinder") – Blizzards eigene
 -- Umschaltung wie der Knopf im Mikromenü, lädt das Fenster bei Bedarf). ezSocial wählt dort keinen Reiter selbst.
@@ -333,9 +440,11 @@ end
 -- Datenbank und Login: Core.NewModule oben (db, tables, login). Hier nur, was ezSocial dazu tut.
 ---------------------------------------------------------------------------
 
--- Nach dem Gerüst (das ns.RunReady ruft): Hinweise auf Addons mit derselben Aufgabe.
+-- Nach dem Gerüst (das ns.RunReady ruft): Hinweise auf Addons mit derselben Aufgabe, dann die Chatzeile der einmaligen
+-- Umstellung (ns.StrangersOffNotice).
 ns.On("PLAYER_LOGIN", function()
     for _, hint in ipairs(ns.OtherAddonHints()) do ns.Print(hint) end
+    ns.StrangersOffNotice()
 end)
 
 ---------------------------------------------------------------------------
@@ -372,7 +481,7 @@ ns.AddStatusLine(function()
 end)
 ns.AddStatusLine(function()
     local lines = {}
-    for _, key in ipairs(ns.SHARED) do
+    for _, key in ipairs(ns.FOREIGN) do
         local who = (ns.ALWAYS[key] ~= nil or ns.Enabled(key)) and ns.HandledBy(key)
         if who then lines[#lines + 1] = L.STATUS_HANDLED:format(ns.FeatureName(key), who) end
     end

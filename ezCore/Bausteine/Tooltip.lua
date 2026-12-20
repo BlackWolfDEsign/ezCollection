@@ -43,6 +43,8 @@ local Core = ezCore
         Abschnitt wirklich etwas schreibt. → true, wenn eine Leerzeile dazukam.
       Tooltip.LineBlank(tooltip, i) → true, wenn Zeile i (Standard: die letzte) leer ist; gesperrte oder unlesbare
         Texte gelten als Inhalt (nie verglichen, Leitlinie 6).
+      Tooltip.HasLine(tooltip, text) → true, wenn eine linke Zeile den Text enthält (gesperrte und unlesbare zählen nicht)
+        – etwa, damit ein Abschnitt Blizzards eigene Zeile nicht doppelt schreibt.
       Tooltip.Later(tooltip, fn, defer) – Zeilen nach denen fremder Addons: defer wahr → fn(tooltip) erst im nächsten
         Bild, solange derselbe Tooltip steht (nicht neu aufgebaut, gleiche erste Zeile), danach tooltip:Show(); sonst
         und innerhalb eines solchen späten Durchlaufs sofort. → Rückgabe von fn, true (sofort) bzw. nil, false.
@@ -63,6 +65,19 @@ local Core = ezCore
         Module mit eigenem Neuzeichnen (ezGear, ezLoot) lassen ihn dann aus (sonst zweimal).
       Tooltip.OnModifier(key) – Umschalt gedrückt oder losgelassen: GameTooltip und ItemRefTooltip neu zeichnen, wenn
         einer ihrer Abschnitte Detail oder More gerufen hat (RefreshData). → true, wenn einer neu gezeichnet wurde.
+
+    Breite (Spielbefund vom 03.12.2026 „ausrüstungen ist zu breit, rohstoffe nicht“; Entscheidung des Nutzers vom
+    03.12.2026 „Ja, zentral in ezCore“): Abschnitte schreiben ihre Zeilen über diese beiden Helfer, damit ezCollection
+    den Tooltip nicht über Blizzards eigene Zeilen hinaus verbreitert (Grenze Core.TIP_LINE_CHARS, Widgets.lua):
+      Tooltip.Line(tooltip, text, rolle) – eine Zeile; länger als die Grenze → umbrochen, sonst einzeilig.
+      Tooltip.Pair(tooltip, links, rechts, rolleL, rolleR) – Doppelzeile; zusammen länger als die Grenze → EINE
+        umbrochene Zeile „links · rechts“, der rechte Teil in seiner Farbe (Wert am Ende).
+      Tooltip.Chars(text) → sichtbare Zeichen (ohne Codes, ein Symbol zählt zwei) oder nil (gesperrt/kein Text).
+      Wächter: RunSections und Later merken sich jede Zeile eines Abschnitts, die ohne Umbruch länger ist als die Grenze
+        (Tooltip.WideLines(tooltip, von, bis) liest nur, über Blizzards GetLeftLine/GetRightLine). Tooltip.WideLog() →
+        Liste { owner, key, chars, text } (je Abschnitt und Text einmal je Sitzung), Tooltip.ClearWideLog(). Mit
+        Entwicklerschalter steht jede im Fehler-Log. Die Prüfungen der Module verlangen eine leere Liste
+        (Tests/tooltip_breite_modul.lua).
 ]]
 
 local Tooltip = {}
@@ -115,6 +130,17 @@ local function NumLines(tooltip)
     return ok and Core.Num(n) or 0
 end
 
+-- Steht der Text schon in einer linken Zeile des Tooltips? (Prüfung vom 05.12.2026, P3-ezCraft-02: Blizzards eigenes
+-- „Cannot be disenchanted“ nicht doppelt) → true | false; gesperrte und unlesbare Zeilen zählen nicht (Leitlinie 6)
+function Tooltip.HasLine(tooltip, text)
+    if type(tooltip) ~= "table" or Core.IsSecret(text) or type(text) ~= "string" or text == "" then return false end
+    for i = 1, NumLines(tooltip) do
+        local line = LineText(tooltip, i)
+        if not Core.IsSecret(line) and type(line) == "string" and line:find(text, 1, true) then return true end
+    end
+    return false
+end
+
 function Tooltip.LineBlank(tooltip, i)
     if type(tooltip) ~= "table" then return false end
     i = i or NumLines(tooltip)
@@ -146,17 +172,162 @@ local function FirstText(tooltip)
     return text
 end
 
+---------------------------------------------------------------------------
+-- Breite (Spielbefund vom 03.12.2026, wörtlich „ausrüstungen ist zu breit, rohstoffe nicht“; Entscheidung des Nutzers
+-- vom 03.12.2026: „Ja, zentral in ezCore (Empfohlen)“). Blizzards Tooltip wird so breit wie seine breiteste Zeile ohne
+-- Umbruch; umbrochene Zeilen folgen dieser Breite. Darum schreiben die Abschnitte über Tooltip.Line und Tooltip.Pair:
+-- Was kürzer ist als Core.TIP_LINE_CHARS bleibt, wie es war; Längeres bricht um. Der Wächter in RunSections merkt sich
+-- jede längere Zeile ohne Umbruch (Tooltip.WideLog) und meldet sie mit Entwicklerschalter im Fehler-Log. Er liest nur
+-- (Blizzards GetLeftLine/GetRightLine, GetText, CanWordWrap, IsShown), nie wird an Blizzards Zeilen etwas gesetzt.
+---------------------------------------------------------------------------
+
+-- Sichtbare Zeichen eines Textes: ohne Farb-, Link- und Symbol-Codes, UTF-8 als ein Zeichen, ein Symbol (|T…|t, |A…|a)
+-- zählt zwei. Gesperrt oder kein Text → nil (nie gemessen, Leitlinie 6).
+function Tooltip.Chars(text)
+    if Core.IsSecret(text) or type(text) ~= "string" then return nil end
+    local icons = 0
+    for _ in text:gmatch("|[TA].-|[ta]") do icons = icons + 1 end
+    local plain = Core.PlainText(text):gsub("|n", " ")
+    local _, chars = plain:gsub("[^\128-\191]", "")
+    return chars + 2 * icons
+end
+
+-- Leer oder fehlend (ein gesperrter Wert ist nie leer und wird nie mit nil verglichen, Leitlinie 6)
+local function Missing(text)
+    return not Core.IsSecret(text) and text == nil
+end
+
+local function Long(...)
+    local total = 0
+    for i = 1, select("#", ...) do
+        local text = select(i, ...)
+        if Core.IsSecret(text) then return false end    -- gesperrt: kein Urteil, wie bisher zeichnen
+        if text ~= nil then total = total + (Tooltip.Chars(tostring(text)) or 0) end
+    end
+    return total > (Core.TIP_LINE_CHARS or 56)
+end
+
+-- Eine Zeile: bricht um, wenn sie länger ist als Core.TIP_LINE_CHARS (kürzere bleiben einzeilig, wie Blizzards eigene).
+function Tooltip.Line(tooltip, text, role)
+    return Core.TipLine(tooltip, text, role, Long(text))
+end
+
+-- Text in der Farbe einer Rolle (wie Core.TipLine sie zeichnet; ohne Rolle weiß) – für den rechten Teil einer Zeile.
+local function InRole(text, role)
+    if Core.IsSecret(text) then return text end
+    if role == "hint" or role == "grey" then return Core.Grey(text) end
+    local colored = Core.Style and Core.Style.ColorText and Core.Style.ColorText(role or "highlight", text)
+    return colored or text
+end
+
+-- Doppelzeile „links | rechts“; sind beide zusammen länger als Core.TIP_LINE_CHARS, EINE umbrochene Zeile
+-- „links · rechts“ (der Wert am Ende, in seiner Farbe; Entscheidung des Nutzers vom 03.12.2026 „Alles, aber umbrochen“).
+function Tooltip.Pair(tooltip, left, right, leftRole, rightRole)
+    if Missing(right) then return Tooltip.Line(tooltip, left, leftRole) end
+    if Missing(left) then return Tooltip.Line(tooltip, right, rightRole) end
+    if not Long(left, right) then
+        -- ohne Rollen genau Blizzards Aufruf ohne Farben (wie die Zeilen vorher)
+        if leftRole == nil and rightRole == nil and type(tooltip) == "table" and type(tooltip.AddDoubleLine) == "function" then
+            return tooltip:AddDoubleLine(left, right)
+        end
+        return Core.TipDoubleLine(tooltip, left, right, leftRole, rightRole)
+    end
+    return Core.TipLine(tooltip, tostring(left) .. " · " .. InRole(tostring(right), rightRole), leftRole, true)
+end
+
+-- Längere Zeilen ohne Umbruch, die ein Abschnitt geschrieben hat (je Abschnitt und Text einmal je Sitzung).
+local wideLog, wideSeen = {}, {}
+Tooltip.WIDE_LOG_MAX = 50
+
+local function LineSide(tooltip, method, i)
+    local get = tooltip[method]
+    if type(get) ~= "function" then return nil end
+    local ok, fs = pcall(get, tooltip, i)
+    if not ok or type(fs) ~= "table" then return nil end
+    if type(fs.IsShown) == "function" then
+        local shownOk, shown = pcall(fs.IsShown, fs)
+        if shownOk and not Core.IsSecret(shown) and shown == false then return nil end
+    end
+    local textOk, text = pcall(fs.GetText, fs)
+    if not textOk then return nil end
+    local wrapOk, wrap = false, nil
+    if type(fs.CanWordWrap) == "function" then wrapOk, wrap = pcall(fs.CanWordWrap, fs) end
+    return text, wrapOk and not Core.IsSecret(wrap) and wrap == true
+end
+
+-- Zeilen from..to prüfen. → Liste { { line = i, chars = n, text = sichtbarer Text } } der zu langen ohne Umbruch
+function Tooltip.WideLines(tooltip, from, to)
+    local found = {}
+    if type(tooltip) ~= "table" or type(from) ~= "number" or type(to) ~= "number" then return found end
+    local limit = Core.TIP_LINE_CHARS or 56
+    for i = from, to do
+        local left, wraps = LineSide(tooltip, "GetLeftLine", i)
+        local right = LineSide(tooltip, "GetRightLine", i)
+        -- gesperrte Texte werden nie gemessen (Leitlinie 6)
+        if not (Core.IsSecret(left) or Core.IsSecret(right)) then
+            local hasRight = type(right) == "string" and right ~= ""
+            local chars = (Tooltip.Chars(left) or 0) + (hasRight and Tooltip.Chars(right) or 0)
+            -- eine Doppelzeile bricht nie um (Tooltip.Pair zeichnet sie nur kurz); eine Einzelzeile nur mit wrap
+            local wrapped = not hasRight and wraps
+            if chars > limit and not wrapped then
+                local text = Core.CleanText(left) or ""
+                if hasRight then text = text .. " | " .. (Core.CleanText(right) or "") end
+                found[#found + 1] = { line = i, chars = chars, text = text }
+            end
+        end
+    end
+    return found
+end
+
+-- Zähler der Durchläufe von RunSections: Later prüft nur, wenn darin keiner lief (sonst stünde jede Zeile zweimal im
+-- Log, einmal unter ezCore statt unter dem Modul des Abschnitts).
+local sectionRuns = 0
+
+local function Guard(tooltip, from, to, owner, key)
+    if to < from then return end
+    for _, wide in ipairs(Tooltip.WideLines(tooltip, from, to)) do
+        local id = tostring(key) .. "\1" .. wide.text
+        if not wideSeen[id] and #wideLog < Tooltip.WIDE_LOG_MAX then
+            wideSeen[id] = true
+            wideLog[#wideLog + 1] = { owner = owner, key = key, chars = wide.chars, text = wide.text }
+            -- Entwicklerwerkzeug (Leitlinie 7: nur deutsch): nur mit Entwicklerschalter ins Fehler-Log
+            local Debug = Core.Debug
+            if type(Debug) == "table" and type(Debug.Developer) == "function" and Debug.Developer() == true then
+                Core.Error(owner or Core.name, ("Tooltip-Zeile ohne Umbruch zu breit (%d Zeichen, Grenze %d): %s")
+                    :format(wide.chars, Core.TIP_LINE_CHARS or 56, wide.text), "Tooltip " .. tostring(key))
+            end
+        end
+    end
+end
+
+-- Gemerkte zu lange Zeilen (Kopie) – die Prüfungen der Module verlangen eine leere Liste.
+function Tooltip.WideLog()
+    local copy = {}
+    for i, entry in ipairs(wideLog) do
+        copy[i] = { owner = entry.owner, key = entry.key, chars = entry.chars, text = entry.text }
+    end
+    return copy
+end
+
+function Tooltip.ClearWideLog()
+    wipe(wideLog)
+    wipe(wideSeen)
+end
+
 -- Ein Durchlauf: Abschnitte der Reihe nach, Fehler ins Fehler-Log. Schreibt ein Abschnitt Zeilen, ohne Gap zu rufen,
 -- gilt die Gruppe davor nicht mehr (sonst klebte der nächste Abschnitt derselben Gruppe an dessen Zeilen).
 function Tooltip.RunSections(tooltip, list, a, b, c)
     local outer, outerMore = currentPass, passMore
     passNo = passNo + 1
+    sectionRuns = sectionRuns + 1
     currentPass, passMore = passNo, false
     for _, section in ipairs(list) do
         local before, calls = NumLines(tooltip), gapCalls
         local ok, err = pcall(section.fn, tooltip, a, b, c)
         if not ok then Core.Error(section.owner, err, "Tooltip " .. tostring(section.key)) end
-        if gapCalls == calls and NumLines(tooltip) > before then lastGap[tooltip] = nil end
+        local after = NumLines(tooltip)
+        if gapCalls == calls and after > before then lastGap[tooltip] = nil end
+        Guard(tooltip, before + 1, after, section.owner, section.key)
     end
     -- Hat ein Abschnitt Einzelheiten zurückgehalten, sagt es eine graue Zeile am Ende – einmal für alle Module
     if passMore and not Tooltip.Detail() and type(tooltip) == "table" and type(tooltip.AddLine) == "function" then
@@ -224,7 +395,7 @@ function Tooltip.Later(tooltip, fn, defer)
         if Builds(tooltip) ~= build or FirstText(tooltip) ~= first then return end
         if not (tooltip.IsShown and tooltip:IsShown()) then return end
         if tooltip.IsForbidden and tooltip:IsForbidden() then return end
-        local before = NumLines(tooltip)
+        local before, runs = NumLines(tooltip), sectionRuns
         local outerLate, outerPass, outerMore = latePass, currentPass, passMore
         passNo = passNo + 1
         latePass, currentPass, passMore = true, passNo, false
@@ -235,6 +406,8 @@ function Tooltip.Later(tooltip, fn, defer)
         end
         latePass, currentPass, passMore = outerLate, outerPass, outerMore
         if not ok then Core.Error(Core.name, err, "Tooltip später") end
+        -- liefen darin Abschnitte über RunSections, hat deren Wächter die Zeilen schon unter ihrem Modul geprüft
+        if sectionRuns == runs then Guard(tooltip, before + 1, NumLines(tooltip), Core.name, "später") end
         if NumLines(tooltip) > before and tooltip.Show then tooltip:Show() end
     end)
     return nil, false
@@ -276,6 +449,13 @@ function Tooltip.AddItemSection(key, order, fn, owner)
     end
     sections[#sections + 1] = { key = key, order = Tooltip.Order(order), fn = fn, owner = owner or Core.name }
     table.sort(sections, function(a, b) return a.order < b.order end)
+end
+
+-- Angemeldete Gegenstands-Abschnitte in ihrer Reihenfolge (Kopie; für Prüfungen der Breite und /ez debug)
+function Tooltip.ItemSections()
+    local copy = {}
+    for i, section in ipairs(sections) do copy[i] = section end
+    return copy
 end
 
 function Tooltip.RemoveItemSection(key)

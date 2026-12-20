@@ -9,7 +9,9 @@
     überschriebe ein späteres Laden frühe Schreibvorgänge). Meldet der Client SAVED_VARIABLES_TOO_LARGE für dieses
     Addon, wird nichts angelegt: eine leere Tabelle überschriebe beim Abmelden die Datei (ezCore meldet es).
     Der Träger lädt vor ezCore, ezCore hört das Ereignis also nicht selbst: der Merker <Addon>TooLarge (eine globale
-    Variable, nicht gespeichert) sagt es ihm (DB.lua).
+    Variable, nicht gespeichert) sagt es ihm (DB.lua). Damit es nicht so weit kommt, schätzt ezCore die Größe der Preise
+    und meldet einmal je Sitzung ab DB.LIMITS.PRICE_WARN_BYTES einen Hinweis mit dem Knopf zum Aufräumen
+    (DB.Market.CheckLimit, DBMarket.lua; seit dem 15.12.2026).
 ]]
 
 local ADDON = ...

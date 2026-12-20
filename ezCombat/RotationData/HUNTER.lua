@@ -30,13 +30,28 @@ local T = ns.RotationData.T
 --                sind ein gekennzeichneter Rückfall (Talenttext), weil der Falke keine lesbare Aura hinterlässt.
 --   Leveln       dieselbe Rotation, einzelne Schritte mit need.leveling (sparsamer mit Mana, DoT einmal je Gegner).
 --   Überleben    zwei Spielweisen: survival (Nahkampf, sobald der Tritt 1317257 gelernt ist) und survival_ranged.
+--   Hotfix       vom 04.12.2026 (Blizzards Hotfix-Sammelthread https://us.forums.blizzard.com/en/wow/t/2403040; bis
+--                Build 1.60.1.71309 nach dem Hotfix-Text gebaut, Leitlinie 12; seit 1.60.1.71346 führen die
+--                Client-Tabellen beides, die Einträge in Spells.lua sind gestrichen):
+--                Salve 1510 hat jetzt 30 Sek. Abklingzeit – kein Lückenfüller mehr, Rang direkt nach dem Mehrfachschuss
+--                (Tierherrschaft, Treffsicherheit, Überleben aus der Ferne; Rang geschätzt, Tooltip).
+--                Streichertritt 1317257 teilt die Abklingzeit mit Gezielter Schuss 19434 und Mehrfachschuss 2643
+--                (Kategorie 2 der Client-Tabellen): aus der Ferne ab Werk aus, im Nahkampf mit Hinweis auf die
+--                Eröffnung. Die übrigen Punkte des Tages (Arkaner Schuss, Mal des Jägers, Aura des Volltreffers,
+--                Einsamer Wolf, Falken) ändern nur Zahlen und keinen Text hier.
 --
 -- Bedarf (fehlt im Format oder in ezCore, bis dahin Text bzw. situativ):
 --   need.counter.oldest.max    „der älteste Falke endet gleich“ – der Falke kommt deshalb erst, wenn einer fehlt
 --   Aufspüren                  aktive Aufspür-Art gegen den Kreaturentyp des Ziels (nur Text am Schritt 1494)
 --   Begleiter                  tot oder unzufrieden ist nicht prüfbar; when = "pet" sieht nur „keiner da“
---   Talent „ohne Begleiter“    Zauber-ID nicht ermittelt – der Schritt „Begleiter rufen“ ist dort optional
---   Buff nach einem Sieg mit liegendem DoT (Treffsicherheit): Aura-ID nicht ermittelt – nur Text
+--   Talent „ohne Begleiter“    Einsamer Wolf 415370 laut Client (talente.lua: Baum 2, Reihe 3, Knoten 105007; Spell.csv
+--                              „while you do not have an active pet“, Build 1.60.1.71427): „Begleiter rufen“ gilt in
+--                              Treffsicherheit nur ohne dieses Talent (need.unknown, P3-ezCombat-02)
+--   Buff nach einem Sieg mit liegendem DoT (Treffsicherheit): laut Client das Talent Schnelles Töten 415405 (Spell.csv:
+--                              wenn das Ziel stirbt, „while afflicted by your Serpent Sting“) mit der Aura 415407 „Next
+--                              Shot ability deals $w1% increased damage“, 20 Sek. (Build 1.60.1.71427, P4-ezCombat-15). Kein
+--                              eigener Schritt: Der nächste Kampf beginnt ohnehin mit dem ersten Schuss der Rangfolge
+--                              (Heckenschützenschuss, dann Gezielter Schuss) – der How-Text nennt die Aura
 
 -- Zwei Falken gleichzeitig; jeder läuft für sich ab.
 local HAWKS = { hawks = { max = 2, each = true, gain = { [1293241] = 1 }, fallback = { seconds = 18 } } }
@@ -85,6 +100,10 @@ ns.RotationData.Add("HUNTER", {
           text = T("Sobald weniger als zwei Falken fliegen.", "Whenever fewer than two hawks are out.") },    -- Falke beschwören / Summon Hawk
         { id = 2643, kind = "aoe", when = "ready", need = { outrange = 2973 },
           text = T("Bei mehreren Gegnern statt {19434}.", "With several enemies instead of {19434}.") },    -- Mehrfachschuss / Multi-Shot
+        { id = 1510, kind = "aoe", when = "ready", hold = true, need = { moving = false, outrange = 2973 },
+          guess = T("Rang geschätzt: Die Quellen kennen {1510} nur ohne Abklingzeit (Hotfix vom 04.12.2026).",
+              "Rank estimated: the sources only know {1510} without a cooldown (hotfix of 2026-12-04)."),
+          text = T("Viele Gegner: sobald bereit; bis zum Ende kanalisieren.", "Many enemies: whenever ready; let the channel finish.") },    -- Salve / Volley
         { id = 19434, kind = "priority", when = "ready", need = { moving = false, outrange = 2973 },
           text = T("Sobald bereit; dafür stehen bleiben.", "Whenever ready; stand still for it.") },    -- Gezielter Schuss / Aimed Shot
         { id = 13813, kind = "aoe", when = "ready", need = { inrange = 2973 },
@@ -104,8 +123,6 @@ ns.RotationData.Add("HUNTER", {
           text = T("Solange {1293241} fehlt: wenn Mana übrig ist.", "Until you learn {1293241}: when you have mana to spare.") },    -- Arkaner Schuss / Arcane Shot
         { id = 13795, kind = "maintain", when = "ready", need = { inrange = 2973, aoe = false },
           text = T("Gegner bei dir und nichts Wichtigeres: legen.", "Enemy next to you and nothing better to do: place it.") },    -- Feuerbrandfalle / Immolation Trap
-        { id = 1510, kind = "aoe", when = "ready", hold = true, need = { moving = false, outrange = 2973 },
-          text = T("Lückenfüller bei vielen Gegnern; bis zum Ende kanalisieren.", "Gap filler on many enemies; let the channel finish.") },    -- Salve / Volley
         { id = 2973, kind = "phase", when = "ready", side = true, need = { inrange = 2973, queued = false },
           text = T("Nur wenn der Gegner an dir steht.", "Only when the enemy is on top of you.") },    -- Raptorstoß / Raptor Strike
         { id = 75, kind = "filler", when = "autorepeat", need = { outrange = 2973 },
@@ -130,10 +147,10 @@ ns.RotationData.Add("HUNTER", {
       source = "https://www.icy-veins.com/wow-forever/marksmanship-hunter-ranged-dps-pve-rotation-cooldowns-abilities",
       sources = { "https://www.icy-veins.com/wow-forever/marksmanship-hunter-leveling",
           "https://www.wowhead.com/forever/guide/classes/hunter/marksmanship/rotation-cooldowns-pve-dps" },
-      how = T("Bleib stehen und lass den automatischen Schuss laufen. Die Rangfolge ist streng: {1310687}, dann {19434}, dann {1978} halten, zuletzt {3044}. Beim Leveln soll {1978} liegen, wenn der Gegner fällt – das stärkt den nächsten Schuss, also eröffne den nächsten Kampf mit dem dicksten Schuss. Bei mehreren Gegnern den Flächenmodus einschalten.",
-              "Stand still and keep auto-shooting. The order is strict: {1310687}, then {19434}, then keep {1978} up, {3044} last. While levelling {1978} should be on the enemy when it dies – that empowers your next shot, so open the next fight with your biggest shot. Switch on AoE mode for several enemies."),
-      note = T("Wann das Ziel stirbt und wie viele Gegner da sind, sieht ezCombat nicht. Der Begleiter ist hier Geschmackssache (ein Talent belohnt den Kampf ohne ihn) – der Schritt ist deshalb in der Vorlage aus.",
-               "ezCombat can't see when the target will die or how many enemies there are. A pet is a matter of taste here (one talent rewards fighting without it) – so that step is off in the template."),
+      how = T("Bleib stehen und lass den automatischen Schuss laufen. Die Rangfolge ist streng: {1310687}, dann {19434}, dann {1978} halten, zuletzt {3044}. Beim Leveln soll {1978} liegen, wenn der Gegner fällt – mit {415405} stärkt {415407} dann den nächsten Schuss, also eröffne den nächsten Kampf mit dem dicksten Schuss. Bei mehreren Gegnern den Flächenmodus einschalten.",
+              "Stand still and keep auto-shooting. The order is strict: {1310687}, then {19434}, then keep {1978} up, {3044} last. While levelling {1978} should be on the enemy when it dies – with {415405}, {415407} then empowers your next shot, so open the next fight with your biggest shot. Switch on AoE mode for several enemies."),
+      note = T("Wann das Ziel stirbt und wie viele Gegner da sind, sieht ezCombat nicht. Mit {415370} kämpfst du ohne Begleiter – dann entfällt der Schritt „Begleiter rufen“.",
+               "ezCombat can't see when the target will die or how many enemies there are. With {415370} you fight without a pet – then that step is dropped."),
       counters = HAWKS,
       steps = {
         -- Vor dem Kampf --------------------------------------------------------------------------------------
@@ -143,8 +160,8 @@ ns.RotationData.Add("HUNTER", {
           text = T("Du reist noch: vor dem Angriff umschalten.", "Still travelling: swap before you attack.") },    -- Aspekt des Falken / Aspect of the Hawk
         { id = 1299346, key = "longbuff:19506", kind = "longbuff", when = "buff",
           text = T("Vor dem Kampf auffrischen, sobald sie fehlt oder ausläuft.", "Refresh before combat when missing or about to end.") },    -- Aura des Volltreffers / Trueshot Aura
-        { id = 883, kind = "prepare", when = "pet", optional = true,
-          text = T("Kein Begleiter da: rufen – außer du kämpfst bewusst ohne.", "No pet out: call it – unless you fight without one on purpose.") },    -- Tier rufen / Call Pet
+        { id = 883, kind = "prepare", when = "pet", need = { unknown = 415370 },
+          text = T("Kein Begleiter da: rufen – außer mit {415370}.", "No pet out: call it – unless you have {415370}.") },    -- Tier rufen / Call Pet
         { id = 1130, kind = "prepare", when = "dot", mine = false, refresh = "missing", need = { target = true },
           text = T("Vor dem Angriff aufs Ziel.", "On the target before you attack.") },    -- Mal des Jägers / Hunter's Mark
         -- Im Kampf (Reihenfolge = Rang) ----------------------------------------------------------------------
@@ -157,6 +174,10 @@ ns.RotationData.Add("HUNTER", {
           text = T("Bei mehreren Gegnern zuerst, statt {19434}.", "First on several enemies, instead of {19434}.") },    -- Mehrfachschuss / Multi-Shot
         { id = 13813, kind = "aoe", when = "ready", need = { inrange = 2973 },
           text = T("Mehrere Gegner bei dir: legen, sobald bereit.", "Several enemies next to you: place it whenever ready.") },    -- Sprengfalle / Explosive Trap
+        { id = 1510, kind = "aoe", when = "ready", hold = true, need = { moving = false, outrange = 2973 },
+          guess = T("Rang geschätzt: Die Quellen kennen {1510} nur ohne Abklingzeit (Hotfix vom 04.12.2026).",
+              "Rank estimated: the sources only know {1510} without a cooldown (hotfix of 2026-12-04)."),
+          text = T("Viele Gegner: sobald bereit; bis zum Ende kanalisieren.", "Many enemies: whenever ready; let the channel finish.") },    -- Salve / Volley
         { id = 1310687, kind = "priority", when = "ready", need = { moving = false, outrange = 2973 },
           text = T("Zuerst, sobald bereit; lange Zauberzeit, also stehen.", "First whenever ready; long cast, so stand still.") },    -- Heckenschützenschuss / Sniper Shot
         { id = 19434, kind = "priority", when = "ready", need = { moving = false, outrange = 2973 },
@@ -183,8 +204,6 @@ ns.RotationData.Add("HUNTER", {
           text = T("Leveln mit Falken: nur wenn beide bleiben und das Mana voll ist.", "Levelling with hawks: only while both stay and mana is full.") },    -- Arkaner Schuss / Arcane Shot
         { id = 13795, kind = "maintain", when = "ready", need = { inrange = 2973, aoe = false },
           text = T("Gegner bei dir und nichts Wichtigeres: legen.", "Enemy next to you and nothing better to do: place it.") },    -- Feuerbrandfalle / Immolation Trap
-        { id = 1510, kind = "aoe", when = "ready", hold = true, need = { moving = false, outrange = 2973 },
-          text = T("Lückenfüller bei vielen Gegnern; bis zum Ende kanalisieren.", "Gap filler on many enemies; let the channel finish.") },    -- Salve / Volley
         { id = 2973, kind = "phase", when = "ready", side = true, need = { inrange = 2973, queued = false },
           text = T("Nur wenn der Gegner an dir steht.", "Only when the enemy is on top of you.") },    -- Raptorstoß / Raptor Strike
         { id = 75, kind = "filler", when = "autorepeat", need = { outrange = 2973 },
@@ -209,8 +228,8 @@ ns.RotationData.Add("HUNTER", {
           "https://www.icy-veins.com/wow-forever/survival-hunter-leveling",
           "https://www.wowhead.com/forever/guide/classes/hunter/survival/rotation-cooldowns-pve-dps" },
       pick = { known = 1317257 },     -- „Nach Talentbaum“: mit dem Tritt der Nahkampf, sonst survival_ranged
-      how = T("Setz {1130}, zaubere {19434} vor und leg {1978} im Heranlaufen. Am Gegner sofort eine Falle und sie immer neu legen, sobald sie bereit ist. Dann {2973}, {1495} und {1317257}, wann immer sie bereit sind; mit dem passenden Talent auch zwei Falken. {1495} braucht einen Auslöser – eigenes Ausweichen oder ein markiertes Ziel –, deshalb ist {1130} hier Pflicht.",
-              "Apply {1130}, pre-cast {19434} and put {1978} up while running in. At the enemy drop a trap at once and replace it whenever it is ready. Then {2973}, {1495} and {1317257} whenever they are ready; with the right talent keep two hawks as well. {1495} needs a trigger – your own dodge or a marked target – which is why {1130} is mandatory here."),
+      how = T("Setz {1130}, zaubere {19434} vor und leg {1978} im Heranlaufen. Am Gegner sofort eine Falle und sie immer neu legen, sobald sie bereit ist. Dann {2973}, {1495} und {1317257}, wann immer sie bereit sind; mit dem passenden Talent auch zwei Falken. {1495} braucht einen Auslöser – eigenes Ausweichen oder ein markiertes Ziel –, deshalb ist {1130} hier Pflicht. {1317257} teilt die Abklingzeit mit {19434}.",
+              "Apply {1130}, pre-cast {19434} and put {1978} up while running in. At the enemy drop a trap at once and replace it whenever it is ready. Then {2973}, {1495} and {1317257} whenever they are ready; with the right talent keep two hawks as well. {1495} needs a trigger – your own dodge or a marked target – which is why {1130} is mandatory here. {1317257} shares its cooldown with {19434}."),
       note = T("{2973} trifft mit dem nächsten Schlag und leuchtet deshalb nur nebenher. Ob du die passende Aufspür-Art aktiv hast, kann ezCombat nicht prüfen. Der Wowhead-Guide führt den Wechsel zwischen Fern- und Nahkampf noch als unfertig.",
                "{2973} lands with your next swing, so it only glows on the side. ezCombat can't check whether the matching tracking is active. The Wowhead guide still lists ranged/melee weaving as unfinished."),
       counters = HAWKS,
@@ -250,7 +269,8 @@ ns.RotationData.Add("HUNTER", {
         { id = 1495, kind = "priority", when = "reactive", need = { inrange = 2973 },
           text = T("Sobald ausgelöst (Ausweichen oder markiertes Ziel).", "Whenever it is triggered (dodge or marked target).") },    -- Mungobiss / Mongoose Bite
         { id = 1317257, kind = "priority", when = "ready", need = { inrange = 2973 },
-          text = T("Sobald bereit.", "Whenever it is ready.") },    -- Streichertritt / Strider Kick
+          text = T("Sobald bereit; endet der Kampf gleich, aufheben – sonst fehlt {19434} zum Vorzaubern.",
+              "Whenever ready; save it if the fight ends soon – it locks {19434} for your pre-cast.") },    -- Streichertritt / Strider Kick
         -- Situativ -------------------------------------------------------------------------------------------
         { id = 1494, kind = "situational", when = "manual",
           text = T("Mit dem Talent: die zum Zieltyp passende Art aufspüren.", "With the talent: track the kind that matches your target.") },    -- Wildtiere aufspüren / Track Beasts
@@ -265,8 +285,8 @@ ns.RotationData.Add("HUNTER", {
       source = "https://www.icy-veins.com/wow-forever/survival-hunter-melee-dps-pve-rotation-cooldowns-abilities",
       sources = { "https://www.icy-veins.com/wow-forever/survival-hunter-leveling",
           "https://www.icy-veins.com/wow-forever/survival-hunter-melee-dps-pve-guide" },
-      how = T("Die Spielweise aus der Ferne, auch zum Leveln, bis der Nahkampf-Ausbau steht: {1978} halten und zum Ablauf erneuern, {19434} und {3044}, sobald sie bereit sind. Kommt der Gegner an dich heran, schlag mit {2973}, {1495} und {1317257} zu und geh danach wieder auf Abstand. Beim Leveln {3044} nur mit Mana übrig.",
-              "The ranged playstyle, also for levelling until your melee build is complete: keep {1978} up and renew it as it ends, {19434} and {3044} whenever they are ready. When the enemy reaches you, strike with {2973}, {1495} and {1317257}, then get back to range. While levelling use {3044} only with mana to spare."),
+      how = T("Die Spielweise aus der Ferne, auch zum Leveln, bis der Nahkampf-Ausbau steht: {1978} halten und zum Ablauf erneuern, {19434} und {3044}, sobald sie bereit sind. Kommt der Gegner an dich heran, schlag mit {2973} und {1495} zu und geh danach wieder auf Abstand. {1317257} teilt die Abklingzeit mit {19434} und {2643} und ist deshalb in der Vorlage aus. Beim Leveln {3044} nur mit Mana übrig.",
+              "The ranged playstyle, also for levelling until your melee build is complete: keep {1978} up and renew it as it ends, {19434} and {3044} whenever they are ready. When the enemy reaches you, strike with {2973} and {1495}, then get back to range. {1317257} shares its cooldown with {19434} and {2643}, so it is off in the template. While levelling use {3044} only with mana to spare."),
       note = T("Icy Veins widerspricht sich bei {19434} beim Leveln (einmal „immer nutzen“, einmal „oft weglassen“). Wie lange der Gegner noch lebt, sieht ezCombat nicht: Bei fast toten Gegnern lohnt {1978} nicht mehr.",
                "Icy Veins contradicts itself on {19434} while levelling (“always use” versus “often skipped”). ezCombat can't see how long the enemy will live: {1978} isn't worth it on nearly dead enemies."),
       steps = {
@@ -288,8 +308,9 @@ ns.RotationData.Add("HUNTER", {
           text = T("Mit Schmuck und Volksfähigkeit zusammen zünden.", "Fire it together with trinkets and your racial.") },    -- Schnellfeuer / Rapid Fire
         { id = 1495, kind = "priority", when = "reactive", need = { inrange = 2973 },
           text = T("Gegner an dir und ausgelöst: sofort.", "Enemy on you and triggered: at once.") },    -- Mungobiss / Mongoose Bite
-        { id = 1317257, kind = "priority", when = "ready", need = { inrange = 2973 },
-          text = T("Gegner an dir: treten und mit dem Tempo auf Abstand.", "Enemy on you: kick, then use the speed to get to range.") },    -- Streichertritt / Strider Kick
+        { id = 1317257, kind = "priority", when = "ready", optional = true, need = { inrange = 2973 },
+          text = T("Sperrt {19434} und {2643} mit – nur zur Flucht einschalten.",
+              "Also locks {19434} and {2643} – switch it on for escapes only.") },    -- Streichertritt / Strider Kick
         { id = 13813, kind = "aoe", when = "ready", need = { inrange = 2973 },
           text = T("Mehrere Gegner bei dir: legen, sobald bereit.", "Several enemies next to you: place it whenever ready.") },    -- Sprengfalle / Explosive Trap
         { id = 2973, kind = "phase", when = "ready", side = true, need = { inrange = 2973, queued = false },
@@ -298,6 +319,10 @@ ns.RotationData.Add("HUNTER", {
           text = T("Halten; zum Ablauf erneuern.", "Keep it up; renew it as it ends.") },    -- Schlangenbiss / Serpent Sting
         { id = 2643, kind = "aoe", when = "ready", need = { outrange = 2973 },
           text = T("Bei mehreren Gegnern statt {19434}.", "With several enemies instead of {19434}.") },    -- Mehrfachschuss / Multi-Shot
+        { id = 1510, kind = "aoe", when = "ready", hold = true, need = { moving = false, outrange = 2973 },
+          guess = T("Rang geschätzt: Die Quellen kennen {1510} nur ohne Abklingzeit (Hotfix vom 04.12.2026).",
+              "Rank estimated: the sources only know {1510} without a cooldown (hotfix of 2026-12-04)."),
+          text = T("Viele Gegner: sobald bereit; bis zum Ende kanalisieren.", "Many enemies: whenever ready; let the channel finish.") },    -- Salve / Volley
         { id = 19434, kind = "priority", when = "ready", need = { moving = false, outrange = 2973 },
           text = T("Sobald bereit; dafür stehen bleiben.", "Whenever ready; stand still for it.") },    -- Gezielter Schuss / Aimed Shot
         { id = 3044, kind = "priority", when = "ready", need = { leveling = false, outrange = 2973 },
@@ -305,8 +330,6 @@ ns.RotationData.Add("HUNTER", {
         { id = 3044, key = "level:arcane", kind = "priority", when = "ready", need = { leveling = true, mana = { min = 50 }, outrange = 2973 },
           guess = T("„Mana übrig“ ist als 50 % geschätzt.", "“Mana to spare” is estimated as 50%."),
           text = T("Beim Leveln nur, wenn Mana übrig ist.", "While levelling only with mana to spare.") },    -- Arkaner Schuss / Arcane Shot
-        { id = 1510, kind = "aoe", when = "ready", hold = true, need = { moving = false, outrange = 2973 },
-          text = T("Lückenfüller bei vielen Gegnern; bis zum Ende kanalisieren.", "Gap filler on many enemies; let the channel finish.") },    -- Salve / Volley
         { id = 75, kind = "filler", when = "autorepeat", need = { outrange = 2973 },
           text = T("Läuft er nicht: einschalten und stehen bleiben.", "Not running: start it and stand still.") },    -- Automatischer Schuss / Auto Shot
         -- Situativ -------------------------------------------------------------------------------------------

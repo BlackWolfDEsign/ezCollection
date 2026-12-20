@@ -7,7 +7,7 @@ local L = Core.L
     Schlüssel: voller Name und normalisierter Realm (siehe Names.lua), z. B. „Testa Probe-Beispielrealm“.
 
     Felder je Charakter (wer sie schreibt):
-      name, realm, realmName, class, faction, level, money,
+      name, realm, realmName, class, faction, sex, level, money,
       moneyAt (Zeit des letzten verlässlichen Gold-Stands),
       lastSeen, online, resting, guid                             ezCore (Characters.lua)
       guild (Schlüssel der Gilde, false ohne Gilde)               ezCore (Inventory.lua)
@@ -24,6 +24,8 @@ local L = Core.L
       durability = { pct, low, broken, t }                         ezCore (Durability.lua)
       books = { [questID] = true }                                 ezCore (Collections.lua)
       petSpells = { [Linie] = { [Zauber] = Rang } }                ezCore (PetSpells.lua; lesen über PetSpells.List)
+      learned = { spells = { [Zauber] = Quelle },
+                  items = { [Gegenstand] = Quelle } }              ezCore (Learnable.lua; lesen über Learnable.Known)
       playedLevelAt                                                ezPanel-Bausteine (alle anderen Felder schreibt ezCore)
 
     Bis ezCore gab es drei Kopien mit drei Schlüsseln (ezBag: Vorname-Realm, ezPanel: voller
@@ -206,7 +208,8 @@ end
 -- Bis zu welcher Stufe bringt Erfahrung den Charakter? → stufe, probe? Die Höchststufe (Core.MaxLevel) oder, wenn ein
 -- Probe-Konto Erfahrung sammelt (GameLimitedMode_IsBankedXPActive), dessen Stufengrenze (GameLimitedMode_GetLevelLimit),
 -- falls sie darunter liegt – dort bleibt die Stufe stehen (Blizzards ExpBarMixin:IsCapped, Shared/ExpBar.lua der
--- Forever-Quelle). Für „nach Abgabe Stufe X“ (Core.LevelAfterXP) und Core.XPBlocked; Gegenprüfung I1, 18.11.2026.
+-- Forever-Quelle). Für „nach Abgabe Stufe X“ (Core.LevelAfterXP) und Core.XPBlocked; Gegenprüfung I1, 18.11.2026. Seit
+-- dem 15.12.2026 (P3-ezQuest-01) hält auch die Stufen-Rechnung der Leveling-Route von ezQuest dort an.
 function Core.XPLevelCap()
     local max = Core.MaxLevel()
     if Core.Bool(Core.Call(rawget(_G, "GameLimitedMode_IsBankedXPActive")), false) == true then
@@ -231,27 +234,97 @@ function Core.XPBlocked()
     return false
 end
 
+-- EP von Stufe level bis zur nächsten laut Spieltabelle xp (ClientData.XPToNext, P3-ezCore-11) → EP oder nil (keine
+-- Tabelle, Stufe ohne Wert). Weiterleitung für Aufrufer außerhalb von ezCore (ezQuest, P3-ezQuest-01, 15.12.2026); für
+-- die jetzige Stufe gilt UnitXPMax.
+function Core.XPToNext(level)
+    local CD = Core.ClientData
+    if not (CD and type(CD.XPToNext) == "function") then return nil end
+    return CD.XPToNext(level)
+end
+
+-- Verhältnis UnitXPMax zur Spieltabelle der jetzigen Stufe → Faktor (1 = gleich) oder nil (keine Tabelle, keine Zahl);
+-- eine Rechnung für Core.XPNeedFn und Core.XPScale
+local function XPRatio(level, xpMax)
+    local base = level and Core.XPToNext(level)
+    return (base and xpMax and xpMax > 0) and xpMax / base or nil
+end
+
+-- Weicht die Zahl des Spiels für die jetzige Stufe (UnitXPMax) von der Tabelle ab (vielleicht eine Änderung auf dem
+-- Server – Vermutung, im Spiel über den Prüfschritt „erfahrung“ zu sehen), gelten die weiteren Stufen im selben
+-- Verhältnis und das Ergebnis heißt „geschätzt“ (Core.XPNeedFn). → Faktor oder nil (gleich, keine Tabelle, keine Zahl)
+function Core.XPScale(level, xpMax)
+    local ratio = XPRatio(Core.Num(level), Core.Num(xpMax))
+    if ratio and ratio ~= 1 then return ratio end
+    return nil
+end
+
+-- Bedarf je weitere Stufe: fn(stufe) → EP, geschätzt?, warum ("scaled": laut Tabelle im Verhältnis UnitXPMax zur Tabelle
+-- der jetzigen Stufe; "missing": kein Tabellenwert, die EP der jetzigen Stufe; nil: laut Tabelle) – aus der Spieltabelle,
+-- im Verhältnis UnitXPMax zur Tabelle der jetzigen Stufe (eine Quelle für Core.LevelAfterXP, Core.XPAdvance und Aufrufer
+-- mit eigener Schleife, etwa die Leveling-Route)
+function Core.XPNeedFn(level, xpMax)
+    level, xpMax = Core.Num(level), Core.Num(xpMax)
+    local CD = Core.ClientData
+    local get = CD and CD.XPToNext
+    local ratio = get and XPRatio(level, xpMax) or nil
+    local off = ratio ~= nil and ratio ~= 1
+    return function(at)
+        local v = ratio and get(at)
+        if v then return v * ratio, off, off and "scaled" or nil end
+        return xpMax, true, "missing"
+    end
+end
+
 --[[
-    Stufe nach gain weiteren EP → stufe, anteil (0 bis unter 1), geschätzt?, höchststufe?  (nil bei fehlenden oder
-    gesperrten Werten). level, xp, xpMax: jetzige Stufe und Erfahrung (UnitLevel, UnitXP, UnitXPMax); maxLevel frei,
-    sonst Core.MaxLevel(). Der Client nennt die nötigen EP nur für die jetzige Stufe (UnitXPMax) – jede weitere Stufe
-    rechnet mit derselben Zahl (Vermutung wie die Leveling-Route in ezQuest/LevelRoute.lua, Walk). Darum ist das Ergebnis
-    „geschätzt“, sobald es eine Stufe weiter liegt (der Anteil in der neuen Stufe ist dann geschätzt). Auf der
-    Höchststufe endet die Rechnung (Anteil 0, höchststufe = true).
+    Ein Schritt der Stufen-Rechnung (P3-ezQuest-01, 15.12.2026; eine Rechnung für Core.LevelAfterXP und die
+    Leveling-Route von ezQuest, Walk): auf Stufe level mit have EP in der Stufe und need EP dieser Stufe bis zur
+    nächsten kommen gain EP dazu. Den Bedarf jeder weiteren Stufe nennt needFn (Core.XPNeedFn der Stufe, von der die
+    Rechnung ausgeht; frei – sonst Core.XPNeedFn(level, need)). An der Grenze cap (Core.XPLevelCap bzw. die
+    Höchststufe) endet die Rechnung.
+    → stufe, have, need, geschätzt?, grenze?, tabelle?, warum (tabelle = mindestens eine weitere Stufe laut Spieltabelle;
+      warum = Grund von „geschätzt“: "missing" – für mindestens eine Stufe kein Tabellenwert, geht vor –, sonst "scaled" –
+      UnitXPMax weicht von der Tabelle ab, im selben Verhältnis –, nil = nicht geschätzt; Befund P2-ezQuest-R1-3: die
+      Anzeige nennt den richtigen Grund)
+]]
+function Core.XPAdvance(level, have, need, gain, cap, needFn)
+    local estimated, fromTable, why = false, false, nil
+    have = have + gain
+    if not (need and need > 0) then return level, have, need, estimated, false, fromTable, why end
+    needFn = needFn or Core.XPNeedFn(level, need)
+    while have >= need do
+        have = have - need
+        level = level + 1
+        if level >= cap then return cap, 0, need, estimated, true, fromTable, why end
+        local guess, reason
+        need, guess, reason = needFn(level)
+        estimated = estimated or guess
+        if reason ~= "missing" then fromTable = true end
+        if reason == "missing" or (reason and not why) then why = reason end
+    end
+    return level, have, need, estimated, false, fromTable, why
+end
+
+--[[
+    Stufe nach gain weiteren EP → stufe, anteil (0 bis unter 1), geschätzt?, höchststufe?, tabelle?, warum (nil bei
+    fehlenden oder gesperrten Werten; warum wie bei Core.XPAdvance: "missing" | "scaled" | nil). level, xp, xpMax: jetzige Stufe und Erfahrung (UnitLevel, UnitXP, UnitXPMax); maxLevel frei,
+    sonst Core.MaxLevel(). UnitXPMax nennt die nötigen EP nur für die jetzige Stufe; jede weitere Stufe rechnet mit der
+    Spieltabelle xp des Clients (Core.ClientData.XPToNext, P3-ezCore-11). Weicht deren Wert für die jetzige Stufe von
+    UnitXPMax ab (vielleicht eine Änderung auf dem Server – Vermutung), werden die folgenden Stufen im selben Verhältnis
+    angepasst und das Ergebnis heißt „geschätzt“; ebenso, wenn die Tabelle für eine Stufe fehlt – dann gilt wie früher
+    die Zahl der jetzigen Stufe. tabelle = true, wenn mindestens eine weitere Stufe laut Spieltabelle gerechnet ist (die
+    Anzeige nennt die Quelle; P3-ezQuest-01). Auf der Höchststufe endet die Rechnung (Anteil 0, höchststufe = true). Ein
+    Schritt der Rechnung: Core.XPAdvance (dieselbe für die Leveling-Route von ezQuest).
 ]]
 function Core.LevelAfterXP(gain, level, xp, xpMax, maxLevel)
     gain, level, xp, xpMax = Core.Num(gain), Core.Num(level), Core.Num(xp), Core.Num(xpMax)
     if not (gain and level and xp and xpMax) or gain < 0 or xpMax <= 0 then return nil end
     maxLevel = Core.Num(maxLevel) or Core.MaxLevel()
-    if level >= maxLevel then return level, 0, false, true end
-    local have, estimated = math.max(0, xp) + gain, false
-    while have >= xpMax do
-        have = have - xpMax
-        level = level + 1
-        estimated = true
-        if level >= maxLevel then return maxLevel, 0, true, true end
-    end
-    return level, have / xpMax, estimated, false
+    if level >= maxLevel then return level, 0, false, true, false, nil end
+    local lvl, have, need, estimated, top, fromTable, why = Core.XPAdvance(level, math.max(0, xp), xpMax, gain, maxLevel,
+        Core.XPNeedFn(level, xpMax))
+    if top then return maxLevel, 0, estimated, true, fromTable, why end
+    return lvl, have / need, estimated, false, fromTable, why
 end
 
 -- Gespielte Zeit jetzt (gespeicherter Wert + Zeit seit der Abfrage).
@@ -745,6 +818,19 @@ ns.On("PLAYER_LEAVING_WORLD", function() Chars.OnLeaveWorld() end)
 -- Der aktuelle Charakter
 ---------------------------------------------------------------------------
 
+-- Geschlecht des gespielten Charakters merken (me.sex), für Blizzards Texte je Geschlecht bei Twinks – etwa den
+-- Ranktitel in ezPanels Baustein „PvP-Rang“ (Core.PvPRank.TitleOf; Antwort des Nutzers „Ja (Empfohlen)“, Runde 1 vom
+-- 14./15.12.2026). UnitSex: 2 männlich, 3 weiblich; 1 (unbekannt), ein gesperrter Wert oder keine Antwort ändern nichts.
+-- Ein Twink hat den Wert erst nach seinem nächsten Anmelden. → true, wenn gemerkt
+function Chars.SaveSex()
+    local me = Core.me
+    if type(me) ~= "table" then return false end
+    local sex = Core.Num((Core.Call(rawget(_G, "UnitSex"), "player")))
+    if sex ~= 2 and sex ~= 3 then return false end
+    me.sex = sex
+    return true
+end
+
 local function UpdateMe()
     local me = Core.me
     if not me then return end
@@ -758,6 +844,7 @@ local function UpdateMe()
     end
     me.class = select(2, UnitClass("player"))
     me.faction = UnitFactionGroup("player")
+    Chars.SaveSex()
     me.level = UnitLevel("player")
     Chars.SaveMoney(false, "login")
     -- feste Kennung für Core.CharRenamedTo (T4-NR1); nur ein lesbarer Wert wird gemerkt

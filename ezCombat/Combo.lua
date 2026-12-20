@@ -72,9 +72,12 @@ function Combo.TargetTip()
 end
 
 -- Darf ezCombat den Rahmen gerade zeigen oder verstecken? Nur, falls ein Client ihn schützt, nicht im Kampf
--- (Leitlinie 5) – Blizzards Quelle schützt ihn nicht (ComboFrame.xml: ohne geschützte Vorlage).
+-- (Leitlinie 5) – Blizzards Quelle schützt ihn nicht (ComboFrame.xml: ohne geschützte Vorlage). Gefragt über
+-- ezCore.FrameProtected: eine geheime Antwort oder ein Fehler gilt als geschützt (Leitlinie 6). Bewusst nicht
+-- ezCore.FrameLocked: Die Anker-Sperre gilt nur für Bewegen, Größe und Klemmen, nicht für Zeigen und Ausblenden –
+-- und ComboFrame hängt selbst am Porträt des geschützten TargetFrame.
 local function Touchable(frame)
-    return not (ns.InCombat() and type(frame.IsProtected) == "function" and frame:IsProtected())
+    return not (ns.InCombat() and ezCore.FrameProtected(frame))
 end
 
 -- Punkte auf Blizzards Bogen im Maßstab scale: gleiche Mitte des Bogens wie Blizzards Anordnung, der Winkel so weit,

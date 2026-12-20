@@ -46,11 +46,29 @@ local L = Core.L
 local MF = {}
 Core.MoveFrames = MF
 
-MF.FRAMES = { "CharacterFrame", "PlayerSpellsFrame", "SpellBookFrame", "ProfessionsFrame", "TradeSkillFrame",
-    "MerchantFrame", "ClassTrainerFrame", "MailFrame", "QuestFrame", "QuestLogFrame", "GossipFrame", "FriendsFrame",
+-- Eigene Liste neben ezCores Fensterliste (Kern/Panels.lua, Panels.LIST): Fenster mit NPC (Händler, Gespräch,
+-- Flugmeister, Post …) öffnet kein Addon, sie gehören nicht dorthin. Jeder Name muss im Forever-Build vorkommen
+-- (Leitlinie 12; die Prüfung bausteine1412_test.lua hält die Liste gegen Blizzards Namen des Builds,
+-- tools/daten/blizzard/namen.lua). Prüfung aller Module vom 05.12.2026 (P3-ezCore-36): dazu Forevers Gruppensuche
+-- LFGParentFrame (Blizzard_GroupFinder_VanillaStyle.toc „AllowLoadGameType: classic, camelot“,
+-- Mainline/LFGVanilla_Constants.lua: UIPanelWindows["LFGParentFrame"]) und der Kalender CalendarFrame
+-- (Blizzard_Calendar/Mainline/Blizzard_Calendar.lua:31); entfernt, weil Build 1.60.1.71309 sie nicht kennt:
+-- TradeSkillFrame, PVEFrame, QuestLogFrame, SpellBookFrame.
+MF.FRAMES = { "CharacterFrame", "PlayerSpellsFrame", "ProfessionsFrame",
+    "MerchantFrame", "ClassTrainerFrame", "MailFrame", "QuestFrame", "GossipFrame", "FriendsFrame",
     "DressUpFrame", "TradeFrame", "AuctionHouseFrame", "CollectionsJournal", "AchievementFrame", "CommunitiesFrame",
-    "PVEFrame", "InspectFrame", "ItemSocketingFrame", "TaxiFrame", "BankFrame", "GuildBankFrame", "MacroFrame",
-    "TabardFrame", "PetStableFrame", "ItemTextFrame", "ProfessionsCustomerOrdersFrame", "WeeklyRewardsFrame" }
+    "InspectFrame", "ItemSocketingFrame", "TaxiFrame", "BankFrame", "GuildBankFrame", "MacroFrame",
+    "TabardFrame", "PetStableFrame", "ItemTextFrame", "ProfessionsCustomerOrdersFrame", "WeeklyRewardsFrame",
+    "LFGParentFrame", "CalendarFrame" }
+
+-- Abstand des Griffs zu den Kanten { links, rechts } in Bildpunkten: ab Werk 60/60 (Porträt bzw. Schließen und
+-- Maximieren bleiben frei). Kalender: Die Knöpfe „Monat zurück/vor“ sitzen mitten an der oberen Kante
+-- (Blizzard_Calendar.xml: CalendarFrame 659 breit, CalendarMonthBackground 142 breit oben mittig mit x = -3,
+-- CalendarPrevMonthButton 32 breit links daneben – linke Kante bei 223,5), darum endet der Griff links davon.
+MF.HANDLE_INSET = { 60, 60 }
+MF.HANDLE_INSETS = {
+    CalendarFrame = { 60, 440 },
+}
 
 local KEY_PREFIX = "blizz:"
 local handles, hooked, pending, claims = {}, {}, {}, {}
@@ -83,8 +101,9 @@ MF.IsSkipped = Skipped
 
 local Positions = Core.Positions   -- eine Stelle für ezCoreDB.positions (Widgets.lua)
 
+-- im Kampf geschützt oder anchor-restricted (ein geschützter Knopf hängt am Fenster): nach dem Kampf nachholen
 local function Blocked(frame)
-    return Core.InCombat() and frame.IsProtected and frame:IsProtected()
+    return Core.FrameLocked(frame)
 end
 
 ---------------------------------------------------------------------------
@@ -214,8 +233,9 @@ end
 
 local function Handle(frame)
     local handle = CreateFrame("Frame", nil, frame)
-    handle:SetPoint("TOPLEFT", frame, "TOPLEFT", 60, 0)
-    handle:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -60, 0)   -- Schließen und Maximieren bleiben frei
+    local inset = MF.HANDLE_INSETS[frame:GetName()] or MF.HANDLE_INSET
+    handle:SetPoint("TOPLEFT", frame, "TOPLEFT", inset[1], 0)
+    handle:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -inset[2], 0)   -- Schließen und Maximieren bleiben frei
     handle:SetHeight(22)
     handle:SetFrameLevel(frame:GetFrameLevel() + 2)
     handle:EnableMouse(true)

@@ -52,7 +52,7 @@ LS.GAP = 2                -- unter dem Fenster und zwischen zwei Knöpfen
 LS.TIP_LIST = 5           -- so viele Gegenstände zum Vergleich im Tooltip
 LS.AGAIN = 3              -- Sekunden, in denen nach dem Zerstören nachgeplündert wird
 LS.ASK = "loot"           -- Name der eigenen Rückfrage (Space.Ask, Space.CloseAsk)
-LS.KEY_CLASS = 13         -- Gegenstandsklasse Schlüssel (Enum.ItemClass.Key): passt auch in den Schlüsselbund
+LS.KEY_CLASS = Core.ITEM_CLASS.Key   -- Gegenstandsklasse Schlüssel (ezCore, aus Enum.ItemClass): passt auch in den Schlüsselbund
 LS.waiting = {}           -- [itemID] = true: Daten fehlen noch, GET_ITEM_INFO_RECEIVED zeichnet neu
 
 local buttons, current, again = {}, {}, nil

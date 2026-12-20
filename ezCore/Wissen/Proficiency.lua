@@ -45,6 +45,11 @@ local Core = ezCore
                                        dieser Art ("weapon" | "armor" | nil = beide), die Klasse und Volk lernen können
                                        und die der Client verneint, nach Stufe, dann Name; unklar = true, wenn der Client
                                        zu einer solchen Linie nichts Verlässliches sagt (sie fehlt dann)
+      Proficiency.DualWieldFrom(class) → Stufe (mindestens 1), ab der die Klasse (Kürzel) zwei Waffen führt; false: nie
+                                       (die Klasse lernt Beidhändigkeit nicht beim Lehrer); nil: Tabelle fehlt. Laut
+                                       Client-Tabellen (Feld dualWield: Linie 118 „Dual Wield“, Klassen aus SkillLineAbility
+                                       mit AcquireMethod 1/2, Stufe aus SkillRaceClassInfo; Prüfung vom 15.12.2026,
+                                       P4-ezGear-01). Für den angemeldeten Spieler bleibt Blizzards CanDualWield() maßgeblich.
       Proficiency.Recheck(force)    → true, wenn neu gerechnet wurde (Antworten geändert oder force)
       Nachricht PROFICIENCY_CHANGED (Core.Fire), wenn sich ändert, was der Spieler kann (neu gelernt), und nach dem
       Schließen eines Lehrerfensters (der Ort eines Lehrers kann neu bekannt sein).
@@ -117,6 +122,21 @@ function Proficiency.Info(line)
     if type(e) ~= "table" then return nil end
     return { line = Num(line), spell = Num(e[1]), kind = Proficiency.CAT_KIND[Num(e[2]) or 0], itemClass = Num(e[3]),
         subclassMask = Num(e[4]) }
+end
+
+function Proficiency.DualWieldFrom(class)
+    local t = Table()
+    local dual = t and t.dualWield
+    if type(dual) ~= "table" or type(dual[2]) ~= "table" then return nil end
+    local classID = Proficiency.ClassID(class)
+    if not classID then return false end
+    local best
+    for _, r in ipairs(dual[2]) do
+        local level = type(r) == "table" and Num(r[2]) or nil
+        if level and ClassFits(r[1], classID) and (not best or level < best) then best = level end
+    end
+    if not best then return false end
+    return math.max(1, best)
 end
 
 -- Regel einer Linie für Klasse (Kürzel) und Volk (ID oder nil = jedes): kleinste Stufe über die passenden Zeilen;

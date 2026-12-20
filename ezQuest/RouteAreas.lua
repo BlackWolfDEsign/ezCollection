@@ -17,15 +17,17 @@ local Core = ezCore
                „anderer Kontinent“.
       Rundgang Nester eines Schritts in Laufrichtung: so viele, wie die Restzahl des Teilziels voraussichtlich braucht
                (Spawn-Punkte je Nest als Schätzung, beschriftet „laut Questie, geschätzt“; höchstens LR.TOUR_MAX je
-               Teilziel), ab der Seite des vorigen Schritts (nächster Nachbar), geordnet über ezCores Rechner
+               Teilziel). Bei Beute von Gegnern zählt dieselbe Schätzung wie die Wartezeit: LR.LOOT_KILLS Gegner je
+               Stück (LR.PartNeed; Prüfung vom 05.12.2026, P3-ezQuest-04 – vorher plante der Rundgang nach Stückzahl,
+               die Wartezeit nach Tötungen). Ab der Seite des vorigen Schritts (nächster Nachbar), geordnet über ezCores Rechner
                (Core.Route.Nearest und TwoOpt, kein zweiter Rechner) mit dem Austritt zum nächsten Schritt.
 
     Wahl des Gebiets (Leitlinie 11, der Client zuerst): Beantwortet der Client Blizzards blaue Flächen der Quest
     (QuestBlobs.lua, seit dem Spielbefund vom 03.12.2026), stehen nur die Gebiete mit einem Nest darin zur Wahl (immer
     nach Umweg samt Rundgang und Wartezeit). Sonst wählt Blizzards Punkt der Quest (C_QuestLog.GetQuestsOnMap) das Gebiet
     – das mit dem nächsten Nest zu ihm; liegt keines näher als LR.AREA_GAP, gilt das günstigste Gebiet (vorher Blizzards
-    Punkt allein – bei „Die Volksmiliz“ lag er neben den Flächen). Ohne Gebiet laut Questie: die Mitte der nächsten
-    blauen Fläche (LR.BlueSpot), sonst Blizzards Punkt. Unter den Gebieten zur Wahl gewinnt das mit dem kleinsten Umweg
+    Punkt allein – bei „Die Volksmiliz“ lag er neben den Flächen). Ohne Gebiet laut Questie: die Mitte einer
+    blauen Fläche, gewählt nach Umweg und Größe (LR.BlueSpot, seit dem 05.12.2026 LR.PickRegion), sonst Blizzards Punkt. Unter den Gebieten zur Wahl gewinnt das mit dem kleinsten Umweg
     samt Rundgang: beim Rechnen zwischen deinem Ort und der Abgabe, nach der Reihenfolge zwischen den Nachbarschritten
     (LR.Tours) – nicht das größte, aber die Größe zählt (Wunsch des Nutzers vom 24.11.2026, wörtlich „ezquest sollte für
     die leveling route die bereichsgröße beachten? wenn diese die gleiche beute geben?“): Hat ein Gebiet weniger
@@ -56,6 +58,9 @@ local Core = ezCore
     dort LR.NEXT_SHOW Sekunden lang „Weiter: …“ mit der Entfernung. Auf der Stelle (LR.HERE Yards) steht „Du bist da“, der
     Pfeil verblasst nur (near = "fade"). Schalter der Zeile: routeArrowText. Zum nächsten Schritt springt der Pfeil weiter
     erst, wenn der Client das Teilziel erfüllt meldet – nicht beim Betreten des Gebiets, das führte von der Quest weg.
+    Seit der Entscheidung des Nutzers vom 05.12.2026 („Nächster Rand, innen Mitte“; RouteWay.lua, LR.ArrowSpot): Liegt
+    der Schritt in Blizzards blauer Fläche, zeigt der Pfeil außerhalb auf ihren nächsten Punkt und in ihr auf ihre Mitte
+    statt auf das Nest; die Markierung läuft die Nester weiter ab.
 
     Grenzen (im Tooltip): Questie kennt Spawn-Punkte, nicht die Gegner, die gerade dort stehen (Respawn, andere
     Spieler). Blizzards blaue Flächen fragt ezQuest nur Punkt für Punkt ab (Nester, Raster QuestBlobs.GRID); welches
@@ -291,11 +296,19 @@ function LR.TourOf(nests, from, to, tick)
 end
 
 -- So viele Gegner bzw. Objekte braucht ein Teil voraussichtlich noch: Beute von Gegnern (part.loot) LR.LOOT_KILLS je Stück,
--- außer ein einziges Stück (Boss) → Zahl oder nil (Fundorte abgeschnitten: die Größe ist unbekannt)
-function LR.PartKills(part)
-    if part.capped then return nil end
+-- außer ein einziges Stück (Boss) → Zahl. Eine Schätzung für Rundgang und Wartezeit (Prüfung vom 05.12.2026,
+-- P3-ezQuest-04: vorher wählten LR.PickArea und LR.BuildTour die Nester nach der Stückzahl, LR.AreaWait rechnete mit den
+-- Tötungen – bei „10 Pelze“ ein Rundgang für 10 Spawn-Punkte, gewartet aber auf 20 Gegner). Auch bei abgeschnittenen
+-- Fundorten: die Restzahl hängt nicht davon ab, wie viele Orte Questie nennt.
+function LR.PartNeed(part)
     local units = LR.PartLeft(part)
     return units * (part.loot and units > 1 and LR.LOOT_KILLS or 1)
+end
+
+-- Dasselbe für die Wartezeit → Zahl oder nil (Fundorte abgeschnitten: die Größe des Gebiets ist unbekannt)
+function LR.PartKills(part)
+    if part.capped then return nil end
+    return LR.PartNeed(part)
 end
 
 -- Wartezeit in einem Gebiet, dessen Spawn-Punkte nicht für kills reichen (Sekunden): je weiterer Runde LR.RESPAWN, abzüglich
@@ -366,7 +379,8 @@ end
 -- sonst bis ein anderes um LR.AREA_SWITCH Yards günstiger ist (sonst spränge die Route, sobald die Restzahl eine Schwelle
 -- unterschreitet; Review vom 24.11.2026) → Gebiet
 function LR.PickArea(part, from, to, tick)
-    local units, kills = LR.PartLeft(part), LR.PartKills(part)
+    -- Nester für so viele Spawn-Punkte, wie Gegner nötig sind (LR.PartNeed) – dieselbe Zahl wie die Wartezeit
+    local units, kills = LR.PartNeed(part), LR.PartKills(part)
     local best, cost = LR.CheapestArea(part.areas, units, from, to, tick, kills)
     local key = LR.PartKey(part)
     local mark = LR.areaMark[key]
@@ -461,21 +475,19 @@ function LR.BlueAreas(areas, q, map)
     return out
 end
 
--- Ziel in Blizzards blauer Fläche der Quest q: die Mitte (QuestBlobs.Regions, spot) der Fläche, die from am nächsten
--- liegt → Ort { map, x, y, … } oder nil. Die Mitte statt des nächsten Randpunkts (Review vom 03.12.2026): sie wandert
--- nicht mit deinem Ort bei jeder Neurechnung, und „Du bist da“ heißt mitten in der Fläche.
-function LR.BlueSpot(q, map, from, ctx, tick)
+-- Ziel in Blizzards blauer Fläche der Quest q: die Mitte (QuestBlobs.Regions, spot) einer Fläche → Ort { map, x, y, … },
+-- die gewählte Fläche, alle Flächen der Quest auf der Karte – oder nil. Die Mitte statt des nächsten Randpunkts (Review
+-- vom 03.12.2026): sie wandert nicht mit deinem Ort bei jeder Neurechnung, und „Du bist da“ heißt mitten in der Fläche;
+-- zum Rand führt nur der Pfeil (RouteWay.lua, LR.ArrowSpot). Gewählt wird seit dem 05.12.2026 nach Umweg zwischen from
+-- und to (freiwillig) im Verhältnis zur Größe (LR.PickRegion), vorher die from nächste.
+function LR.BlueSpot(q, map, from, ctx, tick, to)
     local _, regions = LR.BlueCells(q, map, ctx, tick)
-    local best, bestD
-    for _, region in ipairs(regions or {}) do
-        for _, c in ipairs(region.cells) do
-            local d = WD(from, c)
-            if not bestD or d < bestD then best, bestD = region, d end
-        end
-    end
+    if not regions or #regions == 0 then return nil end
+    local best = LR.PickRegion(regions, from, to)
     local c = best and best.spot
     if not c then return nil end
-    return { map = c.map, x = c.x, y = c.y, continent = c.continent, wx = c.wx, wy = c.wy, zone = ZoneOf(c.map) }
+    return { map = c.map, x = c.x, y = c.y, continent = c.continent, wx = c.wx, wy = c.wy, zone = ZoneOf(c.map) }, best,
+        regions
 end
 
 --[[
@@ -567,7 +579,9 @@ function LR.BuildTour(s, from, to, tick)
             work = work + PartWork(part)
             if part.area then
                 local visited = LR.visited[LR.PartKey(part)]
-                for _, nest in ipairs((LR.PickNests(part.area, LR.PartLeft(part), from, tick, visited))) do
+                -- so viele Nester wie Gegner nötig (bei Beute LR.LOOT_KILLS je Stück, LR.PartNeed); die Arbeit bleibt je
+                -- Stück (PartWork: LR.WORK gilt je Einheit des Ziels)
+                for _, nest in ipairs((LR.PickNests(part.area, LR.PartNeed(part), from, tick, visited))) do
                     if not seen[nest] then
                         seen[nest] = true
                         all[#all + 1] = nest
@@ -599,8 +613,11 @@ function LR.Spot(s)
 end
 
 -- Abstand von a nach b auf der Route: vom Ausgang von a zum Ort von b (Yards; nicht symmetrisch, sobald a einen
--- Rundgang hat)
+-- Rundgang hat). Hat b eine blaue Fläche ohne Fundorte laut Questie (b.region), zählt seit dem 05.12.2026 ihre
+-- Reichweite: bis zum Rand und ein Teil des Wegs zur Mitte (RouteWay.lua, LR.RegionReach) – eine große Fläche wirkt so
+-- weder „nah“ noch so fern wie ihre Mitte. Von ihr weiter geht es ab ihrer Mitte (ihr Ort).
 function LR.LegDist(a, b)
+    if b and b.region and not b.tour then return LR.RegionReach(b.region, LR.Exit(a)) end
     return WD(LR.Exit(a), b)
 end
 
@@ -694,9 +711,9 @@ end
 
 -- Rundgänge aller Ziel-Schritte mit ihren Nachbarn: Eintritt von der Seite des vorigen Schritts (beim ersten: start),
 -- Austritt zum nächsten. Ein Teil ohne Blizzards Punkt wählt dabei sein Gebiet neu nach Umweg samt Rundgang zwischen
--- den Nachbarn. Schritte, deren Rundgang schon läuft (walked), bleiben. Zwei Durchgänge: im ersten zielt ein Austritt
--- noch auf den alten Ort des nächsten Schritts, der danach selbst neu geplant wird (Review vom 22.11.2026). tick
--- (freiwillig): Rechenschritte → Zahl der Rundgänge im letzten Durchgang
+-- den Nachbarn. Schritte, deren Rundgang schon läuft (walked), bleiben, ebenso die blaue Fläche, in der du (start)
+-- stehst. Zwei Durchgänge: im ersten zielt ein Austritt noch auf den alten Ort des nächsten Schritts, der danach selbst
+-- neu geplant wird (Review vom 22.11.2026). tick (freiwillig): Rechenschritte → Zahl der Rundgänge im letzten Durchgang
 function LR.Tours(steps, start, tick)
     local n = 0
     for _ = 1, 2 do
@@ -710,13 +727,19 @@ function LR.Tours(steps, start, tick)
                     part.area = LR.PickArea(part, from, to, tick)
                 end
                 if from and LR.BuildTour(s, from, to, tick) then n = n + 1 end
+            elseif s.kind == "obj" and s.region and not s.tour then
+                -- blaue Fläche ohne Fundorte laut Questie: unter mehreren die mit dem kleinsten Umweg zwischen den
+                -- Nachbarn im Verhältnis zur Größe (RouteWay.lua, LR.PickRegion); stehst du (start) in seiner Fläche,
+                -- bleibt sie (Review vom 05.12.2026)
+                LR.RepickRegion(s, i == 1 and start or LR.Exit(steps[i - 1]), steps[i + 1], start)
             end
         end
     end
     return n
 end
 
--- Der laufende Schritt: der markierte, solange er besteht, sonst der erste
+-- Der laufende Schritt: der markierte, solange er besteht, sonst der nächste feste (LR.Next: ein optionaler Halt
+-- davor – Händler am Weg – nicht; Spieltest vom 06.12.2026)
 function LR.Current()
     local state = LR.State()
     if not state then return nil end
@@ -725,7 +748,7 @@ function LR.Current()
             if s == state.marked then return s end
         end
     end
-    return state.steps[1]
+    return (LR.Next(state.steps))
 end
 
 -- Dein Ort mit Weltlage oder nil
@@ -898,7 +921,7 @@ function LR.Walked()
         if s and s.tour and #s.tour > 0 and list[1] ~= s then list[#list + 1] = s end
     end
     if LR.OwnsMark() then Add(state.marked) end
-    if LR.ArrowWanted() then Add(state.steps[1]) end
+    if LR.ArrowWanted() then Add((LR.Next(state.steps))) end
     return list
 end
 
@@ -943,13 +966,16 @@ function LR.CheckNest()
             if WalkNests(s, here) then moved = true end
         end
     end
+    -- Pfeil zu einer blauen Fläche: wandert mit dir am Rand entlang, in ihr zur Mitte (RouteWay.lua, 05.12.2026)
+    ns.Try("LevelRouteArrow", LR.UpdateBlueArrow)
     ns.Try("LevelRouteArrow", LR.UpdateArrowText)
     return moved
 end
 
--- Läuft der Blick auf deinen Ort? Mit Markierung bzw. Pfeil auf einem Schritt mit Rundgang, oder für die Zeile am Pfeil
+-- Läuft der Blick auf deinen Ort? Mit Markierung bzw. Pfeil auf einem Schritt mit Rundgang, für die Zeile am Pfeil oder
+-- für den Pfeil zu einer blauen Fläche (er wandert mit dir)
 function LR.NestWanted()
-    return #LR.Walked() > 0 or (ns.Enabled("routeArrowText") and LR.ArrowWanted())
+    return #LR.Walked() > 0 or (ns.Enabled("routeArrowText") and LR.ArrowWanted()) or LR.BlueArrowWanted()
 end
 
 function LR.UpdateNestTicker()
@@ -992,6 +1018,7 @@ end
 
 function LR.ForgetArrow()
     LR.arrowSpot, LR.arrowStep, LR.arrowMark, LR.arrowText, LR.nextUntil = nil, nil, nil, nil, nil
+    LR.arrowTarget = nil
 end
 
 -- Woran ein Schritt nach dem Neurechnen (neue Tabellen) wiederzuerkennen ist: alle Teilziele bzw. Quests, sonst der Ort.
@@ -1016,14 +1043,16 @@ local function SameStep(a, b)
 end
 
 -- Merken, wohin der Pfeil zeigt. → true, wenn er gegenüber vorher gesprungen ist (Aufleuchten); ein neuer Schritt zeigt
--- „Weiter: …“. Der erste Pfeil einer Route ist kein Sprung.
-function LR.NoteJump(s, spot)
+-- „Weiter: …“. Der erste Pfeil einer Route ist kein Sprung. key (freiwillig, blaue Fläche; RouteWay.lua): verglichen
+-- wird statt des Punkts die Mitte der Fläche samt Art (Rand bzw. Mitte) – der Randpunkt wandert mit dir, das ist kein Sprung
+function LR.NoteJump(s, spot, key)
     local before, step, mark = LR.arrowSpot, LR.arrowStep, LR.arrowMark
-    LR.arrowSpot, LR.arrowStep, LR.arrowMark = { map = spot.map, x = spot.x, y = spot.y }, s, StepMark(s)
+    local now = key or { map = spot.map, x = spot.x, y = spot.y }
+    LR.arrowSpot, LR.arrowStep, LR.arrowMark = now, s, StepMark(s)
     if not before then return false end
     local changed = s ~= step and not SameStep(LR.arrowMark, mark)
     if changed then LR.nextUntil = Core.Uptime() + LR.NEXT_SHOW end
-    return changed or not LR.SamePlace(before, spot)
+    return changed or before.mode ~= now.mode or not LR.SamePlace(before, now)
 end
 
 -- Bist du im Gebiet des Schritts? → true | false, Entfernung zum laufenden Nest bzw. Ort (Yards)
@@ -1051,6 +1080,7 @@ function LR.ShortStep(s)
         return quest and quest.title or "?"
     end
     if s.kind == "vendor" then return L.ROUTE_STEP_VENDOR:format(s.name or "?") end
+    if s.kind == "trainer" then return L.ROUTE_STEP_TRAINER:format(s.name or "?") end
     return LR.StepText(s)
 end
 
@@ -1072,15 +1102,33 @@ end
 -- Die Zeile am Pfeil oder nil (Schalter aus, unterwegs, Ort unbekannt)
 function LR.ArrowText()
     if not (ns.Enabled("routeArrowText") and LR.ArrowWanted()) then return nil end
-    local s, here = LR.State().steps[1], Here()
+    local s, here = LR.Next(LR.State().steps), Here()
     if LR.nextUntil and Core.Uptime() < LR.nextUntil then
-        local d = here and WD(here, LR.Spot(s)) or math.huge
+        -- Entfernung bis dorthin, wohin der Pfeil zeigt (blaue Fläche: ihr Rand bzw. ihre Mitte; RouteWay.lua)
+        local d = here and WD(here, (LR.ArrowSpot(s, here))) or math.huge
         if d >= 10 and d < math.huge then
             return L.ROUTE_ARROW_NEXT_YARDS:format(LR.ShortStep(s), math.floor(d / 10 + 0.5) * 10)
         end
         return L.ROUTE_ARROW_NEXT:format(LR.ShortStep(s))
     end
     if not here then return nil end
+    -- blaue Fläche (Entscheidung vom 05.12.2026, RouteWay.lua): in ihr bzw. bis LR.NEST_LEAVE Yards vor ihrem Rand das
+    -- Teilziel mit Stand, darunter „Blaue Fläche in … Yards“, in ihr „Zur Mitte der blauen Fläche“, an der Mitte „Du bist da“
+    if s.kind == "obj" and LR.StepRegions(s) then
+        local spot, mode, _, edge = LR.ArrowSpot(s, here)
+        if mode then
+            if mode == "edge" and edge > LR.NEST_LEAVE then return nil end
+            local lines = { LR.Progress(s) or LR.ShortStep(s) }
+            if mode == "edge" then
+                lines[2] = L.ROUTE_ARROW_BLUE_NEAR:format(math.max(1, math.floor(edge + 0.5)))
+            elseif WD(here, spot) <= LR.HERE then
+                lines[2] = L.ROUTE_ARROW_HERE
+            else
+                lines[2] = L.ROUTE_ARROW_BLUE_IN
+            end
+            return table.concat(lines, "\n")
+        end
+    end
     local inside, d = LR.InArea(s, here)
     local lines = {}
     if s.kind == "obj" then

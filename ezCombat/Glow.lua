@@ -18,15 +18,25 @@ local OWNER = "ezCombat"
 
 -- Rangfolge der Gründe: steht jetzt in ezCore (Core.GLOW_KINDS[art].rank). Die Liste bleibt als Auskunft; das kurze
 -- Leuchten „wieder bereit“ (ready) reiht sich seit der Entscheidung vom 13.11.2026 hinter Rot und Gold ein.
-Glow.REASON_ORDER = { "interrupt", "reactive", "ready", "dot", "totem", "missing", "finisher", "next" }
+Glow.REASON_ORDER = { "interrupt", "reactive", "ready", "dot", "totem", "missing", "finisher", "next", "dotSecret" }
 
 -- Erklärzeile im Tooltip des Aktionsknopfs: was zu tun ist (geht als tip an den Leucht-Dienst).
 local TIPS = {
     ready = L.GLOW_TIP_ready, reactive = L.GLOW_TIP_reactive, interrupt = L.GLOW_TIP_interrupt,
     finisher = L.GLOW_TIP_finisher, dot = L.GLOW_TIP_dot, totem = L.GLOW_TIP_totem, missing = L.GLOW_TIP_missing,
-    next = L.GLOW_TIP_next,
+    next = L.GLOW_TIP_next, dotSecret = L.GLOW_TIP_dotSecret,
 }
 Glow.TIPS = TIPS
+
+-- Gründe, die nicht selbst eine Art sind: Art (Farbe) und Rang im Leucht-Dienst. „dotSecret“ (Prüfung vom 15.12.2026,
+-- P4-ezCombat-10): ein gesperrter DoT mit bekanntem Namen leuchtet orange wie „dot“, seine Deckkraft kommt aus
+-- Blizzards Dauer-Objekt (meist 0, bis er ausläuft). Mit dem Rang von „dot“ (4) verdrängte dieser unsichtbare Rahmen
+-- „Als Nächstes“, Totem, Buff fehlt und Finisher am selben Knopf – der Dienst wählt nach Rang, nicht nach Deckkraft.
+-- Deshalb steht er hinter „next“ (Core.GlowRank("next") + 0.5); offen gelesene, sicher auslaufende DoTs behalten „dot“.
+Glow.REASON_KIND = { dotSecret = "dot" }
+Glow.REASON_RANK = { dotSecret = function() return Core.GlowRank("next") + 0.5 end }
+-- Gründe mit Deckkraft je Zauber (Glow.SetSpellAlphas)
+Glow.ALPHA_REASONS = { dot = true, dotSecret = true }
 
 local reasonSpells = {}     -- Grund → { [Zaubername] = true }: was ezCombat zuletzt gemeldet hat
 local spellAlpha = {}       -- Zaubername → Deckkraft des Leuchtens „dot“ (darf gesperrt sein)
@@ -147,7 +157,8 @@ end
 local function DotAlpha(_, name) return Glow.AlphaFor(name) end
 
 -- Zauber setzen, deren Knöpfe aus diesem Grund leuchten (nil oder leer = keiner). Der Grund ist zugleich die Art
--- (Farbe und Rang); unbekannte Arten leuchten in ezCores Standardart.
+-- (Farbe und Rang); unbekannte Arten leuchten in ezCores Standardart. Ausnahmen mit eigener Art und eigenem Rang:
+-- Glow.REASON_KIND, Glow.REASON_RANK.
 function Glow.SetSpells(reason, set)
     set = set or {}
     local old = reasonSpells[reason] or {}
@@ -156,8 +167,9 @@ function Glow.SetSpells(reason, set)
         local names = {}
         for name in pairs(set) do names[name] = true end
         reasonSpells[reason] = names
-        Core.Glow.Set(OWNER, reason, { names = names, kind = reason, tip = TIPS[reason], nameOf = ns.SpellName,
-            alpha = reason == "dot" and DotAlpha or nil })
+        local rank = Glow.REASON_RANK[reason]
+        Core.Glow.Set(OWNER, reason, { names = names, kind = Glow.REASON_KIND[reason] or reason, tip = TIPS[reason],
+            nameOf = ns.SpellName, alpha = Glow.ALPHA_REASONS[reason] and DotAlpha or nil, order = rank and rank() or nil })
     else
         reasonSpells[reason] = nil
         Core.Glow.Clear(OWNER, reason)
@@ -172,7 +184,7 @@ end
 -- SetAlpha weitergereicht). Ersetzt die bisherige Zuordnung; nicht genannte Zauber leuchten voll.
 function Glow.SetSpellAlphas(map)
     spellAlpha = map or {}
-    Core.Glow.SetAlpha(OWNER, "dot", DotAlpha)
+    for reason in pairs(Glow.ALPHA_REASONS) do Core.Glow.SetAlpha(OWNER, reason, DotAlpha) end
 end
 
 -- Kurzes Leuchten an einem Knopf (z. B. „wieder bereit“, grün); kind: Art, Standard "ready". Es gilt der Rang der

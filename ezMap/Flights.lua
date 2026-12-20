@@ -15,6 +15,10 @@ ns.Flights = Flights
 -- Forever: „Vielflieger“ macht Flüge 20 % schneller. Quelle ist der Client: Zauber 1225490 in seiner Zauberdatenbank
 -- (C_Spell.GetSpellName nennt „Vielflieger“, C_Spell.GetSpellDescription die 20 %); ob du ihn hast, fragt
 -- Core.KnowsSpell zur Laufzeit. Bestätigung im Spiel und eigene Messung: Punkt 26 in docs/roadmap/ezMap.md.
+-- Den Faktor gleicht die wago-Prüfung mit den Client-Tabellen des Builds ab (P4-ezMap-05, Leitlinie 12; tools/
+-- wago_pruefung.lua, M.CONSTANTS): laut SpellEffect (Build 1.60.1.71427) trägt 1225490 Aura 388 „Tempo auf Flugrouten“
+-- mit Grundwert 20 – also 1.2 – und Aura 620 mit −50, den Rabatt von 50 % auf jeden Flug (ezMap zeigt keine Flugkosten).
+-- Ändert ein Build die 20 %, ist die Prüfung rot, bis der Wert hier folgt. Das Muster der Zeile darunter steht dort.
 -- Gespeichert wird immer die Zeit bei normaler Geschwindigkeit.
 local FREQUENT_FLIER_SPELL, FREQUENT_FLIER_SPEED = 1225490, 1.2
 local TOLERANCE = 15        -- Sekunden: kleinere Abweichungen melden sich nicht als „neu gelernt“

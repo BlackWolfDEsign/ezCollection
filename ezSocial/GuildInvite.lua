@@ -16,7 +16,11 @@ local Core = ezCore
     Blizzard für den Eintrag „Einladen“ der Gildenliste), der Spieler ein Spieler ist, nicht du selbst, kein Mitglied
     deiner Gilde (UnitIsInMyGuild, C_GuildInfo.MemberExistsByName, sonst ezCores Kontakte), online (mit Einheit
     UnitIsConnected wie Blizzards eigene Menüs; Gemeinschaften: clubMemberInfo.presence) und – wo der Client es
-    sagt – deiner Fraktion (UnitFactionGroup; Battle.net: factionName; Gemeinschaften: clubMemberInfo.faction). Ein gesperrter Wert (Leitlinie 6) heißt:
+    sagt – deiner Fraktion (UnitFactionGroup; Battle.net: factionName; Gemeinschaften: clubMemberInfo.faction) und in
+    keiner anderen Gilde (Prüfung vom 05.12.2026, P3-ezSocial-07: über die GUID mit Blizzards IsPlayerInGuildFromGUID,
+    mit Einheit dazu GetGuildInfo(unit); die GUID kommt von der Einheit, aus contextData.guid der Freundesliste bzw.
+    playerGuid des Battle.net-Freundes – Chat-Namen und Wer-Liste nennen keine, dort antwortet Blizzard selbst mit
+    ERR_ALREADY_IN_GUILD_S). Ein gesperrter Wert (Leitlinie 6) heißt:
     kein Eintrag. Sonst steht nichts da – kein ausgegrauter Eintrag ohne Erklärung. Ohne Einheit (Chat, Freunde,
     Wer-Liste) kennt der Client die Fraktion nicht; dann antwortet Blizzard selbst, falls sie nicht passt.
     Klick: C_GuildInfo.Invite(name) (Rückfall GuildInvite), nur auf den Klick des Spielers. Der Name ist der volle
@@ -26,7 +30,7 @@ local Core = ezCore
 
     GuildInvite.Tags() → Tags der Menüs     GuildInvite.CanInvite() → true, Gilde | false, Grund
     GuildInvite.Target(contextData) → voller Name | nil, Grund ("secret", "noplayer", "self", "faction", "member",
-        "offline", "nocharacter", "none")
+        "otherguild", "offline", "nocharacter", "none")
     GuildInvite.Listed(root) → steht der Eintrag schon im Menü?
     GuildInvite.AddEntry(root, contextData) → true | false, Grund     GuildInvite.Invite(name) → true | false
     GuildInvite.Hook() → true, sobald die Menüs ergänzt sind
@@ -83,6 +87,26 @@ local function IsMember(full, unit)
     return false
 end
 
+-- Schon in einer anderen Gilde? Erst nach IsMember fragen: auch Mitglieder der eigenen Gilde sind „in einer Gilde“.
+-- Blizzards Abfrage über die GUID (IsPlayerInGuildFromGUID, UnitDocumentation.lua; so prüft Blizzards Meldefenster
+-- fremde Spieler, Blizzard_ReportFrame/ReportFrame.lua), mit Einheit dazu GetGuildInfo(unit) als zweite Quelle. Ohne
+-- GUID und ohne Einheit bleibt es offen (false): dann antwortet Blizzard selbst auf die Einladung.
+-- → true, false oder nil (gesperrt: GUID oder Antwort)
+local function InOtherGuild(guid, unit)
+    if Core.IsSecret(guid) then return nil end
+    if type(guid) == "string" and guid ~= "" then
+        local answer = Core.Call(rawget(_G, "IsPlayerInGuildFromGUID"), guid)
+        if Core.IsSecret(answer) then return nil end
+        if answer == true then return true end
+    end
+    if unit then
+        local guild = Core.Call(rawget(_G, "GetGuildInfo"), unit)
+        if Core.IsSecret(guild) then return nil end
+        if type(guild) == "string" and guild ~= "" then return true end
+    end
+    return false
+end
+
 local function UnitTarget(unit)
     local is = Core.UnitIs(unit)                     -- vorhanden und Spieler; nil = gesperrt oder unbekannt
     if is == false then return nil, "noplayer" end
@@ -115,7 +139,7 @@ local function BNTarget(id)
     local faction = mine and Core.Peek(info.gameAccountInfo, "factionName")
     if Core.IsSecret(faction) then return nil, "secret" end
     if mine and type(faction) == "string" and faction ~= "" and faction ~= mine then return nil, "faction" end
-    return full
+    return full, nil, Core.Peek(info.gameAccountInfo, "playerGuid")
 end
 
 -- Mitglied einer Gemeinschaft (Menü COMMUNITIES_WOW_MEMBER): Blizzards Mitgliederliste zeigt auch Offline-Mitglieder
@@ -158,17 +182,19 @@ function GI.Target(contextData)
     if Core.IsSecret(contextData) or type(contextData) ~= "table" then return nil, "none" end
     local unit = Core.Peek(contextData, "unit")
     if Core.IsSecret(unit) then return nil, "secret" end
-    local full, why
+    local full, why, guid
     if type(unit) == "string" and unit ~= "" then
         full, why = UnitTarget(unit)
+        guid = Core.Call(rawget(_G, "UnitGUID"), unit)
     else
         unit = nil
         local id = Core.Peek(contextData, "bnetIDAccount")
         if Core.IsSecret(id) then return nil, "secret" end
         if id ~= nil then
-            full, why = BNTarget(id)
+            full, why, guid = BNTarget(id)
         else
             full, why = NameTarget(contextData)
+            guid = Core.Peek(contextData, "guid")    -- Freundesliste (FriendsFrame_ShowDropdown … info.guid)
         end
     end
     if not full then return nil, why or "none" end
@@ -176,6 +202,9 @@ function GI.Target(contextData)
     local member = IsMember(full, unit)
     if member == nil then return nil, "secret" end
     if member then return nil, "member" end
+    local other = InOtherGuild(guid, unit)
+    if other == nil then return nil, "secret" end
+    if other then return nil, "otherguild" end
     return full
 end
 

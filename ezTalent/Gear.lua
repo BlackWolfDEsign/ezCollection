@@ -14,9 +14,11 @@ local Advice = ns.Advice
          deine Vorschau ("preview"), die gemerkte Vorschau ("remembered"), die übernommene eigene Vorlage ("applied"),
          sonst die erste Empfehlung des Fragebogens ("advice"). Hat sie selbst keine Ausrüstungswerte (recherchiert,
          eigene Vorlage), gelten die der nächsten berechneten Verteilung (weightsFrom). Jede davon gilt nur für deinen
-         jetzigen Hauptbaum (oder ohne Punkte): Antworten und Vorschau gelten je Charakter bzw. Klasse, nicht je
-         Spezialisierung; nach einem Wechsel der Spezialisierung oder mit der Vorschau eines anderen Baums zählen darum
-         die Talente (Entscheidung des Nutzers vom 02.12.2026: „OK zur Empfehlung“).
+         jetzigen Hauptbaum (oder ohne Punkte; Entscheidung des Nutzers vom 02.12.2026: „OK zur Empfehlung“) – mit der
+         Vorschau eines anderen Baums zählen darum die Talente. Seit 15.12.2026 gelten die Antworten (Advice.Store,
+         advice.groups[n]) und die gemerkte Vorschau (Plan.Recall, Plan.Group) je Talentgruppe: Nach einem Wechsel der
+         Talentgruppe gilt, was die neue Gruppe gemerkt hat; die Vorschau am Reiter der anderen Spezialisierung zählt
+         nicht (Plan.Followed).
       2. Sonst die berechnete Verteilung, der deine übernommenen Talente am nächsten kommen – dieselbe Rechnung wie
          „Bewerten“ (Advice.Rate: gegen das Beste des Modells mit genau deinen Punkten, Hauptbaum, sonst alle) –
          reason "talents", pct = Übereinstimmung in Prozent.
@@ -99,9 +101,19 @@ function Gear.Build(class, ctx)
     local target, why = ns.Plan.Target(ctx, { ref = true, class = class, tree = points > 0 and main or nil })
     if why == "tree" then return nil, "notready" end
     if target and target.ref then return target.ref, target.source, target.pct, target end
+    -- gefragt aus einem Zeichenlauf von ezTalent, eine Suche fehlt noch (Advice.Pass): noch nicht lesbar (Gear.Advice
+    -- merkt das nicht); ist sie fertig, sagt Gear.Changed ezGear Bescheid (20.12.2026)
+    if target and target.pending then
+        Advice.WhenReady("gear", Gear.Changed)
+        return nil, "notready"
+    end
     if points == 0 then return nil end
     local rating, why = Advice.Rate(ctx, { tpl = snap }, nil, 0)
     if why == "tree" then return nil, "notready" end
+    if why == "pending" then
+        Advice.WhenReady("gear", Gear.Changed)
+        return nil, "notready"
+    end
     if type(rating) ~= "table" then return nil end
     local best = Gear.Has(rating.ref and rating.ref.preset) and rating.ref or nil
     if not best then
@@ -114,21 +126,25 @@ function Gear.Build(class, ctx)
 end
 
 -- Zweck für ezGear (Teil A3): die Antwort „Wofür?“, sonst der Zweck der Zielverteilung, sonst der der Verteilung mit
--- den Werten (Advice.PurposeContent). → leveling | solo | dungeon | raid | pvp | nil
+-- den Werten (Advice.PurposeContent). → leveling | solo | dungeon | raid | pvp | nil, beantwortet? (true: aus „Wofür?“;
+-- seit 16.12.2026 – ohne Antwort rechnet ezGear unter Stufe 60 mit „Leveln“, wie Advice.Suggest es vorschlägt; der
+-- Schalter dafür steht in ezGear, Value.AssumesLeveling)
 function Gear.Content(target, preset)
     local answer = Advice.Answers().content
-    if type(answer) == "string" then return answer end
-    return Advice.PurposeContent(target and target.preset) or Advice.PurposeContent(preset)
+    if type(answer) == "string" then return answer, true end
+    return Advice.PurposeContent(target and target.preset) or Advice.PurposeContent(preset), false
 end
 
 -- → { weights, weapon, weapons, source, name, key, reason, pct, role, range, goals, styleKey, form, pet, content,
--- targetSource, targetKey, weightsFrom } | false (sicher keine) | nil (noch nicht lesbar); zwischengespeichert bis
+-- contentAnswered, targetSource, targetKey, weightsFrom } | false (sicher keine) | nil (noch nicht lesbar); zwischengespeichert bis
 -- Gear.Changed. Alles als Kopie (goals über Core.CopyTable): die Daten von ns.COMPUTED gibt ezTalent nicht heraus.
 function Gear.Advice()
     if cacheSet then return cache end
     -- ein Fehler landet in ezCores Fehlerliste unter ezTalent (Core.Try) und gilt bis zur nächsten Änderung als
     -- „keine“ – sonst rechnete jeder Tooltip neu und meldete den Fehler wieder (Review vor dem Merge)
-    local ok, preset, reason, pct, target = Core.Try("ezTalent", "GearAdvice", Gear.Build)
+    -- als Zeichenlauf (Advice.Pass, Review 20.12.2026): der Baum einmal gelesen, fehlende Suchen in Scheiben – bis dahin
+    -- „noch nicht lesbar“ (nil, nicht gemerkt); danach meldet Gear.Changed die Wahl (Gear.Build, Advice.WhenReady)
+    local ok, preset, reason, pct, target = Advice.Pass(Core.Try, "ezTalent", "GearAdvice", Gear.Build)
     if ok and reason == "notready" then return nil end
     local out = false
     if preset then
@@ -146,12 +162,13 @@ function Gear.Advice()
         local targetPreset = type(target) == "table" and type(target.preset) == "table" and target.preset or nil
         -- Werte von einer anderen Verteilung als der Zielverteilung (eigene Vorlage, recherchiert): ihr Name
         local from = type(target) == "table" and targetPreset ~= preset and own or nil
+        local content, answered = Gear.Content(target, preset)
         out = { weights = weights, role = style.role, range = style.range,
             weapon = type(g.weapon) == "string" and g.weapon or nil, weapons = weapons,
             source = g.source or preset.computed.model, name = name, key = preset.key,
             reason = reason, pct = pct, goals = type(g.goals) == "table" and Core.CopyTable(g.goals) or nil,
             styleKey = type(style.key) == "string" and style.key or nil, form = style.form, pet = style.pet,
-            content = Gear.Content(target, preset), targetSource = reason,
+            content = content, contentAnswered = answered, targetSource = reason,
             targetKey = targetPreset and targetPreset.key or nil, weightsFrom = from }
     end
     cache, cacheSet = out, true
@@ -164,10 +181,12 @@ function Gear.Changed()
     Core.Fire(Gear.MESSAGE)
 end
 
--- Ereignisse wie im Reiter (UI.lua, Effects.lua); ein im Client unbekanntes Ereignis ist harmlos (Core.RegisterEvent)
+-- Ereignisse wie im Reiter (UI.lua, Effects.lua); ein im Client unbekanntes Ereignis ist harmlos (Core.RegisterEvent).
+-- ACTIVE_TALENT_GROUP_CHANGED seit 15.12.2026: Die gemerkte Vorschau gilt je Talentgruppe (Plan.Group) – nach dem
+-- Wechsel gilt die der neuen Gruppe, ezGear rechnet neu (EZTALENT_GEAR_CHANGED).
 for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "TRAIT_CONFIG_UPDATED", "TRAIT_CONFIG_LIST_UPDATED",
     "TRAIT_TREE_CHANGED", "ACTIVE_COMBAT_CONFIG_CHANGED", "PLAYER_TALENT_UPDATE", "PLAYER_SPECIALIZATION_CHANGED",
-    "CHARACTER_POINTS_CHANGED" }) do
+    "ACTIVE_TALENT_GROUP_CHANGED", "CHARACTER_POINTS_CHANGED" }) do
     ns.On(event, Gear.Changed)
 end
 

@@ -66,9 +66,11 @@ end
 local function UpdatePolling()
     local want = block.cfg.enabled and block.cfg.coords
     if want and not ticker then
-        ticker = C_Timer.NewTicker(0.2, Poll)
+        -- über ezCores Takt (ns.Ticker, P4-uebergreifend-02): ein Fehler steht mit Ort „Location.Poll“ in ezPanels
+        -- Fehlerliste
+        ticker = ns.Ticker(0.2, Poll, nil, "Location.Poll")
     elseif not want and ticker then
-        ticker:Cancel()
+        ticker:Stop()
         ticker = nil
     end
 end

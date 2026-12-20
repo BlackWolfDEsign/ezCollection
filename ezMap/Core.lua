@@ -2,10 +2,13 @@ local ADDON, ns = ...
 local L = ns.L
 
 -- ezMap erweitert Blizzards eigene Karte: /way setzt Blizzards Kartenmarkierung (Zielverfolgung nur mit Schalter),
--- Flugzeiten lernt es beim Fliegen, besuchte Lehrer (aus ezCores NPC-Wissen) bietet es als Wegpunkt-Ziel an. Keine eigenen Rare-,
--- Schatz- oder Questpunkte – das machen RareScanner, HandyNotes und Questie (docs/fremd-addons.md). Eigene Punkte nur
--- für Dungeoneingänge und seit Welle 14 für die eigenen Sammel-Fundorte (Gather.lua, Ablösung von GatherMate); seit
--- Welle 27 auf Wunsch (ab Werk aus) Gegner und Objekte laut Questie (QuestieSpawns.lua, Entscheidung F5 b vom 16.11.2026).
+-- Flugzeiten lernt es beim Fliegen, besuchte Lehrer (aus ezCores NPC-Wissen) bietet es als Wegpunkt-Ziel an. Quests,
+-- Rares und Schätze zeichnen Questie, RareScanner und HandyNotes (docs/fremd-addons.md). Eigene Punkte über ezCores
+-- Punkteschicht (Stand 15.12.2026, P4-ezMap-04): Dungeoneingänge, seit Welle 14 die eigenen Sammel-Fundorte (Gather.lua,
+-- Ablösung von GatherMate; dazu Fundorte aus Beiträgen mit ezData), seit Welle 15b Rezept-Händler und -Lehrer
+-- (Recipes.lua), seit Welle 27 auf Wunsch (ab Werk aus) Gegner und Objekte laut Questie (QuestieSpawns.lua, Entscheidung
+-- F5 b vom 16.11.2026). Entdecker-Wissen nur auf Wunsch (ab Werk aus) und nicht neben einem Addon, das es schon zeichnet:
+-- geöffnete Kisten (gatherChest), Bibliotheksbücher (Books.lua) und eigene Sichtungen seltener Gegner (Rares.lua).
 ns.DEFAULTS = {
     -- Wegpunkte
     waySlash = true,        -- /way belegen, wenn kein anderes Addon (TomTom) ihn hat; /ezway geht immer
@@ -118,7 +121,7 @@ ns.DEFAULTS = {
     bgTimers = true,        -- Zeit bis zum Start und Restzeit je Punkt unter Blizzards Punkteanzeige
 
     -- Minikarte
-    trackingMenu = true,        -- ezMap-Ziele unten in Blizzards Menü „Aufspüren“ der Minikarte
+    trackingMenu = true,        -- ezMaps Teil in Blizzards Menü „Aufspüren“: Untermenüs an Blizzards Haken und Abschnitt unten
     trackingRemember = true,    -- Auswahl in Blizzards Menü „Aufspüren“ je Charakter merken und wiederherstellen
     -- gemerkte Such-Zauber (Kräuter-, Mineraliensuche) dabei selbst einschalten: ab Werk aus seit Welle 29 (NACH-27,
     -- Grundsatz wie wayTrack) – sonst nur per Klick im Menü „Aufspüren“; Haken auch dort (TrackingMemory.lua)
@@ -135,6 +138,11 @@ ns.DEFAULTS = {
     -- Blizzards Postsymbol oben rechts an die Minikarte (MinimapCompact.lua; Spieltest 21.11.2026, wörtlich „Post-icon in
     -- die obere rechte ecke“) – stellt Blizzards Anzeige um, darum ab Werk aus wie die kompakte Minikarte
     minimapMailCorner = false,
+    -- Blizzards Auge der Warteschlange rund auf dem Ring (MinimapRing.lua; Wunsch G.21, Antwort des Nutzers vom
+    -- 20.12.2026: „a+b aber ziehen am ring für alle“) – stellt Blizzards Anzeige um, darum ab Werk aus
+    minimapQueueRing = false,
+    -- Winkel der Ring-Symbole (Grad gegen den Uhrzeigersinn von Osten; Ziehen am Ring oder Schieber in „Feinheiten“)
+    minimapAngleTracking = 135, minimapAngleCalendar = 30, minimapAngleQueue = 225,
 }
 
 -- „Allem zustimmen“ (ezCore, Werkzeuge/FirstStart.lua: Intro.Registered; Spieltest 20.11.2026): jeder Schalter oben,
@@ -145,7 +153,7 @@ ns.DEFAULTS = {
 -- die Optik. Die kompakte Minikarte bleibt "on": ausdrücklicher Wunsch des Nutzers vom 20.11.2026 („"allem zustimmen"
 -- muss auch die kompakte minikarte aktivieren“)
 ns.AGREE = {
-    minimapCompact = "on", minimapMailCorner = "on", pinsRound = "choice", routeNumbers = "choice", rareAlert = "on", minimapSquare = "choice",
+    minimapCompact = "on", minimapMailCorner = "on", minimapQueueRing = "on", pinsRound = "choice", routeNumbers = "choice", rareAlert = "on", minimapSquare = "choice",
     mapFilterSection = { "choice", text = "mapPlace" }, bookTargets = "choice", bookPins = "choice", rarePins = "choice",
     questieNpcs = "choice", questieObjects = "choice", questieRares = "choice", gatherChest = "choice",
     questieHerbs = "choice", questieOre = "choice",
@@ -175,19 +183,23 @@ local Core = ezCore
 --   gatherWorth               → immer an, der alte Wert gilt nicht mehr                       (Nr. 44)
 -- Die alten Schlüssel (ns.RETIRED_1911) verschwinden aus ezMapDB.settings. → true beim ersten Mal, sonst nil
 ns.RETIRED_1911 = { "gatherSkillOnly", "gatherHideNear", "minimapAutoZoom", "questieRankRare", "gatherWorth" }
+-- Die Zuordnung steht einmal hier (Adopt1911) und gilt auch für ältere Sicherungstexte (ns.ImportLegacy unten;
+-- P4-ezMap-01): s = Einstellungen, db = ezMapDB für die alte Zeit des Herauszoomens oder nil (Sicherungstext).
+local function Adopt1911(s, db)
+    if s.gatherSkillOnly == true then s.gatherColorRed = false end
+    if s.gatherHideNear == false then s.gatherHideNearYards = 0 end
+    if s.minimapAutoZoom ~= nil and s.minimapAutoZoom ~= true then
+        local delay = tonumber(s.minimapAutoZoomDelay)
+        if db and delay and delay > 0 then db.minimapAutoZoomLast = delay end
+        s.minimapAutoZoomDelay = 0
+    end
+    if s.questieRankRare == false then s.questieRares = false end
+    for _, key in ipairs(ns.RETIRED_1911) do s[key] = nil end
+end
 function ns.MigrateSettings1911(db)
     if type(db) ~= "table" or type(db.settings) ~= "table" then return nil end
     return Core.MigrateOnce(db, "settings1911", function()
-        local s = db.settings
-        if s.gatherSkillOnly == true then s.gatherColorRed = false end
-        if s.gatherHideNear == false then s.gatherHideNearYards = 0 end
-        if s.minimapAutoZoom ~= nil and s.minimapAutoZoom ~= true then
-            local delay = tonumber(s.minimapAutoZoomDelay)
-            if delay and delay > 0 then db.minimapAutoZoomLast = delay end
-            s.minimapAutoZoomDelay = 0
-        end
-        if s.questieRankRare == false then s.questieRares = false end
-        for _, key in ipairs(ns.RETIRED_1911) do s[key] = nil end
+        Adopt1911(db.settings, db)
         return true
     end)
 end
@@ -197,13 +209,59 @@ end
 -- behält, was er sah: beide Haken einmal an (Merker db.fundorte2211, Core.MigrateOnce; danach gilt seine Wahl). Neue
 -- Spieler betrifft es nicht (questieObjects ab Werk aus). ezCore füllt die Standardwerte vor onLoad ein – darum am
 -- gespeicherten „Objekte“ gemessen, nicht an fehlenden neuen Schlüsseln.
+local function AdoptFundorte(s)
+    if s.questieObjects == true then s.questieHerbs, s.questieOre = true, true end
+end
 function ns.MigrateFundorte(db)
     if type(db) ~= "table" or type(db.settings) ~= "table" then return nil end
     return Core.MigrateOnce(db, "fundorte2211", function()
-        local s = db.settings
-        if s.questieObjects == true then s.questieHerbs, s.questieOre = true, true end
+        AdoptFundorte(db.settings)
         return true
     end)
+end
+
+-- Ältere Sicherungstexte („Alles übernehmen“, ezCores Core.ImportAll; P4-ezMap-01, Prüfung vom 15.12.2026): dieselben
+-- Zuordnungen wie die Einmal-Umstellungen beim Laden. Sonst brächte ein Text vom 13. bis 19.11.2026 etwa
+-- minimapAutoZoomDelay = 10 (damals Standard neben minimapAutoZoom = false) und damit das Herauszoomen zurück, obwohl
+-- es im Text aus war. Ein Text aus der Zeit davor ist an seinen Schlüsseln zu erkennen:
+--   ns.RETIRED_1911 (gatherSkillOnly, gatherHideNear, minimapAutoZoom, questieRankRare) » Adopt1911 wie oben;
+--   kein questieHerbs und kein questieOre (vor dem 22.11.2026) » „Objekte“ an heißt auch Kräuter und Erze;
+--   Tree.RETIRED (gatherPins, trainers; bis 15.11.2026) aus » die Blätter der Gruppe und die mitverborgenen
+--   (Tree.RETIRED_ALSO) aus, wie Tree.Migrate – nur Schalter der Einstellungen, eine Mischung merkt sich ezMap dabei nicht.
+-- values ist eine Kopie. Die alte Zeit des Herauszoomens für den Haken im Menü „Aufspüren“ (db.minimapAutoZoomLast)
+-- bringt ein Text nicht mit.
+-- Die Berufslehrer stehen nicht in den Einstellungen, sondern als dynamische Blätter prof:<Titel> mit dem Gruppenstandard
+-- trainerProf* in ezMapDB.mapFilter (Tree.DYN). Seit dem 16.12.2026 (Rest von P4-ezMap-01, Nachprüfung R4-ezMap-R1-3)
+-- schaltet ein Text mit trainers = false sie im echten Übernehmen mit aus (Tree.ImportOff, wie Tree.Migrate mit
+-- SetDynDefaults); vorher blieben sie an und die Gruppe „Lehrer“ stand auf „teilweise“. opts = { dryRun = true | false }
+-- von ezCores Core.ImportAll: Im Probelauf (und ohne opts, etwa mit einem älteren ezCore) bleibt ezMapDB unberührt. Wie
+-- viel Tree.ImportOff ändert bzw. im Probelauf ändern würde, steht danach in opts.changes (ezCore zählt es zu den
+-- Änderungen; Nachprüfung R5-ezCore-R1-1: sonst endete der Probelauf mit „nichts geändert“, wenn nur die Berufslehrer
+-- abwichen, und das echte Übernehmen lief nie). Ein
+-- gespeichertes „an“ der Abläufe, die seit Welle 29 nur mit Zustimmung laufen (wayTrack, Core.OptInOnce), ist Sache von
+-- ezCores Core.ImportAll. → values
+function ns.ImportLegacy(values, opts)
+    if type(values) ~= "table" then return values end
+    local apply = type(opts) == "table" and opts.dryRun == false
+    Adopt1911(values, nil)
+    if values.questieHerbs == nil and values.questieOre == nil then AdoptFundorte(values) end
+    local Tree = ns.Tree
+    for key, group in pairs(Tree and Tree.RETIRED or {}) do
+        if values[key] == false then
+            local also = Tree.RETIRED_ALSO[key]
+            local leaves = Tree.Leaves(group)
+            for _, id in ipairs(also and also.leaves or {}) do leaves[#leaves + 1] = { key = id } end
+            for _, leaf in ipairs(leaves) do
+                if leaf.key then values[leaf.key] = false end
+            end
+            if type(opts) == "table" and Tree.ImportOff then
+                local n = Tree.ImportOff(group, not apply)
+                if type(n) == "number" and n > 0 then opts.changes = (tonumber(opts.changes) or 0) + n end
+            end
+        end
+        values[key] = nil
+    end
+    return values
 end
 
 -- Hilfe (T18-20/T18-2): ezCores Kopf und Standardzeilen, davor bei den eigenen Wörtern der Wegpunkt-Befehl, der
@@ -352,7 +410,12 @@ Core.NewModule(ADDON, ns, {
         -- Gesamtreview 18.11.2026 (D3, kern/einheit-rest; ohne neue Nummer): Texthelfer statt Kopien im Modul
         "Word",
     -- Gesamtreview 18.11.2026 (P19a, kern/ssot-helfer; ohne neue Nummer): gemeinsame Helfer statt Kopien
-    "MigrateOnce", "OptInOnce", "ICON_FALLBACK" },
+    "MigrateOnce", "OptInOnce", "ICON_FALLBACK",
+    -- Spielbefund vom 03.12.2026 (ohne neue Nummer): Gebiet eines Angelplatzes aus Notschlüssel oder Gebiets-ID (Gather.lua)
+    "DB.Keys.AreaText",
+    -- Prüfung vom 15.12.2026 (ohne neue Nummer): Abstand über ezCores Rechnung (ns.MapDistance, P4-ezMap-06); Kisten in
+    -- „Wo am dichtesten?“ und im Fortschritt nur auf Wunsch (Gathering.Items/Progress mit opts.explorer, P4-ezMap-07/-08)
+    "Route.Distance", "gatherExplorerOpt" },
     db = "ezMapDB",
     tables = { "way", "flights", "flightNames", "hints", "entrances", "migrated", "entranceNames", "gatherHidden",
         "mapFilter", "mapMemory", "routes", "tracking", "taxiKnown" },
@@ -389,6 +452,33 @@ function ns.WorldPos(mapID, x, y) return Core.Map.WorldPos(mapID, x, y) end
 
 -- „45.3, 32.1“ wie auf Blizzards Karte und bei /way (x, y von 0 bis 1; eine Nachkommastelle) aus ezCore.
 function ns.CoordText(x, y) return Core.CoordText(x, y, 1) end
+
+-- Abstand zweier Stellen auf einer Karte – eine Stelle für alle Abstände in ezMap (P4-ezMap-06, Prüfung vom
+-- 15.12.2026; vorher rechneten Gather.lua und Route.lua viermal selbst, mit drei verschiedenen Rückfällen).
+-- ns.MapYards(map) → Breite, Höhe der Karte in Yards (ezCores Core.Discovery.MapYards) oder nil.
+-- ns.MapDistance(map, ax, ay, bx, by) → Abstand, Einheit: "yards" über ezCores Core.Route.Distance (Kartenanteil mal
+-- Kartengröße); ohne Kartengröße der Abstand in Kartenanteilen, Einheit "map" (wie die Länge einer Route ohne
+-- Kartengröße); nil, wenn eine Lage fehlt. ns.MapNear(map, ax, ay, bx, by, yards) → liegen beide Stellen im Umkreis
+-- yards? Ohne Kartengröße gilt ns.MAP_NEAR (1 % der Karte, wie ezCores Rückfall beim Zusammenlegen von Funden).
+ns.MAP_NEAR = 0.01
+function ns.MapYards(map)
+    local D = Core.Discovery
+    if not (map and D and type(D.MapYards) == "function") then return nil end
+    return D.MapYards(map)
+end
+local pointA, pointB = {}, {}     -- wiederverwendet: Abstände laufen in Schleifen über viele Fundorte
+function ns.MapDistance(map, ax, ay, bx, by)
+    if not (ax and ay and bx and by) then return nil end
+    pointA.x, pointA.y, pointB.x, pointB.y = ax, ay, bx, by
+    local w, h = ns.MapYards(map)
+    if w and h and w > 0 and h > 0 then return Core.Route.Distance(pointA, pointB, w, h), "yards" end
+    return Core.Route.Distance(pointA, pointB, 1, 1), "map"
+end
+function ns.MapNear(map, ax, ay, bx, by, yards)
+    local d, units = ns.MapDistance(map, ax, ay, bx, by)
+    if not d then return false end
+    return d <= (units == "yards" and yards or ns.MAP_NEAR)
+end
 
 ---------------------------------------------------------------------------
 -- Rücksicht auf fremde Addons (Liste in docs/fremd-addons.md)

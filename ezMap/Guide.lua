@@ -52,6 +52,7 @@ function Guide.Showing()
     return false
 end
 
--- Questie zeigt alle Lehrer und Stadtbewohner auf der Karte; ezMap bietet die besuchten als Ziel an und
--- verweist im Kartenmenü darauf. Name, Ordner und Link stehen einmal in ezCore (Core.OTHER_ADDONS.Questie, V-138).
+-- Questie zeigt alle Lehrer und Stadtbewohner auf der Karte; ezMap bietet die besuchten und, solange Questie läuft,
+-- die laut Questie als Ziel an und verweist im Kartenmenü darauf. Name, Ordner und Link stehen einmal in ezCore
+-- (Core.OTHER_ADDONS.Questie, V-138).
 Core.AddCompanion("ezMap", { key = "Questie", why = L.COMPANION_WHY_QUESTIE })

@@ -49,18 +49,52 @@ ns.OPTION_PARENT = {
 }
 local function Under(key) local p = ns.OPTION_PARENT[key] return p and { parent = p } or nil end
 
+-- Teile für Dungeon und Schlachtzug (ns.CHAT_LOCK_OPTIONS, Core.lua; P3-ezChat-04, Entscheidung des Nutzers vom
+-- 14.12.2026 „Grau mit Hinweis (Empfohlen)“): Der Tooltip (ns.ChatLockTip, Core.lua) nennt immer den Grund, warum sie
+-- dort kaum wirken (Blizzards Chat-Sperre für Addons), und sagt während der Sperre, dass gerade gesperrt ist. Die
+-- übrigen Alarme (ns.CHAT_LOCK_ALARMS, Entscheidung des Nutzers vom 15.12.2026 „Ja, nur während der Sperre
+-- (Empfohlen)“) und Hervorheben samt Ton (ns.CHAT_LOCK_HIGHLIGHT, Entscheidung vom 15.12.2026 „Ja, während der Sperre
+-- (Empfohlen)“; ns.LockedWhileBlocked) sind ebenso grau, nennen den Grund aber nur während der Sperre. Grau über ezCores
+-- Abhängigkeit
+-- (ezCore.AddSettingsDependency, AddModifyPredicate an der eigenen Zeile): Blizzard wertet sie aus, sobald die Seite
+-- gezeigt wird; beginnt oder endet die Sperre bei offener Seite, zieht ezCores Träger das Grau nach
+-- (ezCore.SettingsRows.Watch und Refresh(true), unten).
+
+-- Zeile während der Chat-Sperre grau (zusätzlich zu einem Oberschalter wie bei „Beschäftigt: nur Bekannte“), auch
+-- wenn die Sperre bei offener Seite beginnt oder endet. → true, wenn angemeldet
+function ns.GreyWhileLocked(owner, row)
+    -- über ezCores Helfer (ezCore.SettingsGreyWhen: Grau samt ezCores Träger, derselbe wie für ezBags Taschenschutz)
+    if type(ezCore.SettingsGreyWhen) ~= "function" then return false end
+    return ezCore.SettingsGreyWhen(owner, row, function() return ns.ChatBlocked() end) == true
+end
+
+-- Beginn oder Ende der Sperre (ns.OnChatLockChanged, Core.lua): bei offenem Einstellungsfenster das Grau der gezeigten
+-- Zeilen gleich neu auswerten (ezCore wertet nur bei offenem Fenster aus; beim nächsten Öffnen tut es Blizzard selbst).
+ns.OnChatLockChanged(function()
+    local rows = ezCore.SettingsRows
+    if rows and type(rows.Refresh) == "function" then rows.Refresh(true) end
+end)
+
 local function Register()
     if page then return end
     page = ezCore.NewSettingsPage(ns)
     if not page then return end
 
-    -- Übernimmt ein fremdes Addon die Funktion (ns.HANDLED_BY), steht das im Tooltip des Schalters.
+    -- Übernimmt ein fremdes Addon die Funktion (ns.HANDLED_BY), steht das im Tooltip des Schalters. Die Teile für
+    -- Dungeon und Schlachtzug nennen die Chat-Sperre und sind während der Sperre grau; die übrigen Alarme sind während
+    -- der Sperre grau und nennen nur dann den Grund.
     local function Section(name)
         for _, entry in ipairs(ns.TOGGLES) do
             local key = entry[1]
             if entry[3] == name and (key ~= "community" or ns.Community.Available()) then
                 local note = ns.OtherNote(key)
-                page:Checkbox(key, note and (L["OPT_" .. key .. "_TIP"] .. "\n\n" .. note) or nil, Under(key))
+                local tip = note and (L["OPT_" .. key .. "_TIP"] .. "\n\n" .. note) or nil
+                -- die übrigen Alarme, Hervorheben und sein Ton (15.12.2026): grau mit Grund nur während der Sperre
+                local lockAlarm = ns.LockedWhileBlocked(key)
+                local locks = ns.CHAT_LOCK_OPTIONS[key] or lockAlarm
+                if locks then tip = ns.ChatLockTip(tip or L["OPT_" .. key .. "_TIP"], lockAlarm) end
+                local _, row = page:Checkbox(key, tip, Under(key))
+                if locks then ns.GreyWhileLocked(page, row) end
             end
         end
     end
@@ -116,7 +150,10 @@ local function Register()
         local key = "sitPopup" .. ns.Situation.SUFFIX[sit]
         -- „nach dem Kampf“ nur beim Kampf: die übrigen Lagen gelten nur außerhalb des Kampfes (Situation.Current prüft
         -- den Kampf zuerst), dort hieß es „sofort“ (code-reviewer 20.11.2026; gespeicherte Werte: ns.MigratePopupAfter)
-        page:Dropdown(key, ns.Situation.PopupValues(sit ~= "combat"), popupNote and (L["OPT_" .. key .. "_TIP"] .. "\n\n" .. popupNote) or nil)
+        local tip = popupNote and (L["OPT_" .. key .. "_TIP"] .. "\n\n" .. popupNote) or nil
+        if ns.CHAT_LOCK_OPTIONS[key] then tip = ns.ChatLockTip(tip or L["OPT_" .. key .. "_TIP"]) end
+        local _, row = page:Dropdown(key, ns.Situation.PopupValues(sit ~= "combat"), tip)
+        if ns.CHAT_LOCK_OPTIONS[key] then ns.GreyWhileLocked(page, row) end
     end
     page:Dropdown("sitPopupOther", ns.Situation.PopupValues(true),
         popupNote and (L.OPT_sitPopupOther_TIP .. "\n\n" .. popupNote) or nil)

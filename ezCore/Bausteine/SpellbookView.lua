@@ -108,7 +108,9 @@ SV.TAB_TOP, SV.TAB_STEP = -70, 44
 -- Feste Plätze von Reitern, die keine eigene Ansicht sind (ezMacro „Ränge aktualisieren“, ezMacro/Ranks.lua).
 -- Sie gelten auch, wenn das Modul nicht geladen ist: kein Reiter springt je nach Ladereihenfolge.
 SV.RESERVED = { [-114] = "ezMacro.ranks" }
--- Geplant (ROADMAP): ezMerchant „Was kommt wann“ −70, ezMacro −114, ezCombat „Rotation“ −158.
+-- Frühere Wunschplätze (nur noch Auskunft über SV.ClaimTab/SV.TabOwner, Reihenfolge im Stapel über SV.OrderFromY):
+-- ezMerchant „Was kommt wann“ −70, ezMacro „Ränge aktualisieren“ −114, ezCombat „Rotation“ −158, ezHeal −202; die Lage
+-- setzt der Seitenreiter-Stapel (T16-4).
 local claims = {}
 for y, key in pairs(SV.RESERVED) do claims[y] = key end
 

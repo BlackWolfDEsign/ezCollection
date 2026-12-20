@@ -9,7 +9,9 @@ local L = ns.L
       Seite 2        Hauptleiste, zweite Seite (Umschalt+Mausrad, „Aktionsleiste 2“ in der Tastaturbelegung)
       Seite 3 … 6    Blizzards Aktionsleisten 4, 5, 3, 2 (rechts, links, unten rechts, unten links); ist eine davon
                      aus, blättert die Hauptleiste mit „Aktionsleiste 3 … 6“ auf ihre Seite
-      Seite 7 … 10   Gestalt- und Haltungsleisten (Krieger, Druide, Schurke, Priester): die Hauptleiste wechselt dorthin
+      Seite 7 … 10   Gestalt- und Haltungsleisten: die Hauptleiste wechselt dorthin, welche Klasse welche nutzt, sagen die
+                     Client-Tabellen (ezCore.ActionSlots.BONUS_PAGES; Build 1.60.1.71427: Krieger 7–9, Druide 7 und 9 –
+                     dazu 8 bis zum Spieltest –, Schurke 7)
       Seite 11, 12   Blizzards Sonderleisten (Gedankenkontrolle, Fahrzeug) – nie für ezBars
       Seite 13 … 15  Blizzards Aktionsleisten 6, 7, 8 (MultiBar5–7)
 
@@ -105,11 +107,40 @@ function Slots.BlizzardUser(page)
     return AS.BarShown(page) and L.PAGE_BLIZZARD:format(AS.BLIZZARD_PAGES[page].bar) or nil
 end
 
--- Name der Seite für die Auswahl und den Status.
+-- Namen der Gestalten bzw. Haltungen, mit denen die Hauptleiste der Klasse auf diese Seite wechselt (P3-ezBars-02): aus
+-- den Client-Tabellen (ezCore.ClientData.StanceSpells, nach Blizzards Haltungsleiste), Namen in der Client-Sprache, jeder
+-- Name einmal (die Ränge der Verstohlenheit heißen gleich). Alle, nicht nur die gelernten: Die Auswahl „Aktionsplätze“
+-- entsteht einmal beim Einloggen und bliebe nach dem Lernen einer Gestalt sonst veraltet.
+-- → „Katzengestalt“, „Terrorbärengestalt, Bärengestalt“ oder nil (keine Gestalt laut Tabelle, etwa eine Seite von Hand
+-- oder eine dazugelernte)
+function Slots.StanceNames(page, class)
+    class = class or Slots.Class()
+    local CD = ezCore.ClientData
+    local spells = CD and CD.StanceSpells and CD.StanceSpells(class, page) or {}
+    local list, seen = {}, {}
+    for _, id in ipairs(spells) do
+        local name = ezCore.SpellName(id)
+        if name and not seen[name] then
+            seen[name] = true
+            list[#list + 1] = name
+        end
+    end
+    return #list > 0 and table.concat(list, ", ") or nil
+end
+
+-- Name der Seite für die Auswahl und den Status. Seiten 7–10 heißen nur dann „Gestalt-/Haltungsleiste“, wenn die Klasse
+-- sie nutzt (P3-ezBars-02), dann mit dem Namen der Gestalt; sonst „Seite n“ mit dem Hinweis, dass keine Gestalt/Haltung der
+-- Klasse dorthin wechselt. Ohne bekannte Klasse (vor dem Einloggen) neutral „Gestalt-/Haltungsleiste n“.
 function Slots.PageLabel(page)
     if page == 2 then return L.PAGE_2 end
     if Slots.BLIZZARD[page] then return L.PAGE_BLIZZARD:format(Slots.BLIZZARD[page].bar) end
-    if page >= 7 and page <= 10 then return L.PAGE_STANCE:format(page - 6) end
+    if page >= 7 and page <= 10 then
+        if not Slots.Class() then return L.PAGE_STANCE:format(page - 6) end
+        if not Slots.IsStancePage(page) then return L.PAGE_NO_STANCE:format(page) end
+        local names = Slots.StanceNames(page)
+        if names then return L.PAGE_STANCE_NAMED:format(page - 6, names) end
+        return L.PAGE_STANCE:format(page - 6)
+    end
     return tostring(page)
 end
 
@@ -397,4 +428,186 @@ function Slots.UsedSlots()
         end
     end
     return used
+end
+
+---------------------------------------------------------------------------
+-- Blizzards Zauberbuch und ezBars-Leisten (Spielprüfung „zauberbuch“)
+---------------------------------------------------------------------------
+
+--[[
+    Blizzards Zauberbuch prüft für jeden Zauber, ob er auf einer aktiven Aktionsleiste liegt, und kennt dabei nur
+    Blizzards eigene Leisten (wow-ui-source forever, Build 1.60.1.71309: Blizzard_PlayerSpells/SpellBook/
+    Blizzard_SpellBookItem.lua, UpdateActionBarStatus und die Tooltip-Zeile; Blizzard_ActionBar/Shared/
+    ActionButtonUtil.lua, AddPlayerActionBarsContainingSlots und GetActionBarStatusFromMkbBars):
+      Seiten 3–6, 13–15  zählen als Blizzards Aktionsleiste dieser Seite, aktiv nur, wenn sie eingeschaltet ist – sonst
+                         „OnDisabledActionBar“ (TALENT_BUTTON_TOOLTIP_ON_DISABLED_ACTIONBAR: verborgene Leiste)
+      Seiten 7–10        Haltungsleiste, wenn C_ActionBar.GetBonusBarIndexForSlot einen Wert liefert, aktiv nur in dieser
+                         Haltung – sonst „OnInactiveBonusBar“ (…_ON_INACTIVE_BONUSBAR: andere Haltung); ohne Wert liegt
+                         der Zauber für Blizzard auf keiner Leiste (Seite 7 und höher fehlen in VIEWABLE_ACTION_BAR_PAGES):
+                         „MissingFromAllBars“ (…_NOT_ON_ACTION_BAR), und nur dann leuchtet er im Zauberbuch
+      Seite 2            Hauptleiste, zweite Seite: aktiv
+    Taint-sicher ändern lässt sich das nicht; ezBars erklärt es im Tooltip von „Aktionsplätze“ und in der Erklärblase
+    „Aktionsplätze“. Welcher Zweig auf den Seiten 7–10 greift, entscheidet der Client – die Spielprüfung zeigt es: je
+    Seite einer eingeschalteten Leiste die Blizzard-Leiste bzw. GetBonusBarIndexForSlot und für den ersten Zauber der
+    Seite Blizzards Status (wie das Zauberbuch über SpellSearchUtil.GetActionbarStatusForSpell: ohne fremde Leisten, mit
+    Haltungsleisten), dazu die übrigen Plätze dieses Zaubers außerhalb der Seite – Blizzard zählt sie mit, eine aktive
+    Blizzard-Leiste überdeckt den Status der Seite. Nur lesen; Ausgabe deutsch wie alle Diagnosen. out(beschriftung, wert)
+    wie bei ezCore.Debug.AddCheck.
+]]
+local function StatusName(status, names, tipOf)
+    if ezCore.IsSecret(status) or status == nil then return status end    -- out zeigt „gesperrt“ bzw. „nil“
+    local text = tostring(names[status] or status)
+    local tip = type(tipOf) == "function" and ezCore.Plain((ezCore.Call(tipOf, status))) or nil
+    if type(tip) == "string" and tip ~= "" then text = text .. " („" .. tip .. "“)" end
+    return text
+end
+
+-- Weitere Plätze desselben Zaubers außerhalb dieser Seite. Blizzards Status zählt alle mit (GetMkbActionBarsForSpell
+-- holt sie über C_ActionBar.FindSpellActionButtons(spellID, Enum.ActionBarSet.Mkb), GetActionBarStatusFromMkbBars gibt
+-- „NotMissing“, sobald einer davon auf einer aktiven Leiste liegt; ActionButtonUtil.lua, Build 1.60.1.71309) – liegt
+-- der Zauber auch auf einer Blizzard-Leiste, sagt der Status womöglich nichts über die ezBars-Seite. own: Plätze dieser
+-- Seite; used: Slots.UsedSlots() (Platz → ezBars-Leiste). → Text, bei gesperrter Liste der Wert selbst („gesperrt“)
+local function OtherSlots(spellID, own, used)
+    local find = (C_ActionBar or {}).FindSpellActionButtons
+    if type(find) ~= "function" then return "C_ActionBar.FindSpellActionButtons fehlt" end
+    local enum = rawget(_G, "Enum")
+    local mkb = type(enum) == "table" and type(enum.ActionBarSet) == "table" and enum.ActionBarSet.Mkb or 1  -- Mkb = 1
+    local found = ezCore.Call(find, spellID, mkb)
+    if ezCore.IsSecret(found) then return found end
+    local parts, outside = {}, false
+    for _, slot in ipairs(type(found) == "table" and found or {}) do
+        if ezCore.IsSecret(slot) then
+            parts[#parts + 1], outside = "gesperrt", true
+        elseif type(slot) == "number" and not own[slot] then
+            if used[slot] then
+                parts[#parts + 1] = ("Platz %d (ezBars-Leiste %d)"):format(slot, used[slot])
+            else
+                parts[#parts + 1], outside = ("Platz %d (nicht ezBars)"):format(slot), true
+            end
+        end
+    end
+    if #parts == 0 then return "keine" end
+    local text = table.concat(parts, ", ") .. " – Blizzards Status zählt diese Plätze mit"
+    if outside then text = text .. "; für die Prüfung den Zauber nur auf ezBars-Plätze legen" end
+    return text
+end
+
+function Slots.SpellbookCheck(out)
+    local api = C_ActionBar or {}
+    local util, search = rawget(_G, "ActionButtonUtil"), rawget(_G, "SpellSearchUtil")
+    local statusOf = type(util) == "table" and util.GetActionBarStatusForSpell or nil
+    local tipOf = type(search) == "table" and search.GetTooltipForActionBarStatus or nil
+    local names = {}
+    if type(util) == "table" and type(util.ActionBarActionStatus) == "table" then
+        for name, value in pairs(util.ActionBarActionStatus) do names[value] = name end
+    end
+    out("Haltungsleiste jetzt (C_ActionBar.GetBonusBarIndex)", (ezCore.Call(api.GetBonusBarIndex)))
+    local resolved, any, used = Slots.Resolve(), false, Slots.UsedSlots()
+    for n = 1, ns.MAX_BARS do
+        if ns.BarSetting(n, "On") then
+            for _, page in ipairs(resolved[n] or {}) do
+                any = true
+                local slots = AS.SlotsOfPage(page)
+                local label = ("Leiste %d, Plätze %d–%d"):format(n, slots[1], slots[#slots])     -- Diagnose: deutsch
+                local blizzard = Slots.BLIZZARD[page]
+                if blizzard then
+                    out(label .. (": Blizzards Aktionsleiste %d eingeschaltet"):format(blizzard.bar), AS.BarShown(page) == true)
+                else
+                    out(label .. (": GetBonusBarIndexForSlot(%d)"):format(slots[1]),
+                        (ezCore.Call(api.GetBonusBarIndexForSlot, slots[1])))
+                end
+                local spellID, where
+                for _, slot in ipairs(slots) do
+                    spellID = AS.SpellID(slot)
+                    if spellID then where = slot break end
+                end
+                if not spellID then
+                    out(label .. ": erster Zauber", "keiner – einen Zauber auf diese Plätze ziehen")
+                elseif type(statusOf) ~= "function" then
+                    out(label .. ": Status im Zauberbuch", "ActionButtonUtil fehlt")
+                else
+                    local status = ezCore.Call(statusOf, spellID, true, false)
+                    out(("%s: Zauber %s auf Platz %d, Status im Zauberbuch"):format(label, tostring(spellID), where),
+                        StatusName(status, names, tipOf))
+                end
+                if spellID then
+                    local own = {}
+                    for _, slot in ipairs(slots) do own[slot] = true end
+                    out(label .. ": derselbe Zauber auch auf", OtherSlots(spellID, own, used))
+                end
+            end
+        end
+    end
+    if not any then out("Hinweis", "keine ezBars-Leiste eingeschaltet") end
+end
+
+---------------------------------------------------------------------------
+-- Gestalt- und Haltungsseiten im Spiel (Spielprüfung „haltungsseiten“, P3-ezBars-02)
+---------------------------------------------------------------------------
+
+-- Welche Seiten 7–10 ezBars für die Klasse freihält und woher (Client-Tabellen, von Hand in ezCore, im Spiel
+-- dazugelernt), je Seite der Name der Gestalt laut Client, und was der Client gerade meldet: Haltungsleiste
+-- (C_ActionBar.GetBonusBarIndex), Gestalt (GetShapeshiftForm, dazu ihr Zauber über GetShapeshiftFormInfo) und ob der
+-- Charakter verstohlen ist (IsStealthed). Für den Druiden beim Schleichen in Katzengestalt: Meldet der Client dann
+-- Seite 8 (GetBonusBarIndex nennt die Seite, wie Blizzards ActionBarController sie als „actionpage“ setzt), stimmt die
+-- Seite von Hand (ezCore.ActionSlots.EXTRA_BONUS_PAGES). Nur lesen, auch im Kampf; Ausgabe deutsch wie alle
+-- Diagnosen. out(beschriftung, wert) wie bei ezCore.Debug.AddCheck.
+local function PageList(list)
+    local copy = {}
+    for _, page in ipairs(list or {}) do copy[#copy + 1] = page end
+    table.sort(copy)
+    return #copy > 0 and table.concat(copy, ", ") or "keine"
+end
+
+function Slots.StanceCheck(out)
+    local class = Slots.Class() or "?"
+    local CD = ezCore.ClientData
+    out("Klasse", class)
+    local fromClient = CD and CD.StancePages and CD.StancePages(class)
+    out("Seiten laut Client-Tabellen", fromClient and PageList(fromClient) or "keine Tabelle geladen")
+    out("Seiten von Hand (bis zum Spieltest)", PageList((AS.EXTRA_BONUS_PAGES or {})[class]))
+    local learned = {}
+    local db = ns.db and type(ns.db.stancePages) == "table" and ns.db.stancePages[class]
+    for page, on in pairs(type(db) == "table" and db or {}) do
+        if on == true then learned[#learned + 1] = page end
+    end
+    out("Seiten im Spiel dazugelernt", PageList(learned))
+    for _, page in ipairs(AS.BONUS_PAGES[class] or {}) do
+        local extra = AS.IsExtraBonusPage and AS.IsExtraBonusPage(page, class)
+        out(("Seite %d (Plätze %d–%d)"):format(page, Slots.Range(page)), Slots.StanceNames(page, class)
+            or (extra and "keine Gestalt laut Tabelle, von Hand freigehalten" or "keine Gestalt laut Tabelle"))
+    end
+    local api = C_ActionBar or {}
+    out("Haltungsleiste jetzt (C_ActionBar.GetBonusBarIndex)", (ezCore.Call(api.GetBonusBarIndex)))
+    out("Seite der Hauptleiste mit Haltung (ActionSlots.BonusPage)", AS.BonusPage() or "keine")
+    local form = ezCore.Call(rawget(_G, "GetShapeshiftForm"))
+    out("Gestalt jetzt (GetShapeshiftForm)", form)
+    local index = ezCore.Num(form)
+    if index and index > 0 then
+        local _, _, _, spellID = ezCore.Call(rawget(_G, "GetShapeshiftFormInfo"), index)
+        if ezCore.IsSecret(spellID) then
+            out("Zauber der Gestalt", spellID)
+        elseif type(spellID) == "number" then
+            out("Zauber der Gestalt", ("%d (%s)"):format(spellID, ezCore.SpellName(spellID) or "?"))
+        end
+    end
+    out("Verstohlen (IsStealthed)", (ezCore.Call(rawget(_G, "IsStealthed"))))
+    if class == "DRUID" then
+        out("Hinweis", "in Katzengestalt schleichen und erneut prüfen – meldet „Haltungsleiste jetzt“ dann 8, stimmt die "
+            .. "Seite von Hand; meldet sie 7, ist Seite 8 frei")
+    end
+end
+
+if ezCore.Debug and ezCore.Debug.AddCheck then
+    ezCore.Debug.AddCheck("zauberbuch", {
+        owner = "ezBars",
+        title = "Was Blizzards Zauberbuch über Zauber auf ezBars-Leisten sagt (Blizzard-Leiste bzw. Haltungsleiste je Seite, Status des ersten Zaubers und seine übrigen Plätze)",
+        run = function(out) Slots.SpellbookCheck(out) end,
+    })
+    ezCore.Debug.AddCheck("haltungsseiten", {
+        owner = "ezBars",
+        title = "Welche Gestalt- und Haltungsseiten ezBars freihält (Client-Tabellen, von Hand, dazugelernt) und welche Haltungsleiste der Client gerade meldet",
+        combat = true,
+        run = function(out) Slots.StanceCheck(out) end,
+    })
 end

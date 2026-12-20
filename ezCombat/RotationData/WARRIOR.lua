@@ -20,13 +20,15 @@ local T = ns.RotationData.T
 --            https://www.wowhead.com/forever/guide/classes/warrior/protection/rotation-cooldowns-pve-tank   (Stand 29.10.2026)
 -- Hauptquelle ist Icy Veins; wo Wowhead abweicht, steht es im Feld note. Nichts stammt aus einem Addon.
 -- Zauber-IDs: Rang 1 aus dem früheren Bestand (RotationData.lua, damals gegen nether.wowhead.com/forever geprüft) und
--- aus den Seiten oben; weitere klassische Rang-1-IDs sind für Forever nicht gegen eine Quelle geprüft und tragen [V]
--- am Namens-Kommentar – ob der Client sie kennt, meldet der Selbsttest (/ez test).
+-- aus den Seiten oben. Jede ID gleicht die wago-Prüfung mit den Client-Tabellen des Builds ab (Zauber bekannt, Klasse
+-- laut Zauberfamilie); ob der Client sie im Spiel kennt, meldet der Selbsttest (/ez test). Seit dem Abgleich vom
+-- 15.12.2026 (P4-ezCombat-15) trägt kein Schritt mehr eine Marke für Unbestätigtes.
 -- Name, Symbol, Ränge, gelernt, Kosten, Zauberzeit, Abklingzeit und Dauer liefert der Client zur Laufzeit; hier
 -- stehen nur Zauber-IDs (Rang 1) und Logik. Zahlen sind Schwellen der Logik (Wut, Stapel, Sekunden bis zum Erneuern).
 -- Berserkerwut 18499: seit Build 1.60.1.71037 eine dritte Wirkung – Immunität gegen Mechanik 30 (Kopfnuss) neben
--- Mechanik 5 (Furcht) und 14 (laut wago.tools, wowf, SpellEffect; Hotfix vom 13.11.2026 „removes Sap“; den Namen von
--- Mechanik 14 belegt keine geladene Tabelle – SpellMechanic ist nicht geladen). Die Texte nennen Kopfnuss (Name im
+-- Mechanik 5 (Furcht) und 14 (laut wago.tools, wowf, SpellEffect; Hotfix vom 13.11.2026 „removes Sap“). Mechanik 14 ist
+-- laut Spell.csv 18499 („immune to Fear and Incapacitate effects“, Build 1.60.1.71427) die Handlungsunfähigkeit – nur
+-- mittelbar belegt (5 ist Furcht, der Satz nennt zwei Arten); SpellMechanic ist nicht geladen. Die Texte nennen Kopfnuss (Name im
 -- Client für 6770) seit dem Paket „Daten auf Build 71037“ (22.11.2026) fest statt als {6770}: jede {ID} im Text zählt
 -- als Zauber der Rotation (RotationData.lua, TextIDs), und die wago-Prüfung meldet einen Zauber, den die
 -- Client-Tabellen einer anderen Klasse zuordnen, rot – 6770 ist laut Zauberfamilie 8 ein Schurkenzauber.
@@ -41,7 +43,33 @@ local T = ns.RotationData.T
 --   * Blutung zum Ablauf erneuern (refresh = "missing", mit Vorlauf); nicht mehr, sobald das Ziel in der Hinrichtungsphase
 --     ist (need.unusable) – Annahme als Näherung für „stirbt gleich“.
 --   * Rüstungs-Stapel zählen von jedem Krieger (mine = false).
--- [V] = Annahme oder ID nicht im Spiel bestätigt (/ez test meldet unbekannte IDs).
+--   * Zerschmettern 1240193 ist auf Forever kein Füller: laut Client 15 Sek. Abklingzeit (SpellCooldowns, Kategorie 2412
+--     „Slam“ für alle Ränge 1464/8820/11604/11605/1240193/1310196–1310200), mit dem Talent 12862 (Waffen, Reihe 6)
+--     2,5 bzw. 5 Sek. weniger; Build 1.60.1.71427, P4-ezCombat-12. Die Texte sagen darum „sobald seine Abklingzeit um
+--     ist“; der Platz in der Rangfolge bleibt (when = "ready" wartet auf die Abklingzeit). Was die Quellen oben dazu
+--     sagen, ist ein Folgepunkt unter „Offen“ in docs/roadmap/ezCombat.md (P4-ezCombat-12).
+--   * Tollkühne Schwünge und Blutrausch (Furor, Leveln; „nicht zugleich“ laut Quelle, P4-ezCombat-13): Jeder wartet, solange
+--     die Aura des anderen wirkt – Tollkühne Schwünge auf 29131 (laut SpellEffect löst 2687 sie aus, Effekt 64), Blutrausch
+--     auf 1329555 (die Aura des Talents selbst, 8 Sek.). Sind beide bereit und keiner wirkt, leuchtet Blutrausch nebenher
+--     und die Mitte zeigt Tollkühne Schwünge – was du zuerst drückst, sperrt das andere.
+--   * Hinrichtungsphase über need.unusable = 5308: laut SpellShapeshift ist Hinrichten nur in Kampf- und
+--     Berserkerhaltung nutzbar (ShapeshiftMask_0 327680 = Formen 17 und 19). In der Verteidigungshaltung meldet das Spiel
+--     es vermutlich immer als nicht nutzbar – dann erkennt die Bedingung die Phase in den Schutz-Rotationen nie (Feld
+--     guess dort, Prüfschritt „hinrichten“; P4-ezCombat-14).
+--   * Aufspießender Stoß 1310222 (Waffen, Talent Reihe 4; nur in Kampfhaltung – SpellShapeshift, ShapeshiftMask_0 65536 =
+--     Form 17): Hotfix vom 15.12.2026 (Blizzards Sammelthread https://us.forums.blizzard.com/en/wow/t/2403040, gelesen am
+--     19.12.2026): Er erzeugt 15 Wut, statt 15 zu kosten, Abklingzeit 15 statt 20 Sek.; der erhöhte Schaden gilt auch
+--     gegen Ziele mit körperlichem Absorptionsschild. Die Tabellen von Build 1.60.1.71427 führen noch Kosten 15 und
+--     20 Sek. (ns.COOLDOWN_HOTFIXES in Spells.lua). Neu bewertet (Leitlinie 12): Der Schritt „spear:rage“ hieß „nur, bevor
+--     die Wut überläuft“ (ab 80 Wut) – ein Wutverbraucher für den Überschuss. Jetzt ist er ein kostenloser Angriff, der
+--     Wut bringt: sobald bereit, hinter den stärkeren Angriffen (Tödlicher Stoß, Überwältigen, Hinrichten,
+--     Zerschmettern, Siegesrausch) und vor Tollkühne Schwünge (erst die Wut, die kein Leben kostet). Überlaufen kann die
+--     Wut nur über 85 (100 − 15); eine harte Obergrenze (need.rage max) trägt der Schritt bewusst nicht: Im Kampf ist
+--     die Wut gesperrt, die Spanne aus Blizzards Nutzbarkeit kennt eine Obergrenze nur, solange einem Zauber die Wut
+--     fehlt (Spells.PowerInRange) – oberhalb der teuersten Fähigkeit bliebe „höchstens 85“ unbekannt, und der Schritt
+--     würde fast immer übersprungen. Den Überlauf verhindert die Rangfolge: Mit viel Wut sind die Verbraucher darüber
+--     nutzbar und kommen zuerst. Furor behält nur den Schritt gegen Riesen und Drachkin vor dem Wechsel in die
+--     Berserkerhaltung (dort ist der Stoß nicht nutzbar, und der Wechsel kostet Wut).
 -- Bedarf:
 --   * „Tollkühne Schwünge“ (Reckless Swings, Forever-Talent; Furor, Waffen, Furor Leveln): 1329555 ist Talent und aktive Fähigkeit laut
 --     Client-Tabellen (wowf 1.60.1.70938: SpellCooldowns 15 s und globale Abklingzeit – StartRecoveryTime 1000, darum
@@ -55,7 +83,17 @@ local T = ns.RotationData.T
 --     Stufe 34 hinter Blutdurst, „nicht zugleich mit Blutrausch“ (Stand 16.11.2026). Die Wut-Grenze steht als Feld guess.
 --   * Angriffskraft (Furor: Reihenfolge in der Hinrichtungsphase) ist im Kampf gesperrt – steht als Text in note;
 --     der Nutzer kann den Schritt im Reiter verschieben.
---   * Talent „Vorhut“ (Sturmangriff aus der Verteidigungshaltung): ID nicht ermittelt; der Schritt hängt an „nutzbar“.
+--   * Talent „Vorhut“ (Frontkämpfer, Sturmangriff aus der Verteidigungshaltung): 1310317 laut Client (talente.lua: Baum 3,
+--     Reihe 4; Spell.csv „Your Charge ability is now usable while in Defensive Stance“; SpellEffect: Aura 332 ersetzt die
+--     Sturmangriff-Ränge 100/6178/11578 durch 1240287–1240289; Build 1.60.1.71427, P3-ezCombat-02). Keine eigene
+--     Bedingung: der Schritt hängt an „nutzbar“; ob Blizzards Nutzbarkeit von 100 der Ersetzung folgt, zeigt der
+--     Prüfschritt „vorhut“ (/ez debug pruefe vorhut, Rotation.lua).
+-- Blutdurst und Schildschlag (Schutz; Prüfung aller Module vom 05.12.2026, P3-ezCombat-10): laut Client-Tabellen des
+-- Builds 1.60.1.71309 (wago.tools, wowf; Talent, TraitCond, TraitCurrency – tools/daten/wago/talente.lua) stehen
+-- Blutdurst 23881 (Furor) und Schildschlag 23922 (Schutz) je in Reihe 7 und verlangen 30 Punkte in ihrem Baum; mit
+-- 51 Punkten (TraitCurrency 3820, SourcedMax 51) gibt es nie beide. Dazu teilen sie die Abklingzeit (SpellCategories
+-- Kategorie 971, SpellCooldowns 6 s). Der Schritt Blutdurst gilt darum nur ohne Schildschlag (need.unknown) – für einen
+-- Furor-Tank, der „Schutz“ von Hand wählt; bis zum 05.12.2026 stand er als „neben {23922}“.
 
 local ELITE = { "elite", "rareelite", "worldboss" }
 
@@ -67,8 +105,8 @@ ns.RotationData.Add("WARRIOR", {
       source = "https://www.icy-veins.com/wow-forever/arms-warrior-melee-dps-pve-rotation-cooldowns-abilities",
       sources = { "https://www.wowhead.com/forever/guide/classes/warrior/arms/rotation-cooldowns-pve-dps" },
       pick = { leveling = false },
-      how = T("Zweihandwaffe in {2457}. {772} liegt immer und wird zum Ablauf erneuert: Nur an einem blutenden Ziel schalten deine Treffer {7384} zusätzlich frei. Danach zählt {12294}, sobald er bereit ist – behalte Wut dafür übrig. {5308} kommt erst hinter beiden, {1240193} füllt im Stand. Was an Wut übrig bleibt, geht in {1715} und {78}.",
-              "Two-hander in {2457}. Keep {772} up and renew it as it ends: only on a bleeding target do your hits unlock extra {7384}. Next comes {12294} whenever it is ready – keep rage in reserve for it. {5308} ranks below both, {1240193} fills while you stand still. Leftover rage goes into {1715} and {78}."),
+      how = T("Zweihandwaffe in {2457}. {772} liegt immer und wird zum Ablauf erneuert: Nur an einem blutenden Ziel schalten deine Treffer {7384} zusätzlich frei. Danach zählt {12294}, sobald er bereit ist – behalte Wut dafür übrig. {5308} kommt erst hinter beiden, {1240193} im Stand, sobald seine Abklingzeit um ist. Was an Wut übrig bleibt, geht in {1715} und {78}.",
+              "Two-hander in {2457}. Keep {772} up and renew it as it ends: only on a bleeding target do your hits unlock extra {7384}. Next comes {12294} whenever it is ready – keep rage in reserve for it. {5308} ranks below both, {1240193} while you stand still, whenever its cooldown is up. Leftover rage goes into {1715} and {78}."),
       note = T("Gegnerzahl, Lebenszeit des Ziels und Blutungsimmunität sieht ezCombat nicht: Flächenschritte nur im Flächenmodus, {7386} nur eingeschaltet. Wowhead nennt {78} ab 40 Wut und nie in der Hinrichtungsphase.",
                "ezCombat can't see enemy count, time to live or bleed immunity: AoE steps need AoE mode, {7386} only when turned on. Wowhead uses {78} from 40 rage and never in the kill phase."),
       steps = {
@@ -113,12 +151,11 @@ ns.RotationData.Add("WARRIOR", {
           text = T("Im Stand, wenn danach Wut für {12294} bleibt.", "Standing still, if rage for {12294} remains.") },    -- Zerschmettern / Slam
         { id = 402927, kind = "priority", when = "reactive",
           text = T("Nach einem Kill, bevor es verfällt; heilt dich.", "After a kill, before it expires; heals you.") },    -- Siegesrausch / Victory Rush
+        { id = 1310222, key = "spear:rage", kind = "priority", when = "ready",
+          text = T("Sobald bereit: kostet nichts, bringt 15 Wut.", "Whenever ready: costs nothing, grants 15 rage.") },    -- Aufspießender Stoß / Spearing Strike
         { id = 1329555, kind = "resource", when = "ready", need = { combat = true, rage = { max = 70 } },
           guess = T("Die Wut-Grenze ist geschätzt; die Quelle nennt keine Zahl.", "The rage limit is estimated; the source gives no number."),
           text = T("Wenn dir Wut fehlt, du Leben übrig hast und weiter zuschlägst; kostet Leben.", "When you need rage, can spare health and keep attacking; costs health.") },    -- Tollkühne Schwünge / Reckless Swings
-        { id = 1310222, key = "spear:rage", kind = "priority", when = "ready", need = { rage = { min = 80 } },
-          guess = T("„Kurz vor der Wutgrenze“ ist als Zahl geschätzt.", "“Close to the rage cap” is estimated as a number."),
-          text = T("Sonst nur, bevor die Wut überläuft.", "Otherwise only before rage overflows.") },    -- Aufspießender Stoß / Spearing Strike
         { id = 1715, kind = "filler", when = "rage", min = 60,
           guess = T("Die Wut-Schwelle ist geschätzt; die Quelle sagt nur „übrige Wut“.", "The rage threshold is estimated; the source only says “spare rage”."),
           text = T("Restwut; löst Treffer-Effekte aus.", "Leftover rage; fishes for on-hit effects.") },    -- Kniesehne / Hamstring
@@ -247,8 +284,9 @@ ns.RotationData.Add("WARRIOR", {
         -- Im Kampf (Reihenfolge = Rang)
         { id = 23922, kind = "priority", when = "ready",
           text = T("Sobald bereit; Wut dafür zurückhalten.", "Whenever ready; hold rage back for it.") },    -- Schildschlag / Shield Slam
-        { id = 23881, kind = "priority", when = "ready",
-          text = T("Falls geskillt: dein Hauptangriff neben {23922}.", "If talented: your main strike next to {23922}.") },    -- Blutdurst / Bloodthirst
+        -- Nur ohne Schildschlag: beide Talente gibt es nie zusammen (Kopf, „Blutdurst und Schildschlag“).
+        { id = 23881, kind = "priority", when = "ready", need = { unknown = 23922 },
+          text = T("Nur ohne {23922} (Furor-Tank): dann dein Hauptangriff.", "Only without {23922} (Fury tank): then your main strike.") },    -- Blutdurst / Bloodthirst
         { id = 6572, kind = "priority", when = "reactive",
           text = T("Sobald Blocken oder Ausweichen sie freischaltet.", "As soon as a block or dodge unlocks it.") },    -- Rache / Revenge
         { id = 7386, kind = "maintain", when = "dot", stacks = 5, mine = false, refresh = 5,
@@ -261,7 +299,8 @@ ns.RotationData.Add("WARRIOR", {
         { id = 1160, kind = "maintain", when = "dot", mine = false, refresh = "missing", optional = true,
           text = T("Nach Lage: wenn er zählt und kein anderer ihn setzt.", "As needed: when it counts and no one else applies it.") },    -- Demoralisierender Ruf / Demoralizing Shout
         { id = 772, kind = "maintain", when = "dot", refresh = "missing", need = { unusable = 5308 },
-          guess = T("„Stirbt gleich“ ist geschätzt: sobald das Ziel unter 20 % ist.", "“About to die” is estimated: once the target is below 20%."),
+          guess = T("„Stirbt gleich“: Ziel unter 20 %, erkannt an {5308} – laut Client nur in {2457}/{2458} nutzbar, in {71} nie.",
+              "“About to die”: target below 20%, seen via {5308} – per the client usable in {2457}/{2458} only, never in {71}."),
           text = T("Nur wenn die Blutung fehlt; auslaufen lassen.", "Only when the bleed is missing; let it run out.") },    -- Verwunden / Rend
         { id = 7386, key = "filler:sunder", kind = "filler", when = "filler",
           text = T("Lückenfüller zwischen den Hauptangriffen: Bedrohung.", "Gap filler between your main strikes: threat.") },    -- Rüstung zerreißen / Sunder Armor
@@ -295,8 +334,8 @@ ns.RotationData.Add("WARRIOR", {
       source = "https://www.icy-veins.com/wow-forever/arms-warrior-leveling",
       sources = { "https://www.icy-veins.com/wow-forever/arms-warrior-melee-dps-pve-rotation-cooldowns-abilities" },
       pick = { leveling = true },
-      how = T("Jeder Kampf beginnt mit {100}, dann kommt {772}: Die Blutung macht aus Treffern später zusätzliche {7384}. Danach zählt {7384}, sobald es geht, dann {12294}; {1240193} füllt im Stand. Wut ist knapp: {78} nur bei Überschuss, {5308} nur gegen starke Gegner, damit Wut für den nächsten Kampf bleibt.",
-              "Every fight starts with {100}, then {772}: later the bleed turns hits into extra {7384}. After that use {7384} whenever you can, then {12294}; {1240193} fills while you stand still. Rage is scarce: {78} with surplus only, {5308} only against strong enemies so rage is left for the next fight."),
+      how = T("Jeder Kampf beginnt mit {100}, dann kommt {772}: Die Blutung macht aus Treffern später zusätzliche {7384}. Danach zählt {7384}, sobald es geht, dann {12294}; {1240193} im Stand, sobald seine Abklingzeit um ist. Wut ist knapp: {78} nur bei Überschuss, {5308} nur gegen starke Gegner, damit Wut für den nächsten Kampf bleibt.",
+              "Every fight starts with {100}, then {772}: later the bleed turns hits into extra {7384}. After that use {7384} whenever you can, then {12294}; {1240193} while you stand still, whenever its cooldown is up. Rage is scarce: {78} with surplus only, {5308} only against strong enemies so rage is left for the next fight."),
       note = T("Zwei Gegner: Wut am ersten ansparen, dann {12292} und {845} – ezCombat zählt keine Gegner, schalte dafür den Flächenmodus ein. {7386} nur gegen Elite und Bosse.",
                "Two enemies: pool rage on the first, then {12292} and {845} – ezCombat can't count enemies, turn on AoE mode for that. {7386} against elites and bosses only."),
       steps = {
@@ -340,10 +379,9 @@ ns.RotationData.Add("WARRIOR", {
         { id = 5308, kind = "phase", when = "reactive", need = { enemy = { rank = ELITE } },
           text = T("Nur gegen starke Gegner; sonst Wut sparen.", "Strong enemies only; otherwise save the rage.") },    -- Hinrichten / Execute
         { id = 1240193, kind = "priority", when = "ready", need = { moving = false },
-          text = T("Füllt, wenn du stehen bleiben kannst.", "Fills when you can stand still.") },    -- Zerschmettern / Slam
-        { id = 1310222, key = "spear:rage", kind = "priority", when = "ready", need = { rage = { min = 80 } },
-          guess = T("„Kurz vor der Wutgrenze“ ist als Zahl geschätzt.", "“Close to the rage cap” is estimated as a number."),
-          text = T("Sonst nur, bevor die Wut überläuft.", "Otherwise only before rage overflows.") },    -- Aufspießender Stoß / Spearing Strike
+          text = T("Sobald seine Abklingzeit um ist, wenn du stehen bleiben kannst.", "Whenever its cooldown is up and you can stand still.") },    -- Zerschmettern / Slam
+        { id = 1310222, key = "spear:rage", kind = "priority", when = "ready",
+          text = T("Sobald bereit: kostet nichts, bringt 15 Wut.", "Whenever ready: costs nothing, grants 15 rage.") },    -- Aufspießender Stoß / Spearing Strike
         { id = 78, kind = "filler", when = "rage", min = 40, need = { queued = false },
           text = T("Nur mit überschüssiger Wut.", "With surplus rage only.") },    -- Heldenhafter Stoß / Heroic Strike
         { id = 845, kind = "aoe", when = "rage", min = 40, side = true, need = { queued = false },
@@ -378,9 +416,9 @@ ns.RotationData.Add("WARRIOR", {
         { id = 100, kind = "opener", when = "ready", need = { combat = false, inrange = 100 },
           text = T("Kampf damit beginnen: bringt Wut.", "Start the fight with it: grants rage.") },    -- Sturmangriff / Charge
         -- Nebenher und Abklingzeiten
-        { id = 2687, kind = "resource", when = "ready", side = true, need = { rage = { max = 70 } },
+        { id = 2687, kind = "resource", when = "ready", side = true, need = { rage = { max = 70 }, noaura = { id = 1329555 } },    -- 1329555: Aura von Tollkühne Schwünge
           guess = T("Die Wut-Grenze ist geschätzt; die Quelle nennt keine Zahl.", "The rage limit is estimated; the source gives no number."),
-          text = T("Nach Bedarf, auch zwischen Kämpfen; kostet Leben.", "As needed, also between fights; costs health.") },    -- Blutrausch / Bloodrage
+          text = T("Nach Bedarf, auch zwischen Kämpfen; kostet Leben. Nicht, solange {1329555} wirkt.", "As needed, also between fights; costs health. Not while {1329555} is active.") },    -- Blutrausch / Bloodrage
         { id = 12328, kind = "cooldown", burst = true, when = "ready", need = { combat = true },
           text = T("Beim Leveln regelmäßig nutzen, nicht aufheben.", "Use it regularly while levelling, don't save it.") },    -- Todeswunsch / Death Wish
         -- Mehrere Gegner (Flächenmodus)
@@ -406,9 +444,9 @@ ns.RotationData.Add("WARRIOR", {
           text = T("Nur gegen starke Gegner; sonst Wut sparen.", "Strong enemies only; otherwise save the rage.") },    -- Hinrichten / Execute
         { id = 23881, kind = "priority", when = "ready",
           text = T("Sobald bereit; verzögere {1680} nicht.", "Whenever ready; don't delay {1680}.") },    -- Blutdurst / Bloodthirst
-        { id = 1329555, kind = "resource", when = "ready", need = { combat = true, rage = { max = 70 } },
+        { id = 1329555, kind = "resource", when = "ready", need = { combat = true, rage = { max = 70 }, noaura = { id = 29131 } },    -- 29131: Aura von Blutrausch
           guess = T("Die Wut-Grenze ist geschätzt; die Quelle nennt keine Zahl.", "The rage limit is estimated; the source gives no number."),
-          text = T("Wenn Wut fehlt; nicht zugleich mit {2687}.", "When rage is short; not together with {2687}.") },    -- Tollkühne Schwünge / Reckless Swings
+          text = T("Wenn Wut fehlt; nicht zugleich mit {2687} – nicht, solange er wirkt.", "When rage is short; not together with {2687} – not while it is active.") },    -- Tollkühne Schwünge / Reckless Swings
         { id = 78, kind = "filler", when = "rage", min = 65, need = { queued = false },
           text = T("Fast nie: nur bei viel überschüssiger Wut.", "Hardly ever: only with lots of surplus rage.") },    -- Heldenhafter Stoß / Heroic Strike
         { id = 845, kind = "aoe", when = "rage", min = 65, side = true, need = { queued = false },
@@ -453,7 +491,7 @@ ns.RotationData.Add("WARRIOR", {
         -- Im Kampf (Reihenfolge = Rang)
         { id = 6673, kind = "maintain", when = "buff",
           text = T("Halten; im Kampf nur, wenn er fehlt oder ausläuft.", "Keep it up; in combat only when missing or ending.") },    -- Schlachtruf / Battle Shout
-        { id = 23922, key = "shieldslam:rage", kind = "priority", when = "ready", need = { rage = { min = 40 } },
+        { id = 23922, key = "shieldslam:rage", kind = "priority", when = "ready", need = { rage = { min = 25 } },
           guess = T("„Genug Wut“ ist als Zahl geschätzt.", "“Enough rage” is estimated as a number."),
           text = T("Sobald gelernt dein Hauptangriff, solange die Wut reicht.", "Once learned your main attack while rage allows.") },    -- Schildschlag / Shield Slam
         { id = 6572, kind = "priority", when = "reactive",
@@ -461,7 +499,8 @@ ns.RotationData.Add("WARRIOR", {
         { id = 23922, kind = "priority", when = "ready",
           text = T("Bei wenig Wut erst nach {6572}.", "At low rage only after {6572}.") },    -- Schildschlag / Shield Slam
         { id = 772, kind = "maintain", when = "dot", refresh = "missing", need = { unusable = 5308 },
-          guess = T("„Stirbt gleich“ ist geschätzt: sobald das Ziel unter 20 % ist.", "“About to die” is estimated: once the target is below 20%."),
+          guess = T("„Stirbt gleich“: Ziel unter 20 %, erkannt an {5308} – laut Client nur in {2457}/{2458} nutzbar, in {71} nie.",
+              "“About to die”: target below 20%, seen via {5308} – per the client usable in {2457}/{2458} only, never in {71}."),
           text = T("Früh setzen; zum Ablauf erneuern.", "Apply early; renew it as it ends.") },    -- Verwunden / Rend
         { id = 7386, kind = "maintain", when = "dot", stacks = 5, mine = false, refresh = 5,
           need = { grouped = true },

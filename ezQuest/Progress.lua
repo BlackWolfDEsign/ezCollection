@@ -162,7 +162,9 @@ local function Write(tooltip, entries)
     for _, entry in ipairs(entries) do
         if not AlreadyThere(lines, entry, titles) then
             Gap(tooltip, entry)
-            if entry.done then Core.TipLine(tooltip, entry.text, "gray") else Core.TipLine(tooltip, entry.text, "normal") end
+            -- Tooltip-Breite (Spielbefund vom 03.12.2026): über Core.Tooltip.Line – länger als Core.TIP_LINE_CHARS
+            -- bricht um (langer Quest-Titel samt „(laut Quest-Log)“), kürzere bleiben einzeilig wie vorher
+            Core.Tooltip.Line(tooltip, entry.text, entry.done and "gray" or "normal")
             added = added + 1
         end
     end

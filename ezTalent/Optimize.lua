@@ -25,7 +25,7 @@ local Traits = ns.Traits      -- nur für Optimize.FromClient (im Spiel)
 
     Auch für das Werkzeug (SSOT, abgesprochen mit der Session „Rechenmodell 3“ am 20.11.2026): Optimize.Worth,
     Optimize.Value, Optimize.Best, Optimize.RulesFor, Optimize.BestOn und Optimize.Template brauchen weder WoW-API noch
-    ezCore – nur Daten
+    ezCore – ebenso Optimize.Adjust und Optimize.Mix (Talentvorschläge je Charakter, 15.12.2026) – nur Daten
     rein, Verteilung raus; unter LuaJIT laden mit
         local ns = {} ; loadfile("ezTalent/Optimize.lua")(nil, ns) ; local Optimize = ns.Optimize
     Nur Optimize.FromClient liest den Client (ns.Traits). Diese Trennung bitte halten.
@@ -58,6 +58,59 @@ function Optimize.Value(weights, spells)
     return sum
 end
 
+-- Gewichte für den Charakter anpassen (Talentvorschläge je Charakter, Teile 3 und 4): changes = { [Zauber-ID] = false
+-- (zählt nicht, Wert 0) | { Wert je Rang } (ersetzt) }. Die übrigen Talente behalten ihre Liste (dieselbe Tabelle). Rein,
+-- ohne WoW-API – was sich ändert, entscheidet ezTalent (Advice.ForMe). → neue Tabelle { [Zauber-ID] = { je Rang } }
+function Optimize.Adjust(weights, changes)
+    local out = {}
+    for spell, list in pairs(type(weights) == "table" and weights or {}) do
+        local change = type(changes) == "table" and changes[spell]
+        if change == false then
+            local zero = {}
+            for r = 1, #list do zero[r] = 0 end
+            out[spell] = zero
+        elseif type(change) == "table" then
+            out[spell] = change
+        else
+            out[spell] = list
+        end
+    end
+    return out
+end
+
+-- Eigener Baum aus den Antworten (Talentvorschläge je Charakter, Teil 5; Entscheidung des Nutzers vom 15.12.2026 „Ja,
+-- als eigene Zeile“, Plan in docs/talent-empfehlung.md, Abschnitt 4): Gewichte aus den Teilen einer berechneten
+-- Verteilung (computed.parts = { damage, survival, utility }, je Talent und Rang; ihre Summe ist computed.weights)
+--   2 · ((1 − a) · damage + a · survival) + utility
+-- a = 0 nur Schaden, 1 nur Überleben; a = 0,5 gibt genau die Gewichte der Verteilung zurück (darum die 2). Talente ohne
+-- Teil zählen 0 (das Werkzeug schreibt nur Teile, die nicht überall 0 sind). → neue Tabelle { [Zauber-ID] = { je Rang } }
+function Optimize.Mix(parts, a)
+    if type(parts) ~= "table" then return nil end
+    a = tonumber(a) or 0.5
+    if a < 0 then a = 0 elseif a > 1 then a = 1 end
+    local spells = {}
+    for _, k in ipairs({ "damage", "survival", "utility" }) do
+        for spell in pairs(type(parts[k]) == "table" and parts[k] or {}) do spells[spell] = true end
+    end
+    local function Part(k, spell)
+        local list = type(parts[k]) == "table" and parts[k][spell]
+        return type(list) == "table" and list or nil
+    end
+    local function At(list, r)
+        if not list or #list == 0 then return 0 end
+        return tonumber(list[math.min(r, #list)]) or 0
+    end
+    local out = {}
+    for spell in pairs(spells) do
+        local d, s, u = Part("damage", spell), Part("survival", spell), Part("utility", spell)
+        local n = math.max(d and #d or 0, s and #s or 0, u and #u or 0)
+        local list = {}
+        for r = 1, n do list[r] = 2 * ((1 - a) * At(d, r) + a * At(s, r)) + At(u, r) end
+        out[spell] = list
+    end
+    return out
+end
+
 -- Bit-Masken ohne Bibliothek (Lua 5.1): Zahl als Summe von Zweierpotenzen. Eigene Fassung neben Core.HasBit: Die Werkzeuge
 -- laden diese Datei ohne ezCore (tools/talent_sim.lua, LoadOptimize).
 local function HasBit(mask, b) return math.floor(mask / b) % 2 == 1 end
@@ -65,8 +118,9 @@ local function AddBit(mask, b) if HasBit(mask, b) then return mask end return ma
 
 -- Beste Belegung eines Talentbaums je Punktzahl: best[s] = { v, path } für s = 0 … cap (path: verkettete Liste
 -- { id, rank, entry, spell, prev }). base (freiwillig): Mindestränge { ranks = { [Knoten] = Rang }, entries = { [Knoten] =
--- Eintrag } } – schon vergebene Punkte, die bleiben (Optimize.Best, opts.base).
-local function TreeBest(nodes, weights, cap, base)
+-- Eintrag } } – schon vergebene Punkte, die bleiben (Optimize.Best, opts.base). tick (freiwillig): wird je Zustand
+-- gerufen – im Spiel die Abgabe von Core.Sliced (Advice, Suchen in Scheiben über mehrere Bilder; 20.12.2026).
+local function TreeBest(nodes, weights, cap, base, tick)
     local byID, bitOf, nextBit = {}, {}, 1
     for _, n in ipairs(nodes) do byID[n.id] = n end
     for _, n in ipairs(nodes) do
@@ -155,6 +209,7 @@ local function TreeBest(nodes, weights, cap, base)
             elseif st.v > list[at].v + EPS then list[at] = st end
         end
         for _, start in ipairs(layer) do
+            if tick then tick() end
             local inner = { start }
             for _, n in ipairs(rows[r]) do
                 local opts, keep = options[n], kept[n]
@@ -169,6 +224,7 @@ local function TreeBest(nodes, weights, cap, base)
                         elseif st.v > grown[at].v + EPS then grown[at] = st end
                     end
                     for _, c in ipairs(inner) do
+                        if tick then tick() end
                         if not keep then Put(c) end         -- ein Mindestrang darf nicht wegfallen
                         local ok = true
                         for _, id in ipairs(keep and {} or n.req or {}) do
@@ -211,7 +267,9 @@ end
 -- weniger als jeder andere), full (möglichst alle Punkte setzen: zuerst die höchste erreichbare Punktzahl, dann der
 -- Wert – wie eine ausgelieferte Verteilung; für das Werkzeug tools/talent_sim.lua, 20.11.2026), base (freiwillig:
 -- Mindestränge { ranks = { [Knoten] = Rang }, entries = { [Knoten] = Eintrag } } – die schon vergebenen Punkte bleiben,
--- die Suche verteilt nur den Rest; Spieltest 23.11.2026, „Auf meine Punkte rechnen“) }.
+-- die Suche verteilt nur den Rest; Spieltest 23.11.2026, „Auf meine Punkte rechnen“), tick (freiwillig: Abgabe je
+-- Schritt, TreeBest), cache (freiwillig: Tabelle für die Bestwerte je Baum – nur für Aufrufe mit demselben Baum,
+-- denselben Gewichten, Punkten und Mindesträngen, wie Optimize.BestOn sie beim Nachgeben stellt; 20.12.2026) }.
 -- → Ergebnis (Kopf der Datei) oder nil, Grund ("tree" | "points" | "none")
 function Optimize.Best(tree, weights, opts)
     opts = opts or {}
@@ -226,9 +284,12 @@ function Optimize.Best(tree, weights, opts)
         byTree[t] = byTree[t] or {}
         table.insert(byTree[t], n)
     end
-    local bests = {}
+    local bests = type(opts.cache) == "table" and opts.cache or {}
     local base = type(opts.base) == "table" and opts.base or nil
-    for t = 1, count do bests[t] = TreeBest(byTree[t] or {}, weights, cap, base) end
+    local tick = type(opts.tick) == "function" and opts.tick or nil
+    for t = 1, count do
+        if not bests[t] then bests[t] = TreeBest(byTree[t] or {}, weights, cap, base, tick) end
+    end
     local main = tonumber(opts.main)
     if main and not bests[main] then main = nil end
     local mainMin = main and (tonumber(opts.mainMin) or 0) or 0
@@ -241,6 +302,7 @@ function Optimize.Best(tree, weights, opts)
                 local nextAcc = {}
                 for total = cap, 0, -1 do       -- absteigend: bei Gleichstand mehr Punkte in den vorderen Bäumen
                     local a = acc[total]
+                    if tick then tick() end
                     for s = 0, math.min(limit, cap - total) do
                         local b = a and bests[t][s]
                         if b then
@@ -287,6 +349,7 @@ function Optimize.Best(tree, weights, opts)
     if main then
         local shared = not opts.mainMost and Others(cap) or nil
         for m = mainMin, cap do
+            if tick then tick() end
             local b = bests[main][m]
             if b then
                 local acc = shared or Others(m)
@@ -336,10 +399,12 @@ end
 -- vergebenen Punkten nicht erfüllen (die meisten stehen in einem anderen Baum als main, es reicht nicht für die
 -- Mindestzahl im Hauptbaum), gibt die Suche schrittweise nach: erst die Mindestzahl (Hauptbaum hat weiter die meisten
 -- Punkte), dann „die meisten Punkte“ (mit Mindestzahl), zuletzt beides – die vergebenen Punkte bleiben in jedem Fall
--- (im Spiel nimmt nur ein Zurücksetzen sie weg). → Ergebnis von Optimize.Best oder nil, Grund
-function Optimize.BestOn(tree, weights, points, main, base)
+-- (im Spiel nimmt nur ein Zurücksetzen sie weg). Die Bestwerte je Baum hängen an diesen Regeln nicht: Sie werden für
+-- alle Schritte nur einmal gerechnet (opts.cache, 20.12.2026 – vorher bis zu viermal). tick (freiwillig): Abgabe je
+-- Schritt (Optimize.Best). → Ergebnis von Optimize.Best oder nil, Grund
+function Optimize.BestOn(tree, weights, points, main, base, tick)
     local rules = Optimize.RulesFor(points, main)
-    rules.base = base
+    rules.base, rules.tick, rules.cache = base, tick, {}
     local result, why = Optimize.Best(tree, weights, rules)
     if result or not base then return result, why end
     local min, tried = rules.mainMin, { [tostring(rules.mainMin) .. ":true"] = true }

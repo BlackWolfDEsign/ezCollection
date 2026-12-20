@@ -6,7 +6,11 @@ local L = ns.L
     und das ezBag-Fenster (Window.lua) als Fließ-Layout:
 
     - Alle Plätze liegen in Blizzards Raster (gleiche Spaltenzahl, Größe, Abstände).
-      Die Gruppen folgen ohne Lücke aufeinander und füllen jede Reihe ganz.
+      Die Gruppen folgen ohne Lücke aufeinander und füllen jede Reihe ganz. Frei bleibt
+      nur das Ende der Reihe vor einer Gruppe mit „In neuer Reihe beginnen“ (g.gapBefore;
+      der Tooltip ihres Titels nennt den Haken und die Zahl der freien Plätze). Folgt eine
+      solche Gruppe, rückt die Gruppe davor ganz in die nächste Reihe, wenn sie in eine
+      Reihe passt, aber umbräche – das kostet keinen Platz (g.gapWhy = "whole").
     - Rahmen laufen in den Abständen zwischen den Plätzen, darum bleibt die
       Tasche so breit wie das Original. Eine Gruppe, die in einer Reihe beginnt
       und in einer späteren endet, bekommt einen Rahmen mit 6 oder 8 Ecken.
@@ -90,6 +94,45 @@ end
 -- Eingebaute Sortierungen. Weitere liefert ns.Knowledge (Stufe, Beruf, Wert ...).
 local BUILTIN_SORTS = { "type", "quality", "name", "count" }
 
+--[[
+    „Erweiterung“ in Sortieren und Unterteilen nur, solange sie etwas unterscheidet (P3-ezBag-03, Entscheidung des
+    Nutzers vom 14.12.2026: „Ja, ausblenden (Empfohlen)“). Forever kennt eine Erweiterung (ItemSparse.csv, Build
+    1.60.1.71309: 19 385 Gegenstände mit 0, 18 mit -3), dort sortiert und unterteilt sie nichts. Gezählt wird zur
+    Laufzeit über die Gegenstände in Taschen und Bank (Kennung ab 0, ezCores Knowledge.ExpacOf), damit der Eintrag von
+    selbst zurückkommt, sobald sie aus zwei Erweiterungen stammen. Eine gespeicherte Wahl (Sortierung aller Gruppen,
+    eigene Sortierung oder Unterteilen einer Gruppe) hält ihn sichtbar und gewählt; die Untergruppen bildet Render.Facet
+    weiter.
+]]
+local EXPAC = "expac"
+
+local function ExpacSaved()
+    if ns.S and ns.S.sortMode == EXPAC then return true end
+    for _, c in pairs(ns.db and ns.db.groups or {}) do
+        if type(c) == "table" and (c.sort == EXPAC or c.sub == EXPAC or c.sub2 == EXPAC) then return true end
+    end
+    return false
+end
+
+-- Zahl verschiedener Erweiterungen in Taschen und Bank, höchstens bis `limit`.
+function Render.ExpacCount(limit)
+    local K = ns.Knowledge
+    if not (K and K.Get and K.ExpacOf) then return 0 end
+    local seen, n = {}, 0
+    local function Count(_, _, info)
+        if n >= limit then return end
+        local ok, facts = pcall(K.Get, info.hyperlink or info.itemID)
+        local id = ok and K.ExpacOf(facts) or nil
+        if id and not seen[id] then seen[id], n = true, n + 1 end
+    end
+    ezCore.ForEachBagItem(Count, "carried")
+    if n < limit then ezCore.ForEachBagItem(Count, "bank") end
+    return n
+end
+
+function Render.ShowExpac()
+    return ExpacSaved() or Render.ExpacCount(2) >= 2
+end
+
 function Render.SortModes()
     local list, seen = {}, {}
     for _, key in ipairs(BUILTIN_SORTS) do
@@ -98,12 +141,26 @@ function Render.SortModes()
     end
     local K = ns.Knowledge
     if K and type(K.SortModes) == "table" then
+        local expac = Render.ShowExpac()
         for _, mode in ipairs(K.SortModes) do
-            if mode.key and not seen[mode.key] then
+            if mode.key and not seen[mode.key] and (mode.key ~= EXPAC or expac) then
                 list[#list + 1] = { key = mode.key, label = mode.label or mode.key }
                 seen[mode.key] = true
             end
         end
+    end
+    return list
+end
+
+-- Merkmale zum Unterteilen für die Menüs (ns.Knowledge.Facets; „Erweiterung“ wie oben nur, solange sie etwas
+-- unterscheidet). Zum Bilden der Untergruppen gilt weiter Render.Facet (alle Merkmale).
+function Render.Facets()
+    local K = ns.Knowledge
+    local list = {}
+    if not (K and type(K.Facets) == "table") then return list end
+    local expac = Render.ShowExpac()
+    for _, facet in ipairs(K.Facets) do
+        if facet.key and (facet.key ~= EXPAC or expac) then list[#list + 1] = facet end
     end
     return list
 end
@@ -368,6 +425,18 @@ local function CompactOn(opts)
     return ns.S and ns.S.compactStacks == true
 end
 
+-- Nächste Gruppe im Raster nach groups[i] (Schilder – zugeklappt oder leer – liegen nicht darin), sonst nil.
+local function NextInGrid(groups, i)
+    for j = i + 1, #groups do
+        if groups[j].visible > 0 then return groups[j] end
+    end
+end
+
+-- Beginnt diese Gruppe mit „In neuer Reihe beginnen“ (bei Untergruppen der Haken der Elterngruppe)?
+local function StartsNewRow(g)
+    return g ~= nil and ns.Groups.NewRow(g.parentKey or g.groupKey)
+end
+
 --[[
     geom = { cols, w, h, spX, spY }
     opts = { viewKey = "bag"|"bank"|"window", searching = bool, compact = bool (sonst Einstellung) }
@@ -386,7 +455,7 @@ function Render.Flow(groups, geom, opts)
         width = cols * stepX, leftHalf = math.floor(spX / 2),
     }
 
-    local pos = 0
+    -- Erst zählen, dann setzen: Ob eine Gruppe ganz in die nächste Reihe rückt, hängt an der nächsten Gruppe im Raster.
     for _, g in ipairs(groups) do
         g.hidden = nil
         if compact then Render.Compact(g) end
@@ -400,10 +469,29 @@ function Render.Flow(groups, geom, opts)
         -- „beim ein und auslagern kommt es kurz zum anzeigefehler, der nach 3-5s erledigt ist“).
         if g.compressed then table.insert(g.entries, 1, table.remove(g.entries)) end
         g.visible = g.collapsed and 0 or (g.compressed and 1 or g.count)
+        g.gapBefore, g.gapWhy = nil, nil
+    end
+
+    local pos = 0
+    for i, g in ipairs(groups) do
         if g.visible == 0 then
             out.chips[#out.chips + 1] = g
         else
-            if ns.Groups.NewRow(g.parentKey or g.groupKey) and pos % cols ~= 0 then pos = pos + cols - pos % cols end
+            -- Neue Reihe nur mit „In neuer Reihe beginnen“; die Lücke davor samt Grund merkt sich die Gruppe für den
+            -- Tooltip ihres Titels und die Spielprüfung „taschenanordnung“ (Spieltest vom 15.12.2026, Render.Describe).
+            local col = pos % cols
+            if col ~= 0 and ns.Groups.NewRow(g.parentKey or g.groupKey) then
+                g.gapBefore, g.gapWhy = cols - col, "newRow"
+                pos = pos + cols - col
+            elseif col ~= 0 and g.visible <= cols and col + g.visible > cols and StartsNewRow(NextInGrid(groups, i)) then
+                -- Passt in eine Reihe, bräche aber um, und die nächste Gruppe im Raster beginnt mit „In neuer Reihe
+                -- beginnen“ ohnehin eine Reihe tiefer: dann ganz in die nächste Reihe. Das kostet nichts – gleich viele
+                -- Reihen, gleich viele freie Plätze (sie verteilen sich nur anders auf die beiden Reihen), keine Reihe
+                -- wird höher – und die Gruppe steht nicht auf zwei Reihen mit zweitem Titel (Spieltest vom 15.12.2026:
+                -- „Quest“ zweimal). Nicht vor Schildern oder am Ende: dort nutzen die Schilder den Rest der Reihe.
+                g.gapBefore, g.gapWhy = cols - col, "whole"
+                pos = pos + cols - col
+            end
             g.first, g.last = pos, pos + g.visible - 1
             pos = pos + g.visible
             out.groups[#out.groups + 1] = g
@@ -513,6 +601,66 @@ function Render.Signature(out, extra)
         for j = 1, g.count do parts[#parts + 1] = g.entries[j].sig or j end
     end
     return table.concat(parts, ",")
+end
+
+--[[
+    Spielprüfung „taschenanordnung“ (Spieltest vom 15.12.2026, Layout.CheckArrangement): die Anordnung einer Ansicht je
+    Gruppe – Reihe, erste Spalte und Breite je Reihe (oben links = Reihe 1, Spalte 1), Titelreihe, Lücke davor samt
+    Grund („In neuer Reihe beginnen“ der Gruppe), ein abgetrennter Teil mit eigenem Titel, dazu Schilder und die freien
+    Plätze je Reihe. Rein lesend. emit(beschriftung, wert) wie out bei ezCore.Debug.AddCheck; Titel ohne Farbcodes
+    (ezCores Core.StripColors).
+]]
+local function Plain(text)
+    return ezCore.StripColors(tostring(text or ""))
+end
+
+local GAP_WHY = {
+    newRow = "„In neuer Reihe beginnen“",
+    whole = "ganz in eine Reihe, die nächste Gruppe beginnt mit „In neuer Reihe beginnen“",
+}
+
+function Render.Describe(out, emit)
+    if type(out) ~= "table" or type(out.groups) ~= "table" then
+        emit("Anordnung", "keine (noch nicht gezeichnet)")
+        return
+    end
+    local cols, rows = out.cols, out.rows or 0
+    local used, shown = {}, 0
+    for _, g in ipairs(out.groups) do shown = shown + (g.visible or 0) end
+    emit("Raster", ("%d Spalten, %d Reihen, %d Plätze gezeigt"):format(cols, rows, shown))
+    for _, g in ipairs(out.groups) do
+        local r0, r1 = math.floor(g.first / cols), math.floor(g.last / cols)
+        local widths = {}
+        for r = r0, r1 do
+            local a, b = SpanOf(g, r, cols)
+            widths[#widths + 1] = tostring(b - a + 1)
+            used[r] = (used[r] or 0) + (b - a + 1)
+        end
+        local parts = {
+            (r0 == r1 and ("Reihe %d"):format(r0 + 1) or ("Reihen %d–%d"):format(r0 + 1, r1 + 1))
+                .. (", ab Spalte %d, Breite %s"):format(g.first % cols + 1, table.concat(widths, "/")),
+            ("Plätze %d"):format(g.visible or 0),
+            ("Titel in Reihe %d"):format((g.labelRow or r0) + 1),
+        }
+        if g.gapBefore then
+            parts[#parts + 1] = ("davor %d frei (%s)"):format(g.gapBefore, GAP_WHY[g.gapWhy] or tostring(g.gapWhy))
+        elseif ns.Groups.NewRow(g.parentKey or g.groupKey) then
+            parts[#parts + 1] = "„In neuer Reihe beginnen“ an"
+        end
+        if g.compressed then parts[#parts + 1] = ("zusammengefasst aus %d"):format(g.count or 0) end
+        if g.extraLabels then parts[#parts + 1] = "abgetrennter Teil mit eigenem Titel" end
+        emit(("%s [%s]"):format(Plain(g.label), tostring(g.groupKey)), table.concat(parts, "; "))
+    end
+    for _, g in ipairs(out.chips) do
+        emit(("Schild %s [%s]"):format(Plain(g.label), tostring(g.groupKey)),
+            (g.collapsed and "zugeklappt" or "leer") .. ("; Plätze %d"):format(g.count or 0))
+    end
+    local free = {}
+    for r = 0, rows - 1 do
+        local n = cols - (used[r] or 0)
+        if n > 0 then free[#free + 1] = ("Reihe %d: %d"):format(r + 1, n) end
+    end
+    emit("Freie Plätze je Reihe", #free > 0 and table.concat(free, ", ") or "keine")
 end
 
 ---------------------------------------------------------------------------
@@ -652,13 +800,15 @@ Render.CHECK_INTERVAL = 0.2    -- wie oft eine aufgeschobene Neuordnung geprüft
 -- Darf jetzt neu geordnet werden? Nicht, solange eine Gruppe gezogen wird, etwas am Mauszeiger hängt, Blizzards
 -- Stapel-Teiler oder ezBags Anzahl-Feld offen ist (es hängt an einem Platz) oder die Maus über dem Fenster steht (sonst
 -- springt beim Benutzen etwas weg) – außer in der
--- zusammengefassten „Frei“-Kachel liegt inzwischen etwas (view:FreeTileTaken()).
+-- zusammengefassten „Frei“-Kachel liegt inzwischen etwas (view:FreeTileTaken()) oder der gezeigte Platz zusammengefasster
+-- Stapel ist leer oder hält etwas anderes (view:MergedTileChanged()).
 -- busy: weiterer Grund der Ansicht (Breite wird gezogen, Umlagern läuft). view: die Ansicht (optional).
 function Render.CanRelayout(frame, busy, view)
     if Render.IsBusy() or busy or CursorHasItem() then return false end
     if StackSplitFrame and StackSplitFrame:IsShown() then return false end
     if ns.Stacks and ns.Stacks.FieldShown() then return false end
-    if frame and frame:IsMouseOver(10, -10, -10, 10) and not (view and view:FreeTileTaken()) then return false end
+    if frame and frame:IsMouseOver(10, -10, -10, 10)
+        and not (view and (view:FreeTileTaken() or view:MergedTileChanged())) then return false end
     return true
 end
 
@@ -737,6 +887,11 @@ local function OnHeaderEnter(self)
     GameTooltip:AddLine(L.HEADER_TOGGLE_ALL, ns.TipRGB("highlight"))
     GameTooltip:AddLine(L.HEADER_DRAG, ns.TipRGB("highlight"))
     GameTooltip:AddLine(L.HEADER_MENU, ns.TipRGB("highlight"))
+    -- Nur wenn „In neuer Reihe beginnen“ wirklich Plätze davor frei lässt (Spieltest vom 15.12.2026): nicht an einer
+    -- Gruppe, die ohnehin links beginnt, nicht an Schildern (zugeklappt oder leer, nicht im Raster).
+    if self.newRowGap then ns.AddTipLine(L.HEADER_NEW_ROW:format(ns.CountWord("SLOT", self.newRowGap)), "hint", true) end
+    -- ganz in die nächste Reihe gerückt, weil die nächste Gruppe ohnehin neu beginnt (Render.Flow, „whole“)
+    if self.wholeGap then ns.AddTipLine(L.HEADER_WHOLE_ROW:format(ns.CountWord("SLOT", self.wholeGap)), "hint", true) end
     if self.key == "junk" and (self.copper or 0) > 0 then
         GameTooltip:AddLine(L.HEADER_JUNK_VALUE:format(ns.CoinText(self.copper)), ns.TipRGB("highlight"))
     end
@@ -774,6 +929,8 @@ end
 local function SetHeaderData(b, g)
     b.key, b.groupKey, b.title, b.copper, b.count, b.collapsed = g.key, g.groupKey, g.label, g.copper, g.count, g.collapsed
     b.menuKey = g.parentKey or g.groupKey
+    b.newRowGap = g.gapWhy == "newRow" and g.gapBefore or nil   -- freie Plätze davor wegen „In neuer Reihe beginnen“
+    b.wholeGap = g.gapWhy == "whole" and g.gapBefore or nil     -- … weil die Gruppe ganz vor eine solche Gruppe rückt
 end
 
 ---------------------------------------------------------------------------
@@ -1022,6 +1179,29 @@ function View:FreeTileTaken()
         -- dieselbe Regel wie beim Einsortieren (Categories.lua): belegt ist ein Platz mit einer Gegenstands-ID
         if e and type(e.bag) == "number" and e.slot and ns.ItemIDOf(C_Container.GetContainerItemInfo(e.bag, e.slot)) then
             return true
+        end
+    end
+    return false
+end
+
+-- Ist der gezeigte Platz zusammengefasster Stapel leer geworden oder hält er etwas anderes? Dann zeigt die Kachel nichts
+-- mehr, und die übrigen Stapel desselben Gegenstands liegen versteckt (g.hidden), bis neu geordnet wird – ezBag ordnet
+-- darum gleich neu, auch unter der Maus (Render.CanRelayout). Eine nur kleinere Anzahl wartet weiter, bis die Maus die
+-- Tasche verlässt: Die Sortierung „Anzahl“ vergleicht den gezeigten Stapel, die Kachel könnte sonst unter der Maus den
+-- Platz tauschen (Review vom 16.12.2026).
+-- Die Kachel bleibt dabei an ihrer Stelle (Render.Compact: der Stapel übernimmt die Stelle des ersten). Solange der
+-- Gegenstand noch da ist (gesperrt, Beutefenster offen), bleibt alles stehen. Spielbefund vom 16.12.2026, wörtlich:
+-- „gestackte items, wie muscheln die ich öffnen kann --> ich öffne eine mit rechtsklick, dann verschwinden kurz die
+-- anderen, nach 5 sekunden wieder sichtbar, danach geht es wieder von vorn los“.
+function View:MergedTileChanged()
+    local out = self.out
+    if not out then return false end
+    for _, g in ipairs(out.groups or {}) do
+        for _, e in ipairs(g.entries or {}) do
+            if e.merged and #e.merged > 0 and e.itemID and type(e.bag) == "number" and e.slot then
+                local info = C_Container.GetContainerItemInfo(e.bag, e.slot)
+                if ns.ItemIDOf(info) ~= e.itemID then return true end
+            end
         end
     end
     return false

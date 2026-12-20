@@ -237,6 +237,45 @@ function Way.Track(quiet, auto)
     return true
 end
 
+-- Hinweis nach einem Klick oder Befehl (/way, „Eigene Position markieren“ …) mit ausgeschalteter Zielverfolgung
+-- (19.12.2026, G4.1d): warum kein Pfeil kommt, wie er für diese Markierung kommt (Klick auf sie) und wo man ihn
+-- einschaltet (das setzt ihn gleich zu dieser Markierung und zu jeder weiteren, Way.TrackStanding) – der Haken „Zielverfolgung“ im ezMap-Knopf (nur genannt, wenn es den Knopf gibt: mit
+-- „ezMap an der Weltkarte“ = „Blizzards Kartenfilter“ ist er ausgeblendet) und der Weg zur Einstellung, je als eigener
+-- Satz (Core.SettingsPathText ist schon ein ganzer Satz mit Punkt). Höchstens einmal je Sitzung; der Schalter bleibt,
+-- wie er ist (ab Werk aus, Grundsatz des Nutzers vom 17.11.2026). Läuft Blizzards Zielverfolgung zur Markierung schon
+-- (der Spieler hatte sie angeklickt und Blizzard behält den Pfeil beim Ersetzen), kommt keine Zeile und der Hinweis der
+-- Sitzung bleibt unverbraucht – „Kein Pfeil“ wäre dann falsch. → true, wenn die Zeile jetzt kam.
+function Way.SayNoArrow()
+    if Way.noArrowSaid or ns.Enabled("wayTrack") or Way.Tracking() == true then return false end
+    Way.noArrowSaid = true
+    local parts = { L.WAY_NO_ARROW }
+    if ns.Enabled("mapButton") then parts[#parts + 1] = L.WAY_NO_ARROW_BUTTON end
+    parts[#parts + 1] = Core.SettingsPathText("ezMap", "OPT_HEADER_WAY", "OPT_wayTrack", L)
+    ns.Print(table.concat(parts, " "))
+    return true
+end
+
+-- Der Spieler schaltet „Zielverfolgung einschalten“ ein und es steht schon eine Markierung: ezMap setzt gleich den Pfeil
+-- zu ihr (Antwort des Nutzers vom 19.12.2026, Nr. 16: „Ja, sofort (Empfohlen)“). Eine Stelle für alle drei Wege – Haken
+-- im Kartenknopf, Einstellungsseite, Core.Intro.Set eines anderen Moduls (ezQuests Menü der Leveling-Route): ezMaps
+-- Reaktion auf den geänderten Wert (ns.OnSettingChanged unten). Der Weg ist Way.Track: nur außerhalb des Kampfes und
+-- per pcall, im Kampf mit Chatzeile und danach (ezCores Reihe „nach dem Kampf“, dann nur, wenn Schalter und Markierung
+-- noch stehen). Läuft Blizzards Pfeil zur Markierung schon, bleibt alles, wie es ist. Ausschalten: wie bisher nichts –
+-- Blizzards Zielverfolgung bleibt, wie sie ist. Den Schalter selbst stellt ezMap hier nie um.
+-- Rückgabe: true | false, "off" | "none" (keine Markierung bzw. nicht zu sagen) | sonst wie Way.Track.
+function Way.TrackStanding()
+    if not ns.Enabled("wayTrack") then return false, "off" end
+    if not (C_Map and type(C_Map.HasUserWaypoint) == "function") then return false, "none" end
+    local ok, has = pcall(C_Map.HasUserWaypoint)
+    if not ok or ns.IsSecret(has) or has ~= true then return false, "none" end
+    if Way.Tracking() == true then return true end
+    return Way.Track()
+end
+
+-- Andere Module: lesen über ezCore.API("ezMap").WaypointTracking(), umstellen über ezCores Core.Intro.Set mit
+-- { "ezMap", "wayTrack" } (so ezQuests Haken im Menü der Leveling-Route) – ezMaps Tabellen fasst dabei niemand an.
+-- Eine eigene Nachricht dafür gibt es nicht (Gegenprüfung vom 19.12.2026: sie hätte keinen Sender gehabt).
+
 -- Erlaubt das Spiel auf dieser Karte eine eigene Markierung? (Instanzkarten oft nicht.) Ohne Abfrage: ja.
 function Way.CanSet(mapID)
     mapID = ns.Num(mapID)
@@ -287,15 +326,18 @@ function Way.Set(mapID, x, y, title, verbose, quiet, opts)
     -- nicht bzw. ohne wiederholte Meldung (Fund des code-reviewers vor dem Merge, 17.11.2026). track == false verwirft
     -- auch einen wartenden Wunsch aus dem Kampf (Fund des 2. Reviews der Leveling-Route vom 17.11.2026)
     local track = opts and opts.track
+    local _, why
     if track == false then
         Core.CancelAfterCombat(ADDON .. ":wayTrack")
     else
-        Way.Track(quiet, track == "auto")
+        _, why = Way.Track(quiet, track == "auto")
     end
     if not (opts and opts.noHistory) then Remember(entry) end
     if verbose then
         local link = Link()
         ns.Print(L.WAY_SET:format(Describe(entry)) .. (link and (" " .. link) or ""))
+        -- Schalter aus: einmal je Sitzung sagen, warum kein Pfeil kommt (G4.1d)
+        if why == "off" then Way.SayNoArrow() end
     end
     return true
 end
@@ -497,6 +539,7 @@ end)
 
 ns.OnSettingChanged(function(key)
     if key == "waySlash" then ns.Print(L.RELOAD_NEEDED) end
+    if key == "wayTrack" then Way.TrackStanding() end
 end)
 
 ns.AddStatusLine(function()

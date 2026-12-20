@@ -20,7 +20,9 @@ local L = ns.L
       - Geht die Tasche auf, öffnet ezBag die Reagenzientasche mit (Blizzards Rucksack-Klick öffnet nur die kombinierte
         Tasche, B öffnet beide); geht sie zu, schließt ezBag sie mit – beides über ezCore.OpenPanel, nie im Kampf aus
         Addon-Code. Im Kampf bleibt Blizzards Verhalten; nach dem Kampf holt ezBag das Schließen nach.
-    Schalter „Reagenzientasche in der Tasche“ (reagentSection), aus = Blizzards Fenster wie vorher.
+    Schalter „Reagenzientasche in der Tasche“ (reagentSection), aus = Blizzards Fenster wie vorher. Mitöffnen und
+    Mitschließen haben seit 15.12.2026 einen eigenen Schalter „Reagenzientasche mit der Tasche öffnen“ (reagentOpen, ab
+    Werk an), damit er mit ezCores Schutz „Taschen nur selbst öffnen“ allein grau sein kann.
 ]]
 
 local Reagent = {}
@@ -42,12 +44,9 @@ function Reagent.BagID()
 end
 
 -- Mit Gamepad-Oberfläche zeigt Blizzards kombinierte Tasche die Reagenzientasche selbst (ENDING_BAG_INDEX =
--- NUM_TOTAL_BAG_FRAMES) – dann braucht es keinen Abschnitt.
+-- NUM_TOTAL_BAG_FRAMES) – dann braucht es keinen Abschnitt. Die eine Fassung steht seit P4-ezBag-04 in Core.lua.
 local function GamepadUI()
-    local util = rawget(_G, "InputUtil")
-    if type(util) ~= "table" or type(util.IsGamepadUIEnabled) ~= "function" then return false end
-    local ok, on = pcall(util.IsGamepadUIEnabled)
-    return ok and on == true
+    return ns.GamepadUI()
 end
 
 -- Ist der Abschnitt gewünscht? (Schalter an, Tasche gruppiert, keine Gamepad-Oberfläche)
@@ -197,7 +196,7 @@ end
 -- Liegt das Fenster nicht mehr über der Tasche (ein Klick hat die Tasche gehoben), wieder darüber. → true, wenn gehoben
 function Reagent.KeepOnTop()
     if not (current and attachedTo) or combatHidden then return false end
-    if ns.InCombat() and current:IsProtected() then return false end
+    if ns.InCombat() and ezCore.FrameProtected(current) then return false end   -- Raise: nur geschützt gesperrt
     if current:GetFrameLevel() > attachedTo:GetFrameLevel() then return false end
     current:Raise()
     return true
@@ -239,7 +238,7 @@ end
       opts.keep                 ezBags eigene Teile im Fenster (bleiben sichtbar)
 ]]
 function Reagent.Attach(frame, bagFrame, opts)
-    if ns.InCombat() and frame:IsProtected() then return false end
+    if ezCore.FrameLocked(frame) then return false end   -- Umhängen: im Kampf geschützt oder anchor-restricted
     if current and current ~= frame then Reagent.Release() end
     current, attachedTo = frame, bagFrame
     if frame:GetFrameLevel() <= bagFrame:GetFrameLevel() then frame:Raise() end
@@ -329,7 +328,7 @@ function Reagent.KeepAboveBag()
         if type(level) == "number" and level > top then top = level end
     end
     if current:GetFrameLevel() > top then return false, top end
-    if ns.InCombat() and current:IsProtected() then return false, top end
+    if ns.InCombat() and ezCore.FrameProtected(current) then return false, top end
     current:Raise()
     return true, top
 end
@@ -359,7 +358,7 @@ function Reagent.Release()
     if header then header:Hide() end
     Reagent.ShowAfterCombat()
     if not current then return false end
-    if ns.InCombat() and current:IsProtected() then return false end
+    if ns.InCombat() and ezCore.FrameProtected(current) then return false end
     RestoreChrome()
     if watch then watch:Hide() end
     current, attachedTo = nil, nil
@@ -390,14 +389,21 @@ function Reagent.ShowAfterCombat()
     return true
 end
 
+-- Öffnet und schließt ezBag die Reagenzientasche mit der Tasche? (Abschnitt gewünscht und Schalter reagentOpen)
+function Reagent.OpensWithBag()
+    return Reagent.Wanted() and ns.S.reagentOpen == true
+end
+
 -- Tasche geht auf: Reagenzientasche mitöffnen (nicht im Kampf; ezCore sagt im Kampf „false, combat“).
 function Reagent.OnBagShown()
-    if not Reagent.Wanted() or not Reagent.HasBag() or Reagent.Frame() then return false end
+    if not Reagent.OpensWithBag() or not Reagent.HasBag() or Reagent.Frame() then return false end
     return ezCore.OpenPanel("reagentBag", nil, true) == true
 end
 
--- Nach dem Kampf: ist die Tasche inzwischen zu, die Reagenzientasche auch schließen.
+-- Nach dem Kampf: ist die Tasche inzwischen zu, die Reagenzientasche auch schließen (nur mit „Reagenzientasche mit der
+-- Tasche öffnen“).
 local function CloseIfBagHidden()
+    if not (ns.S and ns.S.reagentOpen == true) then return false end
     local bagFrame = ns.Layout and ns.Layout.Frame()
     if bagFrame and bagFrame:IsShown() then return false end
     if not Reagent.Frame() then return false end
@@ -409,7 +415,7 @@ Reagent.CloseIfBagHidden = CloseIfBagHidden
 -- einen Tasche – auch wenn sie vorher einzeln geöffnet war, geht sie mit zu (wie bei Blizzards B).
 function Reagent.OnBagHidden()
     Reagent.Release()
-    if not Reagent.Wanted() or not Reagent.Frame() then return false end
+    if not Reagent.OpensWithBag() or not Reagent.Frame() then return false end
     if ns.InCombat() then
         ns.AfterCombat(CloseIfBagHidden, Reagent.AFTER_COMBAT_KEY)
         return false

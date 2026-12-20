@@ -47,13 +47,43 @@ local HEALTHSTONES = CONJURED and CONJURED.healthstone and CONJURED.healthstone.
 -- 980; „stirbt gleich“ nur als Text), Gegnerzahl (Fläche und Zweitziel nur als Liste), Leben des Spielers im Kampf
 -- (1454 nur über Mana, der Rest als Text), Absprachen (Fluch, Seelenstein), welcher Dämon geopfert wurde.
 --
--- Bedarf:
---   * Familie der Opfer-Auren (IDs im Spiel ermitteln): dann need.noaura an den Schritten „Dämon rufen“ und ein
---     prüfbarer Schritt für 18788 statt des Textes.
---   * Talentrang: Ob 426316 voll geskillt ist, ist nicht abfragbar – ersatzweise gilt „412758 gelernt“.
---   * Die zwei Boni aus 426316 (Schatten von 1293817, Feuer von 17877): Aura-IDs im Spiel ermitteln; heißen beide
---     gleich, findet der Schritt 17877 den falschen Bonus.
+-- Laut Client (Build 1.60.1.71427, P3-ezCombat-02; Spell.csv, SpellName.csv, tools/daten/wago/talente.lua):
+--   * Opfer-Auren der Dämonischen Opferung 18788 (Beschreibung von 18788: „lasts $18789d“, Wichtel $18789s1, Leerwandler
+--     $18792s1, Sukkubus $18791s1, Teufelsjäger $18790s1): 18789 Brennender Schatten, 18790 Teufelsausdauer,
+--     18791 Berührung des Feuers, 18792 Teufelsenergie (SACRIFICE unten). Kein SpellEffect von 18788 löst sie aus
+--     (Wirkung 1, Opfer) – die Liste folgt der Beschreibung; der Prüfschritt „hexer“ zeigt sie im Spiel.
+--     Zerstörung: „Dämon rufen“ nur ohne Opfer-Aura, „Dämonische Opferung“ prüfbar (Dämon da, keine Opfer-Aura).
+--   * Die zwei Boni aus Schatten und Flamme 426316 (Beschreibung: Feuersbrunst gibt $1293816d Schatten-Bonus,
+--     Schattenbrand $426311d Feuer-Bonus): 1293816 „Shadow“ und 426311 „Flame“ – der Schritt 17877 fragt 426311.
+--   * Talentrang von 426316 (Knoten 105875, max. 5): Blizzards C_Traits nennt ihn (activeRank, ezCore
+--     Core.Talents.Rank); die Regeln für 1293817 und 17877 gelten mit vollem Rang (need.talent), das Kennzeichen
+--     „412758 gelernt“ bleibt für die Wahl der Fassung.
+--   * Dämonisches Brandmal (Dämonologie, P4-ezCombat-18): 1293695 ist das passive, verborgene Talent (SpellMisc
+--     Attributes_0 464), die Wirkung am Ziel ist die Aura 1293696 (SpellEffect 1314598, Ziel 6; Text des Talents „brands
+--     the target for $1293696d“). Der Schritt 5676 sucht darum 1293696 am Ziel des Dämons; gelernt bleibt das Talent.
+--   * Flüche (Spieltest vom 15.12.2026, wörtlich: „rotation bzw ezcombat berücksichtigt keine flüche wie "fluch der
+--     elemente"“): Pein und Verdammnis sind auf Forever Omen („Only one Bane per Warlock“), die Flüche eine eigene Gruppe
+--     („Only one Curse per Warlock can be active on any one target“, Spell.csv) – ein Omen und ein Fluch liegen
+--     nebeneinander (Gruppen "bane" und "curse", ezCore Spells.FAMILIES). Laut Client (SpellName, Spell, SpellMisc →
+--     SpellDuration, SpellEffect; Lernstufe aus ezCore/Wissen/Client/ClassSpells.lua):
+--       440892 Fluch der Elemente – Stufe 20, 5 Min., Magieschaden am Ziel +4 % (Rang 4, 1311680: +10 %), Magie-
+--              widerstände −30 (−75); stärkt also den eigenen Schatten- und Feuerschaden;
+--       702 Fluch der Schwäche – Stufe 4, 2 Min., körperlicher Schaden des Ziels −4 (Rang 6, 11708: −37);
+--       704 Fluch der Tollkühnheit – Stufe 14, 2 Min., Rüstung −175 (Rang 4, 11717: −505), flieht nicht, ignoriert Furcht;
+--       1714 Fluch der Sprachen – Stufe 26, 30 Sek., Zauberzeit +50 % (Rang 2, 11719: +60 %);
+--       18223 Fluch der Erschöpfung – Talent im Baum Gebrechen, 12 Sek., Bewegung −30 %.
+--     Höchststufe: der Fluch der Elemente ohne Absprache, ab Werk an (bis zum 15.12.2026 zum Einschalten – darum schlug
+--     ezCombat nie einen Fluch vor); jeder eigene Fluch gilt (group). Leveln: der Fluch der Elemente nur gegen Elite und
+--     Bosse (Annahme, wie {603}: gegen schnell fallende Gegner kostet er mehr, als er bringt). Die übrigen Flüche stehen
+--     unter Situativ (Absprache in der Gruppe), die Erschöpfung nur im Baum Gebrechen. Ob ein anderer Hexenmeister
+--     denselben Fluch schon gesetzt hat, prüft ezCombat nicht – das ist Absprache.
 
+-- Opfer-Auren der Dämonischen Opferung (Kopf, „Laut Client“)
+local SACRIFICE = { 18789, 18790, 18791, 18792 }
+ns.RotationData.SACRIFICE_AURAS = SACRIFICE      -- auch für den Prüfschritt „hexer“ (Rotation.lua)
+
+-- Hotfix vom 17.12.2026 (Blizzards Sammelthread https://us.forums.blizzard.com/en/wow/t/2403040, gelesen am 19.12.2026), gelesen gegen diese Datei: Der Kanal von Feuerregen 5740 profitierte
+--   fälschlich von Tempo – behoben. Kein Schritt rechnet mit der Dauer des Kanals („ab drei Gegnern“ bleibt richtig).
 ns.RotationData.Add("WARLOCK", {
     -----------------------------------------------------------------------------------------------------------------
     -- Gebrechen (Höchststufe)
@@ -86,8 +116,9 @@ ns.RotationData.Add("WARLOCK", {
         { id = 348, key = "opener:348", kind = "opener", when = "dot", refresh = "missing", optional = true, need = { combat = false },
           text = T("Aus der Ferne vorzaubern, danach die sofortigen Dauerschaden-Zauber.", "Pre-cast from range, then your instant damage-over-time spells.") },    -- Feuerbrand / Immolate
         -- Im Kampf (Reihenfolge = Rang) -----------------------------------------------------------------------------
-        { id = 440892, kind = "maintain", when = "dot", group = "curse", refresh = "missing", optional = true,
-          text = T("Dein zugeteilter Fluch (ohne Absprache: dieser).", "Your assigned curse (without a call: this one).") },    -- Fluch der Elemente / Curse of the Elements [V]
+        { id = 440892, kind = "maintain", when = "dot", group = "curse", refresh = "missing",
+          text = T("Ohne Absprache dieser Fluch: mehr Magieschaden am Ziel, auch deiner. Jeder eigene gilt.",
+                   "Without a call this one: more magic damage on the target, yours too. Any of yours counts.") },    -- Fluch der Elemente / Curse of the Elements [V]
         { id = 172, kind = "maintain", when = "dot", refresh = "cast",
           text = T("Fehlt: setzen. Nicht vorzeitig erneuern.", "Missing: apply. Don't renew early.") },    -- Verderbnis / Corruption
         { id = 603, kind = "maintain", when = "dot", group = "bane", refresh = "missing", optional = true,
@@ -119,6 +150,16 @@ ns.RotationData.Add("WARLOCK", {
         { id = 5740, kind = "aoe", when = "aoe",
           text = T("Ab drei Gegnern, wenn der Nahkampf zu gefährlich ist.", "Three or more enemies when melee range is unsafe.") },    -- Feuerregen / Rain of Fire [V]
         -- Situativ ----------------------------------------------------------------------------------------------------
+        { id = 704, kind = "situational", when = "manual", group = "curse",
+          text = T("Wenn abgesprochen: weniger Rüstung am Ziel; es flieht nicht, Furcht wirkt nicht.",
+                   "When agreed: less armor on the target; it won't flee and Fear won't work.") },    -- Fluch der Tollkühnheit / Curse of Recklessness [V]
+        { id = 702, kind = "situational", when = "manual", group = "curse",
+          text = T("Wenn abgesprochen: Das Ziel macht weniger körperlichen Schaden (für den Tank).",
+                   "When agreed: the target deals less physical damage (for the tank).") },    -- Fluch der Schwäche / Curse of Weakness [V]
+        { id = 1714, kind = "situational", when = "manual", group = "curse",
+          text = T("Gegen Zauberwirker, wenn abgesprochen: Ihre Zauber dauern länger.", "Against casters when agreed: their spells take longer.") },    -- Fluch der Sprachen / Curse of Tongues [V]
+        { id = 18223, kind = "situational", when = "manual", group = "curse",
+          text = T("Talent: verlangsamt das Ziel – zum Weglaufen oder Festhalten.", "Talent: slows the target – for kiting or holding it in place.") },    -- Fluch der Erschöpfung / Curse of Exhaustion [V]
         { id = 689, kind = "situational", when = "manual",
           text = T("Statt des Lückenfüllers, wenn du Heilung brauchst.", "Instead of your gap filler when you need healing.") },    -- Blutsauger / Drain Life [V]
         { id = 1120, kind = "situational", when = "manual",
@@ -164,10 +205,11 @@ ns.RotationData.Add("WARLOCK", {
           text = T("Direkt vor einem neuen {980}; nie vor {603}.", "Right before a new {980}; never before {603}.") },    -- Fluch verstärken / Amplify Curse
         { id = 980, kind = "maintain", when = "dot", group = "bane", refresh = "missing",
           text = T("Kein Omen auf dem Ziel: setzen. Zum Ablauf erneuern.", "No bane on the target: apply. Renew it as it ends.") },    -- Omen der Pein / Bane of Agony
-        { id = 440892, kind = "maintain", when = "dot", group = "curse", refresh = "missing", optional = true,
-          text = T("Dein zugeteilter Fluch (ohne Absprache: dieser).", "Your assigned curse (without a call: this one).") },    -- Fluch der Elemente / Curse of the Elements [V]
+        { id = 440892, kind = "maintain", when = "dot", group = "curse", refresh = "missing",
+          text = T("Ohne Absprache dieser Fluch: mehr Magieschaden am Ziel, auch deiner. Jeder eigene gilt.",
+                   "Without a call this one: more magic damage on the target, yours too. Any of yours counts.") },    -- Fluch der Elemente / Curse of the Elements [V]
         -- ohne Ziel des Dämons nicht fällig (der Motor prüft „pettarget“)
-        { id = 5676, kind = "maintain", when = "dot", aura = 1293695, unit = "pettarget", refresh = "missing",
+        { id = 5676, kind = "maintain", when = "dot", aura = 1293696, unit = "pettarget", refresh = "missing",
           need = { known = 1293695, pet = true },
           text = T("Fehlt {1293695} am Ziel deines Dämons: wirken. Ohne Ziel des Dämons nicht.",
                    "{1293695} missing on your demon's target: cast. Not while your demon has no target.") },    -- Sengender Schmerz / Searing Pain [V Talent abfragbar]
@@ -191,6 +233,14 @@ ns.RotationData.Add("WARLOCK", {
         { id = 5740, kind = "aoe", when = "aoe",
           text = T("Ab drei Gegnern, wenn der Nahkampf zu gefährlich ist.", "Three or more enemies when melee range is unsafe.") },    -- Feuerregen / Rain of Fire [V]
         -- Situativ ----------------------------------------------------------------------------------------------------
+        { id = 704, kind = "situational", when = "manual", group = "curse",
+          text = T("Wenn abgesprochen: weniger Rüstung am Ziel; es flieht nicht, Furcht wirkt nicht.",
+                   "When agreed: less armor on the target; it won't flee and Fear won't work.") },    -- Fluch der Tollkühnheit / Curse of Recklessness [V]
+        { id = 702, kind = "situational", when = "manual", group = "curse",
+          text = T("Wenn abgesprochen: Das Ziel macht weniger körperlichen Schaden (für den Tank).",
+                   "When agreed: the target deals less physical damage (for the tank).") },    -- Fluch der Schwäche / Curse of Weakness [V]
+        { id = 1714, kind = "situational", when = "manual", group = "curse",
+          text = T("Gegen Zauberwirker, wenn abgesprochen: Ihre Zauber dauern länger.", "Against casters when agreed: their spells take longer.") },    -- Fluch der Sprachen / Curse of Tongues [V]
         { id = 755, kind = "situational", when = "manual",
           text = T("Heilt deinen Dämon, wenn er zu fallen droht.", "Heals your demon when it is about to die.") },    -- Lebenslinie / Health Funnel [V]
         { id = 1120, kind = "situational", when = "manual",
@@ -207,16 +257,16 @@ ns.RotationData.Add("WARLOCK", {
       pick = { known = 412758 },
       how = T("Die meiste Zeit wirkst du {412758} und hältst dafür {348} auf dem Ziel. {1293817} kommt, sobald es bereit ist und {348} liegt; {17877} nur, wenn sein Feuer-Bonus fehlt oder gleich endet, und nur mit einem Seelensplitter im Gepäck. Darüber stehen Omen, {348} und {172}. {1454} nutzt du rechtzeitig, aber nie auf Kosten deiner Sicherheit. Vor dem Kampf: Dämon opfern, Waffenstein, Rüstung.",
               "Most of the time you cast {412758} and keep {348} on the target for it. Use {1293817} whenever it is ready and {348} is up; {17877} only when its fire bonus is missing or about to end, and only with a Soul Shard in your bags. Above them: bane, {348} and {172}. Use {1454} in good time, but never at the cost of your safety. Before combat: sacrifice your demon, weapon stone, armor."),
-      note = T("Die Regeln für {1293817} und {17877} gelten erst mit voll geskilltem {426316}; den Rang kann ezCombat nicht lesen und nimmt ihn an, sobald {412758} gelernt ist. Lebenszeit und Gegnerzahl sieht es nicht: {603} nur gegen Elite und Bosse, {1225228} und Fläche nur als Liste.",
-               "The rules for {1293817} and {17877} apply only with {426316} fully talented; ezCombat can't read the rank and assumes it once {412758} is learned. It can't see time to live or enemy count: {603} on elites and bosses only, {1225228} and AoE are list only."),
+      note = T("Die Regeln für {1293817} und {17877} gelten erst mit voll geskilltem {426316} (Rang laut Spiel). Lebenszeit und Gegnerzahl sieht ezCombat nicht: {603} nur gegen Elite und Bosse, {1225228} und Fläche nur als Liste.",
+               "The rules for {1293817} and {17877} apply only with {426316} fully talented (rank as the game reports it). ezCombat can't see time to live or enemy count: {603} on elites and bosses only, {1225228} and AoE are list only."),
       steps = {
         -- Vor dem Kampf -------------------------------------------------------------------------------------------
         { id = 706, kind = "longbuff", buff = "armor", when = "buff",
           text = T("Vor dem Kampf wirken; es zählt die beste gelernte Rüstung.", "Cast before combat; your best learned armor counts.") },    -- Dämonenrüstung / Demon Armor
-        { id = 18788, kind = "prepare", when = "manual",
-          text = T("Sobald gelernt: rufen ({712}), opfern; ein neuer Dämon löscht es.", "Once learned: summon ({712}), sacrifice; a new demon ends it.") },    -- Dämonische Opferung / Demonic Sacrifice
-        { id = 712, kind = "prepare", when = "pet", need = { unknown = 18788 },
-          text = T("Kein Dämon da: den Schadens-Dämon rufen.", "No demon out: summon your damage demon.") },    -- Sukkubus beschwören / Summon Succubus [V]
+        { id = 18788, kind = "prepare", when = "ready", need = { pet = true, noaura = { id = SACRIFICE } },
+          text = T("Dämon da, kein Opfer-Bonus: opfern; ein neuer Dämon löscht ihn.", "Demon out, no sacrifice bonus: sacrifice it; a new demon ends the bonus.") },    -- Dämonische Opferung / Demonic Sacrifice
+        { id = 712, kind = "prepare", when = "pet", need = { noaura = { id = SACRIFICE } },
+          text = T("Kein Dämon und kein Opfer-Bonus: den Schadens-Dämon rufen.", "No demon and no sacrifice bonus: summon your damage demon.") },    -- Sukkubus beschwören / Summon Succubus [V]
         { id = 6366, kind = "prepare", when = "enchant", hand = "main",
           text = T("Dieser Stein gehört auf die Waffe; erneuern, wenn er fehlt.", "This stone belongs on your weapon; renew it when it is gone.") },    -- Feuerstein herstellen / Create Firestone [V]
         { id = 6201, kind = "prepare", when = "item", optional = true,
@@ -235,17 +285,19 @@ ns.RotationData.Add("WARLOCK", {
           text = T("Nur in langen Kämpfen (Elite, Boss); nie überschreiben.", "Long fights only (elite, boss); never overwrite it.") },    -- Omen der Verdammnis / Bane of Doom [V]
         { id = 980, kind = "maintain", when = "dot", group = "bane", refresh = "missing",
           text = T("Kein Omen auf dem Ziel: setzen. Zum Ablauf erneuern.", "No bane on the target: apply. Renew it as it ends.") },    -- Omen der Pein / Bane of Agony
-        { id = 440892, kind = "maintain", when = "dot", group = "curse", refresh = "missing", optional = true,
-          text = T("Dein zugeteilter Fluch (ohne Absprache: dieser).", "Your assigned curse (without a call: this one).") },    -- Fluch der Elemente / Curse of the Elements [V]
+        { id = 440892, kind = "maintain", when = "dot", group = "curse", refresh = "missing",
+          text = T("Ohne Absprache dieser Fluch: mehr Magieschaden am Ziel, auch deiner. Jeder eigene gilt.",
+                   "Without a call this one: more magic damage on the target, yours too. Any of yours counts.") },    -- Fluch der Elemente / Curse of the Elements [V]
         { id = 348, kind = "maintain", when = "dot", refresh = "cast",
           text = T("So wirken, dass er beim Ablauf landet – nicht früher, nicht später.", "Cast so it lands as the old one ends – not earlier, not later.") },    -- Feuerbrand / Immolate
         { id = 172, kind = "maintain", when = "dot", refresh = "cast",
           text = T("Fehlt: setzen. Nicht vorzeitig erneuern.", "Missing: apply. Don't renew early.") },    -- Verderbnis / Corruption
-        { id = 1293817, key = "priority:17962", kind = "priority", when = "ready", need = { known = 412758, aura = { id = 348, unit = "target" } },
+        { id = 1293817, key = "priority:17962", kind = "priority", when = "ready",
+          need = { known = 412758, talent = 426316, aura = { id = 348, unit = "target" } },
           text = T("Sofort, wenn bereit und dein {348} auf dem Ziel brennt.", "Fire it once it is off cooldown and your {348} is burning on the target.") },    -- Feuersbrunst / Conflagrate
-        { id = 17877, kind = "priority", when = "buff", aura = 426316, refresh = 3,    -- 3: Schwelle aus der Quelle (Rest des Bonus)
-          need = { known = 412758, item = { id = 6265, min = 1 } },
-          text = T("Nur wenn sein Feuer-Bonus fehlt oder gleich endet.", "Only when its fire bonus is missing or about to end.") },    -- Schattenbrand / Shadowburn [V Aura-ID, Gegenstands-ID]
+        { id = 17877, kind = "priority", when = "buff", aura = 426311, refresh = 3,    -- 3: Schwelle aus der Quelle (Rest des Bonus)
+          need = { known = 412758, talent = 426316, item = { id = 6265, min = 1 } },
+          text = T("Nur wenn sein Feuer-Bonus ({426311}) fehlt oder gleich endet.", "Only when its fire bonus ({426311}) is missing or about to end.") },    -- Schattenbrand / Shadowburn [V Gegenstands-ID]
         { id = 1454, key = "tap:move", kind = "resource", when = "lowmana", max = 60, need = { moving = true },
           guess = T("Die Mana-Grenze im Laufen ist geschätzt; die Quelle nennt keine Zahl.", "The mana limit while moving is estimated; the source gives no number."),
           text = T("Im Laufen schon früher auffüllen; achte auf dein Leben.", "While moving, top up earlier; mind your health.") },    -- Aderlass / Life Tap
@@ -264,6 +316,14 @@ ns.RotationData.Add("WARLOCK", {
         { id = 5740, kind = "aoe", when = "aoe",
           text = T("Ab drei Gegnern, wenn der Nahkampf zu gefährlich ist.", "Three or more enemies when melee range is unsafe.") },    -- Feuerregen / Rain of Fire [V]
         -- Situativ ----------------------------------------------------------------------------------------------------
+        { id = 704, kind = "situational", when = "manual", group = "curse",
+          text = T("Wenn abgesprochen: weniger Rüstung am Ziel; es flieht nicht, Furcht wirkt nicht.",
+                   "When agreed: less armor on the target; it won't flee and Fear won't work.") },    -- Fluch der Tollkühnheit / Curse of Recklessness [V]
+        { id = 702, kind = "situational", when = "manual", group = "curse",
+          text = T("Wenn abgesprochen: Das Ziel macht weniger körperlichen Schaden (für den Tank).",
+                   "When agreed: the target deals less physical damage (for the tank).") },    -- Fluch der Schwäche / Curse of Weakness [V]
+        { id = 1714, kind = "situational", when = "manual", group = "curse",
+          text = T("Gegen Zauberwirker, wenn abgesprochen: Ihre Zauber dauern länger.", "Against casters when agreed: their spells take longer.") },    -- Fluch der Sprachen / Curse of Tongues [V]
         { id = 6789, kind = "situational", when = "manual",
           text = T("Als letzter Sofortzauber, wenn kein Lückenfüller mehr landet.", "As a last instant when no gap filler would land any more.") },    -- Todesmantel / Death Coil [V]
       } },
@@ -306,6 +366,12 @@ ns.RotationData.Add("WARLOCK", {
           text = T("Direkt vor einem neuen {980}.", "Right before a new {980}.") },    -- Fluch verstärken / Amplify Curse
         { id = 980, kind = "maintain", when = "dot", group = "bane", refresh = "missing",
           text = T("Nur auf Gegner, die lange genug leben; nie vorzeitig.", "Only on enemies that live long enough; never early.") },    -- Omen der Pein / Bane of Agony
+        { id = 440892, kind = "maintain", when = "dot", group = "curse", refresh = "missing",
+          need = { enemy = { rank = { "elite", "rareelite", "worldboss" } } },
+          guess = T("Nur gegen Elite und Bosse ist geschätzt: Gegen Gegner, die schnell fallen, kostet der Fluch mehr, als er bringt.",
+                    "Elites and bosses only is an estimate: on enemies that die quickly the curse costs more than it gives."),
+          text = T("Nur in langen Kämpfen (Elite, Boss): mehr Magieschaden am Ziel, auch deiner.",
+                   "Long fights only (elite, boss): more magic damage on the target, yours too.") },    -- Fluch der Elemente / Curse of the Elements [V]
         { id = 172, kind = "maintain", when = "dot", refresh = "cast",
           text = T("Fehlt: setzen. Nicht vorzeitig erneuern.", "Missing: apply. Don't renew early.") },    -- Verderbnis / Corruption
         { id = 18265, kind = "maintain", when = "dot", refresh = "missing",
@@ -334,6 +400,16 @@ ns.RotationData.Add("WARLOCK", {
         { id = 5740, kind = "aoe", when = "aoe",
           text = T("Ab drei Gegnern, wenn der Nahkampf zu gefährlich ist.", "Three or more enemies when melee range is unsafe.") },    -- Feuerregen / Rain of Fire [V]
         -- Situativ ----------------------------------------------------------------------------------------------------
+        { id = 704, kind = "situational", when = "manual", group = "curse",
+          text = T("Wenn abgesprochen: weniger Rüstung am Ziel; es flieht nicht, Furcht wirkt nicht.",
+                   "When agreed: less armor on the target; it won't flee and Fear won't work.") },    -- Fluch der Tollkühnheit / Curse of Recklessness [V]
+        { id = 702, kind = "situational", when = "manual", group = "curse",
+          text = T("Wenn abgesprochen: Das Ziel macht weniger körperlichen Schaden (für den Tank).",
+                   "When agreed: the target deals less physical damage (for the tank).") },    -- Fluch der Schwäche / Curse of Weakness [V]
+        { id = 1714, kind = "situational", when = "manual", group = "curse",
+          text = T("Gegen Zauberwirker, wenn abgesprochen: Ihre Zauber dauern länger.", "Against casters when agreed: their spells take longer.") },    -- Fluch der Sprachen / Curse of Tongues [V]
+        { id = 18223, kind = "situational", when = "manual", group = "curse",
+          text = T("Talent: verlangsamt das Ziel – zum Weglaufen oder Festhalten.", "Talent: slows the target – for kiting or holding it in place.") },    -- Fluch der Erschöpfung / Curse of Exhaustion [V]
         { id = 689, kind = "situational", when = "manual",
           text = T("Statt des Lückenfüllers, wenn du Heilung brauchst.", "Instead of your gap filler when you need healing.") },    -- Blutsauger / Drain Life [V]
         { id = 1120, kind = "situational", when = "manual",
@@ -375,7 +451,7 @@ ns.RotationData.Add("WARLOCK", {
           text = T("Dämon vorschicken; währenddessen aus der Ferne vorzaubern.", "Send your demon in; pre-cast from range meanwhile.") },    -- Feuerbrand / Immolate
         -- Im Kampf (Reihenfolge = Rang) -----------------------------------------------------------------------------
         -- ohne Ziel des Dämons nicht fällig (der Motor prüft „pettarget“)
-        { id = 5676, kind = "maintain", when = "dot", aura = 1293695, unit = "pettarget", refresh = "missing",
+        { id = 5676, kind = "maintain", when = "dot", aura = 1293696, unit = "pettarget", refresh = "missing",
           need = { known = 1293695, pet = true },
           text = T("Fehlt {1293695} am Ziel deines Dämons: wirken. Ohne Ziel des Dämons nicht.",
                    "{1293695} missing on your demon's target: cast. Not while your demon has no target.") },    -- Sengender Schmerz / Searing Pain [V Talent abfragbar]
@@ -383,6 +459,12 @@ ns.RotationData.Add("WARLOCK", {
           text = T("Ab dem Talent: direkt vor einem neuen {980}.", "Once talented: right before a new {980}.") },    -- Fluch verstärken / Amplify Curse
         { id = 980, kind = "maintain", when = "dot", group = "bane", refresh = "missing",
           text = T("Nur auf Gegner, die lange genug leben; nie vorzeitig.", "Only on enemies that live long enough; never early.") },    -- Omen der Pein / Bane of Agony
+        { id = 440892, kind = "maintain", when = "dot", group = "curse", refresh = "missing",
+          need = { enemy = { rank = { "elite", "rareelite", "worldboss" } } },
+          guess = T("Nur gegen Elite und Bosse ist geschätzt: Gegen Gegner, die schnell fallen, kostet der Fluch mehr, als er bringt.",
+                    "Elites and bosses only is an estimate: on enemies that die quickly the curse costs more than it gives."),
+          text = T("Nur in langen Kämpfen (Elite, Boss): mehr Magieschaden am Ziel, auch deiner.",
+                   "Long fights only (elite, boss): more magic damage on the target, yours too.") },    -- Fluch der Elemente / Curse of the Elements [V]
         { id = 172, kind = "maintain", when = "dot", refresh = "cast",
           text = T("Nur auf Gegner, die lange genug leben; nie vorzeitig.", "Only on enemies that live long enough; never early.") },    -- Verderbnis / Corruption
         -- Feuerbrand auch im Kampf (wie bei „Gebrechen (Leveln)“: die Eröffnung gilt nur vor dem Kampf)
@@ -406,6 +488,14 @@ ns.RotationData.Add("WARLOCK", {
         { id = 5740, kind = "aoe", when = "aoe",
           text = T("Ab drei Gegnern, wenn der Nahkampf zu gefährlich ist.", "Three or more enemies when melee range is unsafe.") },    -- Feuerregen / Rain of Fire [V]
         -- Situativ ----------------------------------------------------------------------------------------------------
+        { id = 704, kind = "situational", when = "manual", group = "curse",
+          text = T("Wenn abgesprochen: weniger Rüstung am Ziel; es flieht nicht, Furcht wirkt nicht.",
+                   "When agreed: less armor on the target; it won't flee and Fear won't work.") },    -- Fluch der Tollkühnheit / Curse of Recklessness [V]
+        { id = 702, kind = "situational", when = "manual", group = "curse",
+          text = T("Wenn abgesprochen: Das Ziel macht weniger körperlichen Schaden (für den Tank).",
+                   "When agreed: the target deals less physical damage (for the tank).") },    -- Fluch der Schwäche / Curse of Weakness [V]
+        { id = 1714, kind = "situational", when = "manual", group = "curse",
+          text = T("Gegen Zauberwirker, wenn abgesprochen: Ihre Zauber dauern länger.", "Against casters when agreed: their spells take longer.") },    -- Fluch der Sprachen / Curse of Tongues [V]
         { id = 755, kind = "situational", when = "manual",
           text = T("Heilt deinen Dämon, wenn er zu fallen droht.", "Heals your demon when it is about to die.") },    -- Lebenslinie / Health Funnel [V]
         { id = 689, kind = "situational", when = "manual",
@@ -446,6 +536,12 @@ ns.RotationData.Add("WARLOCK", {
         -- Im Kampf (Reihenfolge = Rang) -----------------------------------------------------------------------------
         { id = 980, kind = "maintain", when = "dot", group = "bane", refresh = "missing",
           text = T("Nur auf Gegner, die lange genug leben; nie vorzeitig.", "Only on enemies that live long enough; never early.") },    -- Omen der Pein / Bane of Agony
+        { id = 440892, kind = "maintain", when = "dot", group = "curse", refresh = "missing",
+          need = { enemy = { rank = { "elite", "rareelite", "worldboss" } } },
+          guess = T("Nur gegen Elite und Bosse ist geschätzt: Gegen Gegner, die schnell fallen, kostet der Fluch mehr, als er bringt.",
+                    "Elites and bosses only is an estimate: on enemies that die quickly the curse costs more than it gives."),
+          text = T("Nur in langen Kämpfen (Elite, Boss): mehr Magieschaden am Ziel, auch deiner.",
+                   "Long fights only (elite, boss): more magic damage on the target, yours too.") },    -- Fluch der Elemente / Curse of the Elements [V]
         { id = 348, kind = "maintain", when = "dot", refresh = "cast",
           text = T("So wirken, dass er beim Ablauf des alten landet.", "Cast so it lands as the old one ends.") },    -- Feuerbrand / Immolate
         { id = 172, kind = "maintain", when = "dot", refresh = "cast",
@@ -466,6 +562,14 @@ ns.RotationData.Add("WARLOCK", {
         { id = 5740, kind = "aoe", when = "aoe",
           text = T("Ab drei Gegnern, wenn der Nahkampf zu gefährlich ist.", "Three or more enemies when melee range is unsafe.") },    -- Feuerregen / Rain of Fire [V]
         -- Situativ ----------------------------------------------------------------------------------------------------
+        { id = 704, kind = "situational", when = "manual", group = "curse",
+          text = T("Wenn abgesprochen: weniger Rüstung am Ziel; es flieht nicht, Furcht wirkt nicht.",
+                   "When agreed: less armor on the target; it won't flee and Fear won't work.") },    -- Fluch der Tollkühnheit / Curse of Recklessness [V]
+        { id = 702, kind = "situational", when = "manual", group = "curse",
+          text = T("Wenn abgesprochen: Das Ziel macht weniger körperlichen Schaden (für den Tank).",
+                   "When agreed: the target deals less physical damage (for the tank).") },    -- Fluch der Schwäche / Curse of Weakness [V]
+        { id = 1714, kind = "situational", when = "manual", group = "curse",
+          text = T("Gegen Zauberwirker, wenn abgesprochen: Ihre Zauber dauern länger.", "Against casters when agreed: their spells take longer.") },    -- Fluch der Sprachen / Curse of Tongues [V]
         { id = 1293817, key = "situational:17962", kind = "situational", when = "manual",
           text = T("Verbraucht hier {348}: nur an dessen Ende oder zum Abschluss.", "Consumes {348} here: only at its end or as a finisher.") },    -- Feuersbrunst / Conflagrate
         { id = 17877, kind = "situational", when = "manual",

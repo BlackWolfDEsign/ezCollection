@@ -4,7 +4,8 @@ local Core = ezCore
 local Spells = Core.Spells
 
 -- Bann-Hinweis: Was du dir oder einem Gruppenmitglied abnehmen kannst (Frage des Nutzers vom 24.11.2026, wörtlich: „… oder
--- gifte oder ... von mir oder jmd nehmen kann?“; Schalter dispelHint). Auf dem Porträt von Blizzards Spielerfenster und der
+-- gifte oder ... von mir oder jmd nehmen kann?“; Schalter dispelHint, seit dem 15.12.2026 ein gemeinsamer Schalter mit
+-- ezHeals Bann-Zeichen in ezCore – Core.lua, ns.SHARED). Auf dem Porträt von Blizzards Spielerfenster und der
 -- klassischen Gruppenrahmen erscheint das Symbol deines Bann-Zaubers, mit Blizzards Rand in der Farbe der Art, sobald dort
 -- ein schädlicher Effekt liegt, den er nimmt – je gelerntem Zauber eines.
 --   • C_UnitAuras.GetUnitAuraInstanceIDs geht dafür nicht: Es wirft im Kampf für Addon-Code (Proben 14.11. und 23.11.2026,
@@ -15,8 +16,10 @@ local Spells = Core.Spells
 --     Zaubers dagegen (Knopf-Vorlage texture).
 --   • Filter „HARMFUL“ mit den Arten der eigenen Zauber statt „RAID_PLAYER_DISPELLABLE“: Der fragt laut Blizzards
 --     AuraUtil-Kommentar, ob jemand im Schlachtzug bannen kann – nicht, ob du es kannst.
---   • Raidstil: nichts. Dort zeigt Blizzard bannbare Debuffs selbst (Optionen der Raidrahmen); doppelt wäre falsch. ezHeal
---     bindet die Bann-Zauber an Klicks, ezBuff zeigt fehlende Buffs – keines zeigt bannbare Effekte.
+--   • Raidstil: nichts von ezCombat. Dort zeigt Blizzard die Art selbst (Optionen der Raidrahmen) und ezHeal das Symbol
+--     deines Zaubers in seiner HoT-Reihe (ezHeal/Dispel.lua, 14.12.2026). An PlayerFrame und den klassischen
+--     Gruppenrahmen zeigt es ezCombat; ezHeal fragt das über ezCore (Dispel.ShowsOn, Core.AuraRows.DispelsShownBy)
+--     und hält sich dort zurück – nie zwei Zeichen am selben Rahmen.
 --   • Ob der Zauber gerade geht (Mana, Reichweite, Abklingzeit), sagt das Symbol nicht: Der Container kennt nur die Aura.
 --     Deshalb fehlt hier auch die Steingestalt der Zwerge (Abklingzeit) und Magie verschlingen (Zauber des Begleiters).
 --   • Taint-sicher: Anlegen, Einheit und Sichtbarkeit ändert ezCore nur außerhalb des Kampfes. Maus aus – Klicks gehen an
@@ -30,48 +33,33 @@ Dispel.SPACING = 2
 Dispel.LEVEL = 20                    -- Ebenen über Blizzards Rahmen (über Porträt und Balken)
 
 local GF = Core.GroupFrames
+local AR = Core.AuraRows
 local rows = setmetatable({}, { __mode = "k" })   -- [Blizzards Rahmen] = Reihe
-local known                                       -- gelernte Bann-Zauber, bis das Zauberbuch sich ändert
 local watching = false
 
-function Dispel.Known()
-    if not known then known = Spells.DispelsBySpell() end
-    return known
-end
-
--- Schlüssel einer Gruppe: Zauber und Arten (lernst du einen besseren Zauber, kann ein Zauber Arten abgeben)
-local function GroupKey(entry)
-    return "dispel:" .. entry.base .. ":" .. table.concat(entry.kinds, "+")
-end
-
-local function GroupOptions(entry, size)
-    local types = {}
-    for _, kind in ipairs(entry.kinds) do types[kind] = true end
-    return {
-        maxFrameCount = 1,
-        candidateFilters = { includeDispelTypes = types },
-        layout = { elementWidth = size, elementHeight = size, elementSpacing = Dispel.SPACING, groupSpacing = Dispel.SPACING },
-        button = { size = size, texture = Spells.Icon(entry.id) or Core.ICON_FALLBACK_ID, dispelBorder = true,
-            duration = false, count = false, tooltip = false },
-    }
-end
+-- Gelernte Bann-Zauber: ezCore merkt sie bis zum nächsten Wechsel im Zauberbuch (Spells.KnownDispels, eine Stelle mit
+-- ezHeals Bann-Zeichen). Gruppen, Schlüssel und Knopf-Vorlage kommen ebenso aus ezCore (Core.AuraRows.DispelGroups,
+-- SyncDispels; Gegenprüfung des Pakets Bannen vom 14.12.2026 – vorher je eine Kopie hier und in ezHeal).
+function Dispel.Known() return Spells.KnownDispels() end
 
 -- Gruppen der Reihe auf den gelernten Stand bringen (ezCore merkt im Kampf vor)
 local function SyncGroups(row, size)
-    local want, have = {}, {}
-    for _, key in ipairs(row:Groups()) do have[key] = true end
-    for _, entry in ipairs(Dispel.Known()) do
-        local key = GroupKey(entry)
-        want[key] = true
-        if not have[key] then
-            row:AddAuraGroup(key, "HARMFUL", GroupOptions(entry, size))
-        end
-        row:SetEnabled(key, true)
-    end
-    for key in pairs(have) do
-        if not want[key] then row:SetEnabled(key, false) end
-    end
+    AR.SyncDispels(row, size, true, Dispel.SPACING)
 end
+
+-- Wo steht der Hinweis? An PlayerFrame und den klassischen Gruppenrahmen, solange der Schalter an ist und der Platz
+-- „dispel“ dort nicht aus ist – ezCore fragt es für andere Module (ezHeal zeigt seine Bann-Zeichen dann dort nicht:
+-- Core.AuraRows.DispelsShownBy). Der Schalter ist seit dem 15.12.2026 ezCores gemeinsamer (ns.SHARED in Core.lua): Vor
+-- dem Laden von ezCoreDB gilt dessen Standard (Core.SharedOn), sonst zeigte ezHeal beim Einloggen kurz dasselbe Zeichen.
+function Dispel.ShowsOn(kind)
+    if kind ~= "party" and kind ~= "player" then return false end
+    local mod = type(Core.Module) == "function" and Core.Module(ADDON)
+    if type(mod) == "table" and mod.blocked then return false end   -- ezCore zu alt: ezCombat zeigt nichts
+    local spec = GF and GF.SlotSpec and GF.SlotSpec(kind, Dispel.SLOT)
+    if not spec or spec.off then return false end
+    return ns.Enabled("dispelHint") == true
+end
+if AR and AR.ProvideDispels then AR.ProvideDispels(ADDON, Dispel.ShowsOn) end
 
 -- Reihe an einem Rahmen anlegen bzw. auffrischen. kind: "player" | "party" → Reihe oder nil, grund
 function Dispel.Add(frame, unit, kind)
@@ -80,10 +68,7 @@ function Dispel.Add(frame, unit, kind)
     if not rows[frame] and #Dispel.Known() == 0 then return nil, "none" end   -- diese Klasse kann (noch) nichts bannen
     local spec = GF.SlotSpec(kind, Dispel.SLOT)
     if not spec or spec.off then return nil, "slot" end
-    local groups = {}
-    for _, entry in ipairs(Dispel.Known()) do
-        groups[#groups + 1] = { GroupKey(entry), "HARMFUL", GroupOptions(entry, spec.size) }
-    end
+    local groups = AR.DispelGroups(spec.size, Dispel.SPACING)
     local fresh = rows[frame] == nil
     local row, reason = Core.AuraRow(ADDON, frame, {
         parent = frame, unit = unit, shown = true,
@@ -176,38 +161,40 @@ function Dispel.Demo(seconds)
     return true
 end
 
--- „Entgiften (Gift), Krankheit heilen (Krankheit)“ – leer: nichts gelernt
-function Dispel.KnownText()
-    local parts = {}
-    for _, entry in ipairs(Dispel.Known()) do
-        local kinds = {}
-        for index, kind in ipairs(entry.kinds) do kinds[index] = L["DISPEL_" .. kind] or kind end
-        parts[#parts + 1] = L.DISPEL_ENTRY:format(Spells.Name(entry.id) or ("#" .. entry.id), table.concat(kinds, ", "))
-    end
-    return table.concat(parts, ", ")
-end
+-- „Entgiften (Gift), Krankheit heilen (Krankheit)“ – leer: nichts gelernt (Wortlaut aus ezCore, wie bei ezHeal)
+function Dispel.KnownText() return Spells.DispelsText(Dispel.Known()) end
 
 -- Tooltip des Schalters mit den gelernten Zaubern
 function Dispel.Tip()
-    local text = Dispel.KnownText()
-    local tip = L.OPT_dispelHint_TIP .. "\n\n" .. (text ~= "" and L.DISPEL_KNOWN:format(text) or L.DISPEL_NONE)
+    local tip = L.OPT_dispelHint_TIP .. "\n\n" .. Spells.DispelsLine(Dispel.Known())
     -- Rücksicht auf Rahmen-Ersatz (HealBot, VuhDo …): Dort steht der Hinweis nicht, das sagt der Tooltip (Leitlinie 9)
-    local other = ns.OtherFor("healFrames")
+    local other = ns.OtherInfo("healFrames")   -- nur Auskunft im Tooltip, zählt nicht als „gewichen“ (P3-ezCore-43)
     return other and (tip .. "\n\n" .. L.DISPEL_OTHER:format(other)) or tip
 end
 
 ---------------------------------------------------------------------------
 
-ns.OnReady(function() ns.Try("Dispel", Dispel.Update) end)
+-- Nach dem Anwenden ezCore melden, dass sich geändert haben kann, wo der Hinweis steht (Dispel.ShowsOn): ezHeal
+-- gleicht seine Bann-Zeichen dann sofort ab – beim Laden der Einstellungen und bei jedem Umschalten, ohne /reload
+local function Changed()
+    if AR and AR.DispelsChanged then AR.DispelsChanged(ADDON) end
+end
+ns.OnReady(function()
+    ns.Try("Dispel", Dispel.Update)
+    Changed()
+end)
 -- Im Kampf kein Beispiel: Es sähe aus wie ein Effekt, den du nehmen kannst
 ns.On("PLAYER_REGEN_DISABLED", Dispel.EndDemo)
 local Relearn = ns.Throttle(function()
-    known = nil
+    if Spells.ForgetKnownDispels then Spells.ForgetKnownDispels() end   -- fehlt nur mit zu altem ezCore (dann gesperrt)
     ns.Try("Dispel", Dispel.Update)
 end, 0.5)
 ns.On("SPELLS_CHANGED", function() Relearn() end)
 ns.OnSettingChanged(function(key)
-    if key == "dispelHint" then ns.Try("Dispel", Dispel.Update) end
+    if key == "dispelHint" then
+        ns.Try("Dispel", Dispel.Update)
+        Changed()
+    end
 end)
 -- /ezk status: Ohne Blizzards Auren-Container gibt es keinen Hinweis (nichts wird geraten)
 ns.AddStatusLine(function()

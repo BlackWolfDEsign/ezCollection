@@ -152,6 +152,7 @@ local function Parts()
         compartment = F(rawget(_G, "AddonCompartmentFrame")),
     }
 end
+Compact.Parts = Parts       -- auch für MinimapRing.lua (Ziehen am Ring, Blizzards Auge)
 
 -- Kästchen unter der Minikarte? Gelesen an Blizzards Anker (den setzt nur Blizzard: SetHeaderUnderneath unten
 -- „BOTTOM“, oben die gemerkte Lage „TOP“) – so stimmt es auch, wenn Blizzards Layout vor ezMaps Haken kam.
@@ -255,10 +256,22 @@ local function OnRing(parts, button, angle)
     if button.SetFrameLevel and parts.map.GetFrameLevel then button:SetFrameLevel(parts.map:GetFrameLevel() + 10) end
 end
 
+-- Winkel eines Symbols auf dem Ring (Grad gegen den Uhrzeigersinn von Osten): gespeicherte Einstellung (Ziehen am Ring
+-- oder Schieber in „Feinheiten“, MinimapRing.lua; Antwort des Nutzers vom 20.12.2026: „a+b aber ziehen am ring für
+-- alle“), sonst der Platz ab Werk.
+Compact.ANGLE_KEYS = { tracking = "minimapAngleTracking", calendar = "minimapAngleCalendar", queue = "minimapAngleQueue" }
+function Compact.Angle(symbol, fallback)
+    local key = Compact.ANGLE_KEYS[symbol]
+    local v = key and ns.S and Core.Num(ns.S[key])
+    if v then return v % 360 end
+    return fallback
+end
+
 -- Blizzards eckigen Knopf rund zeigen: seine Bilder (Zustand und Aufhellung; Blizzard tauscht nur deren Atlas, die Maske
 -- bleibt) unter die Kreismaske, darüber Blizzards Rand des Rings; Flächen, die nur das Quadrat zeichnen (der Hintergrund
 -- der Lupe), unsichtbar. Maske und Rand sind eigene Teile am Knopf – in Blizzards Tabellen wird nichts geschrieben.
-local function Ring(button, textures, hide)
+-- bare: Blizzards Bild ist schon rund (das Auge der Warteschlange): nur der Rand, keine Maske
+local function Ring(button, textures, hide, bare)
     if type(button) ~= "table" or type(button.CreateTexture) ~= "function"
         or type(button.CreateMaskTexture) ~= "function" then return false end
     local r = rounds[button]
@@ -280,7 +293,7 @@ local function Ring(button, textures, hide)
         end
     end
     -- ohne ein einziges maskiertes Bild kein runder Rand um ein eckiges Bild (Review 20.11.2026)
-    if next(r.masked) == nil then
+    if next(r.masked) == nil and not bare then
         r.border:Hide()
         return false
     end
@@ -599,8 +612,8 @@ local function Build(p)
     end
     -- Lupe und Kalender auf den Ring; das Addon-Fach rechts vom Kalender (Antwort des Nutzers vom 20.11.2026, wörtlich
     -- „Rechts vom Kalender“), das Postsymbol links ans Kästchen
-    OnRing(p, p.tracking, Compact.TRACKING_ANGLE)
-    OnRing(p, p.calendar, Compact.CALENDAR_ANGLE)
+    OnRing(p, p.tracking, Compact.Angle("tracking", Compact.TRACKING_ANGLE))
+    OnRing(p, p.calendar, Compact.Angle("calendar", Compact.CALENDAR_ANGLE))
     RingParts(p)
     PlaceIndicator(p, true)
     if p.compartment and p.calendar then
@@ -759,6 +772,7 @@ local function OnTextChanged()
     if active and not inPanel then ns.AfterCombat(CenterNow, "minimapCompactCenter") end
 end
 Compact.OnTextChanged = OnTextChanged
+Compact.OnRing = OnRing
 
 -- je Methode einmal; Compact.Apply ruft es jedes Mal – ersetzt jemand die Methode später, wird die neue gehakt
 local hookedFns = {}
@@ -807,6 +821,7 @@ ns.OnSettingChanged(function(key)
         if ns.Enabled("minimapCompact") then Compact.ArrangePanel() end      -- einmal: Ort und Uhr rechts in ezPanel
         Compact.Apply()
     elseif key == "minimapSquare" and active then Compact.Apply()        -- Kreis oder Kante des Quadrats
+    elseif (key == "minimapAngleTracking" or key == "minimapAngleCalendar") and active then Compact.Apply()   -- gezogen
     elseif key == "minimapMailCorner" then Compact.Apply() end             -- Postsymbol oben rechts oder zurück
 end)
 ns.On("CVAR_UPDATE", function(_, name)

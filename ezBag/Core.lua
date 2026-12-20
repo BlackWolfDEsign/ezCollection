@@ -6,11 +6,18 @@ ns.DEFAULTS = {
     bankGrouping = true,
     guildGrouping = true,
     dockBank = true,
+    -- An der Gildenbank die Tasche zum Andocken mit öffnen (bis 15.12.2026 ein Teil von dockBank; eigener Schalter, damit
+    -- er mit ezCores Schutz „Taschen nur selbst öffnen“ allein grau sein kann – Entscheidung des Nutzers vom 14.12.2026
+    -- „Grau mit Grund (Empfohlen)“; ab Werk an wie vorher)
+    guildBankOpen = true,
     newItems = true,
     compressEmpty = true,
     -- Reagenzientasche als Abschnitt unten in der Tasche (Entscheidung des Nutzers vom 23.11.2026: „Abschnitt unten
     -- (Empfohlen)“, Schalter ab Werk an; Reagent.lua)
     reagentSection = true,
+    -- Reagenzientasche mit der Tasche öffnen und schließen (bis 15.12.2026 ein Teil von reagentSection; eigener Schalter
+    -- aus demselben Grund wie guildBankOpen, ab Werk an wie vorher)
+    reagentOpen = true,
     reagentAutoFill = true,   -- Entscheidung des Nutzers vom 23.11.2026: „ja zu automatisches Nachrücken“
     highlight = true,
     -- itemLevel, boe, autoSell und auctionWorth sind seit der Einstellungs-Prüfung vom 19.11.2026 gemeinsame Schalter
@@ -67,9 +74,11 @@ ns.TOGGLES = {
     { "bankGrouping", "bankgruppen", "groups", en = "bankgroups" },
     { "guildGrouping", "gildengruppen", "groups", en = "guildgroups" },
     { "dockBank", "andocken", "bank", en = "dock" },
+    { "guildBankOpen", "gildenbanktasche", "bank", en = "guildbag" },
     { "newItems", "neu", "groups", en = "new" },
     { "compressEmpty", "frei", "groups", en = "free" },
     { "reagentSection", "reagenz", "groups", en = "reagent" },
+    { "reagentOpen", "reagenzmit", "groups", en = "reagentopen" },
     { "reagentAutoFill", "nachruecken", "groups", en = "refill" },
     { "highlight", "hervorheben", "display", en = "highlight" },
     { "itemLevel", "itemlevel", "display", en = "itemlevel" },
@@ -125,13 +134,31 @@ Core.NewModule(ADDON, ns, {
         "compartmentMain", "slashMain", "SlashCmd", "CombatNotice", "CancelConfirm", "confirmCancel",
         -- Gesamtreview 18.11.2026 (D3, kern/einheit-rest; ohne neue Nummer): Texthelfer statt Kopien im Modul
         "CmdText", "CombatText",
+        -- Verkaufs- und Stapel-Takt mit Fehlerschutz (15.12.2026, P4-uebergreifend-02): Takt mit Griff
+        "Ticker",
     -- Gesamtreview 18.11.2026 (P19a, kern/ssot-helfer; ohne neue Nummer): gemeinsame Helfer statt Kopien
     "OptInOnce", "RoleRGB", "QualityText", "PlaySound",
     -- Einstellungs-Prüfung vom 19.11.2026: Einmal-Umstellung der zusammengelegten Schalter; gemeinsame Schalter
     -- mehrerer Module (ezCore ohne neue Versionsnummer)
     "MigrateOnce", "ShareSettings", "AdoptModuleShared", "SharedOn",
     -- 20.11.2026 (ohne neue Versionsnummer): „Im Auktionshaus Wertvolles behalten“ als eine Stelle in ezCore
-    "Junk.MerchantKeeps", "Junk.ShowKept" },
+    "Junk.MerchantKeeps", "Junk.ShowKept",
+    -- 03.12.2026 (ohne neue Versionsnummer): darf ezBag Blizzards Fenster im Kampf bewegen bzw. anheben?
+    "FrameLocked", "FrameProtected",
+    -- 03.12.2026 (ohne neue Versionsnummer): Tooltip-Breite – lange Zeilen „Liegt:“ und Stapel-Hinweise brechen um
+    "Tooltip.Line", "Tooltip.Pair",
+    -- 14.12.2026 (ohne neue Versionsnummer): „Platz schaffen“ schont Reagenzien gelernter Zauber (P3-ezBag-02)
+    "Spells.KeepsReagent",
+    -- 15.12.2026 (ohne neue Versionsnummer): Werkzeuge der Berufsrezepte schonen; Schalter grau, solange ezCores Schutz
+    -- „Taschen nur selbst öffnen“ greift
+    "Spells.ToolLines", "Panels.BagGuardActive",
+    -- 15.12.2026 (ohne neue Versionsnummer): „Platz schaffen“ schont Sollmengen von ezMerchant und die Munition der
+    -- angelegten Fernkampfwaffe (P4-ezBag-03; die Munitionsregel mit ezMerchant als eine Stelle in ezCore)
+    "AskModule", "WeaponAmmo", "AmmoOf",
+    -- 15.12.2026: das ezBag-Fenster misst den Platz zum Andocken mit ezCore in Bildschirmpunkten (P4-ezBag-01)
+    "DockRoom",
+    -- 16.12.2026: Zettel „Material der Einkaufsliste“ mit ezCores Textur (eine Stelle mit ezMerchant)
+    "Lists.MARK_TEXTURE" },
     db = "ezBagDB",
     onLoad = function(db) return ns.OnLoad(db) end,
     login = true,
@@ -202,6 +229,18 @@ end
 -- ClassicUI Forever zeichnet die Taschen selbst neu, wenn sein Modul "bags" an ist (Standard: an).
 function ns.ClassicUIBagsActive()
     return (Core.OtherAddOn("ClassicUIForever", "bagStyle")) == true
+end
+
+-- Gamepad-Oberfläche an? (Blizzards InputUtil.IsGamepadUIEnabled; ohne die Funktion oder bei einem Fehler: nein.)
+-- Dann legt Blizzard die Reagenzientasche und die Taschenknöpfe des Gamepads mit ins Raster der kombinierten Tasche
+-- (Forever ContainerFrame.lua: ENDING_BAG_INDEX = NUM_TOTAL_BAG_FRAMES, UpdateItemLayout mit GamepadBagBar) – ezBag
+-- gruppiert dort nicht (P4-ezBag-04, Prüfung vom 15.12.2026), lässt den Abschnitt Reagenzientasche weg (Reagent.lua) und
+-- Blizzards Anzahl-Fenster beim Teilen stehen (Stacks.lua). Eine Fassung für alle drei Stellen.
+function ns.GamepadUI()
+    local util = rawget(_G, "InputUtil")
+    if type(util) ~= "table" or type(util.IsGamepadUIEnabled) ~= "function" then return false end
+    local ok, on = pcall(util.IsGamepadUIEnabled)
+    return ok and on == true
 end
 
 -- ClassicUI Forever kleidet die Bank im klassischen Stil ein (Module "panels" und "panelBank").
@@ -284,11 +323,13 @@ local migrated = false
 
 -- Hinweise beim Einloggen nur einmal je Zustand (V-057): gemerkt wird, welcher zuletzt gezeigt wurde. Ändert sich
 -- der Zustand (anderes Taschen-Addon, kombinierte Tasche wieder aus), kommt der passende Hinweis einmal neu.
--- → Zustand ("classicui", "bags:<Addon>", "combinedOff") oder nil, Text
+-- → Zustand ("classicui", "gamepad", "bags:<Addon>", "combinedOff") oder nil, Text
 function ns.LoginNotice()
     if not (ns.S and ns.S.grouping) then return nil end
     local otherBags = ns.OtherBags()
     if ns.ClassicUIBagsActive() then return "classicui", L.CONFLICT_CLASSICUI end
+    -- Gamepad-Oberfläche: Blizzards Raster bleibt (P4-ezBag-04, Empfehlung „ungruppiert mit Hinweis“)
+    if ns.GamepadUI() then return "gamepad", L.GAMEPAD_UNGROUPED end
     if otherBags then return "bags:" .. tostring(otherBags), L.CONFLICT_BAGS:format(otherBags, otherBags) end
     if not ns.UsingCombinedBags() then return "combinedOff", L.COMBINED_OFF end
     return nil
@@ -332,19 +373,36 @@ end
 --     (Merker easyDeleteOff1911Was für die Prüfung; wer es danach einschaltet, behält es).
 --   - Immer an (Nr. 5, 6; Schloss „nie verkaufen“ aus Abschnitt 4): goldTooltip, bagValue, lockIcon haben keinen
 --     Schalter mehr – ein gespeichertes „aus“ wird gelöscht, nicht mehr beachtet.
+-- Die Zuordnung steht einmal hier (Adopt1911) und gilt auch für ältere Sicherungstexte (ns.ImportLegacy unten).
+local function Adopt1911(S)
+    if S.bankCount ~= nil then
+        S.bagCount = not (S.bagCount == false and S.bankCount == false)
+        S.bankCount = nil
+    end
+    S.goldTooltip, S.bagValue, S.lockIcon = nil, nil, nil
+end
 function ns.MigrateSettings1911(db)
     if type(db) ~= "table" or type(db.settings) ~= "table" then return nil end
     local S = db.settings
     local merged = Core.MigrateOnce(db, "settings1911", function()
-        if S.bankCount ~= nil then
-            S.bagCount = not (S.bagCount == false and S.bankCount == false)
-            S.bankCount = nil
-        end
-        S.goldTooltip, S.bagValue, S.lockIcon = nil, nil, nil
+        Adopt1911(S)
         return true
     end)
     Core.OptInOnce(db, "easyDeleteOff1911", { easyDelete = "easyDeleteOff1911Was" })
     return merged
+end
+
+-- Ältere Sicherungstexte („Alles übernehmen“, ezCores Core.ImportAll; Rest von P4-ezMap-01, Prüfung vom 15.12.2026;
+-- Sammelfrage nach Runde 4, Punkt 3): dieselbe Zuordnung wie die Einmal-Umstellung beim Laden (Adopt1911). Sonst kam ein
+-- Text von vor dem 19.11.2026 mit bagCount = false und bankCount = true als „aus“ an, denn bankCount steht nicht mehr in
+-- ns.DEFAULTS und fiel weg; die Schlüssel goldTooltip, bagValue und lockIcon (seitdem ohne Schalter) zählten als
+-- übersprungen. values ist eine Kopie. opts.dryRun (Probelauf von Core.ImportAll, wie bei ezMap): ezBag schreibt ohnehin
+-- nichts in ezBagDB – auch die Einmal-Umstellung beim Update (easyDelete, Core.OptInOnce) lässt Core.ImportAll selbst
+-- aus älteren Texten weg. → values
+function ns.ImportLegacy(values, opts)
+    if type(values) ~= "table" then return values end
+    Adopt1911(values)
+    return values
 end
 
 -- Gemeinsame Schalter (Einstellungs-Prüfung 19.11.2026; Entscheidung des Nutzers „Ja, alle umsetzen“): Diese Werte

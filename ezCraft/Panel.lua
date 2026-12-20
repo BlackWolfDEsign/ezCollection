@@ -31,7 +31,8 @@ local Data = ns.Data
       Symbol-Reiter      Core.CreateSideTab im Seitenreiter-Stapel unten rechts, wie die Reiter der anderen Module;
                          eingedrückt, solange das Seitenteil offen ist; Zustand in ezCraftDB.window.open, Tooltip,
                          /ezcraft fenster. Der Pfeil von Core.NewSidePanel bleibt verborgen.
-      Ansichten          Listen (Grundansicht, beim Öffnen des Berufefensters immer), Abklingzeiten, Entzaubern,
+      Ansichten          Listen (Grundansicht, beim Öffnen des Berufefensters immer), Abklingzeiten, Entzaubern (passt
+                         sich dem offenen Beruf an: „Verhütten“, „Stoff verarbeiten“ … – Process.lua, 05.12.2026),
                          darunter – solange ein Beruf gewählt ist – „Was kommt wann“ und „Wo kommt was“ (Teach.lua; Nutzer
                          am 24.11.2026: „wenn beruf ausgewählt dann zeige die beiden reiter im unteren rechteck an“; sie
                          ersetzen die Ansicht „Fehlend“) – je ein Symbol-Reiter; ein zweiter Klick auf den gewählten oder
@@ -41,8 +42,9 @@ local Data = ns.Data
       Seite „Berufe“     dasselbe Seitenteil auch auf Blizzards Seite „Berufe“ (BookPage, Taste K; Schalter bookPanel,
                          Entscheidung des Nutzers Nr. 22 vom 16.11.2026) – ohne die zwei Berufs-Reiter,
                          außer für einen über „Fundorte“ gewählten Sammelberuf
-      Knopfleiste        unten, je Ansicht die passenden Knöpfe („Im AH suchen“, „Anfordern“, „Leeren“, „Neu lesen“,
-                         „Ignorierte zurück“) – Blizzards Vorlage der Herstellen-Knöpfe
+      Knopfleiste        unten, je Ansicht die passenden Knöpfe (UpdateButtons: „Auktionshaus“, „Anfordern“, „Leeren“,
+                         „Neu lesen“, „Ignorierte zurück“, „Nächstes verarbeiten“) – Blizzards Vorlage der
+                         Herstellen-Knöpfe
 
     Gewählt wird über Blizzards Nachricht „ProfessionsRecipeListMixin.Event.OnRecipeSelected“ (EventRegistry), die Menge
     liest ezCraft aus Blizzards Feld „Herstellen“ (CreateMultipleInputBox) – nur lesen, nichts setzen.
@@ -147,9 +149,26 @@ local function TabAvailable(key)
     -- nur mit gewähltem Beruf (Schlüssel missingTab aus der Zeit der Ansicht „Fehlend“)
     if key == "when" or key == "where" then return ns.Enabled("missingTab") and ns.Teach.Current() ~= nil end
     if key == "cooldowns" then return ns.Enabled("cooldownTab") and Data.HasCooldowns() end
-    -- „Entzaubern“ nur, wenn der Charakter es kann (und ezCore die Tabelle hat)
-    if key == "salvage" then return ns.Enabled("salvageTab") and ns.Salvage ~= nil and ns.Salvage.CanDisenchant() end
+    -- „Entzaubern“: passt sich dem offenen Beruf an (Process.lua, Entscheidung vom 05.12.2026) – Rohstoffe verarbeiten,
+    -- sonst entzaubern, wenn der Charakter es kann (und ezCore die Tabelle hat)
+    if key == "salvage" then
+        if not ns.Enabled("salvageTab") then return false end
+        if ns.Process then return ns.Process.Mode() ~= nil end
+        return ns.Salvage ~= nil and ns.Salvage.CanDisenchant()
+    end
     return true
+end
+
+-- Modus des Reiters „Entzaubern“: "process" (Rohstoffe des offenen Berufs verarbeiten) oder "disenchant"
+local function SalvageMode()
+    if ns.Process then return (ns.Process.Mode()) end
+    return "disenchant"
+end
+
+-- Titel und Tooltip eines Reiters; „Entzaubern“ heißt je nach Beruf anders („Verhütten“ …)
+local function TabText(key)
+    if key == "salvage" and ns.Process then return ns.Process.TabText() end
+    return L["TAB_" .. key], L["TAB_" .. key .. "_TIP"]
 end
 
 -- Gewählte Ansicht; ohne Wahl, abgeschaltet oder das gemerkte „recipe“ von vor dem 21.11.2026: die Listen. „missing“
@@ -204,9 +223,17 @@ local ROW_ICONS = {
     -- Rezept auf einer Liste: im Auktionshaus den Gegenstand selbst kaufen (Münze farbig) oder das Material (grau)
     buy = { "Interface\\Icons\\INV_Misc_Coin_01", "Interface\\Icons\\INV_Misc_Coin_01",
         "Interface\\Buttons\\ButtonHilight-Square" },
+    -- Rohstoffe verarbeiten (Process.lua): Blizzards Pfeil; ProcessButton legt das Symbol des Berufs darüber, wenn es
+    -- bekannt ist
+    process = { "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up", "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Down",
+        "Interface\\Buttons\\ButtonHilight-Square" },
+    -- „Einmal verarbeiten“ (Process.lua): Beschriftung „1×“ statt eines Bildes (label = Textschlüssel), Blizzards
+    -- Hervorhebung beim Zeigen
+    processOne = { nil, nil, "Interface\\Buttons\\ButtonHilight-Square", label = "PROCESS_ONE" },
 }
 
--- Symbolknopf an einer Zeile; onEnter (optional) ersetzt den Standard-Tooltip aus tip.
+-- Symbolknopf an einer Zeile; onEnter (optional) ersetzt den Standard-Tooltip aus tip. Arten mit label (ROW_ICONS)
+-- zeigen statt eines Bildes eine Beschriftung; die übrigen blenden sie aus (die Zeilen werden wiederverwendet).
 local function RowButton(row, index, kind, tip, onClick, onEnter)
     local button = row.buttons[index]
     if not button then
@@ -228,9 +255,19 @@ local function RowButton(row, index, kind, tip, onClick, onEnter)
     end
     local files = ROW_ICONS[kind]
     if button.kind ~= kind and files then
-        button:SetNormalTexture(files[1])
-        button:SetPushedTexture(files[2])
+        if files[1] then button:SetNormalTexture(files[1]) elseif button.ClearNormalTexture then button:ClearNormalTexture() end
+        if files[2] then button:SetPushedTexture(files[2]) elseif button.ClearPushedTexture then button:ClearPushedTexture() end
         button:SetHighlightTexture(files[3], "ADD")
+    end
+    local label = files and files.label and L[files.label] or nil
+    if label and not button.label then
+        button.label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        button.label:SetPoint("CENTER", button, "CENTER", 0, 0)
+    end
+    if button.label then
+        button.label:SetText(label or "")
+        button.label:SetShown(label ~= nil)
+        Core.Style.SetTextColor(button.label, "highlight")
     end
     button.kind, button.tip, button.onEnter = kind, tip, onEnter
     button:SetScript("OnClick", onClick)
@@ -411,8 +448,15 @@ local function MaterialTip(row)
         ns.TipLine(tooltip, L.TIP_NEED:format(row.need), "highlight")
         StockLines(tooltip, row.stock)
         if row.missing > 0 then ns.TipLine(tooltip, L.TIP_MISSING:format(row.missing), "bad") end
-        local price = ns.Enabled("costs") and Data.Price(row.itemID)
-        if price then
+        -- Preis je Stück wie in den Materialkosten (Data.MaterialPrice): der kleinere von Auktion und Händler, mit Quelle
+        local price = ns.Enabled("costs") and Data.MaterialPrice(row.itemID)
+        if price and price.from == "vendor" then
+            ns.TipDoubleLine(tooltip, L.TIP_PRICE_VENDOR, Core.Money(price.each), "normal", "highlight")
+            ns.TipLine(tooltip, Data.VendorSourceText(price.vendor), "hint", true)
+            if price.auction then
+                ns.TipDoubleLine(tooltip, L.TIP_PRICE, Core.Money(price.auction.each), "normal", "highlight")
+            end
+        elseif price then
             local when = price.seen and (" (" .. Core.Ago(price.seen) .. ")") or ""
             ns.TipDoubleLine(tooltip, L.TIP_PRICE, Core.Money(price.each) .. when, "normal", "highlight")
         end
@@ -536,6 +580,8 @@ function Panel.CostLines(rows, recipe, quantity)
     local source = Data.CostSource(cost)
     if source then Add(L.PANEL_COST_SOURCE:format(source), true) end
     if profit then
+        -- schwankende Menge (quantityMin bis quantityMax des Rezepts): sagen, womit das Ergebnis rechnet
+        if profit.range then Add(L.PANEL_VALUE_RANGE:format(profit.range), true) end
         if profit.source then Add(L.PANEL_VALUE_SOURCE:format(profit.source), true) end
         if profit.kind == "net" then
             local fee = L.PANEL_FEE:format(Money(profit.fee))
@@ -689,8 +735,11 @@ local function TeachRow(entry, rank, right, sub, place)
     if sub then Sub(sub) end
     row.tip = function(tooltip)
         tooltip:SetText(entry.name or "?")
-        local skill = ns.Where.SkillText(entry, rank)
-        if skill then ns.TipLine(tooltip, L.WHERE_SKILL_LINE:format(skill), "normal") end
+        local skill = ns.Where.SkillLine(entry, rank)
+        if skill then ns.TipLine(tooltip, skill, "normal") end
+        -- Ruf bzw. PvP-Rang, der dir fehlt (P3-ezCraft-05)
+        local need = entry.req and ns.Where.RequirementText(entry.req)
+        if need then ns.TipLine(tooltip, need, "bad", true) end
         if entry.lvl and entry.lvl > 0 then ns.TipLine(tooltip, L.TEACH_LEVEL:format(entry.lvl), "normal") end
         if entry.price and entry.price > 0 then ns.TipLine(tooltip, L.TEACH_PRICE:format(Core.Money(entry.price)), "normal") end
         -- Farbstufen laut Client-Tabellen (standen bis zum 24.11.2026 im Zauberbuch-Reiter „Wo kommt was“)
@@ -764,11 +813,17 @@ local function ShowWhen()
         if #when.later > 0 then
             Header(L.TEACH_LATER:format(#when.later))
             Capped("later", when.later, Panel.TEACH_MAX.later, function(e)
-                local text = ns.Where.SkillText(e, when.rank)
+                -- fehlt nur Ruf bzw. PvP-Rang (P3-ezCraft-05), steht rechts der verlangte Stand statt der Fertigkeit
+                local skillOk = e.req and e.skill and when.rank and e.skill <= when.rank
+                local text = not skillOk and ns.Where.SkillText(e, when.rank) or nil
                 if e.lvl and e.lvl > (Core.PlayerLevel and Core.PlayerLevel() or 1) then
                     text = (text and (text .. ", ") or "") .. L.TEACH_LEVEL:format(e.lvl)
                 end
-                TeachRow(e, when.rank, Colored(text or "", RED_FONT_COLOR), FirstLine(e), ns.Where.Best(e.where))
+                local need = e.req and ns.Where.RequirementShort(e.req)
+                if need then text = (text and (text .. ", ") or "") .. need end
+                -- die Unterzeile nennt dann die Bedingung (der Fundort steht im Tooltip und hinter dem Kartenknopf)
+                local sub = e.req and ns.Where.RequirementText(e.req) or FirstLine(e)
+                TeachRow(e, when.rank, Colored(text or "", RED_FONT_COLOR), sub, ns.Where.Best(e.where))
             end)
         end
         if #when.unknown > 0 then
@@ -893,22 +948,44 @@ end
 -- Symbol „Entzaubern“ an einer Zeile (CRAFT-09). Zeigt die Maus darauf, legt ezCraft außerhalb des Kampfes ezCores
 -- sicheren Knopf darüber (ns.Salvage.Arm) – der nimmt den Klick an und entzaubert genau diesen Gegenstand. Im Kampf
 -- ist das Symbol ausgegraut (aus, aber mit Tooltip: SetMotionScriptsWhileDisabled in RowButton), der Tooltip sagt warum.
+-- Lässt sich der Knopf nicht darüberlegen, sagt der Tooltip den Grund (Sal.WhyText). Ein Klick, der das Symbol selbst
+-- trifft, traf NICHT den sicheren Knopf (er lag nicht darüber – etwa direkt nach dem letzten Klick, der ihn entschärft,
+-- während der nächste Gegenstand in die Zeile rückt): nichts entzaubert; ezCraft legt ihn jetzt darüber und sagt es
+-- (Spieltest vom 06.12.2026: vorher geschah dabei sichtbar nichts).
 local function DisenchantButton(row, entry)
     local Sal = ns.Salvage
     local function Enter(self)
-        if not Core.InCombat() then Sal.Arm(self, entry) end
+        local ok, why, detail = true, nil, nil
+        if not Core.InCombat() then ok, why, detail = Sal.Arm(self, entry) end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         Sal.ClickTip(GameTooltip, entry)
+        if not ok and why ~= "combat" then
+            ns.TipLine(GameTooltip, why == "asking" and L.SALVAGE_CLICK_ASKING or L.SALVAGE_CLICK_FAILED:format(Sal.WhyText(why, detail)),
+                "bad", true)
+        end
         GameTooltip:Show()
     end
     local tip = L.SALVAGE_CLICK_TIP:format(entry.name or "?", entry.bag, entry.slot)   -- Enter zeigt ihn (Sal.ClickTip)
     local button = RowButton(row, 2, "disenchant", tip, function(self)
         if Core.InCombat() then
             Core.CombatNotice(ns, L.SALVAGE_WHAT)   -- ein Satz zur Kampfsperre (T18-1)
+            return
+        end
+        local before = Sal.ButtonState()
+        Sal.Note("missed", "Zeile: " .. Sal.StateLine(before))
+        -- der sichere Knopf liegt jetzt darüber; der nächste Klick entzaubert – außer eine Nachfrage ist offen. Lag er
+        -- schon bereit über genau diesem Symbol und das Spiel gab den Klick trotzdem dem Symbol (Spieltest vom
+        -- 15.12.2026), liegt er danach ganz oben.
+        local was = Sal.Armed()
+        local top = was ~= nil and was.anchor == self
+            and (before.why == nil or before.why == "beneath" or before.why == "blocked")
+        local ok, why, detail = Sal.Arm(self, entry, top and { top = true } or nil)
+        if ok then
+            ns.Print(L.SALVAGE_CLICK_AGAIN:format(entry.name or "?"))
+        elseif why == "asking" then
+            ns.Print(L.SALVAGE_CLICK_ASKING)
         else
-            -- der sichere Knopf liegt jetzt darüber; der nächste Klick entzaubert – außer eine Nachfrage ist offen
-            local _, why = Sal.Arm(self, entry)
-            if why == "asking" then ns.Print(L.SALVAGE_CLICK_ASKING) end
+            ns.Print(L.SALVAGE_CLICK_FAILED:format(Sal.WhyText(why, detail)))
         end
     end, Enter)
     button.entry = entry
@@ -939,7 +1016,7 @@ local function ShowSalvage()
             row.tip = function(tooltip)
                 tooltip:SetText(entry.name)
                 ns.TipLine(tooltip, L.SALVAGE_ROW_BAG:format(entry.bag, entry.slot), "hint")
-                ns.TipLines(tooltip, (Sal.Lines(entry.link or entry.itemID)))
+                ns.TipLines(tooltip, (Sal.Lines(entry.link or entry.itemID, { bound = info.bound == true })))
             end
         end
     end
@@ -947,6 +1024,124 @@ local function ShowSalvage()
     cur.cursorY = cur.cursorY + LOOK.sectionGap - LOOK.entryGap   -- Hinweise als eigener Block (12 Luft)
     Text(Core.L.SALVAGE_UNVERIFIED, 0.6, 0.6, 0.6)
     Text(L.SALVAGE_HOW:format(L.SALVAGE_TITLE), 0.6, 0.6, 0.6)
+    -- offener Beruf ohne Verarbeitungsrezepte (Ingenieurskunst …): sagen, warum hier „Entzaubern“ steht
+    local none = ns.Process and ns.Process.NoneFor()
+    if none then Text(none, 0.6, 0.6, 0.6) end
+end
+
+-- Knöpfe „Verarbeiten“ an einer Zeile (Process.lua) über Blizzards C_TradeSkillUI.CraftRecipe – kein geschützter Aufruf,
+-- kein sicherer Knopf: das Symbol rechts verarbeitet alles aus der Tasche in einem Auftrag, „1×“ daneben nur einmal
+-- (Leitlinie 3: sichtbarer Knopf; Umschalt-Klick auf das Symbol tut zusätzlich dasselbe). Aus (grau, mit Tooltip), wenn
+-- die Zeile nicht bereit ist oder im Kampf.
+local function SetProcessEnabled(button, entry)
+    local on = entry.ready and not Core.InCombat()
+    button:SetEnabled(on)
+    local normal = button.GetNormalTexture and button:GetNormalTexture()
+    if normal and normal.SetDesaturated then normal:SetDesaturated(not on) end
+    if button.label and button.label:IsShown() then Core.Style.SetTextColor(button.label, on and "highlight" or "disabled") end
+end
+
+-- → Symbol „alles“ (Index 1, ganz rechts), „1×“ (Index 2, links daneben)
+local function ProcessButtons(row, entry, icon)
+    local P = ns.Process
+    local function Craft(one)
+        local ok = P.Craft(entry.recipeID, one)
+        if ok then Panel.RefreshSoon() end
+    end
+    local function Enter(self)
+        -- Zeigen liest die Zeile neu: an die Schmiede getreten, Abklingzeit vorbei – ohne auf das Auffrischen zu warten;
+        -- beide Knöpfe der Zeile folgen
+        local fresh = P.EntryFor(entry.recipeID)
+        if fresh then
+            for index = 1, 2 do
+                local b = row.buttons[index]
+                if b and (b.kind == "process" or b.kind == "processOne") then
+                    b.entry = fresh
+                    SetProcessEnabled(b, fresh)
+                end
+            end
+        end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        P.Tip(GameTooltip, self.entry or entry, self.kind == "processOne")
+        GameTooltip:Show()
+    end
+    local all = RowButton(row, 1, "process", nil, function()
+        Craft(IsShiftKeyDown and IsShiftKeyDown() or false)
+    end, Enter)
+    if icon ~= P.ICON then
+        all:SetNormalTexture(icon)
+        all:SetPushedTexture(icon)
+    else
+        all:SetNormalTexture(P.ICON)
+        all:SetPushedTexture(P.ICON_PUSHED)
+    end
+    local one = RowButton(row, 2, "processOne", nil, function() Craft(true) end, Enter)
+    for _, b in ipairs({ all, one }) do
+        b.entry = entry
+        SetProcessEnabled(b, entry)
+    end
+    return all, one
+end
+
+-- Zahl der bereiten Einträge
+local function ReadyCount(list)
+    local ready = 0
+    for _, e in ipairs(list) do if e.ready then ready = ready + 1 end end
+    return ready
+end
+
+-- Zeilen eines Abschnitts (Rohstoffe bzw. Weiterverarbeiten): Produkt aus Hauptzutat, rechts Menge oder grau der Grund,
+-- Knöpfe „1×“ und Symbol
+local function ProcessRows(list, icon)
+    local P = ns.Process
+    for _, e in ipairs(list) do
+        local right = e.ready and L.PROCESS_READY:format(Data.MakesText(e, e.count)) or Core.Grey(e.reasonText or "")
+        local row = ItemRow(e.icon, L.PROCESS_ROW:format(e.name, e.mainName), right)
+        local _, one = ProcessButtons(row, e, icon)
+        row.right:ClearAllPoints()
+        row.right:SetPoint("RIGHT", one, "LEFT", -4, 0)
+        row.tip = function(tooltip) P.Tip(tooltip, P.EntryFor(e.recipeID) or e) end
+        -- Schmiede oder Abklingzeit ändern sich ohne Ereignis: alle TICK Sekunden neu zeichnen, solange eine Zeile wartet
+        if e.reason == "requires" or e.reason == "cooldown" then ui.ticking = true end
+    end
+end
+
+-- Rohstoffe in der Tasche, die der offene Beruf zum ersten Produkt verarbeitet (Process.lua): bereite zuerst. Darunter
+-- der Abschnitt „Weiterverarbeiten“ (Folgestufen: Barren → Legierung …, Umwandlungen: Stein → Sprengpulver …; Schalter
+-- processChain), wenn der Beruf welche hat. Ohne erste Stufe (Ingenieurskunst, Erste Hilfe) nur dieser Abschnitt.
+local function ShowProcess()
+    local P = ns.Process
+    local list, recipes = P.Entries()
+    local chain, chainRecipes = P.ChainEntries()
+    local _, prof = P.Mode()
+    local name = P.ProfName(prof)
+    local icon = P.Icon(prof)
+    local first = #recipes > 0 or #chainRecipes == 0
+    if not first then
+        -- nur „Weiterverarbeiten“: kein Satz über Rohstoffe, die der Beruf gar nicht hat
+    elseif #list == 0 then
+        Text(L.PROCESS_NONE:format(name, #recipes), 0.7, 0.7, 0.7)
+    else
+        Header(L.PROCESS_HEAD:format(ReadyCount(list), #list))
+        ProcessRows(list, icon)
+    end
+    if #chainRecipes > 0 and #chain == 0 then
+        Header(L.PROCESS_CHAIN_TITLE)
+        Text(L.PROCESS_CHAIN_NONE:format(name, #chainRecipes), 0.7, 0.7, 0.7)
+    elseif #chain > 0 then
+        Header(L.PROCESS_CHAIN_HEAD:format(ReadyCount(chain), #chain))
+        ProcessRows(chain, icon)
+    end
+    cur.cursorY = cur.cursorY + LOOK.sectionGap - LOOK.entryGap   -- Hinweise als eigener Block (12 Luft)
+    Text(first and L.PROCESS_HOW or L.PROCESS_HOW_CLICK, 0.6, 0.6, 0.6)
+    if #chainRecipes > 0 then Text(L.PROCESS_CHAIN_HOW, 0.6, 0.6, 0.6) end
+    if first then
+        Text(P.SourceText(), 0.6, 0.6, 0.6)
+    else
+        -- Quelle des Abschnitts: Folgestufen und Umwandlungen je mit ihrer (jede Zeile nennt ihre im Tooltip)
+        if #P.ChainRecipes() > 0 then Text(P.ChainSourceText(), 0.6, 0.6, 0.6) end
+        if #P.ConvertRecipes() > 0 then Text(P.ConvertSourceText(), 0.6, 0.6, 0.6) end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -996,6 +1191,19 @@ local function UpdateButtons(tab)
             Panel.Refresh()
         end, L.BTN_CD_REFRESH_TIP)
         SetButton(2, nil)
+        SetButton(3, nil)
+    elseif tab == "salvage" and SalvageMode() == "process" then
+        -- Rohstoffe verarbeiten: neu lesen, „Nächstes verarbeiten“ (die oberste bereite Zeile ganz, ein Auftrag je Klick)
+        local P = ns.Process
+        SetButton(1, L.BTN_REFRESH, function()
+            P.Invalidate()
+            Panel.Refresh()
+        end, L.BTN_PROCESS_REFRESH_TIP)
+        local nextEntry = P.Next()
+        SetButton(2, L.BTN_PROCESS_NEXT, function()
+            if P.CraftNext() then Panel.RefreshSoon() end
+        end, nextEntry and L.BTN_PROCESS_NEXT_TIP:format(Data.MakesText(nextEntry, nextEntry.count), nextEntry.name)
+            or L.BTN_PROCESS_NEXT_NONE, nextEntry ~= nil and not Core.InCombat())
         SetButton(3, nil)
     elseif tab == "salvage" then
         SetButton(1, L.BTN_REFRESH, function() Panel.Refresh() end, L.BTN_SALVAGE_REFRESH_TIP)
@@ -1102,6 +1310,16 @@ local function UpdateTabs(on)
         local visible = on and TabAvailable(key)
         tab:SetShown(visible)
         if visible then shown = shown + 1 end
+        -- „Entzaubern“ zeigt beim Verarbeiten das Symbol des Berufs (Process.lua)
+        if key == "salvage" and visible then
+            local mode, prof
+            if ns.Process then mode, prof = ns.Process.Mode() end
+            local icon = mode == "process" and ns.Process.Icon(prof) or VIEW_ICONS.salvage
+            if tab.iconFile ~= icon then
+                Core.SetIcon(tab.Icon, nil, icon)
+                tab.iconFile = icon
+            end
+        end
     end
     -- eingedrückt: der Reiter des offenen Seitenteils – eine Regel für alle Module (Core.CheckSideTabs)
     Core.CheckSideTabs(ui.tabs, (on and open and TabAvailable(current)) and current or nil)
@@ -1174,12 +1392,13 @@ local function CreateTabs(pf)
     for index, key in ipairs(TAB_KEYS) do
         local tab = Core.CreateSideTab(pf, { key = "ezCraft." .. key, order = index * 10, from = "top", owner = ADDON })
         Core.SetIcon(tab.Icon, nil, VIEW_ICONS[key])
+        tab.iconFile = VIEW_ICONS[key]
         tab.key = key
         tab:SetScript("OnClick", function(self) Panel.ClickTab(self.key) end)
         tab:SetScript("OnEnter", function(self)
             local open = ui.side and ui.side:IsOpen() and Tab() == key
-            Core.ShowTip(self, L["TAB_" .. key], L["TAB_" .. key .. "_TIP"] .. "\n\n" .. (open and L.TAB_CLICK_CLOSE or L.TAB_CLICK_OPEN),
-                "ANCHOR_RIGHT")
+            local title, tip = TabText(key)
+            Core.ShowTip(self, title, tip .. "\n\n" .. (open and L.TAB_CLICK_CLOSE or L.TAB_CLICK_OPEN), "ANCHOR_RIGHT")
         end)
         tab:SetScript("OnLeave", GameTooltip_Hide)
         tab:Hide()
@@ -1629,7 +1848,7 @@ function Panel.Refresh()
     end
     local tab = Tab()
     SyncViewArt()
-    Core.PanelTitle(side, L["TAB_" .. tab])
+    Core.PanelTitle(side, (TabText(tab)))
     Panel.FitWidth()
     LayoutList(UpdateListHead(tab), UpdateWithdraw(tab))
     ui.ticking = false
@@ -1640,6 +1859,8 @@ function Panel.Refresh()
         ShowShopping()
     elseif tab == "cooldowns" then
         ShowCooldowns()
+    elseif tab == "salvage" and SalvageMode() == "process" then
+        ShowProcess()   -- Rohstoffe des offenen Berufs verarbeiten (Process.lua)
     elseif tab == "salvage" then
         ShowSalvage()
         if not Core.InCombat() then RearmUnderMouse(armedBefore) end
@@ -1780,6 +2001,9 @@ Core.Listen("GATHERING_CHANGED", RefreshIfOpen, ADDON)   -- Fundorte vergessen o
 ns.Listen("SHOPPING_CHANGED", function() RefreshSoon() end)
 ns.Listen("SHIPMENTS_CHANGED", RefreshIfOpen)
 ns.Listen("SALVAGE_CHANGED", RefreshIfOpen)
+-- Verarbeitungsrezepte nachgelesen (Process.lua: Blizzard nannte ein Rezept beim Öffnen noch nicht ganz): Reiter, Titel und
+-- Liste ohne weiteres Ereignis richtigstellen
+ns.Listen("PROCESS_CHANGED", RefreshIfOpen)
 -- Kampfbeginn und -ende: das Symbol „Entzaubern“ je Zeile aus- bzw. wieder einschalten (gebündelt – beim Ereignis
 -- PLAYER_REGEN_DISABLED selbst gilt die Kampfsperre noch nicht)
 ns.On("PLAYER_REGEN_DISABLED", RefreshIfOpen)

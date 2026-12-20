@@ -27,7 +27,7 @@ local de = {
 
     -- Rundgang (Erklärblasen beim ersten Erscheinen der Leiste)
     TOUR_BLOCK = "Das ist ezPanel. Jeder Baustein zeigt im Tooltip mehr. Rechtsklick öffnet seine Optionen, Ziehen verschiebt ihn nach links, in die Mitte oder nach rechts.",
-    TOUR_BAR = "Rechtsklick auf eine freie Stelle der Leiste: Bausteine ein- und ausblenden, Profil wechseln, Einstellungen öffnen (auch über ezPanel im Addon-Fach an der Minikarte).",
+    TOUR_BAR = "Rechtsklick auf eine freie Stelle der Leiste: Bausteine ein- und ausblenden, Profil wechseln, Einstellungen öffnen (auch über ezPanel im Addon-Fach an der Minikarte). Überdeckt die Leiste etwas? Rechtsklick » Platz oben für die Leiste.",
     TOUR_GOLD = "Gold aller Charaktere. Linksklick wechselt zwischen diesem Charakter, dem Realm und allen; der Tooltip zeigt, woher das Gold kam.",
     -- %d: ns.INSTANCE_LIMIT (Core.lua, eine Quelle für Vorgabe, Menü und diese Blase; Instanzgrenze seit 20.11.2026)
     TOUR_ALTS = "Deine Charaktere mit Stufe, Gold und Sperren; der Tooltip zählt deine Instanzen der letzten Stunde gegen Blizzards Grenze (%d je Stunde). Linksklick öffnet die Schlachtzugsinformationen mit den Sperren aller Charaktere.",
@@ -132,11 +132,22 @@ local de = {
     PROF_NONE = "Keine Berufe", PROF_TRAINER = "Orange: Obergrenze erreicht – die nächste Stufe beim Lehrer lernen.",
     PROF_SHOW_PRIMARY = "Hauptberufe", PROF_SHOW_ALL = "Alle Berufe", PROF_SHOW_NAMES = "Namen statt Symbole",
 
+    -- PvP-Rang (Blizzards Texte haben Vorrang, wo der Client sie hat: PVP_RANK_NUMBER_AND_TITLE, PVP_RANK_NUMBER …)
+    PVPRANK_NAME = "PvP-Rang", PVPRANK_LABEL = "PvP", PVPRANK_HINT_LEFT = "Linksklick: Charakterfenster, Reiter PvP",
+    PVPRANK_OPEN = "Reiter PvP öffnen", PVPRANK_NUMBER = "Rang %d", PVPRANK_NUMBER_TITLE = "Rang %d – %s",
+    PVPRANK_NONE = "Zivilist", PVPRANK_UNAVAILABLE = "PvP-Ränge sind derzeit nicht verfügbar.",
+    PVPRANK_POINTS = "Rangpunkte bis zum nächsten Rang", PVPRANK_POINTS_SHORT = "%s Punkte",
+    PVPRANK_SEASON = "Rangpunkte der Saison", PVPRANK_WEEK_CAP = "Grenze dieser Woche (bis Rang %d)",
+    PVPRANK_WEEK_INCREASE = "Zuwachs der Grenze diese Woche", PVPRANK_SEASON_MAX = "Höchster Rang der Saison",
+    PVPRANK_SEASON_ENDS = "Saison endet in", PVPRANK_HONOR = "Ehre",
+    PVPRANK_SHOW_TITLE = "Ranktitel",
+
     -- Währungen
     CUR_NAME = "Währungen", CUR_LABEL = "Währungen", CUR_HINT_LEFT = "Linksklick: Währungsfenster",
     CUR_NONE = "keine", CUR_NONE_TIP = "Noch keine Währungen. Im Währungsfenster „Im Rucksack anzeigen“ wählen oder per Rechtsklick festlegen.",
     CUR_WEEKLY = "Diese Woche", CUR_CAN_EARN = "Noch erhältlich",
     CUR_BACKPACK = "„Im Rucksack anzeigen“ (Blizzard)", CUR_SHOW_MAX = "Maximum zeigen",
+    CUR_ALL_TIP = "Angehakt, solange alle Währungen hier angeheftet sind. Ein Klick löst alle – angeheftet wird jede einzeln darunter.",
 
     -- Reparatur
     REPAIR_NAME = "Reparatur", REPAIR_LABEL = "Haltbarkeit",
@@ -200,12 +211,16 @@ local de = {
     AMMO_LOW = "Munition wird knapp: noch %d!", AMMO_NO_WEAPON = "Keine Fernkampfwaffe mit Munition angelegt.",
     AMMO_WEAPON = "Waffe", AMMO_AMMO = "Munition", AMMO_COUNT = "Anzahl", AMMO_WARN_AT = "Warnung unter",
     AMMO_SHOW_NAME = "Name der Munition zeigen", AMMO_ALERT = "Bei wenig Munition warnen",
-    AMMO_WARN_AMMO = "Grenze für Pfeile und Kugeln", AMMO_WARN_THROWN = "Grenze für Wurfwaffen",
+    AMMO_WARN_AMMO = "Grenze für Pfeile und Kugeln",
 
     -- Taschen
     BAGS_NAME = "Taschen", BAGS_LABEL = "Taschen", BAGS_HINT_LEFT = "Linksklick: Taschen öffnen",
+    BAGS_HINT_SELF = "Linksklick: Hinweis im Chat – die Taschen öffnest du selbst (%s), ezCollection öffnet sie nicht (schützt den Rechtsklick auf Gegenstände)",
+    BAGS_HINT_SECURE = "Linksklick: Rucksack öffnen und schließen wie mit Blizzards Rucksack-Knopf (schützt den Rechtsklick auf Gegenstände)",
+    BAGS_HINT_ALL = "alle Taschen", BAGS_WHAT = "Taschen öffnen und schließen", BAGS_HINT_KEY = "Taschen selbst öffnen: %s",
     BAGS_BACKPACK = "Rucksack", BAGS_SPECIAL = "(Spezialtasche)", BAGS_FREE = "Frei (normale Taschen)", BAGS_USED = "Belegt (normale Taschen)", BAGS_ALT_UNKNOWN = "unbekannt – einmal einloggen",
-    BAGS_SPECIAL_FREE = "Frei (Spezialtaschen)", BAGS_FULL = "Taschen voll!", BAGS_BANK_SEEN = "Bank zuletzt gesehen (ezBag)",
+    BAGS_SPECIAL_FREE = "Frei (Spezialtaschen)", BAGS_REAGENT = "(Reagenzientasche)", BAGS_REAGENT_FREE = "Frei (Reagenzientasche)",
+    BAGS_FULL = "Taschen voll!", BAGS_BANK_SEEN = "Bank zuletzt gesehen (ezBag)",
     BAGS_MODE_FREE = "Freie Plätze", BAGS_MODE_USED = "Belegte Plätze", BAGS_COUNT_SPECIAL = "Spezialtaschen mitzählen",
     BAGS_ALERT = "Bei vollen Taschen warnen", BAGS_EZBAG_SETTINGS = "ezBag-Einstellungen …",
 
@@ -230,6 +245,7 @@ local de = {
     LOOT_WINNER = "%s gewinnt mit %d.", LOOT_ANNOUNCE = "Gewinner im Gruppenchat nennen",
     LOOT_CLEAR = "Würfelergebnisse leeren", LOOT_RESET_INSTANCES = "Instanzen zurücksetzen …", LOOT_HIDE_SOLO = "Allein ausblenden",
     LOOT_RESET_CONFIRM = "Alle Instanzen zurücksetzen? Der Fortschritt in offenen Instanzen geht verloren.",
+    LOOT_METHOD_FAILED = "Das Spiel hat die Plündermethode nicht auf „%s“ umgestellt.",
     LOOT_freeforall = "Jeder gegen jeden", LOOT_roundrobin = "Reihum", LOOT_master = "Plündermeister",
     LOOT_group = "Als Gruppe plündern", LOOT_needbeforegreed = "Bedarf vor Gier", LOOT_personalloot = "Persönliche Beute",
 
@@ -269,7 +285,7 @@ local de = {
     TOOLS_BAD = "„%s“ ist kein Slash-Befehl.",
     TOOLS_UNKNOWN = "%s ist unbekannt oder geschützt und lässt sich nicht aus einem Menü starten.",
     TOOLS_ERRORS = "Fehler der ez-Module", TOOLS_ERRORS_COUNT = "%d (neu: %d)", TOOLS_ERRORS_NONE = "Keine Fehler gemerkt.",
-    TOOLS_ERROR_LIST = "Fehlerliste (%d) …", TOOLS_ERRORS_CLEAR = "Fehlerliste leeren", TOOLS_ERRORS_CLEARED = "Fehlerliste geleert.",
+    TOOLS_ERROR_LIST = "Fehlerliste (%d) …", TOOLS_ERRORS_CLEAR = "Fehlerliste leeren",
     TOOLS_ERRORS_PRINT = "Fehlerliste im Chat ausgeben",
     TOOLS_SHOW_ERRORS = "Fehlerzähler auf der Leiste", TOOLS_HINT_ERRORS = "Fehlerliste (zum Kopieren)",
 
@@ -280,12 +296,13 @@ local de = {
     BLOCK_TIP_reputation = "Beobachtete oder zuletzt geänderte Fraktion und Rufgewinne der Sitzung.",
     BLOCK_TIP_professions = "Fertigkeit aller Berufe, Hinweis auf Lehrer, Berufe der anderen Charaktere.",
     BLOCK_TIP_currencies = "Währungen mit Wochengrenzen und Beständen der anderen Charaktere.",
+    BLOCK_TIP_pvprank = "PvP-Rang mit Titel, Rangpunkten, Wochengrenze und Saisonende wie im Charakterfenster (Reiter PvP), dazu Ehre und der Rang der anderen Charaktere.",
     BLOCK_TIP_repair = "Haltbarkeit, Reparaturkosten, Wert grauer Gegenstände, automatisches Reparieren.",
     BLOCK_TIP_performance = "FPS, Latenz und Speicherverbrauch der Addons.",
     BLOCK_TIP_clock = "Server- und Ortszeit, Resets, Stoppuhr und Kalender.",
     BLOCK_TIP_location = "Zone, Unterzone und Koordinaten, dazu Koordinaten auf der Weltkarte.",
-    BLOCK_TIP_ammo = "Pfeile, Kugeln oder Wurfwaffen mit Warnung bei wenig Vorrat.",
-    BLOCK_TIP_bags = "Freie Taschenplätze, Spezialtaschen getrennt, Plätze der anderen Charaktere.",
+    BLOCK_TIP_ammo = "Pfeile und Kugeln mit Warnung bei wenig Vorrat. Wurfwaffen verbrauchen sich in WoW Forever nicht; ihre Haltbarkeit zeigt der Baustein „Reparatur“.",
+    BLOCK_TIP_bags = "Freie Plätze der normalen Taschen wie in Blizzards Rucksack; Reagenzien- und Spezialtaschen getrennt, Plätze der anderen Charaktere.",
     BLOCK_TIP_volume = "Lautstärke mit Mausrad und Schiebereglern.",
     BLOCK_TIP_loot = "Plündermethode, Würfeln und Würfelergebnisse der Gruppe.",
     BLOCK_TIP_mail = "Neue Post und ablaufende Post auf allen Charakteren.",
@@ -330,7 +347,7 @@ local de = {
     OPT_ALERT_SOURCES_TIP = "Was der Baustein „Meldungen“ mitzählt und im Tooltip nennt. Eine abgewählte Quelle bleibt still: keine Zeile, keine Zahl. Dieselbe Auswahl steht im Menü des Bausteins unter „Quellen“; sie gehört zum Profil. Den Baustein selbst schaltet die Seite „Bausteine“ ein.",
     OPT_alert_bags_TIP = "Meldet volle Taschen und wenn nur noch höchstens zwei Plätze frei sind.",
     OPT_alert_mail_TIP = "Meldet Post, die bald abläuft – bei allen Charakteren. Ab wann, stellt „Warnen ab“ im Menü des Post-Bausteins ein.",
-    OPT_alert_ammo_TIP = "Meldet fehlende, falsche oder knappe Munition und knappe Wurfwaffen. Die Grenze stellt das Menü des Munitions-Bausteins ein.",
+    OPT_alert_ammo_TIP = "Meldet fehlende, falsche oder knappe Munition. Die Grenze stellt das Menü des Munitions-Bausteins ein.",
     OPT_alert_repair_TIP = "Meldet, wenn ein Ausrüstungsteil weniger als 20 % Haltbarkeit hat.",
     OPT_alert_alts_TIP = "Meldet, wenn die Grenze der Instanzen pro Stunde fast erreicht ist. Die Grenze stellt das Menü des Charaktere-Bausteins unter „Sperren“ ein; ohne Grenze meldet die Quelle nichts.",
     OPT_alert_tools_TIP = "Meldet neue Fehler der ez-Module aus dieser Sitzung.",
@@ -355,7 +372,7 @@ local de = {
     OPT_locked = "Bausteine sperren", OPT_locked_TIP = "Verhindert versehentliches Verschieben per Ziehen.",
     OPT_tooltipsInCombat = "Tooltips im Kampf zeigen", OPT_tooltipsInCombat_TIP = "Aus: Während eines Kampfes zeigen die Bausteine keine Tooltips.",
     OPT_tipAlts = "Andere Charaktere im Tooltip",
-    OPT_tipAlts_TIP = "Die Tooltips von Taschen, Währungen, Gegenstandsstufe, Berufe und Reparatur nennen auch deine anderen Charaktere. Ein Schalter für alle fünf; derselbe steht im Rechtsklick-Menü dieser Bausteine.",
+    OPT_tipAlts_TIP = "Die Tooltips von Taschen, Währungen, Gegenstandsstufe, Berufe, Reparatur und PvP-Rang nennen auch deine anderen Charaktere. Ein Schalter für alle sechs; derselbe steht im Rechtsklick-Menü dieser Bausteine.",
     OPT_skin = "Hintergrund", OPT_skin_TIP = "Aussehen der Leiste im Originalstil von WoW Forever: wie die Titelleiste der Fenster (Optionen, Kombinierter Rucksack) oder wie die Tooltips.",
     OPT_alpha = "Deckkraft", OPT_alpha_TIP = "Wie stark der Hintergrund der Leiste deckt.",
     OPT_fontSize = "Schriftgröße", OPT_fontSize_TIP = "Größe der Schrift. Höhe der Leiste, Symbole und Abstände wachsen mit.",
@@ -383,7 +400,10 @@ local de = {
     IMPORT_DONE = "Titan-Einstellungen übernommen: %d Bausteine, %d neue Charaktere.",
     IMPORT_NO_TITAN = "Titan Panel ist nicht geladen – nichts zu übernehmen. Dafür muss Titan einmal zusammen mit ezPanel aktiv sein.",
     IMPORT_DISABLE_TITAN = "Empfehlung: Titan Panel und seine Plugins jetzt im AddOn-Menü deaktivieren, sonst liegen zwei Leisten übereinander.",
-    INFOBAR_STILL_ACTIVE = "%s ist noch aktiv. Empfehlung: %s und seine Plugins im AddOn-Menü deaktivieren – ezPanel übernimmt alles.",
+    -- was nicht übernommen wurde (P4-ezPanel-05)
+    IMPORT_SKIPPED = "Nicht übernommen – kein passender Baustein in ezPanel: %s. Ihre Anzeige fehlt, sobald Titan aus ist.",
+    IMPORT_PENDING = "Vorgemerkt, noch ohne Anzeige: %s – der Baustein erscheint, sobald das Addon seine Anzeige (LibDataBroker) meldet.",
+    INFOBAR_STILL_ACTIVE = "%s ist noch aktiv – zwei Leisten liegen übereinander. Empfehlung: %s und seine Plugins im AddOn-Menü deaktivieren, sobald ezPanel zeigt, was du davon brauchst.",
 
     -- Slash-Befehle
     -- Hilfe: Kopf, Einstellungen, status und hilfe sagt ezCore (Core.HelpLines, T18-20); hier nur die eigenen Wörter,
@@ -500,10 +520,11 @@ local de = {
     GATHER_SHOW_VALUE = "Wert der Sitzung", GATHER_SHOW_RATE = "Ernten je Stunde",
 
     -- Freunde und Gilde: ungelesene Nachrichten aus ezChat (PANEL-13; Totals zählt Nachrichten, nicht Gespräche)
-    SOCIAL_CHAT = "Ungelesene Nachrichten", SOCIAL_CHAT_SHORT = "Nachrichten %d",
+    SOCIAL_CHAT = "Ungelesene Gespräche", SOCIAL_CHAT_SHORT = "Gespräche %d",
+    SOCIAL_CHAT_CONVOS = "Gespräche mit Ungelesenem, ohne stumme (laut ezChat)",
     SOCIAL_CHAT_UNREAD = "Ungelesene Nachrichten (laut ezChat)", SOCIAL_CHAT_QUEUED = "Warten auf Zustellung (laut ezChat)",
     SOCIAL_OPEN_CHAT = "Gesprächsfenster öffnen",
-    SOCIAL_HINT_PART_CHAT = "Linksklick auf „Nachrichten“: Gesprächsfenster von ezChat",
+    SOCIAL_HINT_PART_CHAT = "Linksklick auf „Gespräche“: Gesprächsfenster von ezChat",
     SOCIAL_NOBODY = "gerade niemand online",
 
     -- Ort: Koordinaten auf der Weltkarte zeigt ezMap (PANEL-16)
@@ -522,6 +543,10 @@ local de = {
     PROF_NONE_TIP = "Noch kein Beruf gelernt. Berufe lernst du bei einem Berufslehrer, etwa in den Hauptstädten.",
     LOOT_HISTORY_NONE = "Noch nichts geplündert. ezCore merkt sich, was dieser Charakter plündert.",
     LOOT_ROLLS_NONE = "Noch keine Würfe in der Gruppe – Linksklick würfelt 1 bis 100.",
+    -- Würfe während der Chat-Sperre (P4-ezPanel-02)
+    LOOT_ROLLS_LOCKED = "Würfe sind während der Chat-Sperre für Addons (Bosskampf, Mythisch+, PvP-Match, Dungeon oder Schlachtzug) nicht lesbar – Blizzards Chatfenster zeigt sie. Linksklick würfelt trotzdem 1 bis 100.",
+    LOOT_ROLLS_LOCKED_MORE = "Neuere Würfe sind während der Chat-Sperre für Addons nicht lesbar – Blizzards Chatfenster zeigt sie.",
+    SECRET_rolls = "Würfelergebnisse (Chat-Sperre)",
     STATS_NONE = "Das Spiel meldet gerade keine Werte (etwa beim Laden). Gleich noch einmal ansehen.",
 }
 
@@ -544,7 +569,7 @@ local en = {
     HINT_COMMAND = "%s: hide or show this block",
 
     TOUR_BLOCK = "This is ezPanel. Every block shows more in its tooltip. Right-click opens its options, dragging moves it to the left, centre or right.",
-    TOUR_BAR = "Right-click a free spot on the bar: show or hide blocks, switch profiles, open the settings (also via ezPanel in the addon compartment at the minimap).",
+    TOUR_BAR = "Right-click a free spot on the bar: show or hide blocks, switch profiles, open the settings (also via ezPanel in the addon compartment at the minimap). Does the bar cover something? Right-click » Reserve space at the top.",
     TOUR_GOLD = "Gold of all characters. Left-click switches between this character, the realm and all; the tooltip shows where the gold came from.",
     TOUR_ALTS = "Your characters with level, gold and lockouts; the tooltip counts your instances of the last hour against Blizzard's limit (%d per hour). Left-click opens the raid information with the lockouts of all characters.",
     TOUR_ALERTS = "Alerts collect what needs attention: full bags, expiring mail, low durability, new errors. Left-click writes them to chat.",
@@ -640,10 +665,20 @@ local en = {
     PROF_NONE = "No professions", PROF_TRAINER = "Orange: cap reached – learn the next rank from a trainer.",
     PROF_SHOW_PRIMARY = "Primary professions", PROF_SHOW_ALL = "All professions", PROF_SHOW_NAMES = "Names instead of icons",
 
+    PVPRANK_NAME = "PvP rank", PVPRANK_LABEL = "PvP", PVPRANK_HINT_LEFT = "Left-click: character window, PvP tab",
+    PVPRANK_OPEN = "Open PvP tab", PVPRANK_NUMBER = "Rank %d", PVPRANK_NUMBER_TITLE = "Rank %d - %s",
+    PVPRANK_NONE = "Civilian", PVPRANK_UNAVAILABLE = "PvP Ranks are currently unavailable.",
+    PVPRANK_POINTS = "Rank points to the next rank", PVPRANK_POINTS_SHORT = "%s points",
+    PVPRANK_SEASON = "Rank points this season", PVPRANK_WEEK_CAP = "Cap this week (up to rank %d)",
+    PVPRANK_WEEK_INCREASE = "Cap increase this week", PVPRANK_SEASON_MAX = "Highest rank this season",
+    PVPRANK_SEASON_ENDS = "Season ends in", PVPRANK_HONOR = "Honor",
+    PVPRANK_SHOW_TITLE = "Rank title",
+
     CUR_NAME = "Currencies", CUR_LABEL = "Currencies", CUR_HINT_LEFT = "Left-click: currency window",
     CUR_NONE = "none", CUR_NONE_TIP = "No currencies yet. Mark them \"Show on backpack\" in the currency window or pick them via right-click.",
     CUR_WEEKLY = "This week", CUR_CAN_EARN = "Can still earn",
     CUR_BACKPACK = "\"Show on backpack\" (Blizzard)", CUR_SHOW_MAX = "Show maximum",
+    CUR_ALL_TIP = "Ticked while every currency here is pinned. A click unpins them all – you pin each one below.",
 
     REPAIR_NAME = "Repair", REPAIR_LABEL = "Durability",
     REPAIR_HINT_LEFT = "Left-click: repair (at a vendor), otherwise character window",
@@ -700,11 +735,15 @@ local en = {
     AMMO_LOW = "Running low on ammo: %d left!", AMMO_NO_WEAPON = "No ranged weapon that uses ammo equipped.",
     AMMO_WEAPON = "Weapon", AMMO_AMMO = "Ammo", AMMO_COUNT = "Count", AMMO_WARN_AT = "Warning below",
     AMMO_SHOW_NAME = "Show ammo name", AMMO_ALERT = "Warn when ammo runs low",
-    AMMO_WARN_AMMO = "Limit for arrows and bullets", AMMO_WARN_THROWN = "Limit for thrown weapons",
+    AMMO_WARN_AMMO = "Limit for arrows and bullets",
 
     BAGS_NAME = "Bags", BAGS_LABEL = "Bags", BAGS_HINT_LEFT = "Left-click: open bags",
+    BAGS_HINT_SELF = "Left-click: tip in chat – you open the bags yourself (%s), ezCollection does not open them (protects right-clicking items)",
+    BAGS_HINT_SECURE = "Left-click: open and close the backpack as with Blizzard's backpack button (protects right-clicking items)",
+    BAGS_HINT_ALL = "all bags", BAGS_WHAT = "Opening and closing the bags", BAGS_HINT_KEY = "Open the bags yourself: %s",
     BAGS_BACKPACK = "Backpack", BAGS_SPECIAL = "(special bag)", BAGS_FREE = "Free (normal bags)", BAGS_USED = "Used (normal bags)", BAGS_ALT_UNKNOWN = "unknown – log in once",
-    BAGS_SPECIAL_FREE = "Free (special bags)", BAGS_FULL = "Bags full!", BAGS_BANK_SEEN = "Bank last seen (ezBag)",
+    BAGS_SPECIAL_FREE = "Free (special bags)", BAGS_REAGENT = "(reagent bag)", BAGS_REAGENT_FREE = "Free (reagent bag)",
+    BAGS_FULL = "Bags full!", BAGS_BANK_SEEN = "Bank last seen (ezBag)",
     BAGS_MODE_FREE = "Free slots", BAGS_MODE_USED = "Used slots", BAGS_COUNT_SPECIAL = "Count special bags",
     BAGS_ALERT = "Warn when bags are full", BAGS_EZBAG_SETTINGS = "ezBag settings …",
 
@@ -727,6 +766,7 @@ local en = {
     LOOT_WINNER = "%s wins with %d.", LOOT_ANNOUNCE = "Announce winner in group chat",
     LOOT_CLEAR = "Clear rolls", LOOT_RESET_INSTANCES = "Reset instances …", LOOT_HIDE_SOLO = "Hide when solo",
     LOOT_RESET_CONFIRM = "Reset all instances? Progress in open instances will be lost.",
+    LOOT_METHOD_FAILED = "The game did not switch the loot method to \"%s\".",
     LOOT_freeforall = "Free for all", LOOT_roundrobin = "Round robin", LOOT_master = "Master looter",
     LOOT_group = "Group loot", LOOT_needbeforegreed = "Need before greed", LOOT_personalloot = "Personal loot",
 
@@ -762,7 +802,7 @@ local en = {
     TOOLS_BAD = "\"%s\" is not a slash command.",
     TOOLS_UNKNOWN = "%s is unknown or protected and cannot be run from a menu.",
     TOOLS_ERRORS = "Errors of the ez modules", TOOLS_ERRORS_COUNT = "%d (new: %d)", TOOLS_ERRORS_NONE = "No errors remembered.",
-    TOOLS_ERROR_LIST = "Error list (%d) …", TOOLS_ERRORS_CLEAR = "Clear error list", TOOLS_ERRORS_CLEARED = "Error list cleared.",
+    TOOLS_ERROR_LIST = "Error list (%d) …", TOOLS_ERRORS_CLEAR = "Clear error list",
     TOOLS_ERRORS_PRINT = "Print error list to chat",
     TOOLS_SHOW_ERRORS = "Error counter on the bar", TOOLS_HINT_ERRORS = "error list (to copy)",
 
@@ -772,12 +812,13 @@ local en = {
     BLOCK_TIP_reputation = "Watched or last changed faction and reputation gained this session.",
     BLOCK_TIP_professions = "Skill of all professions, trainer hint, professions of other characters.",
     BLOCK_TIP_currencies = "Currencies with weekly caps and amounts on other characters.",
+    BLOCK_TIP_pvprank = "PvP rank with title, rank points, weekly cap and season end as in the character window (PvP tab), plus honor and the rank of your other characters.",
     BLOCK_TIP_repair = "Durability, repair cost, value of grey items, auto repair.",
     BLOCK_TIP_performance = "FPS, latency and addon memory.",
     BLOCK_TIP_clock = "Server and local time, resets, stopwatch and calendar.",
     BLOCK_TIP_location = "Zone, subzone and coordinates, plus coordinates on the world map.",
-    BLOCK_TIP_ammo = "Arrows, bullets or thrown weapons with a low-ammo warning.",
-    BLOCK_TIP_bags = "Free bag slots, special bags counted separately, other characters' slots.",
+    BLOCK_TIP_ammo = "Arrows and bullets with a low-ammo warning. Thrown weapons are not used up in WoW Forever; the Repair block shows their durability.",
+    BLOCK_TIP_bags = "Free slots in your normal bags, as in Blizzard's backpack; reagent and special bags counted separately, other characters' slots.",
     BLOCK_TIP_volume = "Volume with mouse wheel and sliders.",
     BLOCK_TIP_loot = "Loot method, rolling and the group's rolls.",
     BLOCK_TIP_mail = "New mail and expiring mail on all characters.",
@@ -821,7 +862,7 @@ local en = {
     OPT_ALERT_SOURCES_TIP = "What the \"Alerts\" block counts and names in its tooltip. A deselected source stays silent: no line, no number. The same choice is in the block's menu under \"Sources\"; it belongs to the profile. The block itself is turned on on the \"Blocks\" page.",
     OPT_alert_bags_TIP = "Reports full bags and when two slots or fewer are left.",
     OPT_alert_mail_TIP = "Reports mail that is about to expire – on all characters. \"Warn from\" in the mail block's menu sets how early.",
-    OPT_alert_ammo_TIP = "Reports missing, wrong or low ammo and low thrown weapons. The ammo block's menu sets the limit.",
+    OPT_alert_ammo_TIP = "Reports missing, wrong or low ammo. The ammo block's menu sets the limit.",
     OPT_alert_repair_TIP = "Reports when a piece of equipment has less than 20% durability.",
     OPT_alert_alts_TIP = "Reports when the limit of instances per hour is almost reached. The characters block's menu sets the limit under \"Lockouts\"; without a limit the source reports nothing.",
     OPT_alert_tools_TIP = "Reports new errors of the ez modules from this session.",
@@ -846,7 +887,7 @@ local en = {
     OPT_locked = "Lock blocks", OPT_locked_TIP = "Prevents moving blocks by accident.",
     OPT_tooltipsInCombat = "Show tooltips in combat", OPT_tooltipsInCombat_TIP = "Off: no block tooltips in combat.",
     OPT_tipAlts = "Other characters in tooltip",
-    OPT_tipAlts_TIP = "The tooltips of Bags, Currencies, Item level, Professions and Repair also list your other characters. One switch for all five; the same switch is in the right-click menu of these blocks.",
+    OPT_tipAlts_TIP = "The tooltips of Bags, Currencies, Item level, Professions, Repair and PvP rank also list your other characters. One switch for all six; the same switch is in the right-click menu of these blocks.",
     OPT_skin = "Background", OPT_skin_TIP = "Look of the bar in the original WoW Forever style: like the title bar of windows (Options, Combined Backpack) or like tooltips.",
     OPT_alpha = "Opacity", OPT_alpha_TIP = "How opaque the bar background is.",
     OPT_fontSize = "Font size", OPT_fontSize_TIP = "Text size. Bar height, icons and gaps grow with it.",
@@ -870,7 +911,9 @@ local en = {
     IMPORT_DONE = "Titan settings imported: %d blocks, %d new characters.",
     IMPORT_NO_TITAN = "Titan Panel is not loaded – nothing to import. Titan has to be active together with ezPanel once.",
     IMPORT_DISABLE_TITAN = "Recommendation: disable Titan Panel and its plugins in the AddOns menu now, otherwise two bars overlap.",
-    INFOBAR_STILL_ACTIVE = "%s is still active. Recommendation: disable %s and its plugins in the AddOns menu – ezPanel covers everything.",
+    IMPORT_SKIPPED = "Not imported – no matching ezPanel block: %s. Their display is gone once Titan is off.",
+    IMPORT_PENDING = "Prepared, no display yet: %s – the block appears as soon as the addon reports its display (LibDataBroker).",
+    INFOBAR_STILL_ACTIVE = "%s is still active – two bars overlap. Recommendation: disable %s and its plugins in the AddOns menu once ezPanel shows what you need from it.",
 
     CMD_HELP_OWN = {
         "  %s bar – bar on/off",
@@ -974,10 +1017,11 @@ local en = {
     GATHER_MAP_WHAT = "The world map (ezMap)",
     GATHER_SHOW_VALUE = "Value of the session", GATHER_SHOW_RATE = "Harvests per hour",
 
-    SOCIAL_CHAT = "Unread messages", SOCIAL_CHAT_SHORT = "Messages %d",
+    SOCIAL_CHAT = "Unread conversations", SOCIAL_CHAT_SHORT = "Conversations %d",
+    SOCIAL_CHAT_CONVOS = "Conversations with unread messages, muted ones excluded (according to ezChat)",
     SOCIAL_CHAT_UNREAD = "Unread messages (according to ezChat)", SOCIAL_CHAT_QUEUED = "Waiting for delivery (according to ezChat)",
     SOCIAL_OPEN_CHAT = "Open conversation window",
-    SOCIAL_HINT_PART_CHAT = "Left-click on \"Messages\": ezChat's conversation window",
+    SOCIAL_HINT_PART_CHAT = "Left-click on \"Conversations\": ezChat's conversation window",
     SOCIAL_NOBODY = "nobody online right now",
 
     LOC_MAP_COORDS_EZMAP = "Coordinates on the world map (shown by ezMap)",
@@ -993,6 +1037,9 @@ local en = {
     PROF_NONE_TIP = "No profession learned yet. You learn professions from a profession trainer, for example in the capital cities.",
     LOOT_HISTORY_NONE = "Nothing looted yet. ezCore remembers what this character loots.",
     LOOT_ROLLS_NONE = "No rolls in the group yet – left-click rolls 1 to 100.",
+    LOOT_ROLLS_LOCKED = "Rolls cannot be read while chat is locked for addons (boss fight, Mythic+, PvP match, dungeon or raid) – Blizzard's chat window shows them. Left-click still rolls 1 to 100.",
+    LOOT_ROLLS_LOCKED_MORE = "Newer rolls cannot be read while chat is locked for addons – Blizzard's chat window shows them.",
+    SECRET_rolls = "Rolls (chat lock)",
     STATS_NONE = "The game reports no stats right now (e.g. while loading). Look again in a moment.",
 }
 

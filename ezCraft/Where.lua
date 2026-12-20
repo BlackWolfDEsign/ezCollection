@@ -19,9 +19,14 @@ local Data = ns.Data
 
       Where.List(recipeID, itemID)  → Einträge von Knowledge.RecipeWhere (leer ohne ezCore-Teil)
       Where.Line(e)                 → „Händler: Name (Gebiet) – 1g, begrenzt (2) · bei dir“
-      Where.Best(list)              → Eintrag mit Ort zum Zeigen (dein Gebiet zuerst) oder nil
-      Where.Show(e)                 → Weltkarte am Ort, Wegpunkt auf Wunsch → true | false, Grund
-      Where.ToLearn()               → nicht gelernte Rezepte des offenen Berufs mit where, skill, reach
+      Where.Best(list)              → Eintrag mit Ort zum Zeigen (dein Gebiet zuerst) oder nil (über Core.Where.Best)
+      Where.Show(e)                 → Weltkarte am Ort, Wegpunkt auf Wunsch → true | false, Grund (seit 15.12.2026 über
+                                      ezCores einen Kartenknopf Core.Where.Show mit ezCrafts Wortlaut; Leitlinie 2)
+      Where.ToLearn()               → nicht gelernte Rezepte des offenen Berufs mit where, skill, skillSource, reach, req
+      Where.Requirement(id, where)  → Ruf- bzw. PvP-Rang-Bedingung, die das Lernen sperrt (ezCore Knowledge.Requirement)
+      Where.RequirementText(req)    → „Benötigt Thoriumbruderschaft – Freundlich (du: Neutral), laut Client-Tabellen“
+      Where.Skill(recipeID, list)   → nötige Fertigkeit, ungefähr?, Quelle (Lehrer, Lehrgegenstand laut Client-Tabellen …)
+      Where.SkillLine(e, rank)      → „Lernbar ab 75 (noch 20) – laut Client-Tabellen“ (Tooltip einer Rezeptzeile)
       Where.TooltipLines(itemID)    → Zeilen { left, color } für den Tooltip eines Rezept-Gegenstands
       Where.TipLine(e)              → „Erhältlich bei: Name (Gebiet), laut eigenem Besuch“ bzw. „Lehrer: …, laut …“
     Entdecker-Wissen (seltene Beute) fragt ezCraft nicht eigens an: ezCore liefert es nur mit „Entdecker-Wissen“.
@@ -71,69 +76,25 @@ function Where.Line(e)
     return text
 end
 
--- Ein Ort zum Zeigen: erst dein Gebiet, dann der erste Eintrag mit Karte und Lage
+-- Ein Ort zum Zeigen: erst dein Gebiet, dann der erste Eintrag mit Karte und Lage. Seit 15.12.2026 ezCores eine Regel
+-- (Core.Where.Best, gebaut nach dieser Funktion; Leitlinie 2) mit ezCrafts Zone (Data.PlayerZone), hier nur weitergeleitet.
 function Where.Best(list)
-    local zone = Data.PlayerZone()
-    local first
-    for _, e in ipairs(list or {}) do
-        if Num(e.map) and Num(e.x) and Num(e.y) then
-            if zone and e.map == zone then return e end
-            first = first or e
-        end
-    end
-    return first
+    return Core.Where.Best(list, Data.PlayerZone())
 end
 
--- Blizzards Wegpunkt: über ezMap (merkt Titel und Verlauf), sonst Blizzards C_Map direkt → true | false
+-- Blizzards Wegpunkt: über ezMap (merkt Titel und Verlauf), sonst Blizzards C_Map direkt → true | false. Seit 15.12.2026
+-- ezCores einer Weg (Core.Where.SetWaypoint, gebaut nach dieser Funktion; Leitlinie 2), hier nur weitergeleitet.
 local function SetWaypoint(e)
-    local api = Core.API("ezMap")
-    if type(api) == "table" and type(api.SetWaypoint) == "function" then
-        local ok, done = pcall(api.SetWaypoint, e.map, e.x, e.y, e.name)
-        return ok and done == true
-    end
-    local M = rawget(_G, "C_Map")
-    if type(M) ~= "table" or type(M.SetUserWaypoint) ~= "function" then return false end
-    if type(M.CanSetUserWaypointOnMap) == "function" and not Call(M.CanSetUserWaypointOnMap, e.map) then return false end
-    local point
-    local P = rawget(_G, "UiMapPoint")
-    if type(P) == "table" and type(P.CreateFromCoordinates) == "function" then
-        point = Call(P.CreateFromCoordinates, e.map, e.x, e.y)
-    end
-    point = point or { uiMapID = e.map, position = { x = e.x, y = e.y } }
-    local ok, wasSet = pcall(M.SetUserWaypoint, point)
-    return ok and wasSet ~= false
+    return Core.Where.SetWaypoint(e)
 end
+Where.SetWaypoint = SetWaypoint
 
+-- Weltkarte am Ort, Wegpunkt mit dem Schalter recipeWaypoint: ezCores Kartenknopf (Core.Where.Show; im Kampf öffnet er die
+-- Karte gleich danach) mit ezCrafts Sätzen. → true, { marked, later } | false, Grund ("noplace", "nomap" …)
 function Where.Show(e)
-    if type(e) ~= "table" or not (Num(e.map) and Num(e.x) and Num(e.y)) then
-        ns.Print(L.WHERE_SHOW_NONE)
-        return false, "noplace"
-    end
-    local zone = Core.MapName(e.map) or "?"
-    local name = e.name or "?"
-    local opened, why
-    if ns.InCombat() then
-        -- im Kampf öffnet Blizzard die Karte nicht: danach nachholen (der Wegpunkt geht sofort)
-        why = "combat"
-        ns.AfterCombat(function() Core.OpenPanel("map", e.map, true) end, "WhereShow")
-    else
-        opened, why = Core.OpenPanel("map", e.map, true)
-    end
-    if not opened and why ~= "combat" then
-        ns.Print(L.WHERE_SHOW_FAIL:format(name, zone))
-        return false, why or "nomap"
-    end
-    local marked = ns.Enabled("recipeWaypoint") and SetWaypoint(e) or false
-    if why == "combat" then
-        -- ezCores Satz „… kommt gleich nach dem Kampf.“ (T18-1), der Wegpunkt als eigene Zeile
-        Core.CombatNotice(ns, L.WHERE_SHOW_MAP:format(name, zone), "later")
-        if marked then ns.Print(L.WHERE_SHOW_MARKED) end
-    else
-        local text = L.WHERE_SHOW_OK:format(name, zone)
-        if marked then text = text .. " " .. L.WHERE_SHOW_MARKED end
-        ns.Print(text)
-    end
-    return true, { marked = marked, later = why == "combat" or nil }
+    return Core.Where.Show(e, { mns = ns, waypoint = ns.Enabled("recipeWaypoint"), owner = ADDON, key = "ezCraft.WhereShow",
+        texts = { none = L.WHERE_SHOW_NONE, ok = L.WHERE_SHOW_OK, map = L.WHERE_SHOW_MAP, marked = L.WHERE_SHOW_MARKED,
+            fail = L.WHERE_SHOW_FAIL } })
 end
 
 ---------------------------------------------------------------------------
@@ -159,32 +120,41 @@ end
 -- Welle 26 (F2): Nennen ezCores Client-Tabellen „lernbar ab“ (Knowledge.RecipeStages, Quelle "client" – nur bei einem
 -- Wert über 1, 1 ist auf Forever ein Platzhalter), ist das die Lernstufe laut Client und genau; sie geht der
 -- Beobachtung vor.
--- → Zahl, ungefähr?
+-- 15.12.2026 (Prüfung aller Module vom 05.12.2026, P3-ezCraft-04): Die Lernstufe des Lehrgegenstands laut Client-Tabellen
+-- (ezCore.ClientData.RecipeSkill: ItemSparse.RequiredSkillRank des Gegenstands, den Knowledge.RecipeItem nennt, sonst die
+-- kleinste) kommt gleich nach dem Lehrer – genau, auch für Pläne und Muster, die der Client noch nie geladen hat (vorher
+-- standen sie unter „Fertigkeit unbekannt“). Der Tooltip des Gegenstands gilt nur noch ohne Tabellenwert.
+-- → Zahl, ungefähr?, Quelle ("trainer" | "tables" | "item" | "client" | "seen")
 -- Lehrer aus Beiträgen anderer Spieler (sourceKey "ship") zählen hier nicht: Fremde Zahlen gehen in keine Rechnung ein.
 function Where.Skill(recipeID, list)
     for _, e in ipairs(list or {}) do
-        if e.sourceKey ~= "ship" and Num(e.skill) and e.skill > 0 then return e.skill, false end
+        if e.sourceKey ~= "ship" and Num(e.skill) and e.skill > 0 then return e.skill, false, "trainer" end
     end
     local item, way
     if Knowledge("RecipeItem") then item, way = Call(Knowledge("RecipeItem"), recipeID) end
+    local CD = Core.ClientData
+    local fromItem = CD and type(CD.RecipeSkill) == "function" and Num(Plain((Call(CD.RecipeSkill, recipeID, item)))) or nil
+    if fromItem and fromItem > 0 then return fromItem, false, "tables" end
     local get = Knowledge("Get")
-    -- Lehrgegenstand laut Client-Tabellen: nur, wenn der Client ihn schon kennt (sonst forderte die Liste hunderte an)
+    -- Lehrgegenstand laut Client-Tabellen ohne Lernstufe: nur, wenn der Client ihn schon kennt (sonst forderte die Liste
+    -- hunderte an)
     if way == "tables" and not Core.ItemNameByID(item, true) then get = nil end
     local f = item and get and Plain(Call(get, item))
     local r = type(f) == "table" and f.recipe
-    if type(r) == "table" and Num(r.skill) then return r.skill, false end
+    if type(r) == "table" and Num(r.skill) then return r.skill, false, "item" end
     local client = Knowledge("RecipeStages") and Plain(Call(Knowledge("RecipeStages"), recipeID))
     if type(client) == "table" and Num(client.orange) and type(client.source) == "table"
         and client.source.orange == "client" then
-        return client.orange, false
+        return client.orange, false, "client"
     end
     local stages = Knowledge("SkillStages") and Plain(Call(Knowledge("SkillStages"), recipeID))
-    if type(stages) == "table" and Num(stages.orange) then return stages.orange, true end
+    if type(stages) == "table" and Num(stages.orange) then return stages.orange, true, "seen" end
     return nil
 end
 
 -- reach: 1 jetzt lernbar, 2 Stufe unbekannt (auch: nur beobachtete Stufe über deiner Fertigkeit – vielleicht schon
--- lernbar), 3 Fertigkeit zu niedrig; inZone: ein Fundort in deinem Gebiet
+-- lernbar), 3 Fertigkeit zu niedrig oder Ruf bzw. PvP-Rang fehlt (req, Where.Requirement); inZone: ein Fundort in deinem
+-- Gebiet
 -- Fundorte und Stufe je Rezept bleiben gemerkt, solange Data.MissingRecipes dieselbe Liste liefert (sie gilt bis zur
 -- nächsten Meldung des Berufefensters bzw. „Neu lesen“) – sonst fragte jedes Auffrischen alle Händler neu.
 local known = { list = nil, by = {} }
@@ -200,11 +170,16 @@ function Where.ToLearn()
         if not hit then
             local w = Where.List(m.recipeID)
             hit = { where = w }
-            hit.skill, hit.approx = Where.Skill(m.recipeID, w)
+            hit.skill, hit.approx, hit.skillSource = Where.Skill(m.recipeID, w)
+            local items = Knowledge("RecipeItems") and Plain(Call(Knowledge("RecipeItems"), m.recipeID))
+            hit.items = type(items) == "table" and items or {}
             known.by[m.recipeID] = hit
         end
         local where, skill, approx = hit.where, hit.skill, hit.approx
         local reach = not skill and 2 or ((rank and skill <= rank) and 1 or (approx and 2 or 3))
+        -- Ruf oder PvP-Rang der Lehrgegenstände (P3-ezCraft-05): jedes Mal neu – der Ruf ändert sich, die Gegenstände nicht
+        local req = Where.Requirement(m.recipeID, where, hit.items)
+        if req then reach = 3 end
         local inZone, located = false, false
         for _, e in ipairs(where) do
             if Num(e.map) then
@@ -213,7 +188,8 @@ function Where.ToLearn()
             end
         end
         out[#out + 1] = { recipeID = m.recipeID, name = m.name, icon = m.icon, source = m.source, where = where,
-            skill = skill, approx = approx, reach = reach, inZone = inZone, located = located }
+            skill = skill, approx = approx, skillSource = hit.skillSource, reach = reach, req = req, inZone = inZone,
+            located = located }
     end
     table.sort(out, function(a, b)
         if a.reach ~= b.reach then return a.reach < b.reach end
@@ -230,6 +206,85 @@ function Where.SkillText(entry, rank)
     if not entry.skill then return nil end
     local text = (entry.approx and L.WHERE_FROM_APPROX or L.WHERE_FROM):format(entry.skill)
     if rank and entry.skill > rank then text = text .. " " .. L.WHERE_MORE:format(entry.skill - rank) end
+    return text
+end
+
+-- Hängt an eine Lernstufe aus den Client-Tabellen (Quelle „tables“, P3-ezCraft-04) ezCores Quelle „– laut
+-- Client-Tabellen“ (Leitlinie 11); andere Quellen bleiben ohne Zusatz
+local function WithTablesSource(text, source)
+    local src = source == "tables" and Knowledge("SourceText") and Plain(Call(Knowledge("SourceText"), "tables"))
+    if type(src) == "string" and src ~= "" then return text .. " – " .. src end
+    return text
+end
+
+-- Zeile im Tooltip einer Rezeptzeile: „Lernbar ab 75 (noch 20)“; kommt die Stufe vom Lehrgegenstand laut Client-Tabellen
+-- (P3-ezCraft-04), mit ezCores Quelle „– laut Client-Tabellen“ (Leitlinie 11)
+function Where.SkillLine(entry, rank)
+    local text = Where.SkillText(entry, rank)
+    if not text then return nil end
+    return WithTablesSource(L.WHERE_SKILL_LINE:format(text), entry.skillSource)
+end
+
+---------------------------------------------------------------------------
+-- Ruf- und PvP-Rang-Bedingung der Lehrgegenstände (15.12.2026, Prüfung aller Module vom 05.12.2026, P3-ezCraft-05)
+---------------------------------------------------------------------------
+
+-- Lehrt ein Lehrer das Rezept (Fundort „trainer“, nicht aus Beiträgen anderer Spieler), gilt keine Bedingung eines
+-- Gegenstands
+local function AtTrainer(where)
+    for _, e in ipairs(where or {}) do
+        if e.kind == "trainer" and e.sourceKey ~= "ship" then return true end
+    end
+    return false
+end
+
+-- Bedingung, die das Lernen über die Lehrgegenstände sperrt (ezCore Knowledge.Requirement aus den Client-Tabellen, ohne
+-- Tooltip – die Liste fragt viele auf einmal): nil, wenn ein Lehrer es lehrt, ein Lehrgegenstand keine Bedingung hat oder
+-- seine erfüllt ist; sonst die des ersten Lehrgegenstands mit met false (fehlt sicher) oder nil (unbekannt, etwa eine
+-- Fraktion, die der Charakter noch nicht kennt – zählt nie als erfüllt). items: Lehrgegenstände (sonst
+-- Knowledge.RecipeItems). → Bedingung | nil
+function Where.Requirement(recipeID, where, items)
+    local reqFn = Knowledge("Requirement")
+    if not reqFn or AtTrainer(where) then return nil end
+    if type(items) ~= "table" then
+        local fn = Knowledge("RecipeItems")
+        items = fn and Plain(Call(fn, recipeID))
+    end
+    local first
+    for _, item in ipairs(type(items) == "table" and items or {}) do
+        local req = Plain(Call(reqFn, item, true))
+        if type(req) ~= "table" or req.met == true then return nil end
+        first = first or req
+    end
+    return first
+end
+
+-- Kurzform für die rechte Spalte: der verlangte Stand („Freundlich“) bzw. Rang
+function Where.RequirementShort(req)
+    if type(req) ~= "table" then return nil end
+    if (req.faction or req.noFaction) and req.repMet ~= true then return req.standingName end
+    if req.pvpRank and req.pvpMet ~= true then return req.pvpRankName or tostring(req.pvpRank) end
+    return req.standingName or req.pvpRankName
+end
+
+-- „Benötigt Thoriumbruderschaft – Freundlich (du: Neutral), laut Client-Tabellen“: Fraktion und Stände mit Blizzards Namen
+-- (ezCore), ohne lesbaren eigenen Stand „(dein Stand unbekannt)“; PvP-Rang mit Blizzards Rangtitel
+function Where.RequirementText(req)
+    if type(req) ~= "table" then return nil end
+    local parts = {}
+    if (req.faction or req.noFaction) and req.repMet ~= true then
+        local text = L.WHERE_REQ_REP:format(req.factionName or L.WHERE_REQ_FACTION, req.standingName or "?")
+        local you = req.reactionName and L.WHERE_REQ_YOU:format(req.reactionName) or L.WHERE_REQ_YOU_UNKNOWN
+        parts[#parts + 1] = text .. " (" .. you .. ")"
+    end
+    if req.pvpRank and req.pvpMet ~= true then
+        parts[#parts + 1] = L.WHERE_REQ_PVP:format(req.pvpRankName or tostring(req.pvpRank))
+    end
+    if #parts == 0 then return nil end
+    local text = table.concat(parts, ", ")
+    -- aus Blizzards Tooltip gelesen (source "tooltip") steht die Zeile schon dort; sonst laut Client-Tabellen
+    local src = req.source ~= "tooltip" and Knowledge("SourceText") and Plain(Call(Knowledge("SourceText"), "tables"))
+    if type(src) == "string" and src ~= "" then text = text .. ", " .. src end
     return text
 end
 
@@ -308,8 +363,16 @@ function Where.TooltipLines(itemID)
     local names = {}
     for _, key in ipairs(type(crafters) == "table" and crafters or {}) do names[#names + 1] = Data.CharLabel(key) end
     if #names > 0 then out[#out + 1] = { left = L.TIP_LEARNED:format(table.concat(names, ", ")), color = "good" } end
-    local skill, approx
-    if recipeID then skill, approx = Where.Skill(recipeID, {}) end
+    -- Lernstufe: die dieses Gegenstands laut Client-Tabellen (lehren mehrere dasselbe Rezept, verlangt jeder seine eigene),
+    -- sonst Where.Skill; stammt sie aus den Tabellen, nennt die Zeile die Quelle wie Where.SkillLine (Leitlinie 11)
+    local skill, approx, skillSource
+    local CD = Core.ClientData
+    local own = recipeID and CD and type(CD.RecipeSkill) == "function" and Num(Plain((Call(CD.RecipeSkill, recipeID, itemID))))
+    if own and own > 0 then
+        skill, approx, skillSource = own, false, "tables"
+    elseif recipeID then
+        skill, approx, skillSource = Where.Skill(recipeID, {})
+    end
     if not skill then
         local get = Knowledge("Get")
         local f = get and Plain(Call(get, itemID))
@@ -328,11 +391,19 @@ function Where.TooltipLines(itemID)
         end
     end
     if skill then
-        local text = (approx and L.TIP_LEARN_FROM_APPROX or L.TIP_LEARN_FROM):format(skill)
+        local text = WithTablesSource((approx and L.TIP_LEARN_FROM_APPROX or L.TIP_LEARN_FROM):format(skill), skillSource)
         if #parts > 0 then text = text .. ": " .. table.concat(parts, ", ") end
         out[#out + 1] = { left = text, color = "highlight" }
     elseif #parts > 0 then
         out[#out + 1] = { left = L.TIP_NOT_LEARNED:format(table.concat(parts, ", ")), color = "highlight" }
+    end
+    -- Ruf bzw. PvP-Rang dieses Gegenstands (P3-ezCraft-05): nur, wenn er dir sicher fehlt – Blizzards Tooltip nennt die
+    -- Bedingung selbst, ezCraft ergänzt deinen Stand („du: Neutral“)
+    local reqFn = Knowledge("Requirement")
+    local req = reqFn and Plain(Call(reqFn, itemID, true))
+    if type(req) == "table" and req.met == false then
+        local text = Where.RequirementText(req)
+        if text then out[#out + 1] = { left = text, color = "bad" } end
     end
     if n == 0 then table.insert(out, 1, { left = L.TIP_WHERE_NONE, color = "hint" }) end
     return out
@@ -356,3 +427,49 @@ end
 Core.Tooltip.AddItemSection("ezCraft.recipeWhere", Where.ORDER, function(tooltip, itemID)
     Where.Section(tooltip, itemID)
 end, ADDON)
+
+---------------------------------------------------------------------------
+-- Prüfschritt „/ez debug pruefe lernstufe“ (15.12.2026, P3-ezCraft-04 und -05; Entwicklerwerkzeug, Ausgabe deutsch):
+-- je nicht gelerntem Rezept des offenen Berufs mit Lernstufe laut Tabelle oder Bedingung die Stufe laut Tabelle neben
+-- der aus Blizzards Tooltip des Lehrgegenstands (nur, wenn der Client ihn geladen hat), die Einordnung und die Bedingung
+---------------------------------------------------------------------------
+
+Where.CHECK_MAX = 40
+
+function Where.CheckRun(out)
+    local list, total, rank = Where.ToLearn()
+    out("Fertigkeit im offenen Beruf", rank)
+    out("Nicht gelernt (Blizzards Liste)", #list .. " von " .. tostring(total))
+    local CD = Core.ClientData
+    out("Lernstufe aus den Client-Tabellen (ClientData.RecipeSkill)", CD ~= nil and type(CD.RecipeSkill) == "function", true)
+    out("Bedingungen aus ezCore (Knowledge.Requirement)", Knowledge("Requirement") ~= nil, true)
+    local shown, blocked, differ = 0, 0, 0
+    for _, e in ipairs(list) do
+        local item = Knowledge("RecipeItem") and Plain((Call(Knowledge("RecipeItem"), e.recipeID))) or nil
+        local fromTable = CD and type(CD.RecipeSkill) == "function" and Plain((Call(CD.RecipeSkill, e.recipeID, item))) or nil
+        local tip
+        if item and Core.ItemNameByID(item, true) and Knowledge("Get") then
+            local f = Plain(Call(Knowledge("Get"), item))
+            tip = type(f) == "table" and type(f.recipe) == "table" and Num(f.recipe.skill) or nil
+        end
+        if e.req then blocked = blocked + 1 end
+        if tip and fromTable and tip ~= fromTable then differ = differ + 1 end
+        if (fromTable or e.req) and shown < Where.CHECK_MAX then
+            shown = shown + 1
+            out(("%d %s"):format(e.recipeID, tostring(e.name)), ("Gegenstand %s: Tabelle %s, Tooltip %s, Quelle %s, Gruppe %d%s")
+                :format(tostring(item), tostring(fromTable), tip and tostring(tip) or "nicht geladen", tostring(e.skillSource),
+                    e.reach, e.req and (" – " .. tostring(Where.RequirementText(e.req))) or ""))
+        end
+    end
+    out("Gezeigt (höchstens " .. Where.CHECK_MAX .. ")", shown)
+    out("Mit fehlendem Ruf bzw. Rang", blocked)
+    out("Tabelle und Tooltip verschieden", differ, 0)
+end
+
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("lernstufe", {
+        owner = ADDON, combat = true,
+        title = "ezCraft: Lernstufe und Ruf der nicht gelernten Rezepte – Tabelle neben Blizzards Tooltip, Gruppe, Bedingung",
+        run = function(out) Where.CheckRun(out) end,
+    })
+end

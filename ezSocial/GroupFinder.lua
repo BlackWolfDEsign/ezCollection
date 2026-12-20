@@ -31,22 +31,25 @@ local BORDER_COLOR = { 0.1, 0.9, 0.1, 0.9 }
 local Call = Core.Call
 
 -- Mitglieder eines Suchergebnisses: { name, class, level, role, leader }, Leiter zuerst, dann Tank, Heiler, Schaden.
+-- Blizzard sperrt Ergebnis und Mitglieder während einer Begegnung, in M+ und im PvP-Match (SecretInChatMessagingLockdown,
+-- LFGListInfoDocumentation.lua): gesperrte Tabellen und Felder zählen nicht (Leitlinie 6, Spielfehler vom 20.12.2026).
 function Finder.Members(resultID)
     local api = C_LFGList
-    local info = api and Call(api.GetSearchResultInfo, resultID)
-    local count = info and Core.Num(info.numMembers) or 0
+    if not api then return {} end
+    local info = Call(api.GetSearchResultInfo, resultID)
+    local count = Core.Num(Core.Peek(info, "numMembers")) or 0
     local list = {}
     for i = 1, count do
         local m = Call(api.GetSearchResultPlayerInfo, resultID, i)
-        if type(m) == "table" then
-            local class = Core.Plain(m.classFilename)
+        if not Core.IsSecret(m) and type(m) == "table" then
+            local class = Core.Plain(Core.Peek(m, "classFilename"))
             list[#list + 1] = {
                 index = i,
-                name = Core.Plain(m.name),
+                name = Core.Plain(Core.Peek(m, "name")),
                 class = type(class) == "string" and class or nil,
-                level = Core.Num(m.level),
-                role = Core.Plain(m.assignedRole),
-                leader = Core.Bool(m.isLeader, false),
+                level = Core.Num(Core.Peek(m, "level")),
+                role = Core.Plain(Core.Peek(m, "assignedRole")),
+                leader = Core.Bool(Core.Peek(m, "isLeader"), false),
             }
         end
     end
@@ -75,8 +78,10 @@ end
 local function MyRoles()
     local getter = (C_LFGListRoles and C_LFGListRoles.GetRoles) or (C_LFGList and C_LFGList.GetRoles)
     local roles = Call(getter)
-    if type(roles) == "table" then
-        return { tank = roles.tank == true, healer = roles.healer == true, dps = roles.dps == true }
+    if not Core.IsSecret(roles) and type(roles) == "table" then
+        -- ein gesperrtes Feld zählt wie „gewählt“ (wie ohne Abfrage: alle Rollen)
+        local function Role(key) return Core.Flag(Core.Peek(roles, key), true) end
+        return { tank = Role("tank"), healer = Role("healer"), dps = Role("dps") }
     end
     return { tank = true, healer = true, dps = true }
 end
@@ -84,9 +89,9 @@ end
 -- Hat die Gruppe noch einen Platz für eine deiner Rollen? (Wie Blizzards HasRemainingSlotsForLocalPlayerRole.)
 function Finder.HasSlotForMe(resultID)
     local counts = C_LFGList and Call(C_LFGList.GetSearchResultMemberCounts, resultID)
-    if type(counts) ~= "table" then return false end
+    if Core.IsSecret(counts) or type(counts) ~= "table" then return false end
     local roles = MyRoles()
-    local function Free(key) return (Core.Num(counts[key]) or 0) > 0 end
+    local function Free(key) return (Core.Num(Core.Peek(counts, key)) or 0) > 0 end
     return (roles.tank and Free("TANK_REMAINING")) or (roles.healer and Free("HEALER_REMAINING"))
         or (roles.dps and Free("DAMAGER_REMAINING")) or false
 end
@@ -94,11 +99,15 @@ end
 -- Stufen einer Aktivität (Zone oder Dungeon) liest ezCore.Dungeons.ActivityLevels – dieselbe Regel wie die
 -- Dungeon-Tabelle, damit die Liste und der Reiter „Aus dem Chat“ einen Dungeon gleich färben.
 
--- Gemeinsamer Bereich mehrerer Aktivitäten: min, max oder nil.
+-- Gemeinsamer Bereich mehrerer Aktivitäten: min, max oder nil (gesperrte Liste oder Kennung: nicht gezählt).
 function Finder.ActivitiesRange(activityIDs)
+    if Core.IsSecret(activityIDs) or type(activityIDs) ~= "table" then return nil end
     local low, high
-    for _, id in ipairs(activityIDs or {}) do
-        local a, b = Core.Dungeons.ActivityLevels(id)
+    local ids = {}
+    if not pcall(function() for _, id in ipairs(activityIDs) do ids[#ids + 1] = id end end) then return nil end
+    for _, id in ipairs(ids) do
+        local a, b
+        if not Core.IsSecret(id) then a, b = Core.Dungeons.ActivityLevels(id) end
         if a then low = (low == nil or a < low) and a or low end
         if b then high = (high == nil or b > high) and b or high end
     end
@@ -182,9 +191,10 @@ local function ShowMembers(entry, x, members, disabled)
     local enumerate = display and ns.Region(display.Enumerate)
     local icons = enumerate and ns.Region(enumerate.Icons)
     local shown = 0
-    if icons and enumerate:IsShown() then
+    -- Sichtbarkeit kann gesperrt sein, wenn Blizzard sie aus einem gesperrten Wert gesetzt hat: dann „nicht gezeigt“
+    if icons and Core.Flag(enumerate:IsShown(), false) then
         for i = 1, #icons do
-            if icons[i]:IsShown() then shown = i end
+            if Core.Flag(icons[i]:IsShown(), false) then shown = i end
         end
     end
     -- Blizzard zählt die Symbole von rechts nach links; besetzte Plätze stehen links.
@@ -225,7 +235,7 @@ end
 local function SameColor(fontString, color)
     if not (fontString and color and fontString.GetTextColor) then return false end
     local r, g, b = fontString:GetTextColor()
-    if type(r) ~= "number" then return false end
+    if not Core.Usable(r, g, b) or type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then return false end
     return math.abs(r - color.r) < 0.02 and math.abs(g - color.g) < 0.02 and math.abs(b - color.b) < 0.02
 end
 
@@ -254,7 +264,7 @@ function Finder.LockTooltip(entry)
     local blizzard = ns.Region(_G.LFGBrowseSearchEntryTooltip)
     GameTooltip:SetOwner(entry, "ANCHOR_NONE")
     GameTooltip:ClearAllPoints()
-    if blizzard and blizzard.IsShown and blizzard:IsShown() then
+    if blizzard and blizzard.IsShown and Core.Flag(blizzard:IsShown(), false) then
         GameTooltip:SetPoint("TOPLEFT", blizzard, "BOTTOMLEFT", 0, -2)
     else
         GameTooltip:SetPoint("TOPLEFT", entry, "TOPRIGHT", 8, 0)
@@ -294,13 +304,18 @@ local function SetLocked(entry, x, locks)
     x.locked:Show()
 end
 function Finder.Locks(entry) return extras[entry] and extras[entry].locks or nil end
+function Finder.Levels(entry) return extras[entry] and extras[entry].levels or nil end   -- Stufenbereich (Tests, /dump)
 
 -- Nach Blizzards LFGBrowseSearchEntry_Update(self): eigene Teile setzen.
+-- Ergebnis, Felder und Blizzards Sichtbarkeiten können gesperrt sein (Begegnung, M+, PvP-Match): jedes Feld über
+-- Core.Peek und Core.Plain/Num/Bool, jede Sichtbarkeit über Core.Flag (Leitlinie 6; Spielfehler vom 20.12.2026:
+-- „boolean test on a secret boolean value“ am Discord-Symbol, „ipairs … got secret“ an activityIDs).
 function Finder.Decorate(entry)
-    if not (entry and entry.resultID) then return end
+    if not (entry and entry.resultID ~= nil) then return end
     local x = Extras(entry)
-    local info = C_LFGList and Call(C_LFGList.GetSearchResultInfo, entry.resultID)
-    if type(info) ~= "table" then
+    local resultID = Core.Num(entry.resultID)
+    local info = resultID and C_LFGList and Call(C_LFGList.GetSearchResultInfo, resultID)
+    if not resultID or Core.IsSecret(info) or type(info) ~= "table" then
         x.levels:Hide()
         SetShownAll(x.border, false)
         HideMembers(x)
@@ -308,12 +323,14 @@ function Finder.Decorate(entry)
         SetLocked(entry, x, nil)
         return
     end
-    local delisted = Core.Bool(info.isDelisted, false)
-    local hasSelf = Core.Bool(info.hasSelf, false)
-    local leader = Core.Plain(info.leaderName)
+    local delisted = Core.Bool(Core.Peek(info, "isDelisted"), false)
+    local hasSelf = Core.Bool(Core.Peek(info, "hasSelf"), false)
+    local leader = Core.Plain(Core.Peek(info, "leaderName"))
+    local activityIDs = Core.Peek(info, "activityIDs")
+    if Core.IsSecret(activityIDs) or type(activityIDs) ~= "table" then activityIDs = nil end
     SetTalk(entry, x, (not hasSelf and type(leader) == "string") and leader or nil)
-    local isGroup = (Core.Num(info.numMembers) or 0) > 1
-    local members = isGroup and Finder.Members(entry.resultID) or {}
+    local isGroup = (Core.Num(Core.Peek(info, "numMembers")) or 0) > 1
+    local members = isGroup and Finder.Members(resultID) or {}
 
     -- Mitglieder mit Klasse und Rolle
     if isGroup and ns.Enabled("finderMembers") then
@@ -326,7 +343,7 @@ function Finder.Decorate(entry)
     local low, high = Finder.LevelRange(members)
     if isGroup and low then   -- immer (Prüfung der Einstellungen vom 19.11.2026, Nr. 25)
         local discord = ns.Region(entry.DiscordIcon)
-        local anchor = (discord and discord:IsShown()) and discord or entry.Name
+        local anchor = (discord and Core.Flag(discord:IsShown(), false)) and discord or entry.Name
         x.levels:ClearAllPoints()
         x.levels:SetPoint("BOTTOMLEFT", anchor, "BOTTOMRIGHT", 4, 0)
         x.levels:SetText(ns.LevelText(low, high))
@@ -339,11 +356,11 @@ function Finder.Decorate(entry)
 
     -- Grüner Rahmen: deine Rolle ist noch frei
     local free = isGroup and not delisted and not hasSelf and ns.Enabled("finderRoleBorder")
-        and Finder.HasSlotForMe(entry.resultID)
+        and Finder.HasSlotForMe(resultID)
     SetShownAll(x.border, free and true or false)
 
     -- Gesperrte Instanz: „gesperrt“ hinter der Aktivität (nicht an abgemeldeten Gruppen)
-    SetLocked(entry, x, not delisted and ns.Locks.OfActivities(info.activityIDs) or nil)
+    SetLocked(entry, x, not delisted and ns.Locks.OfActivities(activityIDs) or nil)
 
     -- Zone bzw. Dungeon nach deiner Stufe färben. Nur, wo Blizzard das neutrale Grau gesetzt hat
     -- (Blau für „passt zu deinem Eintrag“, Grün für den eigenen und Dunkelgrau für „abgemeldet“ bleiben)
@@ -354,7 +371,7 @@ function Finder.Decorate(entry)
     if activity and (ours or SameColor(activity, Neutral())) then
         local r, g, b
         if ns.Enabled("colors") and not delisted and not hasSelf then
-            r, g, b = ns.RangeRGB(Finder.ActivitiesRange(info.activityIDs))
+            r, g, b = ns.RangeRGB(Finder.ActivitiesRange(activityIDs))
         end
         if r then
             activity:SetTextColor(r, g, b)
@@ -380,7 +397,7 @@ end
 function Finder.Refresh()
     local frame = _G.LFGBrowseFrame
     local box = frame and frame.ScrollBox
-    if not (box and box.ForEachFrame and frame:IsShown()) then return end
+    if not (box and box.ForEachFrame and Core.Flag(frame:IsShown(), false)) then return end
     box:ForEachFrame(function(entry) ns.Try("Finder", Finder.Decorate, entry) end)
 end
 

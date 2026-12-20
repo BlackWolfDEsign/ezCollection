@@ -4,7 +4,7 @@
 ## Notes: Shared base of ezCollection: character data of all alts, bags/bank/mail, item and spell knowledge, one mail queue, tooltip pipeline, settings category "ezCollection". Required by every ezCollection module.
 ## Notes-deDE: Gemeinsame Basis der ezCollection: Charakterdaten aller Twinks, Taschen/Bank/Post, Item- und Zauber-Wissen, eine Versand-Warteschlange, Tooltip-Pipeline, Einstellungs-Kategorie "ezCollection". Wird von jedem Modul der ezCollection gebraucht.
 ## Author: BlackWolf-Design
-## Version: 1.23.0
+## Version: 1.24.0
 ## Category: ezCollection
 ## IconTexture: Interface\AddOns\ezCore\Media\ezCollection
 ## SavedVariables: ezCoreDB
@@ -37,6 +37,7 @@ Kern\Settings.lua
 Kern\Slash.lua
 Kern\GameState.lua
 Kern\OptInHint.lua
+Kern\PanelBags.lua
 Bausteine\Style.lua
 Bausteine\Widgets.lua
 Bausteine\Highlight.lua
@@ -79,9 +80,22 @@ Wissen\Client\Proficiencies.lua
 Wissen\Client\RaceSpells.lua
 Wissen\Client\ItemEffects.lua
 Wissen\Client\TalentAuras.lua
+Wissen\Client\ItemMarks.lua
+Wissen\Client\GatherSpells.lua
+Wissen\Client\StancePages.lua
+Wissen\Client\ProfCooldowns.lua
+Wissen\Client\ItemRequirements.lua
+Wissen\Client\BuffAuras.lua
+Wissen\Client\PermanentEnchants.lua
+Wissen\Client\SpellConditions.lua
+Wissen\Client\GearIndex.lua
+Wissen\Client\VendorPrices.lua
+Wissen\Client\AuraDurations.lua
 Wissen\ClientData.lua
 Wissen\Proficiency.lua
 Wissen\SpellKinds.lua
+Wissen\BarKindsData.lua
+Wissen\BarKinds.lua
 Wissen\Periodic.lua
 Wissen\SpellValue.lua
 Wissen\EffectText.lua
@@ -104,6 +118,8 @@ Bausteine\HealthCurve.lua
 Wissen\Auras.lua
 Charakter\Profiles.lua
 Charakter\BarProfiles.lua
+Charakter\BarSteps.lua
+Charakter\BarPlanner.lua
 Charakter\Professions.lua
 Charakter\Talents.lua
 Charakter\PlayerStats.lua
@@ -111,6 +127,7 @@ Charakter\RaceEffects.lua
 Charakter\WeaponSkill.lua
 Charakter\Lockouts.lua
 Charakter\CharData.lua
+Charakter\PvPRank.lua
 Wissen\Npcs.lua
 Wissen\TrainerSpots.lua
 Charakter\Durability.lua
@@ -136,16 +153,23 @@ Bausteine\SecureButton.lua
 Bausteine\GroupFrames.lua
 Bausteine\ClickBindings.lua
 Bausteine\AuraRow.lua
+Bausteine\OwnCasts.lua
 Wissen\Sources.lua
 Wissen\SourcesQuestie.lua
+Wissen\SourcesAtlasLoot.lua
+Wissen\ItemLoad.lua
+Bausteine\Where.lua
 Datenbank\ShipView.lua
 Wissen\QuestSpells.lua
 Wissen\SpellSources.lua
 Wissen\PetSpells.lua
+Wissen\Learnable.lua
 Wissen\RotationBuilds.lua
 Bausteine\ChatBar.lua
 Werkzeuge\ErrorList.lua
 Werkzeuge\Diagnose.lua
+Werkzeuge\Pruefschritte.lua
+Werkzeuge\Last.lua
 Werkzeuge\TaintScan.lua
 Werkzeuge\SpellCheck.lua
 Werkzeuge\Probe.lua
@@ -159,4 +183,5 @@ Bausteine\MacroBadge.lua
 Bausteine\Macros.lua
 Bausteine\MoveFrames.lua
 Bausteine\Keys.lua
+Werkzeuge\GameOptions.lua
 Werkzeuge\Collection.lua

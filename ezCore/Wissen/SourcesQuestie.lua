@@ -60,9 +60,13 @@ Q.LOOT_SCAN = 2000
 
 local Field, Num = Core.Peek, Core.Num
 
+-- Kennungen der Client-Tabellen sind ganze Zahlen bis 2147483647 (int32; Spielbefund vom 03.12.2026: der Client lehnt
+-- Größeres mit „outside of expected range“ ab); die Grenze steht einmal in Core.DB.Keys
+local Keys = Core.DB.Keys
+local ID_MAX = Keys.ID_MAX
 local function ID(value)
     if Core.IsSecret(value) then return nil end
-    if type(value) ~= "number" or value <= 0 or value ~= math.floor(value) then return nil end
+    if type(value) ~= "number" or value <= 0 or value > ID_MAX or value ~= math.floor(value) then return nil end
     return value
 end
 
@@ -70,6 +74,8 @@ local function Lib()
     local lib = rawget(_G, "LibQuestieDB")
     return type(lib) == "table" and lib or nil
 end
+-- Q.Lib() → die Tabelle LibQuestieDB oder nil (nur lesen; Spielprüfung „questiedb“, Werkzeuge/Pruefschritte.lua)
+Q.Lib = Lib
 
 local function Reader(lib, kind, field)
     local fn = Field(Field(lib, kind), field)
@@ -149,12 +155,9 @@ end
 
 local mapByName
 
+-- Name über ezCores einen Weg zu Gebietsnamen (Keys.AreaText: geschützt, nur gültige Gebiets-IDs gehen an den Client)
 local function AreaName(areaID)
-    local fn = Field(rawget(_G, "C_Map"), "GetAreaInfo")
-    if not ID(areaID) or type(fn) ~= "function" then return nil end
-    local ok, name = pcall(fn, areaID)
-    if ok and type(name) == "string" and not Core.IsSecret(name) and name ~= "" then return name end
-    return nil
+    return Keys.AreaText(ID(areaID))
 end
 
 local function BuildMaps()
@@ -2081,6 +2084,142 @@ function Q.QuestStart(questID, opts)
         if not Reader(Lib(), "Quest", "startedBy") then return nil, "shape" end
         return EndPlaces(Read("Quest", "startedBy", questID), prefer)
     end)
+end
+
+--[[
+    Ausrüstung je Platz aus QuestieDB (15.12.2026, ezGear „Ausrüstungsziele“, Teil T2; Antwort des Nutzers „Client +
+    Questie + eigene (Empfohlen)“): Der Kandidaten-Index der Client-Tabellen (ClientData.GearCandidates) kennt nur
+    Ausrüstung mit ItemSparse-Zeile (41 %); QuestieDB führt für rund 23 900 Gegenstände die nötige Stufe und das Itemlevel
+    – darunter viele Questbelohnungen und Zufallssuffixe ohne Zeile. Der Platz kommt sofort vom Client
+    (Core.ItemClass, GetItemInfoInstant), nicht aus QuestieDB.
+    Wahlfreie Lesefunktionen (nicht in Q.NEEDED – fehlen sie, meldet nur dieser Teil "shape", die übrige Quelle bleibt
+    "ok", wie bei den Spawns): Item.GetAllIds, Item.requiredLevel, Item.itemLevel (Q.GEAR_FIELDS). Der Index liegt nur im
+    Arbeitsspeicher der Sitzung (Leitlinie 10, docs/fremd-addons.md), gebaut erst auf Wunsch des Spielers (Q.Gear(true):
+    Öffnen der Liste in ezGear) und in Scheiben (Core.Sliced, im Kampf pausiert).
+
+      Q.Gear(start) → Stand, erledigt, gesamt   Stand "idle" | "building" | "ready" | "missing" | "shape" | "error";
+                                                start = true beginnt den Aufbau (einmal je Sitzung)
+      Q.GearCandidates(plätze, von, bis) → { { id, invType, classID, subclassID, reqLevel, itemLevel, level,
+                                                levelGuessed, source = "Questie", sourceKey = "QuestieDB" } … } nach Stufe
+                                                absteigend | nil, Stand (nicht bereit)
+      Q.ForgetGear()                             Index vergessen (Prüfungen, /reload)
+    Nachricht QUESTIE_GEAR (Stand) über Core.Fire, sobald der Index fertig ist oder scheitert.
+]]
+Q.GEAR_FIELDS = { "GetAllIds", "requiredLevel", "itemLevel" }
+if Core.RegisterMessage then
+    Core.RegisterMessage("QUESTIE_GEAR", "SourcesQuestie.lua", "Ausrüstung je Platz laut Questie (Q.Gear): der Index ist "
+        .. "fertig (\"ready\") oder gescheitert (\"shape\", \"error\").", "stand")
+end
+Q.GEAR_LEVEL_GAP = 5      -- wie ClientData.GEAR_LEVEL_GAP: ohne nötige Stufe gilt Itemlevel minus 5 (geschätzt)
+local gear = { state = "idle", done = 0, total = 0 }
+
+function Q.ForgetGear()
+    if gear.job and gear.job.Cancel then gear.job.Cancel() end
+    gear = { state = "idle", done = 0, total = 0 }
+end
+
+local function GearReady()
+    local okReady, ready, why = pcall(Q.Ready)
+    if not okReady then return false, "error" end
+    if ready ~= true then return false, why or "shape" end
+    for _, field in ipairs(Q.GEAR_FIELDS) do
+        if not Reader(Lib(), "Item", field) then return false, "shape" end
+    end
+    return true
+end
+
+local function GearFinish(state, err)
+    gear.state = state
+    if state == "error" and err then Core.Error(Core.name, err, "Questie.Gear") end
+    Core.Fire("QUESTIE_GEAR", state)
+end
+
+-- Baut den Index in Scheiben (tick = Core.Sliced). Kein pcall um tick(): Lua 5.1 im Spiel kann nicht über pcall hinweg
+-- unterbrechen – jede Lesefunktion steht für sich in pcall. → "ready" | "shape" | "error", Fehlertext
+local function GearBuild(tick)
+    local fn = Reader(Lib(), "Item", "GetAllIds")
+    if not fn then return "shape" end
+    local ok, list = pcall(fn)
+    if not ok then return "error", list end
+    if Core.IsSecret(list) or type(list) ~= "table" then return "shape" end
+    local ES = Core.EquipSlots
+    local byInv, n, failed, lastErr = {}, #list, 0, nil
+    if n == 0 and next(list) ~= nil then return "shape" end
+    gear.total = n
+    for i = 1, n do
+        local id = ID(Field(list, i))
+        if id then
+            local classID, subclassID, loc = Core.ItemClass(id)
+            local inv = loc and ES and ES.InvType and ES.InvType(loc)
+            if (classID == 2 or classID == 4) and inv and inv > 0 and ES.ForLoc(loc) and not ES.IsCosmetic(loc) then
+                local okR, req = pcall(Read, "Item", "requiredLevel", id)
+                local okI, ilvl = pcall(Read, "Item", "itemLevel", id)
+                if not (okR and okI) then
+                    failed, lastErr = failed + 1, okR and ilvl or req
+                    if failed >= Q.SPAWN_FAIL_MIN and failed * 2 >= i then
+                        return lastErr == SHAPE and "shape" or "error", lastErr ~= SHAPE and lastErr or nil
+                    end
+                else
+                    req, ilvl = Num(req), Num(ilvl)
+                    if (req and req > 0) or (ilvl and ilvl > 0) then
+                        local level, guessed = req or 0, false
+                        if level <= 0 then level, guessed = math.max(1, (ilvl or 0) - Q.GEAR_LEVEL_GAP), true end
+                        byInv[inv] = byInv[inv] or {}
+                        local at = byInv[inv]
+                        at[#at + 1] = { id = id, invType = inv, classID = classID, subclassID = subclassID or 0,
+                            reqLevel = req or 0, itemLevel = ilvl or 0, level = level, levelGuessed = guessed }
+                    end
+                end
+            end
+        end
+        gear.done = i
+        tick()
+    end
+    for _, at in pairs(byInv) do
+        table.sort(at, function(a, b)
+            if a.level ~= b.level then return a.level > b.level end
+            return a.id < b.id
+        end)
+    end
+    gear.byInv, gear.skipped = byInv, failed
+    return "ready"
+end
+
+function Q.Gear(start)
+    if gear.state == "ready" or gear.state == "building" then return gear.state, gear.done, gear.total end
+    local ok, why = GearReady()
+    if not ok then
+        gear.state = why
+        return why, 0, 0
+    end
+    if not start then return gear.state, gear.done, gear.total end
+    gear.state, gear.done, gear.total = "building", 0, 0
+    gear.job = Core.Sliced(function(tick)
+        local state, err = GearBuild(tick)
+        GearFinish(state, err)
+    end, { owner = Core.name, where = "Questie.Gear", ms = 4, onError = function() GearFinish("error") end })
+    return gear.state, gear.done, gear.total
+end
+
+function Q.GearCandidates(invTypes, fromLevel, toLevel)
+    if gear.state ~= "ready" or not gear.byInv then return nil, gear.state end
+    if type(invTypes) ~= "table" then invTypes = { invTypes } end
+    fromLevel, toLevel = Num(fromLevel) or 1, Num(toLevel) or 1000
+    local out = {}
+    for _, inv in ipairs(invTypes) do
+        for _, e in ipairs(gear.byInv[Num(inv) or -1] or {}) do
+            if e.level >= fromLevel and e.level <= toLevel then
+                local copy = { source = "Questie", sourceKey = "QuestieDB" }
+                for k, v in pairs(e) do copy[k] = v end
+                out[#out + 1] = copy
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.level ~= b.level then return a.level > b.level end
+        return a.id < b.id
+    end)
+    return out
 end
 
 function Q.Register()

@@ -8,6 +8,9 @@ local L = ns.L
       id, name, icon, label        Kennung, Name (Menüs/Tooltip), Symbol, Beschriftung auf der Leiste
       command                      deutsches Wort für /ep <wort>
       defaults                     eigene Optionen + enabled/bar/zone/order
+      firstDefaults                Funktion(def) → { schlüssel = wert }: Werte für den ersten Start, die vor den festen
+                                   defaults nur fehlende Schlüssel aus defaults füllen (gleicher Typ) – etwa die Uhr
+                                   wie Blizzards Uhr-Einstellungen (P3-ezPanel-07); gespeicherte Werte bleiben
       events                       Ereignisse, nach denen der Text neu berechnet wird
       interval                     Sekunden für regelmäßige Aktualisierung (nur solange aktiv)
       colorable                    Menüpunkt „Werte einfärben“ anbieten
@@ -18,6 +21,8 @@ local L = ns.L
     Methoden (alle optional außer GetText):
       def:GetText()                Text auf der Leiste; nil blendet den Baustein vorübergehend aus.
                                    Zweiter Rückgabewert: anderes Symbol.
+      def:IconStyle()              Ausschnitt und Farbe des Symbols → { l, r, o, u } | nil, r, g, b (LDB-Bausteine,
+                                   ns.LDBIconStyle; ohne die Methode bleibt das Symbol, wie es ist)
       def:OnTooltip(tooltip)       Tooltip füllen (Titel steht schon drin)
       def:OnClick(button)          Links-/Mittelklick (Rechtsklick öffnet das Menü)
       def:OnMenu(root)             eigene Einträge im Rechtsklick-Menü (ezCore.Menu, Blizzards MenuUtil)
@@ -124,9 +129,30 @@ function ns.RestartBlock(def)
     return true
 end
 
+-- Werte für den ersten Start (def.firstDefaults, P3-ezPanel-07): füllt nur Schlüssel aus defaults, die die Optionen noch
+-- nicht haben, und nur mit dem Typ des festen Standards; danach füllt FillDefaults den Rest. Ein Fehler darin lässt die
+-- festen defaults gelten. → Zahl der gefüllten Schlüssel
+function ns.FillFirstDefaults(def, cfg)
+    if type(def) ~= "table" or type(def.firstDefaults) ~= "function" or type(cfg) ~= "table" then return 0 end
+    local ok, first = pcall(def.firstDefaults, def)
+    if not ok then
+        ns.BlockError(def, first, "firstDefaults")
+        return 0
+    end
+    local n = 0
+    for key, value in pairs(type(first) == "table" and first or {}) do
+        local default = def.defaults and def.defaults[key]
+        if cfg[key] == nil and default ~= nil and type(value) == type(default) then
+            cfg[key], n = value, n + 1
+        end
+    end
+    return n
+end
+
 function ns.InitBlock(def)
     local cfg = ns.db.blocks[def.id] or {}
     ns.db.blocks[def.id] = cfg
+    ns.FillFirstDefaults(def, cfg)
     ns.FillDefaults(cfg, def.defaults)
     ns.FillDefaults(cfg, COMMON)
     cfg.bar = nil   -- früher: obere/untere Leiste; es gibt nur noch die obere
@@ -257,7 +283,8 @@ function ns.InSituation(kind)
         -- Städte und Gasthäuser: dort erholt sich der Charakter (Blizzards „Erholung“).
         return type(IsResting) == "function" and IsResting() == true
     elseif kind == "group" then
-        return type(IsInGroup) == "function" and IsInGroup() == true
+        -- ezCores eine Stelle (Core.InGroup: über Core.Call, gesperrt heißt nein; Folgepunkt von P4-uebergreifend-01)
+        return ezCore.InGroup() == true
     end
     return false
 end
@@ -318,6 +345,67 @@ local function Resize(b)
     end
 end
 
+-- Symbol einer LDB-Anzeige (Feld icon der Tabelle eines fremden Addons): über ezCores Core.Peek gelesen, nur ein
+-- offener Text (nicht leer) oder eine Zahl (Datei-ID), sonst nil – nie ein gesperrter Wert, den Refresh und die
+-- Minikarten-Knöpfe sonst vergleichen müssten (P4-ezPanel-01, Leitlinie 6). Eine Stelle für Blocks/Broker.lua und
+-- Blocks/Minimap.lua.
+function ns.LDBIcon(obj)
+    local icon = ns.Plain(ezCore.Peek(obj, "icon"))
+    if (type(icon) == "string" and icon ~= "") or type(icon) == "number" then return icon end
+    return nil
+end
+
+-- Name einer LDB-Anzeige (Feld label) genauso: nur ein offener, nicht leerer Text, sonst nil. Bis zur Nachbesserung
+-- vom 15.12.2026 verglichen die Minikarten-Knöpfe label ungeprüft mit "" (Leitlinie 6); jetzt eine Stelle für den
+-- Baustein (Blocks/Broker.lua), seinen Tooltip und die Minikarten-Knöpfe (Blocks/Minimap.lua).
+function ns.LDBLabel(obj)
+    local label = ns.Plain(ezCore.Peek(obj, "label"))
+    if type(label) == "string" and label ~= "" then return label end
+    return nil
+end
+
+-- Ausschnitt und Farbe des Symbols einer LDB-Anzeige laut LibDataBroker-Spezifikation: iconCoords = { links, rechts,
+-- oben, unten } (Teil eines Texturblatts) und iconR, iconG, iconB (0–1). Bis zum 15.12.2026 beachteten nur die
+-- Minikarten-Knöpfe (Blocks/Minimap.lua) die Felder, die LDB-Bausteine der Leiste zeigten das ganze Blatt in Weiß
+-- (P4-ezPanel-04) – jetzt eine Stelle für beide. Jedes Feld über Core.Peek, Zahlen über ns.Num: gesperrt oder kein Wert
+-- heißt „nicht gesetzt“. → coords ({ l, r, o, u } nur mit allen vier Zahlen, sonst nil), r, g, b (je Zahl oder nil)
+function ns.LDBIconStyle(obj)
+    local Peek = ezCore.Peek
+    local c = Peek(obj, "iconCoords")
+    local l, r, t, b = ns.Num(Peek(c, 1)), ns.Num(Peek(c, 2)), ns.Num(Peek(c, 3)), ns.Num(Peek(c, 4))
+    local coords = (l and r and t and b) and { l, r, t, b } or nil
+    return coords, ns.Num(Peek(obj, "iconR")), ns.Num(Peek(obj, "iconG")), ns.Num(Peek(obj, "iconB"))
+end
+
+-- Ausschnitt und Farbe aus def:IconStyle (LDB-Bausteine) am Symbol des Bausteins; ohne Ausschnitt gilt der übliche
+-- Rand (Interface\Icons\ … 8 % weg, sonst das ganze Bild), ohne Farbe Weiß. Andere Bausteine färben ihr Symbol nicht.
+local function ApplyIconStyle(def, b, tex)
+    local coords, r, g, bl
+    if def.IconStyle then
+        local ok, c, cr, cg, cb = pcall(def.IconStyle, def)
+        if ok then
+            coords, r, g, bl = c, cr, cg, cb
+        else
+            ns.BlockError(def, c, "IconStyle")
+        end
+        b.icon:SetVertexColor(r or 1, g or 1, bl or 1)
+    end
+    if type(coords) == "table" then
+        b.icon:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+    elseif type(tex) == "string" and tex:lower():find("^interface\\icons\\") then
+        b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    else
+        b.icon:SetTexCoord(0, 1, 0, 1)
+    end
+end
+
+-- Darf ein Baustein jetzt einen Tooltip zeigen? Schalter „Tooltips im Kampf zeigen“ (tooltipsInCombat): aus → im Kampf
+-- nicht. Eine Stelle für ezPanels Tooltip (ShowTooltip) und LDB-Anzeigen mit eigenem OnEnter (OnEnter unten), die
+-- ihren Tooltip selbst zeigen – bis zum 15.12.2026 galt der Schalter für sie nicht (P4-ezPanel-03).
+function ns.TooltipAllowed()
+    return ns.S.tooltipsInCombat == true or not ns.InCombat()
+end
+
 local ShowTooltip
 
 Refresh = function(def)
@@ -374,11 +462,7 @@ Refresh = function(def)
                 tex = def.fallbackIcon
                 b.icon:SetTexture(tex)
             end
-            if type(tex) == "string" and tex:lower():find("^interface\\icons\\") then
-                b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-            else
-                b.icon:SetTexCoord(0, 1, 0, 1)
-            end
+            ApplyIconStyle(def, b, tex)
         end
         b.icon:SetShown((atlas or tex) and true or false)
     else
@@ -403,7 +487,7 @@ end
 
 ShowTooltip = function(b)
     local def = b.def
-    if not ns.S.tooltipsInCombat and ns.InCombat() then return end
+    if not ns.TooltipAllowed() then return end
     local tooltip = GameTooltip
     tooltip:SetOwner(b, "ANCHOR_NONE")
     tooltip:ClearAllPoints()
@@ -459,8 +543,10 @@ end
 -- Haken „Alle“ über einer Mehrfachauswahl im Menü (Design-System 2.11, Welle 22; seit 21.11.2026 ein Haken statt
 -- „Alle auswählen / Alle abwählen“): ezCores Baustein Core.Menu.AllToggle mit ezCores Wortlaut und Erklärzeile, erst ab
 -- ALL_TOGGLE_MIN Einträgen derselben Art. after(anzahl) läuft einmal nach dem Klick, nur wenn sich etwas geändert hat
--- (z. B. Baustein neu zeichnen statt je Eintrag). opts.on = false: der Haken schaltet nur aus. Rückgabe wie
--- Core.Menu.AllToggle.
+-- (z. B. Baustein neu zeichnen statt je Eintrag). opts.on = false: der Haken schaltet nur aus – dann gehört eine eigene
+-- Erklärung in opts.tip, sonst sagt ezCores Tooltip „Ein Klick schaltet alle ein …“ (derselbe Fehler wie unter ezChats
+-- „Partner mit Alarm“, behoben am 15.12.2026; hier beim Baustein „Währungen“). Rückgabe wie Core.Menu.AllToggle (der
+-- Eintrag zweimal – kein Aufrufer reicht sie weiter).
 ns.ALL_TOGGLE_MIN = 3
 function ns.MenuAllToggle(root, list, get, set, after, opts)
     opts = opts or {}
@@ -468,6 +554,7 @@ function ns.MenuAllToggle(root, list, get, set, after, opts)
     if type(list) ~= "table" or #list < ns.ALL_TOGGLE_MIN or type(Menu.AllToggle) ~= "function" then return nil, nil end
     return Menu.AllToggle(root, list, get, set, {
         on = opts.on,
+        tip = opts.tip,
         after = function(changed) if changed > 0 and after then after(changed) end end,
     })
 end
@@ -859,6 +946,10 @@ local function OnEnter(self)
     if drag.def then return end
     local def = self.def
     if def.OnEnterCustom then
+        -- derselbe Schalter wie für ezPanels eigene Tooltips (P4-ezPanel-03): im Kampf mit „Tooltips im Kampf zeigen:
+        -- aus“ ruft ezPanel das OnEnter der Anzeige nicht – und beim Verlassen dann auch ihr OnLeave nicht
+        if not ns.TooltipAllowed() then return end
+        self.customEntered = true
         local ok, err = pcall(def.OnEnterCustom, def, self)
         if not ok then ns.BlockError(def, err, "OnEnterCustom") end
         return
@@ -868,7 +959,8 @@ end
 
 local function OnLeave(self)
     local def = self.def
-    if def.OnLeaveCustom then pcall(def.OnLeaveCustom, def, self) end
+    if def.OnLeaveCustom and self.customEntered then pcall(def.OnLeaveCustom, def, self) end
+    self.customEntered = nil
     if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
 end
 
@@ -1061,6 +1153,7 @@ function ns.ApplyBlockConfigs(map)
             if type(src) == "table" then
                 for k, v in pairs(src) do cfg[k] = type(v) == "table" and CopyTable(v) or v end
             end
+            ns.FillFirstDefaults(def, cfg)
             ns.FillDefaults(cfg, def.defaults, true)
             ns.FillDefaults(cfg, COMMON, true)
             cfg.bar = nil

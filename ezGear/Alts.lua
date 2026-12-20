@@ -50,8 +50,10 @@ function Alts.Remember()
         -- Prioritäten der Spielweise für die Bewertung aus der Wirkung auf dich (Value.ForChar, 29.11.2026)
         local talent = ns.Weights.Talent()
         if type(talent) == "table" then
-            -- content: Zweck laut ezTalent (Gegnerstufe, Leveln; Plan „Eine Zielverteilung“, Teil A4)
-            last.talent = { role = talent.role, range = talent.range, styleKey = talent.styleKey, content = talent.content }
+            -- content: Zweck laut ezTalent (Gegnerstufe, Leveln; Plan „Eine Zielverteilung“, Teil A4); contentAnswered:
+            -- aus „Wofür?“ oder von der Verteilung (ohne Antwort unter Stufe 60 Leveln, Value.AssumesLeveling, 16.12.2026)
+            last.talent = { role = talent.role, range = talent.range, styleKey = talent.styleKey, content = talent.content,
+                contentAnswered = talent.contentAnswered }
             if type(talent.goals) == "table" then last.talent.goals = Core.CopyTable and Core.CopyTable(talent.goals) or talent.goals end
         end
     end

@@ -24,8 +24,10 @@ local T = ns.RotationData.T
 -- [V] = Annahme, im Spiel zu prüfen:
 --   * Gifte sind Gegenstände; der Schritt hängt am gelernten Zauber 2842 (Gifte herstellen) als Träger. Ob der
 --     Client ihn als gelernt meldet, zeigt erst das Spiel – sonst bleibt der Schritt stumm (nie falsch).
---   * Täuschung: Erdrosseln außerhalb der Verstohlenheit geht nur im Fenster nach Geisterhaftem Stoß. Der Schritt
---     verlässt sich darauf, dass der Client es sonst als „nicht nutzbar“ meldet.
+-- Laut Client (Build 1.60.1.71427, P4-ezCombat-15): Das Fenster nach Geisterhaftem Stoß steht in den Tabellen – Spell.csv
+--   14278 „causes your next Ambush or Garrote cast within $1329326d to not require Stealth“, Aura 1329326 mit 7 Sek.
+--   (SpellDuration Index 165). Offen bleibt nur das Verhalten im Spiel: Der Schritt Erdrosseln verlässt sich darauf, dass
+--   Blizzards Nutzbarkeit ihn außerhalb der Verstohlenheit und ohne dieses Fenster als „nicht nutzbar“ meldet.
 -- Schwellen ohne Zahl in der Quelle (als „Annahme“ am Schritt): Combo-Punkte für Geisterhaften Stoß (höchstens 2,
 -- weil danach Erdrosseln weitere Punkte bringt), Aufbauer nur bis 4 Punkte.
 -- Scharfe Klinge und Adrenalinrausch haben keine Energie-Bedingung: Die Kraft ist im Kampf oft gesperrt (Befund aus dem
@@ -186,7 +188,7 @@ ns.RotationData.Add("ROGUE", {
           text = T("Immer halten, mit 5 Combo-Punkten – vor allem anderen.", "Always keep it up, at 5 combo points – before everything else.") },    -- Blutung / Rupture
         { id = 1316709, kind = "priority", when = "finisher", cp = 5,
           text = T("Mit 5 Combo-Punkten, sooft es bereit ist; Energie dafür sparen.", "At 5 combo points whenever ready; pool energy for it.") },    -- Todesmal / Death Mark
-        -- [V] nutzbar nur verstohlen oder im Fenster nach 14278 – das meldet der Client (siehe Dateikopf)
+        -- nutzbar nur verstohlen oder im Fenster nach 14278 (Aura 1329326 laut Client, siehe Dateikopf)
         { id = 703, kind = "maintain", when = "dot", need = { cp = { max = 3 } },
           text = T("Direkt nach {14278} erneuern – nicht mit 4 oder mehr Punkten.", "Renew right after {14278} – not at 4 or more points.") },    -- Erdrosseln / Garrote
         { id = 5171, kind = "maintain", when = "buff", need = { cp = { min = 5 } },
@@ -352,7 +354,7 @@ ns.RotationData.Add("ROGUE", {
           text = T("Später im Leveln der übliche Finisher, mit 5 Combo-Punkten.", "Later while levelling your usual finisher, at 5 combo points.") },    -- Blutung / Rupture
         { id = 1316709, kind = "priority", when = "finisher", cp = 5,
           text = T("Mit 5 Combo-Punkten, sooft es bereit ist.", "At 5 combo points whenever it is ready.") },    -- Todesmal / Death Mark
-        -- [V] nutzbar nur verstohlen oder im Fenster nach 14278 – das meldet der Client (siehe Dateikopf)
+        -- nutzbar nur verstohlen oder im Fenster nach 14278 (Aura 1329326 laut Client, siehe Dateikopf)
         { id = 703, kind = "maintain", when = "dot", need = { cp = { max = 3 } },
           text = T("Fehlt es: verstohlen oder direkt nach {14278} setzen.", "When missing: apply from stealth or right after {14278}.") },    -- Erdrosseln / Garrote
         -- Stufen-Schwelle aus der Quelle (Leveling-Guide, wie bei 1943): bis 29 der Finisher, ab 30 nur mit 5 Punkten

@@ -157,6 +157,9 @@ end
 -- Immer an seit der Einstellungs-Prüfung vom 19.11.2026 (Abschnitt 4: reine Auskunft).
 -- Rückgabe: Kupfer (nil, wenn kein Anhang einen Preis hat), Anhänge ohne Preis,
 -- Quelle und Alter der Preise (Inbox.MergeSource, für Inbox.SourceText; nil ohne Preis).
+-- Währung im Brief (7. Wert von GetInboxItem, isCurrency, wie Blizzards MailFrame.lua; P3-ezMail-05) hat keinen
+-- Auktionspreis – ihre Nummer ist eine Währungsnummer, die als Gegenstand einen fremden Preis fände. Sie bleibt außen vor
+-- und zählt auch nicht als „ohne Preis“.
 function Inbox.Value(index)
     local prices = ezCore.Prices
     if not (prices and prices.Value) then return nil, 0 end
@@ -164,8 +167,8 @@ function Inbox.Value(index)
     if not h or h.items == 0 then return nil, 0 end
     local sum, unknown, any, source = 0, 0, false, nil
     for attachment = 1, ATTACHMENTS_MAX_RECEIVE or 16 do
-        local name, itemID, _, count = GetInboxItem(index, attachment)
-        if name then
+        local name, itemID, _, count, _, _, isCurrency = GetInboxItem(index, attachment)
+        if name and not ezCore.Bool(isCurrency, false) then
             local value = itemID and prices.Value(itemID, count or 1)
             if value then
                 sum, any = sum + value, true
@@ -1065,3 +1068,49 @@ ns.OnSettingChanged(function(key)
         Inbox.Refresh()
     end
 end)
+
+-- Prüfschritt „/ez debug pruefe postwaehrung“ (nur mit „/ez debug entwickler an“; P3-ezMail-05): Schickt Forever
+-- Währung per Post? Zählt die Anhänge, die der Client als Währung meldet (7. Wert von GetInboxItem), mit Beispielen, und
+-- was der Wert der Anhänge daraus macht. out(beschriftung, wert, erwartet) wie bei ezCore.Debug.AddCheck
+function Inbox.CurrencyCheck(out)
+    local prices = ezCore.Prices
+    local Price = prices and prices.Value or function() return nil end
+    -- Gemessen, nicht behauptet: je Brief mit Währung Inbox.Value gegen die Summe der Gegenstände allein, dazu der Preis,
+    -- den die Währungsnummer als Gegenstand fände (so viel zählte der Wert sonst zu viel)
+    local letters, attachments, examples, differs, foreign = 0, 0, {}, 0, 0
+    local n = (NumMails())
+    for index = 1, n do
+        local found, plain = false, nil
+        for attachment = 1, ATTACHMENTS_MAX_RECEIVE or 16 do
+            local name, id, _, count, _, _, isCurrency = GetInboxItem(index, attachment)
+            if name and ezCore.Bool(isCurrency, false) then
+                found, attachments = true, attachments + 1
+                foreign = foreign + (id and Price(id, count or 1) or 0)
+                if #examples < 5 then
+                    examples[#examples + 1] = ("%s ×%s (Nummer %s)"):format(tostring(name), tostring(count or 1), tostring(id))
+                end
+            elseif name then
+                local value = id and Price(id, count or 1)
+                if value then plain = (plain or 0) + value end
+            end
+        end
+        if found then
+            letters = letters + 1
+            if Inbox.Value(index) ~= plain then differs = differs + 1 end
+        end
+    end
+    out("Briefe im Posteingang", n)
+    out("Briefe mit Währung als Anhang", letters)
+    out("Anhänge, die der Client als Währung meldet", attachments)
+    out("Beispiele", #examples > 0 and table.concat(examples, ", ") or "keine")
+    out("Preis, den die Währung als Gegenstand fände", ns.PlainMoney(foreign))
+    out("Briefe mit Währung, deren Wert der Anhänge von der Summe ohne Währung abweicht", differs, 0)
+end
+
+if ezCore.Debug and ezCore.Debug.AddCheck then
+    ezCore.Debug.AddCheck("postwaehrung", {
+        owner = "ezMail", combat = true,
+        title = "Währung als Anhang im Posteingang: was der Client meldet",
+        run = function(out) Inbox.CurrencyCheck(out) end,
+    })
+end

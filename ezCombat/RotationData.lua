@@ -145,7 +145,7 @@ end
 -- "aura" (Aura, Talent, Vergleichszauber in Bedingungen und Zählern) oder "item" (Gegenstand); field nennt die Stelle
 -- ("id", "aura", "item", "need.outrange", "pick.known", "counter:eclipse", "text", "how", "note"); step ist der Schritt
 -- bzw. nil bei Feldern der Rotation. Nur Zahlen über 0; Namen in Bedingungen (need.aura.id = { …, "bane" }) zählen nicht.
-local NEED_SPELL_KEYS = { "known", "unknown", "seen", "form", "inrange", "outrange", "usable", "unusable" }
+local NEED_SPELL_KEYS = { "known", "unknown", "talent", "seen", "form", "inrange", "outrange", "usable", "unusable" }
 
 local function EachNumber(value, fn)
     if type(value) == "number" then

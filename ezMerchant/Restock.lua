@@ -9,12 +9,34 @@ local Core = ezCore
         Gedacht für Reagenzien, Giftzutaten und Munition – die Liste pflegst du selbst, ezMerchant bringt keine
         fremde Tabelle mit (Leitlinie 10).
       - Knopf „Vorrat auffüllen (Kosten)“ unten im breiten Händlerfenster (neben den Häkchen der Reparatur, wenn Platz
-        ist) und immer im Menü „Filter“. Ein Klick kauft nur, was dieser Händler führt, bis zur Sollmenge (Bestand in
-        den Taschen über Core.ItemCount), in Teilen wie „Mehrere kaufen“ (Merchant.lua, M.StartBuying), auf
+        ist; Blizzards Knopf „Plunder verkaufen“ weicht er aus, Rs.Slot) und immer im Menü „Filter“. Ein Klick kauft
+        nur, was dieser Händler führt, bis zur Sollmenge (Bestand in den Taschen über Core.ItemCount), in Teilen wie
+        „Mehrere kaufen“ (Merchant.lua, M.StartBuying), auf
         Bezahlbares begrenzt; schließt der Händler, bricht der Kauf ab. Während des Kaufs heißt der Knopf „Anhalten“.
         Waren mit Sonderwährung kauft ezMerchant hier nicht (Blizzard fragt dort nach).
       - Automatik „beim Öffnen des Händlers auffüllen“ (restockAuto) ab Werk aus. Übernimmt schon ein anderes Addon
         das Auffüllen (ns.OtherFor("restock"), Liste in ezCore), füllt ezMerchant nicht von selbst auf und nennt es.
+      - Vorschläge (P3-ezMerchant-07, Einstellung restockSuggest, ab Werk an): im Untermenü „Sollmenge festlegen“
+        stehen vorn die Waren, die Reagenz eines gelernten Zaubers sind (ezCore: Core.Spells.Reagents, Client-Tabelle
+        SpellReagents), und die Munition, die die angelegte Fernkampfwaffe verschießt (ezCore: Core.AmmoType). Ein Klick
+        fragt nach der Menge, mit Grund und Quelle im Fragefenster – eingetragen wird nur, was der Spieler bestätigt.
+        Der Tooltip von „Vorrat auffüllen“ warnt vor einer Sollmenge für Munition, die die Waffe nicht verschießt.
+        Dazu seit der Prüfung vom 15.12.2026 (P4-ezMerchant-02; Entscheidung „Alle nach Empfehlung (Empfohlen)“: markieren
+        und vorschlagen, gekauft wird nur nach Bestätigung): Waren, die eine Einkaufsliste braucht (ezCores Core.Lists,
+        ezCraft und ezAuction; Vorschlag = Bedarf aller Listen), und Zutaten deiner gelernten Rezepte samt Gifte (ezCore
+        Knowledge.RecipesUsing: gesehene Rezepte und die Client-Tabellen, die Berufs- und Giftzutaten führen – etwa Deadly
+        Poison 2835 aus Deathweed und Leaded Vial; gelernt laut Knowledge.KnowsRecipe). Beide bekommen auch eine Marke an
+        der Ware (Einkaufsliste wie in ezBag, Rezeptzutat eine Schriftrolle); die zeichnet Merchant.lua (Schalter markList).
+      - Herkunft (16.12.2026; Entscheidung des Nutzers vom 15.12.2026 zu P4-ezMerchant-02: „Beim Löschen fragen
+        (Empfohlen)“): Eine Sollmenge, die du aus dem Vorschlag der Einkaufslisten bestätigt hast, merkt sich die Namen
+        aller Listen, deren Bedarf in der Menge steckt (restock[Charakter][itemID].lists). Eine Sollmenge von Hand bleibt
+        dabei von Hand, auch wenn du sie über den Vorschlag bestätigst. Wird eine Liste gelöscht (ezCores Nachricht
+        LISTS_CHANGED, auch aus ezCraft oder ezAuction), wird die Herkunft still kürzer, solange noch eine ihrer Listen
+        besteht – die braucht die Ware weiter. Ist die letzte gelöscht, fragt ezMerchant, ob die Sollmengen mitgehen – bei
+        allen Charakteren und in einer Frage für alle gelöschten Listen; „Nein“ behält sie und vergisst nur die Herkunft.
+        Umbenennen zieht den Namen nach. Gestrichen wird nur nach „Ja“. Solange die Frage offen ist, kauft „Vorrat
+        auffüllen“ diese Sollmengen nicht, auch die Automatik nicht; nach „Nein“ holt die Automatik sie beim offenen
+        Händler nach. War ezMerchant beim Löschen nicht geladen, kommt die Frage beim nächsten Händler.
 ]]
 
 local Rs = {}
@@ -23,9 +45,12 @@ ns.Restock = Rs
 Rs.MAX_TARGET = 99999         -- mehr fragt der Dialog nicht ab (6 Zeichen)
 Rs.MENU_LIMIT = 40            -- so viele Waren im Untermenü „Sollmenge festlegen“
 Rs.AUTO_DELAY = 0.5           -- nach dem Öffnen (die Reparatur läuft nach 0,2 s)
+Rs.AFTER_SALE = 0.3           -- nach einem automatischen Plunder-Verkauf: derselbe Abstand zur Reparatur
 Rs.STOP_GUARD = 0.4           -- der zweite Klick eines Doppelklicks hält nicht an (wie „Alles lernen“)
 -- Knopf unten rechts in der Verbreiterung; links davon die Häkchen der Reparatur (etwa 120 breit, Repair.lua)
 Rs.BUTTON_W, Rs.CHECKS_W, Rs.MARGIN = 160, 120, 12
+
+local function MerchantOpen() return MerchantFrame ~= nil and MerchantFrame:IsShown() == true end
 
 -- Letzte Zeile von „Meine Sollmengen ändern“, wenn die Liste länger ist als Rs.MENU_LIMIT: „und 3 weitere (alle:
 -- /ezh vorrat)“ – der Rest aus ezCore (Core.More, mit Einzahl „und noch 1“; Welle 23), dahinter der Verweis mit dem
@@ -64,8 +89,41 @@ function Rs.Target(itemID)
     return store and itemID and Amount(store[itemID]) or nil
 end
 
--- Sollmenge setzen; amount 0 oder nil streicht den Eintrag. → true, wenn gespeichert.
-function Rs.SetTarget(itemID, amount, name)
+-- Für andere Module (ezCore.API("ezMerchant").RestockTarget, nur lesen): dieselbe Auskunft – ezBags „Platz schaffen“
+-- und „Tasche voll“ schlagen nichts vor, was „Vorrat auffüllen“ wieder kauft (P4-ezBag-03, Prüfung vom 15.12.2026).
+ns.API.RestockTarget = function(itemID) return Rs.Target(itemID) end
+
+-- Herkunft (Einkaufslisten, aus deren Vorschlag die Menge stammt): nur Namen als Text, ohne doppelte (Groß- und
+-- Kleinschreibung gleich, wie Core.Lists.Find). lists: ein Name oder eine Liste von Namen → { Name … } | nil
+local function CleanLists(lists)
+    if type(lists) == "string" then lists = { lists } end
+    if type(lists) ~= "table" then return nil end
+    local out, seen = {}, {}
+    for _, name in ipairs(lists) do
+        if not Core.IsSecret(name) and type(name) == "string" and name ~= "" and not seen[name:lower()] then
+            seen[name:lower()] = true
+            out[#out + 1] = name
+        end
+    end
+    return #out > 0 and out or nil
+end
+
+-- Herkunft eines gespeicherten Eintrags → { Name … } (leer: Sollmenge von Hand)
+local function Origins(value)
+    return type(value) == "table" and CleanLists(value.lists) or {}
+end
+
+-- Herkunft der Sollmenge dieses Charakters für itemID → { Name … } (leer: von Hand oder keine Sollmenge)
+function Rs.Origins(itemID)
+    local store = Store()
+    itemID = Core.ItemID(itemID)
+    return Origins(store and itemID and store[itemID] or nil)
+end
+
+-- Sollmenge setzen; amount 0 oder nil streicht den Eintrag. lists (freiwillig): Name bzw. Namen der Einkaufslisten, aus
+-- deren Vorschlag die Menge stammt (Herkunft); sie ersetzen die gemerkte, ohne lists bleibt die gemerkte.
+-- → true, wenn gespeichert.
+function Rs.SetTarget(itemID, amount, name, lists)
     local store = Store()
     itemID = Core.ItemID(itemID)
     if not (store and itemID) then return false end
@@ -74,7 +132,8 @@ function Rs.SetTarget(itemID, amount, name)
         store[itemID] = nil
     else
         local old = type(store[itemID]) == "table" and store[itemID] or {}
-        store[itemID] = { amount = math.min(Rs.MAX_TARGET, math.floor(amount)), name = name or old.name }
+        store[itemID] = { amount = math.min(Rs.MAX_TARGET, math.floor(amount)), name = name or old.name,
+            lists = CleanLists(lists) or CleanLists(old.lists) }
     end
     Rs.Update()
     return true
@@ -106,6 +165,235 @@ Core.Listen("CHAR_FORGOTTEN", function(key)
     if ns.db and type(ns.db.restock) == "table" and key ~= nil then ns.db.restock[key] = nil end
 end, ADDON)
 
+---------------------------------------------------------------------------
+-- Herkunft aus einer Einkaufsliste: beim Löschen der Liste fragen (16.12.2026)
+---------------------------------------------------------------------------
+
+local function SameList(a, b)
+    return type(a) == "string" and type(b) == "string" and a:lower() == b:lower()
+end
+
+-- fn(char, store, id, value) für jede Sollmenge aller Charaktere (nur Einträge als Tabelle)
+local function EachEntry(fn)
+    local all = ns.db and ns.db.restock
+    for char, store in pairs(type(all) == "table" and all or {}) do
+        if type(store) == "table" then
+            for id, value in pairs(store) do
+                if type(value) == "table" then fn(char, store, id, value) end
+            end
+        end
+    end
+end
+
+-- Umbenannt: den Namen in jeder Herkunft nachziehen (bei allen Charakteren) → Zahl der Einträge
+local function RenameOrigin(oldName, newName)
+    local count = 0
+    EachEntry(function(_, _, _, value)
+        local lists, hit = Origins(value), false
+        for i, n in ipairs(lists) do
+            if SameList(n, oldName) then lists[i], hit = newName, true end
+        end
+        if hit then
+            value.lists = CleanLists(lists)
+            count = count + 1
+        end
+    end)
+    return count
+end
+
+-- Herkünfte, deren Einkaufsliste es nicht mehr gibt → { [Name klein] = Name } (nur mit geladenem ezCore-Speicher;
+-- vorher kennt Core.Lists keine Liste und jede Herkunft sähe gelöscht aus)
+local function GoneSet()
+    local Lists, out = Core.Lists, {}
+    if not (Lists and type(Lists.Find) == "function" and type(Core.db) == "table") then return out end
+    EachEntry(function(_, _, _, value)
+        for _, n in ipairs(Origins(value)) do
+            if out[n:lower()] == nil and not Lists.Find(n) then out[n:lower()] = n end
+        end
+    end)
+    return out
+end
+
+local function ByName(a, b) return a:lower() < b:lower() end
+
+-- Namen der Herkünfte, deren Einkaufsliste es nicht mehr gibt → Liste, nach Name
+function Rs.GoneLists()
+    local out = {}
+    for _, n in pairs(GoneSet()) do out[#out + 1] = n end
+    table.sort(out, ByName)
+    return out
+end
+
+-- Gelöschte Listen (gone: { [klein] = Name }) aus jeder Herkunft nehmen, bei allen Charakteren. Nennt die Herkunft noch
+-- eine Liste, die es gibt, wird sie nur kürzer: Diese Liste braucht die Ware weiter. Sonst je mode: "remove" streicht
+-- die Sollmenge, "keep" behält sie ohne Herkunft (wie von Hand), nil lässt sie für die Frage stehen.
+-- → Zahl der gestrichenen bzw. behaltenen Sollmengen
+local function Settle(gone, mode)
+    local Lists, count = Core.Lists, 0
+    EachEntry(function(_, store, id, value)
+        local living, dead = {}, false
+        for _, n in ipairs(Origins(value)) do
+            if gone[n:lower()] and not (Lists and type(Lists.Find) == "function" and Lists.Find(n)) then
+                dead = true
+            else
+                living[#living + 1] = n
+            end
+        end
+        if not dead then return end
+        if #living > 0 then
+            value.lists = living
+        elseif mode == "remove" then
+            store[id] = nil
+            count = count + 1
+        elseif mode == "keep" then
+            value.lists = nil
+            count = count + 1
+        end
+    end)
+    return count
+end
+
+-- Sollmengen aller Charaktere, deren Herkunft nur Listen aus gone nennt → { { char, id, amount, name, own } … } (deine
+-- zuerst, dann nach Name – die Frage nennt so je Ware deine Menge) und die Namen dieser Listen, nach Name
+local function Orphans(gone)
+    local out, used = {}, {}
+    local me = ns.charKey or Core.charKey
+    EachEntry(function(char, _, id, value)
+        local origins, amount = Origins(value), Amount(value)
+        if #origins == 0 or not amount then return end
+        for _, n in ipairs(origins) do
+            if not gone[n:lower()] then return end
+        end
+        for _, n in ipairs(origins) do used[n:lower()] = n end
+        out[#out + 1] = { char = char, id = id, amount = amount, own = char == me,
+            name = Core.ItemNameByID(id, true) or value.name or ("#" .. tostring(id)) }
+    end)
+    table.sort(out, function(a, b)
+        if a.own ~= b.own then return a.own end
+        if a.name ~= b.name then return a.name < b.name end
+        return tostring(a.char) < tostring(b.char)
+    end)
+    local names = {}
+    for _, n in pairs(used) do names[#names + 1] = n end
+    table.sort(names, ByName)
+    return out, names
+end
+
+Rs.ASK_ITEMS = 5          -- so viele Waren nennt die Frage beim Namen, dann „und n weitere“
+Rs.ASK_LISTS = 3          -- so viele Einkaufslisten nennen Frage und Menü beim Namen, dann „und n weitere“
+
+-- Namen von Einkaufslisten für Menü und Frage: „A, B, C und 2 weitere“; quoted: jeder in Anführungszeichen
+function Rs.ListNames(names, quoted)
+    local parts = {}
+    for i = 1, math.min(#names, Rs.ASK_LISTS) do
+        parts[i] = quoted and L.RESTOCK_LIST_GONE_NAME:format(names[i]) or names[i]
+    end
+    local text = table.concat(parts, ", ")
+    if #names > #parts then text = text .. " " .. Core.More(#names - #parts, true) end
+    return text
+end
+
+-- „aus der Einkaufsliste „A““ bzw. „aus den Einkaufslisten „A“, „B““ – für die Meldung nach der Antwort
+local function FromText(names)
+    if #names == 1 then return L.RESTOCK_LIST_GONE_FROM:format(names[1]) end
+    return L.RESTOCK_LIST_GONE_FROM_MANY:format(Rs.ListNames(names, true))
+end
+
+local open        -- offene Frage zu gelöschten Listen: { key, gone = { [Name klein] = Name } } | nil
+local autoWaits   -- die Automatik beim Öffnen hat Sollmengen übersprungen, die auf die Antwort warten
+
+-- Wartet die Sollmenge value auf die Antwort der offenen Frage? (ihre Herkunft nennt nur Listen dieser Frage)
+local function Held(value)
+    if not open then return false end
+    local origins = Origins(value)
+    if #origins == 0 then return false end
+    for _, n in ipairs(origins) do
+        if not open.gone[n:lower()] then return false end
+    end
+    return true
+end
+
+-- Dasselbe für die Sollmenge dieses Charakters an itemID (Plan, Tooltip, Prüfungen)
+function Rs.Held(itemID)
+    local store = Store()
+    itemID = Core.ItemID(itemID)
+    return store ~= nil and itemID ~= nil and Held(store[itemID])
+end
+
+-- Nach „Nein“: hat die Automatik beim offenen Händler Sollmengen übersprungen, holt sie sie jetzt nach (Rs.Run prüft
+-- Kampf, Schalter und Händler noch einmal)
+local function AutoAfterAnswer()
+    if not autoWaits then return end
+    autoWaits = nil
+    if MerchantOpen() and ns.Enabled("restock") and ns.Enabled("restockAuto") and not Rs.Other() then
+        ns.Try("RestockAuto", Rs.Run, true)
+    end
+end
+
+-- Gelöschte Einkaufslisten mit Sollmengen: eine Frage für alle (Core.Confirm), ob die Sollmengen mitgehen. „Ja“ streicht
+-- sie bei allen Charakteren, „Nein“ behält sie und vergisst die Herkunft (keine zweite Frage). Nennt eine Herkunft noch
+-- eine Liste, die es gibt, wird sie vorher still kürzer (Settle). Bis zur Antwort kauft „Vorrat auffüllen“ diese
+-- Sollmengen nicht (Held). force: auch fragen, wenn genau diese Frage schon offen ist – beim Händler stellt das eine
+-- Frage wieder, die ohne Antwort verschwand. → true, wenn gefragt wurde
+function Rs.AskGone(force)
+    local gone = GoneSet()
+    if not next(gone) then return false end
+    Settle(gone)
+    local entries, names = Orphans(gone)
+    if #entries == 0 then return false end
+    local key = table.concat(names, "\n"):lower()
+    if open and open.key == key and not force then return false end
+    local items, seen, distinct = {}, {}, 0
+    for _, e in ipairs(entries) do
+        if not seen[e.id] then
+            seen[e.id] = true
+            distinct = distinct + 1
+            if #items < Rs.ASK_ITEMS then items[#items + 1] = L.RESTOCK_LIST_GONE_ITEM:format(e.name, e.amount) end
+        end
+    end
+    local text = table.concat(items, ", ")
+    if distinct > #items then text = text .. " " .. Core.More(distinct - #items, true) end
+    local prompt
+    if #names == 1 then
+        prompt = L.RESTOCK_LIST_GONE:format(names[1], #entries, text)
+    else
+        prompt = L.RESTOCK_LIST_GONE_MANY:format(Rs.ListNames(names, true), #entries, text)
+    end
+    local set = {}
+    for _, n in ipairs(names) do set[n:lower()] = n end
+    local mine, from = { key = key, gone = set }, FromText(names)
+    -- vor Core.Confirm: ersetzt diese Frage eine ältere, räumt deren onCancel („replaced“) diese nicht ab
+    open = mine
+    Core.Confirm(prompt, function()
+        if open == mine then open = nil end
+        autoWaits = nil
+        local n = Settle(set, "remove")
+        ns.Print(Core.Plural(n, L.RESTOCK_LIST_GONE_REMOVED_ONE, L.RESTOCK_LIST_GONE_REMOVED_MANY, from))
+        Rs.Update()
+    end, { owner = ADDON, accept = L.RESTOCK_LIST_GONE_ACCEPT, onCancel = function(reason)
+        if open == mine then open = nil end
+        if reason ~= "no" then return Rs.Update() end   -- ersetzt oder geschlossen: beim nächsten Anlass wieder fragen
+        local n = Settle(set, "keep")
+        ns.Print(Core.Plural(n, L.RESTOCK_LIST_GONE_KEPT_ONE, L.RESTOCK_LIST_GONE_KEPT_MANY, from, L.MENU_RESTOCK_MINE))
+        Rs.Update()
+        AutoAfterAnswer()
+    end })
+    Rs.Update()
+    return true
+end
+
+-- Nach jeder Änderung der gemeinsamen Listen (ezCores LISTS_CHANGED: Liste | nil, bisheriger Name beim Umbenennen):
+-- umbenannt → Herkunft nachziehen; gelöscht (nil) → fragen (Rs.AskGone; dieselbe offene Frage nicht noch einmal)
+function Rs.ListsChanged(list, oldName)
+    if type(list) == "table" and type(oldName) == "string" and type(list.name) == "string" then
+        RenameOrigin(oldName, list.name)
+        return
+    end
+    if list ~= nil then return end
+    Rs.AskGone(false)
+end
+Core.Listen("LISTS_CHANGED", function(list, oldName) ns.Try("RestockLists", Rs.ListsChanged, list, oldName) end, ADDON)
+
 -- Übernimmt schon ein anderes Addon das Auffüllen? Name oder nil (ezCore, OtherAddOns.lua; jeder Aufruf frisch).
 function Rs.Other()
     return (ns.OtherFor("restock"))
@@ -125,21 +413,20 @@ local function ItemAt(index)
 end
 Rs.ItemAt = ItemAt
 
-local function MerchantOpen() return MerchantFrame ~= nil and MerchantFrame:IsShown() == true end
-
 --[[
     Rs.Plan() → {
       entries = { { index, id, link, name, have, want, buy, cost, unit, chunk } … }   was gekauft wird, Reihenfolge der Waren
       total   = Kosten in Kupfer
-      sold    = Zahl der Sollmengen, die dieser Händler führt
+      sold    = Zahl der Sollmengen, die dieser Händler führt (ohne die wartenden)
       full    = davon schon erreicht
+      held    = Zahl der Sollmengen dieses Händlers, die auf die Frage zu einer gelöschten Einkaufsliste warten (Held)
       short   = { { name, want, can } … }   zu wenig Gold (gekauft wird so viel, wie reicht)
       special = { name … }                  Sonderwährung oder nicht kaufbar: nicht hier
       soldOut = { name … }                  begrenzter Vorrat des Händlers, gerade ausverkauft
     }
 ]]
 function Rs.Plan()
-    local plan = { entries = {}, total = 0, sold = 0, full = 0, short = {}, special = {}, soldOut = {} }
+    local plan = { entries = {}, total = 0, sold = 0, full = 0, held = 0, short = {}, special = {}, soldOut = {} }
     local store = Store()
     if not (store and next(store) and MerchantOpen() and GetMerchantNumItems and C_MerchantFrame) then return plan end
     local money = ns.Num(GetMoney()) or 0
@@ -147,6 +434,11 @@ function Rs.Plan()
     for index = 1, ns.Num(GetMerchantNumItems()) or 0 do
         local id = ItemAt(index)
         local want = id and not seen[id] and Amount(store[id])
+        if want and Held(store[id]) then          -- wartet auf die Antwort: nicht kaufen, auch nicht von Hand
+            seen[id] = true
+            plan.held = plan.held + 1
+            want = nil
+        end
         if want then
             seen[id] = true
             plan.sold = plan.sold + 1
@@ -167,7 +459,7 @@ function Rs.Plan()
                 local stock = ns.Num(info.numAvailable)
                 if stock and stock >= 0 then bundles = math.min(bundles, stock) end
                 if price > 0 and bundles * price > money then
-                    local can = math.floor(money / price)
+                    local can = ns.Merchant.Bundles(money, price)          -- ganze Bündel, wie M.Affordable
                     plan.short[#plan.short + 1] = { name = name, want = bundles * unit, can = can * unit }
                     bundles = can
                 end
@@ -191,19 +483,21 @@ end
 
 -- Warum nichts zu kaufen ist (Plan ohne Einträge): Text für Chat und Tooltip.
 function Rs.EmptyReason(plan)
-    if plan.sold == 0 then return L.RESTOCK_NOT_SOLD end
+    if plan.sold == 0 then return (plan.held or 0) > 0 and L.RESTOCK_HELD or L.RESTOCK_NOT_SOLD end
     if #plan.short > 0 then return L.RESTOCK_NO_MONEY end
-    if plan.full == plan.sold then return L.RESTOCK_FULL end
     local parts = Rs.Notes(plan)
+    if plan.full == plan.sold then table.insert(parts, 1, L.RESTOCK_FULL) end
     if #parts == 0 then return L.RESTOCK_FULL end
     return table.concat(parts, " ")
 end
 
--- Hinweise zu Waren, die hier nicht gekauft werden (ausverkauft, Sonderwährung). → { Text … }
+-- Hinweise zu Waren, die hier nicht gekauft werden (ausverkauft, Sonderwährung, wartet auf die Frage zu einer
+-- gelöschten Einkaufsliste). → { Text … }
 function Rs.Notes(plan)
     local parts = {}
     if #plan.soldOut > 0 then parts[#parts + 1] = L.RESTOCK_SOLD_OUT:format(table.concat(plan.soldOut, ", ")) end
     if #plan.special > 0 then parts[#parts + 1] = L.RESTOCK_SPECIAL:format(table.concat(plan.special, ", ")) end
+    if (plan.held or 0) > 0 then parts[#parts + 1] = L.RESTOCK_HELD end
     return parts
 end
 
@@ -251,6 +545,9 @@ Next = function()
     local job = run
     if not job then return end
     if not MerchantOpen() then return Finish(true) end
+    -- Schickt gerade ein Kauf von Hand seine Teile ab (Alt+Klick, während der letzte Teil der vorigen Ware noch auf
+    -- Antwort wartete), geht es danach weiter – vorher hielt das Auffüllen hier an (Gegenprüfung vom 17.12.2026)
+    if ns.Merchant.Buying() then return NextLater(job) end
     job.pos = job.pos + 1
     local entry = job.entries[job.pos]
     if not entry then return Finish(false) end
@@ -307,6 +604,8 @@ function Rs.Run(auto)
     local M = ns.Merchant
     if not (M and M.StartBuying) or M.Buying() then return false end
     local plan = Rs.Plan()
+    -- Sollmengen, die auf die Frage zu einer gelöschten Einkaufsliste warten: nach „Nein“ holt die Automatik sie nach
+    if auto and plan.held > 0 then autoWaits = true end
     if #plan.entries == 0 then
         if not auto then ns.Print(Rs.EmptyReason(plan)) end
         return false
@@ -347,8 +646,11 @@ function Rs.Click()
     return Rs.Run(false)
 end
 
--- Händler zu: Merchant.lua bricht den laufenden Teil ab (OnHide); hier zählt, was davon schon gekauft war.
+-- Händler zu: Merchant.lua hält den laufenden Teil beim Schließen an (OnHide → M.StopBuying) und ruft dessen onStop
+-- – das zählt, was gekauft war, und beendet den Lauf. Hier nur der Ersatzweg: kam MERCHANT_CLOSED vor dem OnHide,
+-- hält es den Teil selbst an; lief gerade kein Teil (Abstand zwischen zwei Waren), beendet es den Lauf.
 ns.On("MERCHANT_CLOSED", function()
+    autoWaits = nil
     if not run then return end
     if run.current and ns.Merchant.StopBuying() then return end   -- Teil lief noch: onStop zählt und beendet
     if run.current and run.entry then
@@ -363,9 +665,19 @@ ns.On("PLAYER_REGEN_DISABLED", function()
     if run and run.auto then Rs.Stop() end
 end)
 
+-- Automatik beim Öffnen: steht ein automatischer Plunder-Verkauf an, erst nach dessen Ende und nach der Reparatur
+-- (Rs.AFTER_SALE; P3-ezMerchant-05 – vorher plante sie mit dem Gold vor dem Verkauf und kaufte zu wenig), sonst nach
+-- Rs.AUTO_DELAY. Schalter und fremdes Addon werden dann noch einmal gefragt; Händler offen und Kampf prüft Rs.Run.
 ns.On("MERCHANT_SHOW", function()
+    -- Liste gelöscht, während ezMerchant nicht geladen war: die Frage zu ihren Sollmengen jetzt (Rs.AskGone; auch wenn
+    -- dieselbe Frage noch offen scheint). Bis zur Antwort überspringt die Automatik diese Sollmengen (Rs.Plan, held).
+    Rs.AskGone(true)
     if not (ns.Enabled("restock") and ns.Enabled("restockAuto")) or Rs.Other() then return end
-    C_Timer.After(Rs.AUTO_DELAY, function() ns.Try("RestockAuto", Rs.Run, true) end)
+    local function Auto()
+        if ns.Enabled("restockAuto") and not Rs.Other() then ns.Try("RestockAuto", Rs.Run, true) end
+    end
+    local J = ns.Junk
+    if J and J.AfterAutoSale then J.AfterAutoSale(Rs.AUTO_DELAY, Rs.AFTER_SALE, Auto) else C_Timer.After(Rs.AUTO_DELAY, Auto) end
 end)
 
 -- Hinweis am Händler (ezCores Hinweis-Helfer, einmal je Account; Antwort des Nutzers vom 17.11.2026: was ohne Klick
@@ -390,30 +702,218 @@ end
 Rs.RegisterOptInHint()
 
 ---------------------------------------------------------------------------
+-- Vorschläge für Sollmengen (P3-ezMerchant-07): aus den Client-Tabellen, der Spieler bestätigt oder ändert die Menge
+-- (Entscheidung vom 14.12.2026). ezMerchant führt keine eigene Liste: Reagenzien über ezCore (Core.Spells.Reagents,
+-- Client-Tabelle SpellReagents), Munitionsart über ezCore (Core.AmmoType: zur Laufzeit die Unterart der Waffe, die
+-- Regel gegen die Client-Tabelle Item, Spalte AmmunitionType, geprüft – Abweichungen im Kopf von Core.AmmoType).
+---------------------------------------------------------------------------
+
+-- Reagenzien der gelernten Zauber laut Client-Tabellen: { [itemID] = Name des Zaubers } – je Zauber der höchste
+-- gelernte Rang (sein Reagenz brauchst du; Core.Spells.ForEachKnown). Ohne Tabellen oder Zauberbuch leer.
+function Rs.KnownReagents()
+    local S, out = Core.Spells, {}
+    if not (S and type(S.ForEachKnown) == "function" and type(S.Reagents) == "function") then return out end
+    local ok, err = pcall(S.ForEachKnown, function(entry)
+        local id = type(entry) == "table" and ns.Num(entry.maxID) or nil
+        local list = id and S.Reagents(id) or nil
+        for _, r in ipairs(type(list) == "table" and list or {}) do
+            local item = type(r) == "table" and ns.Num(r.item) or nil
+            if item and out[item] == nil and type(entry.name) == "string" then out[item] = entry.name end
+        end
+    end)
+    if not ok then ns.Error(err, "Restock.KnownReagents") end
+    return out
+end
+
+-- Munitionsart der angelegten Fernkampfwaffe (2 Pfeile, 3 Kugeln) oder nil – ezCores Regel (Core.WeaponAmmo), dieselbe
+-- wie für ezBags „Platz schaffen“.
+function Rs.WeaponAmmo()
+    if type(Core.WeaponAmmo) ~= "function" then return nil end
+    return Core.WeaponAmmo()
+end
+
+-- Munitionsart einer Ware (Art Projectile: Unterart 2 Pfeil, 3 Kugel) oder nil – ezCores Regel (Core.AmmoOf).
+function Rs.AmmoOf(itemID)
+    if type(Core.AmmoOf) ~= "function" then return nil end
+    return Core.AmmoOf(itemID)
+end
+
+-- Bedarf der Einkaufslisten an einem Gegenstand (ezCore, Core.Lists.NeedFor: alle Listen zusammen), der Name der ersten
+-- Liste, die ihn braucht, und die Namen aller Listen, deren Bedarf darin steckt (Reihenfolge von Core.Lists.All)
+-- → Bedarf, Listenname, { Name … } | nil
+function Rs.ListNeed(itemID)
+    local Lists = Core.Lists
+    itemID = Core.ItemID(itemID)
+    if not (itemID and Lists and type(Lists.NeedFor) == "function") then return nil end
+    local ok, need = pcall(Lists.NeedFor, itemID)
+    need = ok and ns.Num(need) or nil
+    if not need or need <= 0 then return nil end
+    local names = {}
+    if type(Lists.All) == "function" and type(Lists.Needs) == "function" then
+        for _, list in ipairs(Lists.All()) do
+            local okList, map = pcall(Lists.Needs, list)
+            if okList and type(map) == "table" and (ns.Num(map[itemID]) or 0) > 0 and type(list.name) == "string" then
+                names[#names + 1] = list.name
+            end
+        end
+    end
+    return need, names[1], names
+end
+
+-- Zutat eines gelernten Rezepts (auch Gifte)? ezCore: Knowledge.RecipesUsing (gesehene Rezepte vor denen der
+-- Client-Tabellen), gelernt laut Knowledge.KnowsRecipe (Berufsfenster bzw. Zauberbuch) → { recipe = Name, recipeID,
+-- source = "seen" | "tables" } | nil
+function Rs.RecipeUse(itemID)
+    local K = Core.Knowledge
+    itemID = Core.ItemID(itemID)
+    if not (itemID and K and type(K.RecipesUsing) == "function" and type(K.KnowsRecipe) == "function") then return nil end
+    local ok, list = pcall(K.RecipesUsing, itemID)
+    for _, e in ipairs(ok and type(list) == "table" and list or {}) do
+        local id = type(e) == "table" and ns.Num(e.recipeID) or nil
+        if id and K.KnowsRecipe(id) then
+            local name = type(e.recipe) == "table" and Core.Plain(e.recipe.n) or nil
+            return { recipe = name or ("#" .. id), recipeID = id, source = e.source }
+        end
+    end
+    return nil
+end
+
+-- Vorschlag für eine Ware: { kind = "reagent", spell = Zauber } | { kind = "ammo", ammo = Art } |
+-- { kind = "list", lists = { Name … }, list = Name (nur bei genau einer Liste), need = Bedarf aller Listen } |
+-- { kind = "recipe", recipe = Name, recipeID, source } | nil.
+-- reagents: Rs.KnownReagents(), ammo: Rs.WeaponAmmo() – einmal je Menü gerechnet.
+function Rs.Suggestion(itemID, reagents, ammo)
+    itemID = Core.ItemID(itemID)
+    if not itemID then return nil end
+    local spell = type(reagents) == "table" and reagents[itemID] or nil
+    if spell then return { kind = "reagent", spell = spell } end
+    if ammo and Rs.AmmoOf(itemID) == ammo then return { kind = "ammo", ammo = ammo } end
+    local need, _, lists = Rs.ListNeed(itemID)
+    if need then return { kind = "list", lists = lists, list = #lists == 1 and lists[1] or nil, need = need } end
+    local use = Rs.RecipeUse(itemID)
+    if use then return { kind = "recipe", recipe = use.recipe, recipeID = use.recipeID, source = use.source } end
+    return nil
+end
+
+-- Grund im Menü („Reagenz für Teleportieren: Sturmwind“) bzw. Grund und Quelle im Fragefenster (Leitlinie 11).
+function Rs.SuggestionWhy(s)
+    if type(s) ~= "table" then return nil end
+    if s.kind == "reagent" then return L.RESTOCK_WHY_REAGENT:format(s.spell) end
+    if s.kind == "list" then
+        -- die Menge ist der Bedarf aller Listen: bei mehreren alle beim Namen (Rs.ListNames), nicht nur die erste
+        local lists = type(s.lists) == "table" and s.lists or (s.list and { s.list }) or {}
+        if #lists == 1 then return L.RESTOCK_WHY_LIST:format(lists[1]) end
+        if #lists > 1 then return L.RESTOCK_WHY_LIST_MANY:format(Rs.ListNames(lists)) end
+        return L.RESTOCK_WHY_LISTS
+    end
+    if s.kind == "recipe" then return L.RESTOCK_WHY_RECIPE:format(s.recipe or "?") end
+    return L.RESTOCK_WHY_AMMO
+end
+
+function Rs.SuggestionText(s, name)
+    if type(s) ~= "table" then return nil end
+    if s.kind == "reagent" then
+        local CD = Core.ClientData
+        local source = CD and type(CD.SourceText) == "function" and CD.SourceText("reagents") or "?"
+        return L.RESTOCK_SUGGEST_SOURCE_REAGENT:format(s.spell, source)
+    end
+    if s.kind == "list" then
+        -- „für Einkaufsliste <Name>“ bzw. „für deine Einkaufslisten“: derselbe Grund wie im Menü (Rs.SuggestionWhy)
+        return L.RESTOCK_SUGGEST_SOURCE_LIST:format(Rs.SuggestionWhy(s), ns.Num(s.need) or 0)
+    end
+    if s.kind == "recipe" then
+        local CD = Core.ClientData
+        local source = s.source == "tables" and (CD and type(CD.SourceText) == "function" and CD.SourceText("recipes")
+            or L.RESTOCK_RECIPE_TABLES) or L.RESTOCK_RECIPE_SEEN
+        return L.RESTOCK_SUGGEST_SOURCE_RECIPE:format(s.recipe or "?", source)
+    end
+    return L.RESTOCK_SUGGEST_SOURCE_AMMO:format(name or "?", L.RESTOCK_AMMO_SOURCE)
+end
+
+-- Waren für das Untermenü „Sollmenge festlegen“: die stapelbaren dieses Händlers, mit eingeschalteten Vorschlägen
+-- (restockSuggest) die vorgeschlagenen zuerst, höchstens Rs.MENU_LIMIT. → { { index, id, label, suggestion } … }
+function Rs.SetList()
+    local out, seen = {}, {}
+    if not MerchantOpen() then return out end
+    local suggest = ns.Enabled("restockSuggest")
+    local reagents = suggest and Rs.KnownReagents() or nil
+    local ammo = suggest and Rs.WeaponAmmo() or nil
+    local first, rest = {}, {}
+    for index = 1, ns.Num(GetMerchantNumItems()) or 0 do
+        local id = ItemAt(index)
+        if id and not seen[id] and ns.Merchant.StackSize(index) > 1 then
+            seen[id] = true
+            local info = C_MerchantFrame.GetItemInfo(index)
+            local name = info and Core.Plain(info.name) or ("#" .. id)
+            local target = Rs.Target(id)
+            local s = suggest and Rs.Suggestion(id, reagents, ammo) or nil
+            local label = (target and L.MENU_RESTOCK_ITEM:format(name, target))
+                or (s and L.MENU_RESTOCK_SUGGEST:format(name, Rs.SuggestionWhy(s))) or name
+            local w = { index = index, id = id, label = label, suggestion = s }
+            if s then first[#first + 1] = w else rest[#rest + 1] = w end
+        end
+    end
+    for _, w in ipairs(rest) do first[#first + 1] = w end
+    for i = 1, math.min(#first, Rs.MENU_LIMIT) do out[i] = first[i] end
+    return out
+end
+
+-- Warnungen für den Tooltip von „Vorrat auffüllen“: Sollmengen für Munition, die die angelegte Fernkampfwaffe nicht
+-- verschießt (nur mit restockSuggest). → { Text … }
+function Rs.AmmoWarnings()
+    local out = {}
+    if not ns.Enabled("restockSuggest") then return out end
+    local ammo = Rs.WeaponAmmo()
+    if not ammo then return out end
+    local kind = Core.ItemClassName(Core.ITEM_CLASS.Projectile, ammo)     -- Blizzards Name der Art („Kugel“)
+    for _, e in ipairs(Rs.List()) do
+        local sub = Rs.AmmoOf(e.id)
+        if sub and sub ~= ammo then
+            out[#out + 1] = kind and L.RESTOCK_AMMO_MISMATCH:format(e.name, kind, L.RESTOCK_AMMO_SOURCE)
+                or L.RESTOCK_AMMO_OTHER:format(e.name, L.RESTOCK_AMMO_SOURCE)
+        end
+    end
+    return out
+end
+
+---------------------------------------------------------------------------
 -- Sollmenge festlegen (Plus an der Ware, Menü „Filter“)
 ---------------------------------------------------------------------------
 
-function Rs.AskTarget(index)
+-- suggestion (freiwillig): Vorschlag aus Rs.Suggestion – Grund und Quelle stehen dann im Fragefenster.
+function Rs.AskTarget(index, suggestion)
     local id = index and ItemAt(index)
     local info = id and C_MerchantFrame.GetItemInfo(index)
     if not id then return false end
     local name = info and Core.Plain(info.name) or Core.ItemNameByID(id, true) or ("#" .. id)
-    local suggest = Rs.Target(id) or (ns.Merchant.StackSize and ns.Merchant.StackSize(index)) or 1
-    return Rs.AskTargetID(id, name, suggest)
+    -- Einkaufsliste: der Bedarf aller Listen als Sollmenge (aufgefüllt wird bis dahin, P4-ezMerchant-02)
+    local listNeed = type(suggestion) == "table" and suggestion.kind == "list" and ns.Num(suggestion.need) or nil
+    local suggest = Rs.Target(id) or listNeed or (ns.Merchant.StackSize and ns.Merchant.StackSize(index)) or 1
+    -- Herkunft: alle Einkaufslisten, deren Bedarf im Vorschlag steckt
+    local lists = listNeed and (suggestion.lists or suggestion.list) or nil
+    return Rs.AskTargetID(id, name, suggest, Rs.SuggestionText(suggestion, name), lists)
 end
 
--- Sollmenge eines Gegenstands abfragen – auch ohne Händler, der ihn führt (Untermenü „Meine Sollmengen“).
-function Rs.AskTargetID(id, name, suggest)
+-- Sollmenge eines Gegenstands abfragen – auch ohne Händler, der ihn führt (Untermenü „Meine Sollmengen“). note: eine
+-- Zeile unter der Frage (Grund und Quelle eines Vorschlags); lists: Einkaufslisten des Vorschlags (Herkunft,
+-- Rs.SetTarget). Eine Sollmenge von Hand bleibt von Hand, auch über den Vorschlag bestätigt: Die Herkunft gilt nur, wenn
+-- es vorher keine Sollmenge gab oder sie schon aus Einkaufslisten kam (beim Löschen der Liste sonst eine irreführende
+-- Frage).
+function Rs.AskTargetID(id, name, suggest, note, lists)
     id = Core.ItemID(id)
     if not id then return false end
     name = name or Core.ItemNameByID(id, true) or ("#" .. id)
     local current = Rs.Target(id)
     suggest = suggest or current or 1
-    Core.AskText(L.RESTOCK_ASK:format(name, Core.ItemCount(id), current or 0), tostring(suggest), function(text)
+    local prompt = L.RESTOCK_ASK:format(name, Core.ItemCount(id), current or 0)
+    if type(note) == "string" and note ~= "" then prompt = prompt .. "\n" .. note end
+    Core.AskText(prompt, tostring(suggest), function(text)
         local n = tonumber(text)
         if not n or n < 0 then return ns.Print(L.RESTOCK_INVALID) end
         n = math.min(Rs.MAX_TARGET, math.floor(n))
-        Rs.SetTarget(id, n, name)
+        local origin = lists
+        if origin ~= nil and Rs.Target(id) and #Rs.Origins(id) == 0 then origin = nil end
+        Rs.SetTarget(id, n, name, origin)
         if n == 0 then
             ns.Print(L.RESTOCK_REMOVED:format(name))
         else
@@ -447,20 +947,12 @@ function Rs.BuildMenu(root)
         end
     end
     local sub = Menu.Button(root, L.MENU_RESTOCK_SET)
-    local seen, count = {}, 0
-    for index = 1, (MerchantOpen() and ns.Num(GetMerchantNumItems()) or 0) do
-        local id = ItemAt(index)
-        if id and not seen[id] and count < Rs.MENU_LIMIT and ns.Merchant.StackSize(index) > 1 then
-            seen[id] = true
-            count = count + 1
-            local info = C_MerchantFrame.GetItemInfo(index)
-            local name = info and Core.Plain(info.name) or ("#" .. id)
-            local target = Rs.Target(id)
-            local label = target and L.MENU_RESTOCK_ITEM:format(name, target) or name
-            Menu.Button(sub, label, function() ns.Try("RestockAsk", Rs.AskTarget, index) end)
-        end
+    local wares = Rs.SetList()
+    for _, w in ipairs(wares) do
+        local index, suggestion = w.index, w.suggestion
+        Menu.Button(sub, w.label, function() ns.Try("RestockAsk", Rs.AskTarget, index, suggestion) end)
     end
-    if count == 0 then Menu.Button(sub, L.MENU_RESTOCK_NONE) end
+    if #wares == 0 then Menu.Button(sub, L.MENU_RESTOCK_NONE) end
     -- Alle Sollmengen dieses Charakters ändern oder streichen, auch wenn dieser Händler die Ware nicht führt
     local mine = Menu.Button(root, L.MENU_RESTOCK_MINE)
     local list = Rs.List()
@@ -486,14 +978,50 @@ end
 
 local button
 
--- Platz rechts neben den Häkchen der Reparatur in der Verbreiterung? → true
-function Rs.Fits()
+-- Blizzards Knopf „Plunder verkaufen“ (MerchantSellAllJunkButton, 36 × 36, MerchantFrame.xml): bei einem Händler ohne
+-- Reparatur setzt Blizzard ihn 148 vom rechten Rand des Händlerfensters, 33 über den unteren (Forever-Quelle,
+-- Blizzard_UIPanels_Game/Mainline/MerchantFrame.lua, MerchantFrame_UpdateRepairButtons) – im breiten Fenster also in
+-- die Verbreiterung, wo „Vorrat auffüllen“ steht (P3-ezMerchant-03). ezMerchant liest nur, ob er zu sehen ist, und
+-- weicht aus; Blizzards Knopf bleibt, wo er ist (Leitlinie 5). Der Knopf „Vorrat auffüllen“ hängt dabei am
+-- Händlerfenster mit Blizzards Abständen, nicht an Blizzards Knopf: nach einem Händler mit Reparatur behält der einen
+-- zweiten Anker am Reparaturknopf (Blizzard löst ihn nicht), seine Lage ist dann nicht sicher.
+Rs.JUNK_RIGHT, Rs.JUNK_W, Rs.GAP = 148, 36, 6
+Rs.NARROW_MIN = 110           -- schmaler als das rechts neben Blizzards Knopf: kein Knopf, nur Menü und Einstellungsseite
+
+-- Steht Blizzards Knopf „Plunder verkaufen“ unten rechts in der Verbreiterung? (zu sehen, Händler ohne Reparatur)
+function Rs.JunkButtonInWay()
+    local junk = rawget(_G, "MerchantSellAllJunkButton")
+    if not (type(junk) == "table" and type(junk.IsShown) == "function" and junk:IsShown() == true) then return false end
+    local can = rawget(_G, "CanMerchantRepair")
+    local repairs = type(can) == "function" and Core.Call(can) or false
+    if ns.IsSecret(repairs) then return true end          -- nicht lesbar: lieber ausweichen
+    return repairs ~= true
+end
+
+-- Wo der Knopf unten in der Verbreiterung Platz hat. → Abstand seiner rechten Kante vom rechten Fensterrand, Breite;
+-- nil, wenn nirgends (dann nur im Menü „Filter“ und auf der Einstellungsseite, wie bei 2 oder 3 Spalten). Links liegen
+-- die Häkchen der Reparatur (Händler mit Reparatur). Steht Blizzards Knopf „Plunder verkaufen“ dort, kommt „Vorrat
+-- auffüllen“ links neben ihn, wenn er dort ganz passt (ab 5 Spalten), sonst schmaler rechts daneben – nie darüber:
+-- über der Bodenleiste liegen die Waren.
+function Rs.Slot()
     local M = ns.Merchant
-    if not (M and M.state and M.state.taken and MerchantFrame) then return false end
+    if not (M and M.state and M.state.taken and MerchantFrame) then return nil end
     local width = ns.Num(MerchantFrame:GetWidth()) or 0
-    local room = width - M.BaseWidth() - Rs.MARGIN * 2
-    if ns.Repair and ns.Repair.ChecksShown and ns.Repair.ChecksShown() then room = room - Rs.CHECKS_W end
-    return room >= Rs.BUTTON_W
+    local left = M.BaseWidth() + Rs.MARGIN
+    if ns.Repair and ns.Repair.ChecksShown and ns.Repair.ChecksShown() then left = left + Rs.CHECKS_W end
+    local function Fits(right, w) return width - right - w >= left end
+    if not Fits(Rs.MARGIN, Rs.BUTTON_W) then return nil end          -- 2 oder 3 Spalten: wie bisher nur im Menü
+    if not Rs.JunkButtonInWay() then return Rs.MARGIN, Rs.BUTTON_W end
+    local beside = Rs.JUNK_RIGHT + Rs.JUNK_W + Rs.GAP      -- links neben Blizzards Knopf
+    if Fits(beside, Rs.BUTTON_W) then return beside, Rs.BUTTON_W end
+    local narrow = Rs.JUNK_RIGHT - Rs.GAP - Rs.MARGIN     -- rechts neben ihm, schmaler
+    if narrow >= Rs.NARROW_MIN and Fits(Rs.MARGIN, narrow) then return Rs.MARGIN, narrow end
+    return nil
+end
+
+-- Hat der Knopf in der Verbreiterung Platz? → true
+function Rs.Fits()
+    return Rs.Slot() ~= nil
 end
 
 local function ShowTooltip(self)
@@ -521,6 +1049,7 @@ local function ShowTooltip(self)
     if #plan.entries > 0 or #plan.short > 0 then      -- sonst stehen die Hinweise schon oben (EmptyReason)
         for _, text in ipairs(Rs.Notes(plan)) do Core.TipLine(GameTooltip, text, "hint", true) end
     end
+    for _, text in ipairs(Rs.AmmoWarnings()) do Core.TipLine(GameTooltip, text, "bad", true) end
     local other = Rs.Other()
     if other then Core.TipText(GameTooltip, L.RESTOCK_OTHER:format(other)) end
     Core.TipLine(GameTooltip, L.RESTOCK_SOURCE, "hint", true)
@@ -529,12 +1058,15 @@ end
 
 function Rs.Update()
     if not button then return end
-    local plan = ns.Enabled("restock") and Rs.Fits() and Rs.Plan()
-    local shown = plan and (plan.sold > 0 or run ~= nil) or false
+    local right, width
+    if ns.Enabled("restock") then right, width = Rs.Slot() end
+    local plan = right and Rs.Plan()
+    local shown = plan and (plan.sold > 0 or plan.held > 0 or run ~= nil) or false
     button:SetShown(shown)
     if not shown then return end
     button:ClearAllPoints()
-    button:SetPoint("BOTTOMRIGHT", MerchantFrame, "BOTTOMRIGHT", -Rs.MARGIN, 44)
+    button:SetPoint("BOTTOMRIGHT", MerchantFrame, "BOTTOMRIGHT", -right, 44)
+    button:SetWidth(width)
     if run then
         button:SetText(L.RESTOCK_STOP)
         button:SetEnabled(true)
@@ -543,8 +1075,11 @@ function Rs.Update()
     local text = plan.total > 0 and L.RESTOCK_COST:format(Core.PlainMoney(plan.total)) or L.RESTOCK
     button:SetText(text)
     local label = button.GetFontString and button:GetFontString()
-    if label and label.GetStringWidth and (ns.Num(label:GetStringWidth()) or 0) > Rs.BUTTON_W - 12 then
+    local function TooWide() return label and label.GetStringWidth and (ns.Num(label:GetStringWidth()) or 0) > width - 12 end
+    if TooWide() then
         button:SetText(L.RESTOCK)
+        -- schmal rechts neben Blizzards Knopf und selbst „Vorrat auffüllen“ zu breit: lieber nur im Menü als abgeschnitten
+        if width < Rs.BUTTON_W and TooWide() then return button:Hide() end
     end
     button:SetEnabled(#plan.entries > 0)
 end
@@ -575,6 +1110,52 @@ end)
 
 local RESTOCK_KEYS = { restock = true, restockAuto = true, columns = true }
 ns.OnSettingChanged(function(key) if RESTOCK_KEYS[key] then UpdateSoon() end end)
+
+---------------------------------------------------------------------------
+-- Spielprüfung „vorratknopf“ (P3-ezMerchant-03; nur mit „/ez debug entwickler an“, rein lesend): wo Blizzards Knopf
+-- „Plunder verkaufen“ und „Vorrat auffüllen“ wirklich stehen und ob sie sich überdecken – auch nach einem Händler mit
+-- Reparatur (Blizzards zweiter Anker).
+---------------------------------------------------------------------------
+
+local function Rect(frame)
+    if not (type(frame) == "table" and frame.IsShown and frame:IsShown() == true and frame.GetLeft) then return nil end
+    local ok, l, r, t, b = pcall(function() return frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom() end)
+    if not ok then return nil end
+    l, r, t, b = ns.Num(l), ns.Num(r), ns.Num(t), ns.Num(b)
+    if not (l and r and t and b) then return nil end
+    return { l = l, r = r, t = t, b = b }
+end
+
+function Rs.CheckButton(out)
+    if not MerchantOpen() then
+        return out("Hinweis", "Händler mit einer Ware deiner Sollmengen öffnen (ohne Reparatur, 4 oder 5 Spalten), dann noch einmal")
+    end
+    local junk = rawget(_G, "MerchantSellAllJunkButton")
+    local inWay = Rs.JunkButtonInWay()
+    out("Blizzards Knopf „Plunder verkaufen“ zu sehen", type(junk) == "table" and junk:IsShown() == true)
+    out("Händler repariert", (Core.Call(rawget(_G, "CanMerchantRepair"))))
+    out("Blizzards Knopf: Zahl der Anker", type(junk) == "table" and junk.GetNumPoints and junk:GetNumPoints() or 0)
+    out("Blizzards Knopf im Weg (laut ezMerchant)", inWay)
+    local right, width = Rs.Slot()
+    out("Platz für „Vorrat auffüllen“, Abstand rechts", right or "keiner")
+    out("Platz für „Vorrat auffüllen“, Breite", width or "keine")
+    out("„Vorrat auffüllen“ zu sehen", button ~= nil and button:IsShown() == true)
+    local mine, theirs = Rect(button), Rect(junk)
+    if not (mine and theirs) then return end
+    local frameRight = ns.Num(MerchantFrame:GetRight())
+    if frameRight then
+        out("Blizzards Knopf: Abstand vom rechten Rand", math.floor(frameRight - theirs.r + 0.5), inWay and Rs.JUNK_RIGHT or nil)
+    end
+    out("überdecken sich", mine.l < theirs.r and theirs.l < mine.r and mine.b < theirs.t and theirs.b < mine.t, false)
+end
+
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("vorratknopf", {
+        owner = ADDON,
+        title = "„Vorrat auffüllen“ neben Blizzards Knopf „Plunder verkaufen“: Lage und Überdeckung",
+        run = function(out) Rs.CheckButton(out) end,
+    })
+end
 
 ---------------------------------------------------------------------------
 -- Status

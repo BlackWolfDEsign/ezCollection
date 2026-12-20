@@ -48,7 +48,7 @@ end
 function Typing.CanSend(convo)
     if not convo or convo.bn or not ns.C then return false end
     if ns.InCombat() or ns.InLockdown() then return false end
-    if ezCore.RestrictionActive("chat") == true or ezCore.RestrictionActive("encounter") == true then return false end
+    if ns.Restricted("chat") or ns.Restricted("encounter") then return false end   -- auch beim Beginn („activating“)
     return ns.Delivery.IsOnline(convo) == true
 end
 

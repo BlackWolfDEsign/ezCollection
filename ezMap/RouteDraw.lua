@@ -143,12 +143,10 @@ function Draw.DistanceText(map, x, y)
     x, y = tonumber(x), tonumber(y)
     if not (map and x and y) then return nil end
     local px, py = Draw.PlayerOn(map)
-    local D = Core.Discovery
-    if not px or not (type(D) == "table" and type(D.MapYards) == "function") then return nil end
-    local w, h = D.MapYards(map)
-    w, h = tonumber(w), tonumber(h)
-    if not (w and h) then return nil end
-    local d = sqrt(((x - px) * w) ^ 2 + ((y - py) * h) ^ 2)
+    if not px then return nil end
+    -- Abstand über ezMaps eine Stelle (ns.MapDistance, P4-ezMap-06); ohne Kartengröße kein Text
+    local d, units = ns.MapDistance(map, x, y, px, py)
+    if not (d and units == "yards") then return nil end
     return Core.L.GATHER_YARDS:format(floor(d + 0.5))
 end
 

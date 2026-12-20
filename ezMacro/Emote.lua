@@ -7,8 +7,13 @@ local Core = ezCore
     Emote kein Ziel (mehr) gibt. WoW Forever nimmt bei SPIT kein Ziel mehr an (Spieltest 14.11.2026:
     PerformEmote("SPIT", "target") und mit dem Namen spucken beide auf den Boden). Für solche Emotes sendet ezMacro
     mit Ziel ein Text-Emote, das den Namen nennt („spuckt <Ziel> an.“, über ezCores Core.SendChat); ohne Ziel bleibt
-    es bei Blizzards Emote. Auf Wunsch spielt ezMacro davor Blizzards Emote ohne Ziel (Einstellung „Spucken mit Ziel:
-    Animation + Text“, OPT_spitAnimation, ab Werk aus – zwei Chatzeilen je Klick).
+    es bei Blizzards Emote.
+    Spucken hat im Client keine Animation (P4-ezMacro-02, Build 1.60.1.71427): EmotesText.csv führt SPIT mit EmoteID 0,
+    das ist in Emotes.csv „ONESHOT_NONE“ mit AnimID 0; Emotes.csv hat keinen Eintrag für Spucken, und Blizzards
+    EmoteList („text emotes … (these have anims)“, Blizzard_ChatFrameBase/Mainline/ChatEmoteConstants.lua, Tag b71427)
+    führt SPIT nicht. Blizzards Spucken ist also nur die Chatzeile „… spuckt auf den Boden.“. Der frühere Schalter
+    „Spucken mit Ziel: Animation + Text“ (spitAnimation) spielte sie vor den Satz – eine zweite Chatzeile ohne
+    Animation; er ist nach der Entscheidung des Nutzers vom 15.12.2026 entfernt (Core.lua, ns.REMOVED_SETTINGS).
 
     „Angriff!“ (CHARGE) nennt das Ziel nie. Blizzard hat dafür ein eigenes Emote, ATTACKMYTARGET („fordert alle auf,
     <Ziel> anzugreifen“, mit Stimme): Mit einem angreifbaren Ziel führt ezMacro dieses aus, sonst CHARGE wie bisher
@@ -23,15 +28,15 @@ local Core = ezCore
     ns.Emote.Resolve(token[, name]) → das Emote, das jetzt ausgeführt würde (CHARGE oder ATTACKMYTARGET)
     ns.Emote.Reason(token)          → warum dieses Emote anders hinausgeht (für Tooltips), sonst nil
     ns.Emote.Command(token)         → Makrozeile für {e:TOKEN}
-    ns.Emote.Outdated(entry)        → Index, Token, alter Befehl: das Makro des Eintrags hat noch Blizzards Befehl
+    ns.Emote.Outdated(entry)        → Index, Token, alter Befehl, neuer Befehl: das Makro des Eintrags hat noch
+                                      Blizzards Befehl (beim Gruppenkanal „/p“ ist Token nil, P4-ezMacro-05)
 ]]
 local Emote = {}
 ns.Emote = Emote
 
--- Emotes, denen der Client kein Ziel gibt: text = Satz mit Ziel (%s = Name), why = Grund für den Tooltip (Locale),
--- whyBoth = derselbe Grund im Modus „Animation + Text“.
+-- Emotes, denen der Client kein Ziel gibt: text = Satz mit Ziel (%s = Name), why = Grund für den Tooltip (Locale).
 Emote.TARGET_TEXT = {
-    SPIT = { text = "EMOTE_SPIT_TARGET", why = "EMOTE_SPIT_WHY", whyBoth = "EMOTE_SPIT_WHY_BOTH" },
+    SPIT = { text = "EMOTE_SPIT_TARGET", why = "EMOTE_SPIT_WHY" },
 }
 
 -- Emotes, für die Blizzard mit Ziel ein eigenes Emote hat, das das Ziel nennt: emote = dessen Token, why = Grund für
@@ -43,17 +48,9 @@ Emote.TARGET_EMOTE = {
     CHARGE = { emote = "ATTACKMYTARGET", why = "EMOTE_CHARGE_WHY", attackable = true },
 }
 
--- Wie ein Emote aus TARGET_TEXT mit Ziel hinausgeht:
---   "text"  nur der Satz – eine Chatzeile, keine Animation (Vorgabe)
---   "both"  erst Blizzards Emote ohne Ziel (Animation und seine eigene Chatzeile), dann der Satz – zwei Chatzeilen
--- Vorgabe "text"; die Einstellung „Spucken mit Ziel: Animation + Text“ (spitAnimation) schaltet auf "both".
--- Empfehlung zu Frage 12 der Moduldatei umgesetzt, Antwort offen (docs/roadmap/ezMacro.md).
-Emote.MODE = "text"
-
-function Emote.Mode()
-    if ns.S and ns.S.spitAnimation then return "both" end
-    return Emote.MODE
-end
+-- Ein Emote aus TARGET_TEXT geht mit Ziel als der Satz hinaus – eine Chatzeile. (Bis 15.12.2026 gab es dazu den
+-- Modus „Animation + Text“ mit Emote.MODE und Emote.Mode(): erst Blizzards Emote ohne Ziel, dann der Satz. Spucken
+-- hat keine Animation, siehe oben; mit dem Schalter ist der Modus entfallen, P4-ezMacro-02.)
 
 local function Entry(token)
     return type(token) == "string" and Emote.TARGET_TEXT[token] or nil
@@ -78,7 +75,7 @@ end
 
 function Emote.Reason(token)
     local entry = Entry(token)
-    if entry then return L[(Emote.Mode() == "both" and entry.whyBoth) or entry.why] end
+    if entry then return L[entry.why] end
     local swap = Swap(token)
     return swap and L[swap.why] or nil
 end
@@ -127,7 +124,6 @@ function Emote.Perform(token, name)
     local line = Emote.Preview(token, name)
     if not line then return Core.PerformEmote(Emote.Resolve(token, name), name) end
     if Core.ChatLocked() then return false end
-    if Emote.Mode() == "both" then Core.PerformEmote(token) end
     return Core.SendChat(line, "EMOTE")
 end
 
@@ -152,6 +148,12 @@ end
 -- der Text, den der Knopf schriebe (ns.EntryBody – auch ein vom Spieler angepasster Eintrag), ezMacros Befehl
 -- enthält und den alten nicht mehr. Hat der Spieler den Eintrag anders angepasst (alter Befehl behalten, Emote ganz
 -- herausgenommen), gibt es nichts zu versprechen – dann kein Hinweis.
+-- Ebenso die Gruppen-Emotes („Gruppe: Hallo“ …, P4-ezMacro-05): Bis 15.12.2026 schrieben sie fest „/p“ in den Text –
+-- in einer reinen Schlachtfeld- oder Instanzgruppe erreicht das niemanden. Jetzt steht dort der Gruppenkanal der
+-- Ansagen ({c:group}). Das gilt nur, solange die Ansagen ihren Kanal beim Klick wählen (Einstellung „Kanal der
+-- Ansagen“): Mit festen Kanälen schriebe auch „Aktualisieren“ Blizzards Befehl der jetzigen Gruppe, oft wieder „/p“.
+-- → Index, Token (beim Gruppenkanal nil), alter Befehl, Befehl, den „Aktualisieren“ an seine Stelle setzt | nil
+local OLD_GROUP_COMMAND = "/p"
 function Emote.Outdated(entry)
     if type(entry) ~= "table" or type(entry.body) ~= "string" or not entry.body:find("{e:", 1, true) then return nil end
     local index = ns.Import.Find(ns.EntryName(entry))
@@ -179,8 +181,16 @@ function Emote.Outdated(entry)
             if not stays then
                 for line in body:gmatch("[^\n]+") do
                     local command = line:match("^%s*(/%S+)")
-                    if command and old[command:lower()] then return index, token, command end
+                    if command and old[command:lower()] then return index, token, command, Emote.Command(token) end
                 end
+            end
+        end
+    end
+    if entry.body:find("{c:group}", 1, true) and ns.Announce.Auto() and not commands[OLD_GROUP_COMMAND] then
+        for line in body:gmatch("[^\n]+") do
+            local command = line:match("^%s*(/%S+)")
+            if command and command:lower() == OLD_GROUP_COMMAND then
+                return index, nil, command, ns.Announce.Command("group")
             end
         end
     end
@@ -189,10 +199,11 @@ end
 
 -- Hinweis für den Tooltip von „Aktualisieren“: was am Makro veraltet ist, was der Knopf tut und warum. → Text | nil
 function Emote.OutdatedText(entry)
-    local index, token, command = Emote.Outdated(entry)
+    local index, token, command, replacement = Emote.Outdated(entry)
     if not index then return nil end
-    local why = Emote.Reason(token)
-    return L.EMOTE_OUTDATED_TIP:format(command, Emote.Command(token)) .. (why and ("\n\n" .. why) or "")
+    local why
+    if token then why = Emote.Reason(token) else why = L.EMOTE_GROUP_WHY:format(command) end
+    return L.EMOTE_OUTDATED_TIP:format(command, replacement) .. (why and ("\n\n" .. why) or "")
 end
 
 -- Befehl „/ezmacro emote SPIT“ (so steht es im Makro). Rückgabe: true gesendet.
@@ -205,4 +216,34 @@ function Emote.Slash(rest)
     local sent = Emote.Perform(token)
     if sent == false then Core.ErrorMessage(L.BAR_BLOCKED) end
     return sent == true
+end
+
+-- Spielprüfung „emotekanal“ (Prüfung vom 15.12.2026, P4-ezMacro-05 und -06; ezCore.Debug.AddCheck, nur mit
+-- „/ez debug entwickler an“, Ausgabe deutsch wie alle Diagnosen): wohin die Gruppen-Emotes jetzt gingen und welche
+-- Befehle der Client für die Ruf-Emotes führt. Liest nur, auch im Kampf.
+local GROUP_EMOTES = { "emote_group_hello", "emote_group_thanks", "emote_group_bye", "emote_group_oom" }
+local CHECK_TOKENS = { "INCOMING", "FLEE", "OPENFIRE", "SPIT" }
+function Emote.CheckChannel(out)
+    local A = ns.Announce
+    out("Kanal der Ansagen", A.Auto() and "wählt sich beim Klick" or "fester Befehl im Makro")
+    out("Gruppenkanal jetzt", tostring(A.Channel("group") or "keiner (allein)"))
+    for _, id in ipairs(GROUP_EMOTES) do
+        local entry = ns.MACRO_BY_ID[id]
+        if entry then
+            local line = tostring((ns.EntryBody(entry))):match("\n([^\n]+)$")
+            out("„" .. ns.EntryName(entry) .. "“", Core.TruncateBytes(tostring(line), 60))
+        end
+    end
+    for _, token in ipairs(CHECK_TOKENS) do
+        local list = type(Core.EmoteCommands) == "function" and Core.EmoteCommands(token) or {}
+        out("Emote " .. token, #list > 0 and table.concat(list, ", ") or "der Client führt es nicht")
+    end
+end
+
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("emotekanal", {
+        owner = "ezMacro", combat = true,
+        title = "Emotes: Kanal der Gruppen-Emotes jetzt, Befehle der Ruf-Emotes im Client",
+        run = function(out) Emote.CheckChannel(out) end,
+    })
 end

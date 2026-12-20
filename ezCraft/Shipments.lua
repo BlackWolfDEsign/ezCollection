@@ -155,15 +155,32 @@ local function BagCount(itemID)
 end
 Ship.BagCount = BagCount
 
+-- Lässt sich ein Stapel verschicken? ezCores eine Regel (Core.Mail.CanMailItem: gebunden, Questgegenstand,
+-- herbeigezaubert, begrenzte Dauer) wie bei ezMails Schnellanhängen und Alt-Klick (Prüfung vom 15.12.2026,
+-- P4-ezCraft-01: vorher prüfte ezCraft nur isBound, der Server lehnte den Rest erst beim Senden ab). Ohne ezCores Regel
+-- (älteres ezCore) wie bisher nur isBound. → true | false, Grund
+function Ship.Mailable(info)
+    local M = Core.Mail
+    if M and type(M.CanMailItem) == "function" then return M.CanMailItem(info) end
+    if info.isBound then return false, "bound" end
+    return true
+end
+
 -- Einträge für ezCore.MailQueue: ganze Stapel, solange sie passen, den Rest abgeteilt.
--- Rückgabe: Einträge, geplant { [itemID] = Anzahl }.
+-- Rückgabe: Einträge, geplant { [itemID] = Anzahl }, aussortiert { [itemID] = Grund } (Stapel, die laut Ship.Mailable
+-- nicht verschickt werden können – je Gegenstand der erste Grund).
 function Ship.Entries(items)
-    local slots = {}
+    local slots, skipped = {}, {}
     Core.ForEachBagItem(function(bag, slot, info)
         local want = items[info.itemID]
-        if want and want > 0 and not info.isLocked and not info.isBound then
-            slots[info.itemID] = slots[info.itemID] or {}
-            table.insert(slots[info.itemID], { bag = bag, slot = slot, count = info.stackCount or 1 })
+        if want and want > 0 and not info.isLocked then
+            local ok, why = Ship.Mailable(info)
+            if ok then
+                slots[info.itemID] = slots[info.itemID] or {}
+                table.insert(slots[info.itemID], { bag = bag, slot = slot, count = info.stackCount or 1 })
+            elseif skipped[info.itemID] == nil then
+                skipped[info.itemID] = why or "bound"
+            end
         end
     end, SEND_BAGS)
     local entries, planned = {}, {}
@@ -187,7 +204,32 @@ function Ship.Entries(items)
         local n = (items[itemID] or 0) - left
         if n > 0 then planned[itemID] = n end
     end
-    return entries, planned
+    return entries, planned, skipped
+end
+
+-- Aussortierte Stapel einer Sendung im Chat nennen, wie ezMails Alt-Klick mit Blizzards Meldung (Mail.UnmailableText),
+-- je Sendung und Gegenstand einmal je Anlauf des Spielers (SendNext läuft bei „Alle verschicken“ mehrmals; ein neuer
+-- Klick nennt den Grund wieder, sonst bliebe er stumm). → Zahl der Zeilen
+local told = setmetatable({}, { __mode = "k" })
+function Ship.TellSkipped(shipment, skipped)
+    local n = 0
+    if type(shipment) ~= "table" or type(skipped) ~= "table" then return n end
+    local seen = told[shipment] or {}
+    told[shipment] = seen
+    local ids = {}
+    for itemID in pairs(skipped) do
+        if not seen[itemID] then ids[#ids + 1] = itemID end
+    end
+    table.sort(ids)
+    local M = Core.Mail
+    for _, itemID in ipairs(ids) do
+        seen[itemID] = true
+        local why = M and type(M.UnmailableText) == "function" and M.UnmailableText(skipped[itemID]) or nil
+        local name = Core.ItemNameByID and Core.ItemNameByID(itemID, true) or nil
+        ns.Print(L.SHIP_UNMAILABLE:format(name or ("#" .. itemID), why or L.SHIP_UNMAILABLE_PLAIN))
+        n = n + 1
+    end
+    return n
 end
 
 local sending, sendAll
@@ -197,6 +239,19 @@ local stuck = setmetatable({}, { __mode = "k" })
 
 function Ship.IsSending() return sending ~= nil end
 function Ship.IsStuck(shipment) return stuck[shipment] == true end
+
+-- Liegt jeder angeforderte Gegenstand der Sendung da, ist aber nicht verschickbar (kein Eintrag, alles aussortiert)?
+-- Dann steht der Grund schon im Chat (SHIP_UNMAILABLE): die Sendung bleibt für diesen Durchlauf liegen, statt danach
+-- noch „liegt nicht in der Tasche (Bank oder Post?)“ zu melden (Review zu P4-ezCraft-01). Fehlt dagegen ein Gegenstand
+-- ganz, bleibt dieser Hinweis – er stimmt für den fehlenden.
+function Ship.OnlyUnmailable(items, entries, skipped)
+    if type(items) ~= "table" or type(entries) ~= "table" or #entries > 0 then return false end
+    if type(skipped) ~= "table" or next(skipped) == nil then return false end
+    for itemID, want in pairs(items) do
+        if (tonumber(want) or 0) > 0 and skipped[itemID] == nil then return false end
+    end
+    return true
+end
 
 -- Ist der Briefkasten noch offen? ezCores Stand (Core.Mail.IsOpen, falsch schon während MAILBOX_CLOSED), dazu
 -- Blizzards Postfenster. Fehlt beides, gilt er als offen (dann bleibt es bei der bisherigen Meldung).
@@ -217,13 +272,21 @@ function Ship.SendNext(all)
     if all ~= nil then
         sendAll = all
         wipe(stuck)   -- neuer Anlauf des Spielers: alles noch einmal versuchen
+        wipe(told)    -- … und nicht Verschickbares wieder nennen
     end
     local queue = Core.MailQueue
     if sending or not queue or queue.IsBusy() then return false end
     for _, s in ipairs(Ship.Outgoing()) do
         local to, mailable = Data.Recipient(s.to)
         local entries, planned = {}, {}
-        if not stuck[s] then entries, planned = Ship.Entries(s.items) end
+        if not stuck[s] then
+            local skipped
+            entries, planned, skipped = Ship.Entries(s.items)
+            if to and mailable then
+                Ship.TellSkipped(s, skipped)
+                if Ship.OnlyUnmailable(s.items, entries, skipped) then stuck[s] = true end
+            end
+        end
         if to and mailable and #entries > 0 then
             local before = {}
             for itemID in pairs(planned) do before[itemID] = BagCount(itemID) end

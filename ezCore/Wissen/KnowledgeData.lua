@@ -15,7 +15,8 @@ local _, ns = ...
       - SkillLine-IDs und Lehrlings-Zauber der Berufe, Unterklassen (Enum.ItemWeaponSubclass, Rezepte,
         Handwerkswaren, Verbrauchbares), Inventar-Werteschlüssel (GetItemStats): Blizzards Nummern; der Client
         bestätigt sie beim Lesen (unbekannte Nummern bleiben ohne Wirkung).
-      - Satt-Zauber (WELL_FED_SPELLS): Zauber-IDs aus Classic; /ez test prüft jede gegen den Client (Spells.BUFFS).
+      - Satt-Zauber (WELL_FED_SPELLS): seit dem 15.12.2026 nur noch der Namensanker 19705 („Well Fed“, im Client
+        geprüft); die Zauber-IDs kommen aus den Client-Tabellen (Wissen/Client/BuffAuras.lua, P3-ezCore-21).
       - Rüstung und Waffen je Klasse samt Stufe (ARMOR_PROF, WEAPONS_BY_CLASS) und die Grenzen „hoher Händlerwert“:
         UNGEPRÜFT – Classic-Regeln bzw. eigene Wahl, im Spiel gegen den Client zu bestätigen (Forever kann abweichen).
         Seit 23.11.2026 (Paket ezgear/lernbar-tragbar) sind ARMOR_PROF und WEAPONS_BY_CLASS nur noch Rückfall: Das
@@ -53,8 +54,12 @@ D.CLASS_NAMES = {
     },
 }
 
--- Klassen mit Mana (für Getränke und Manatränke).
-D.MANA_CLASSES = Set("PALADIN", "HUNTER", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID")
+-- Klassen mit Mana (für Getränke und Manatränke): Weiterleitung auf die Menge aus den Client-Tabellen
+-- (ezCore.ClientData.MANA_CLASSES, ChrClasses.DisplayPower; Prüfung aller Module vom 05.12.2026, P3-ezGear-10 – vorher hier
+-- und in ezGear je eine Handliste). ClientData lädt in der TOC davor; ohne ClientData die Liste von Build 1.60.1.71309.
+local clientData = ezCore.ClientData
+D.MANA_CLASSES = clientData and clientData.MANA_CLASSES
+    or Set("PALADIN", "HUNTER", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID")
 
 ---------------------------------------------------------------------------
 -- Berufe: SkillLine-ID (C_TradeSkillUI), Lehrlings-Zauber (liefert den
@@ -75,6 +80,19 @@ D.PROFESSIONS = {
     { key = "herbalism", skillLine = 182, de = "Kräuterkunde", en = "Herbalism" },
     { key = "skinning", skillLine = 393, spell = 8613, de = "Kürschnerei", en = "Skinning" },
     { key = "fishing", skillLine = 356, spell = 7620, de = "Angeln", en = "Fishing" },
+    -- Klassen-Berufe (Prüfung vom 15.12.2026, P4-ezCore-07; Entscheidung des Nutzers vom 15.12.2026 „Alle nach
+    -- Empfehlung“: als Nebenberufe mit Rang aus der Fertigkeitenliste). class = die eine Klasse, die ihn hat; icon =
+    -- SkillLine.SpellIconFileID; childLine = Unterlinie im Retail-Aufbau (wie Erste Hilfe 129 → 2942). Laut Client
+    -- 1.60.1.71427: SkillLine 40 „Poisons“ (Kategorie 9, Unterlinie 2988 mit ParentSkillLineID 40; SkillRaceClassInfo
+    -- 80: ClassMask 8 = Schurke; Zauber 2842 „Poisons“, deutsch „Gifte“ laut SpellName deDE; alle 26 Gift-Rezepte in
+    -- SkillLineAbility mit SkillupSkillLineID 2988) und SkillLine 3012 „Comprehension“ (Kategorie 9; SkillRaceClassInfo
+    -- 2551: ClassMask 128 = Magier, MinLevel 6). GetProfessions liefert sie nicht (Blizzards Forever-Berufebuch belegt
+    -- fünf Plätze: prof1, prof2, arch, fish, cook); den Rang liest Core.Professions.ReadClass aus der Fertigkeitenliste.
+    -- Comprehension ohne Zauber: „Study“ 1302508 und „Comprehend Scroll“ heißen anders als die Fertigkeit (wie
+    -- Kräuterkunde); den deutschen Namen nennt der Client (GetTradeSkillDisplayName bzw. die Fertigkeitenliste).
+    { key = "poisons", skillLine = 40, childLine = 2988, spell = 2842, class = "ROGUE", icon = 136242,
+        de = "Gifte", en = "Poisons" },
+    { key = "comprehension", skillLine = 3012, class = "MAGE", icon = 135933, en = "Comprehension" },
 }
 -- Juwelierskunst (Fertigkeitslinie 755, Zauber 25229) und Inschriftenkunde (Linie 773, Zauber 45357) gibt es auf
 -- Forever nicht – weder als Zauber noch als Fertigkeitslinie (wago-Prüfung gegen die Client-Tabellen wowf 1.60.1.70938,
@@ -122,10 +140,12 @@ D.CONSUMABLE_KIND = {
     [5] = "food", [6] = "weaponEnchant", [7] = "bandage", [8] = "other",
 }
 
--- Zauber "Satt" (Well Fed) – EINE Liste (V-030; vorher eine zweite, abweichende in SpellData.lua). Das Item-Wissen
--- braucht nur den lokalisierten Namen, ezBuff erkennt daran die Aura: Spells.BUFFS.wellFed.spells ist dieselbe Tabelle.
-D.WELL_FED_SPELLS = { 19705, 19706, 19708, 19709, 19710, 19711, 24799, 25694, 22730, 25661, 18191, 18192, 18193, 18194,
-    18222, 18125, 18141 }
+-- Zauber "Satt" (Well Fed): nur der Namensanker. Das Item-Wissen braucht den lokalisierten Namen („Satt“), ezCore erkennt
+-- die Aura über ihn auch mit unbekannter ID (Spells.BUFFS.wellFed.byName). Die Zauber-IDs stehen seit der Prüfung vom
+-- 05.12.2026 (P3-ezCore-21) nicht mehr hier, sondern kommen aus den Client-Tabellen dieses Builds (ClientData.WellFedSpells,
+-- Wissen/Client/BuffAuras.lua): Die Handliste stammte aus Classic – 22 der 30 Zauber „Well Fed“ fehlten, und 22730,
+-- 18192–18194 und 18222 löst kein Gegenstand des Builds mehr aus. Ohne Tabelle gilt der Anker auch als ID-Liste.
+D.WELL_FED_SPELLS = { 19705 }
 
 ---------------------------------------------------------------------------
 -- Rüstung und Waffen (Classic-Regeln)
@@ -206,6 +226,9 @@ D.STAT_GLOBALS = {
 -- Schlüssel aus GetItemStats → eigener Wert-Schlüssel (alle Werte, auch die ohne Tooltip-Erkennung).
 -- Eine Liste für Item-Wissen und ezGear (vorher ezGear Stats.FROM_BLIZZARD). DPS wird je nach Platz
 -- MELEEDPS oder RANGEDDPS (K.StatKey).
+-- Der Schlüssel für reinen Zauberschaden (Wertart 42; Blizzards Text „Increases damage done by magical spells and
+-- effects“): steht er neben Heilung, zählt als HEAL nur der Überschuss (Knowledge, ItemEffects.HealSurplus)
+D.SPELL_DAMAGE_STAT = "ITEM_MOD_SPELL_DAMAGE_DONE_SHORT"
 D.ITEM_STAT_KEYS = {
     ITEM_MOD_STAMINA_SHORT = "STAMINA", ITEM_MOD_STRENGTH_SHORT = "STRENGTH", ITEM_MOD_AGILITY_SHORT = "AGILITY",
     ITEM_MOD_INTELLECT_SHORT = "INTELLECT", ITEM_MOD_SPIRIT_SHORT = "SPIRIT",
@@ -315,8 +338,10 @@ D.STAT_CLASSES = {
     RAP = Set("HUNTER"),
     SPELL = Set("MAGE", "WARLOCK", "PRIEST", "SHAMAN", "DRUID"),
     HEAL = Set("PRIEST", "PALADIN", "SHAMAN", "DRUID"),
-    HIT = Set("WARRIOR", "ROGUE", "HUNTER", "PALADIN", "SHAMAN"),
-    CRIT = Set("WARRIOR", "ROGUE", "HUNTER", "PALADIN", "SHAMAN", "DRUID"),
+    -- Treffer und Krit (HIT, CRIT) fehlen seit 14.12.2026 mit Absicht – gut für alle: Laut ItemSparse 1.60.1.71309 trägt
+    -- kein Gegenstand Zauber-Treffer- oder Zauber-Krit-Wertung, Treffer- und Kritwertung gelten auch für Zauber
+    -- (Blizzards Camelot/PaperDollFrameStats.lua:527; Prüfung aller Module vom 05.12.2026, P3-ezGear-07). Vorher nur
+    -- die Klassen, die körperlich kämpfen.
     SPELLHIT = Set("MAGE", "WARLOCK", "PRIEST", "SHAMAN", "DRUID"),
     SPELLCRIT = Set("MAGE", "WARLOCK", "PRIEST", "SHAMAN", "DRUID"),
     DEFENSE = Set("WARRIOR", "PALADIN", "DRUID"),

@@ -81,24 +81,20 @@ function Core.NewProfiles(opts)
         return db
     end
 
+    -- Rückrufe über Core.Try: ein Fehler kommt mit dem Aufrufstapel der Fehlerstelle in die Fehlerliste (P3-ezCore-25)
     local function Changed()
         local name = P.Active()
-        for _, fn in ipairs(listeners) do
-            local ok, err = pcall(fn, name)
-            if not ok then Core.Error(owner, err, "profile") end
-        end
+        for _, fn in ipairs(listeners) do Core.Try(owner, "profile", fn, name) end
     end
 
     local function Snapshot()
-        local ok, data = Core.PCall(opts.snapshot)
+        local ok, data = Core.Try(owner, "profile snapshot", opts.snapshot)
         if ok and type(data) == "table" then return data end
-        if not ok and data ~= nil then Core.Error(owner, data, "profile snapshot") end
         return {}
     end
 
     local function Apply(data)
-        local ok, err = Core.PCall(opts.apply, data)
-        if not ok and err ~= nil then Core.Error(owner, err, "profile apply") end
+        Core.Try(owner, "profile apply", opts.apply, data)
     end
 
     local function Valid(name)

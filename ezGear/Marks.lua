@@ -3,8 +3,9 @@ local Core = ezCore
 
 --[[
     Marken auf Gegenstandsknöpfen: grüner Pfeil „besser“, roter Pfeil nach unten „schlechter“ und Gold-Symbol
-    „höchster Verkaufswert“. Einen roten Pfeil hat Blizzard in Forever nicht (Quelle geprüft: nur bags-greenarrow);
-    der rote ist deshalb der grüne, um 180° gedreht, entsättigt und rot getönt – gleiche Größe, gleiche Ecke.
+    „höchster Wert“ (mit Quelle, Marks.ValueInfo). Einen roten Pfeil hat Blizzard in Forever nicht (Quelle geprüft:
+    nur bags-greenarrow); der rote ist deshalb der grüne, um 180° gedreht, entsättigt und rot getönt – gleiche Größe,
+    gleiche Ecke.
     Gelber Pfeil „besser, sobald gelernt“ bzw. „… sobald die Stufe reicht“ (Stände „learn“ und „level“, Score.LATER; Paket
     ezgear/lernbar-tragbar, Entscheidung des Nutzers vom 23.11.2026 „Vergleich + Hinweis (Empfohlen)“: „Pfeil gelb statt
     grün“; Stufe: 24.11.2026): derselbe Pfeil, entsättigt und gelb getönt.
@@ -36,6 +37,7 @@ local arrows = setmetatable({}, { __mode = "k" })
 local downs = setmetatable({}, { __mode = "k" })
 local learns = setmetatable({}, { __mode = "k" })
 local coins = setmetatable({}, { __mode = "k" })
+local coinInfo = setmetatable({}, { __mode = "k" })   -- [Knopf] = { source, value, worth } (Score.BestOf)
 
 -- Zeichen zusätzlich zur Farbe (EC-47): Farbe in ezCores Liste (glow), Textfarbe und Lage neben der Marke je Art.
 -- Das Zeichen selbst steht nur in Core.GLOW_COLORS (Marks.SignText). Der gelbe Pfeil trägt das Zeichen von Orange
@@ -93,7 +95,10 @@ end
 
 -- Graues Zeichen der Stände ohne Pfeil (Score.Verdict; "noslot" = kein bewerteter Platz: Hemd, Wappenrock). Eine Tabelle für
 -- alle Listen, die den Stand zeigen (API.StatusSign; ezAuction, ezCraft). „<“ nur, solange der rote Pfeil aus ist.
-Marks.STATUS_SIGNS = { same = "=", armor = "=", equipped = "=", nostats = "–", unusable = "–", noslot = "–", pending = "…" }
+-- "far" (erst in mehr Stufen tragbar, als „Gelber Pfeil: Stufen voraus“ zählt; Spieltest 15.12.2026) wie „nicht
+-- tragbar“
+Marks.STATUS_SIGNS = { same = "=", armor = "=", equipped = "=", nostats = "–", unusable = "–", far = "–", noslot = "–",
+    pending = "…" }
 Marks.STATUS_WORSE = "<"
 
 function Marks.StatusSign(kind)
@@ -228,9 +233,11 @@ function Marks.ClearArrows(button)
     Marks.ShowLearn(button, false)
 end
 
--- Gold-Symbol oben rechts
-function Marks.SetValue(button, shown, anchor)
+-- Gold-Symbol oben rechts. info (optional): Quelle des Werts aus Score.BestOf ({ source = "auction" | "vendor", … });
+-- die Tooltip-Zeile nennt sie (Tip.ValueLine, Leitlinie 11). Ohne info, und sobald das Symbol weg ist, gilt keine.
+function Marks.SetValue(button, shown, anchor, info)
     if type(button) ~= "table" or not button.CreateTexture then return end
+    coinInfo[button] = shown and type(info) == "table" and info or nil
     local tex = coins[button]
     if not tex then
         if not shown then return end
@@ -248,6 +255,12 @@ end
 function Marks.ValueShown(button)
     local tex = coins[button]
     return tex ~= nil and tex:IsShown() == true
+end
+
+-- Quelle des Werts am Gold-Symbol (siehe SetValue) oder nil
+function Marks.ValueInfo(button)
+    if not Marks.ValueShown(button) then return nil end
+    return coinInfo[button]
 end
 
 -- Dieselben Bilder als Symbol im Text (Tooltip-Zeilen und Erklärblasen erklären so, was Pfeil und Münze heißen)

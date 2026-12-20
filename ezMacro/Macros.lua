@@ -11,16 +11,24 @@ ns.Macros = Macros
 -- ebenfalls (Core.ClickBindings).
 local AS = Core.ActionSlots
 
--- Alle Makros: { index, name, icon, body, perChar }. scope: nil = beide, "account", "char".
+-- Alle Makros: { index, name, icon, body, perChar, dup, dups }. scope: nil = beide, "account", "char".
 -- body ist der Text in Blizzards Makro; für lange Makros liefert ns.Import.BodyOf(index) den ganzen Text.
+-- Blizzard verbietet gleiche Namen im selben Bereich nicht (Blizzard_MacroIconSelector.lua, OkayButton_OnClick: nur „"“
+-- wird entfernt, Zweig forever b71427). Tragen mehrere Makros eines Bereichs denselben Namen, zählt dup sie in
+-- Index-Reihenfolge (1, 2 …) und dups nennt ihre Zahl; bei eindeutigen Namen fehlen beide (P4-ezMacro-01).
 function Macros.All(scope)
     local list = {}
     if type(GetMacroInfo) ~= "function" then return list end
     local numAccount, maxAccount, numChar = ns.Import.Counts()
+    local same = {}
     local function Add(index, perChar)
         local name, icon, body = GetMacroInfo(index)
         if type(name) == "string" then
-            list[#list + 1] = { index = index, name = name, icon = icon, body = body or "", perChar = perChar }
+            local macro = { index = index, name = name, icon = icon, body = body or "", perChar = perChar }
+            list[#list + 1] = macro
+            local key = (perChar and "c:" or "a:") .. name
+            same[key] = same[key] or {}
+            table.insert(same[key], macro)
         end
     end
     if scope ~= "char" then
@@ -29,7 +37,25 @@ function Macros.All(scope)
     if scope ~= "account" then
         for index = maxAccount + 1, maxAccount + numChar do Add(index, true) end
     end
+    for _, group in pairs(same) do
+        if #group > 1 then
+            for n, macro in ipairs(group) do macro.dup, macro.dups = n, #group end
+        end
+    end
     return list
+end
+
+-- Steht an dieser Nummer noch das erwartete Makro? Name und Bereich müssen stimmen, dazu – wenn angegeben – der Text,
+-- wie er in Blizzards Makro steht oder (lange Makros) ganz (ns.Import.BodyOf). Für alles, was ein Makro über eine
+-- gemerkte Nummer ändert oder löscht: Zwischen Lesen und Schreiben kann sich die Nummer verschoben haben, und ein
+-- gleichnamiges Makro im selben Bereich darf nie getroffen werden (P4-ezMacro-01).
+function Macros.Is(index, name, perChar, body)
+    if type(index) ~= "number" or type(name) ~= "string" or type(GetMacroInfo) ~= "function" then return false end
+    if GetMacroInfo(index) ~= name then return false end
+    local _, maxAccount = ns.Import.Counts()
+    if (index > maxAccount) ~= (perChar and true or false) then return false end
+    if body ~= nil and ns.Import.RawBody(index) ~= body and ns.Import.BodyOf(index) ~= body then return false end
+    return true
 end
 
 -- Index eines Makros mit diesem Namen, nur im gewünschten Bereich (Charakter oder allgemein).
@@ -81,13 +107,24 @@ function Macros.Unused()
     return list
 end
 
--- Löscht ein Makro nach Namen (der Index verschiebt sich, solange Fenster offen sind). Nur außerhalb des Kampfes.
-function Macros.Delete(name, perChar)
+-- Nummer für Löschen und Aufnehmen: mit gemerkter Nummer (index, dazu body: der damals gelesene Text) nur, wenn dort
+-- noch dasselbe Makro steht – sonst nil und eine Meldung; ohne Nummer wie früher das erste Makro dieses Namens im
+-- Bereich. Über den Namen allein träfe es bei gleichnamigen Makros das erste statt des gewählten (P4-ezMacro-01).
+local function Target(name, perChar, index, body)
+    if index == nil then return Macros.Find(name, perChar) end
+    if Macros.Is(index, name, perChar, body) then return index end
+    ns.Print(L.MSG_MACRO_MOVED:format(tostring(name)))
+    return nil
+end
+
+-- Löscht ein Makro. Der Index verschiebt sich, solange Fenster offen sind: ohne index über den Namen, mit index (und
+-- body) nur, wenn dort noch dieses Makro steht (Macros.Is). Nur außerhalb des Kampfes.
+function Macros.Delete(name, perChar, index, body)
     if ns.InCombat() then
         ns.CombatNotice()
         return false
     end
-    local index = Macros.Find(name, perChar)
+    index = Target(name, perChar, index, body)
     if not index or type(DeleteMacro) ~= "function" then return false end
     local body = ns.Import.RawBody(index)
     DeleteMacro(index)
@@ -97,13 +134,13 @@ function Macros.Delete(name, perChar)
     return true
 end
 
--- Hängt ein vorhandenes Makro an den Mauszeiger (zum Ablegen auf einer Leiste).
-function Macros.PickUp(name, perChar)
+-- Hängt ein vorhandenes Makro an den Mauszeiger (zum Ablegen auf einer Leiste); index und body wie bei Delete.
+function Macros.PickUp(name, perChar, index, body)
     if ns.InCombat() then
         ns.CombatNotice()
         return false
     end
-    local index = Macros.Find(name, perChar)
+    index = Target(name, perChar, index, body)
     if not index or type(PickupMacro) ~= "function" then return false end
     ClearCursor()
     PickupMacro(index)

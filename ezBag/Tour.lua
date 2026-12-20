@@ -44,7 +44,7 @@ Tour.tour = tour
 -- Nächste noch nicht gesehene Blase an der Tasche (nichts, wenn alle gesehen oder die Gruppierung aus ist).
 function Tour.Start()
     local bag = ns.Layout and ns.Layout.Frame and ns.Layout.Frame()
-    if not (bag and bag:IsShown()) or not (ns.S and ns.S.grouping) or ns.ClassicUIBagsActive() then return nil end
+    if not (bag and bag:IsShown()) or ns.Layout.Blocked() then return nil end   -- auch mit Gamepad-Oberfläche nicht
     return tour:Start(bag)
 end
 

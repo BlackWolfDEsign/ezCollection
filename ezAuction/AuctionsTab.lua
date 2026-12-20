@@ -48,7 +48,8 @@ end
 
 -- Günstigstes fremdes Angebot aus den geladenen Suchergebnissen; zweite Rückgabe: alle fremden Angebote als Liste
 -- von Stückpreisen (je Zeile von Blizzards Liste eine – eine Zeile kann bei Waren mehrere Anbieter zum selben Preis
--- bündeln; AH-25 zählt darum Angebote, nicht Anbieter).
+-- bündeln; AH-25 zählt darum Angebote, nicht Anbieter). Fremd ist, was nicht eigen ist (ns.IsOwnRow: dieser Charakter
+-- und – wie bei Blizzard – das Konto); eine Warenzeile außerdem nur mit Stücken, die nicht dir gehören (numOwnerItems).
 function Undercut.ForeignLowest(itemKey, commodity)
     local lowest, offers = nil, {}
     if commodity then
@@ -56,7 +57,8 @@ function Undercut.ForeignLowest(itemKey, commodity)
         local count = Core.Call(C_AuctionHouse.GetNumCommoditySearchResults, itemID) or 0
         for index = 1, count do
             local result = Core.Call(C_AuctionHouse.GetCommoditySearchResultInfo, itemID, index)
-            if result and type(result.unitPrice) == "number" and (result.numOwnerItems or 0) < (result.quantity or 0) then
+            if result and type(result.unitPrice) == "number" and not ns.IsOwnRow(result)
+                and (result.numOwnerItems or 0) < (result.quantity or 0) then
                 offers[#offers + 1] = result.unitPrice
                 if not lowest or result.unitPrice < lowest then lowest = result.unitPrice end
             end
@@ -65,7 +67,7 @@ function Undercut.ForeignLowest(itemKey, commodity)
         local count = Core.Call(C_AuctionHouse.GetNumItemSearchResults, itemKey) or 0
         for index = 1, count do
             local result = Core.Call(C_AuctionHouse.GetItemSearchResultInfo, itemKey, index)
-            if result and not result.containsOwnerItem and type(result.buyoutAmount) == "number" then
+            if result and not ns.IsOwnRow(result) and type(result.buyoutAmount) == "number" then
                 local unit = result.buyoutAmount / math.max(1, result.quantity or 1)
                 offers[#offers + 1] = unit
                 if not lowest or unit < lowest then lowest = unit end
@@ -611,7 +613,11 @@ ns.Listen("AH_HIDE", function()
     Undercut.Remember(true)
     Undercut.ownedLoaded = false
     Undercut.Stop()
+    -- Prüfungen und Urteile „unterboten“ gelten nur für diesen Besuch: sonst zeigten rote Markierung und „Unterbotene
+    -- abbrechen (n)“ nach dem nächsten Öffnen bis zur neuen Prüfung den alten Stand (Folgepunkt der Fix-Runde vom
+    -- 05.12.2026). Der gemerkte Stand für ezPanel und die Twinks (Undercut.Remember) ist davor gespeichert.
     Undercut.checked = {}
+    Undercut.results = {}
 end)
 ns.On("OWNED_AUCTIONS_UPDATED", function()
     Undercut.ownedLoaded = true
@@ -621,9 +627,130 @@ ns.OnSettingChanged(function(key)
     if key == "undercutCheck" then
         if Undercut.CanCheck() then Undercut.Start() else Undercut.Stop() end
         Changed()
+    elseif key == "accountOwn" then
+        -- gemerkte Ergebnisse galten mit der anderen Regel: neu prüfen, sobald die Übersicht „Alle“ offen ist. Die
+        -- Urteile „unterboten“ selbst gehen mit – sonst zählte „Unterbotene abbrechen (n)“ bis zur neuen Prüfung (je
+        -- Gegenstand ein Takt des Servers, ohne Übersicht „Alle“ erst beim nächsten Start) eine Auktion, die nur nach
+        -- der alten Regel unterboten war, und ein Klick bräche sie ab (Gegenprüfung zu P3-ezAuction-01).
+        Undercut.checked = {}
+        Undercut.results = {}
+        if Undercut.CanCheck() then Undercut.Start() end
+        Changed()
     elseif key == "cancelButton" or key == "rivalsButton" then
         Undercut.UpdateButton()
     elseif key == "auctionSum" then
         Undercut.UpdateSum()
     end
 end)
+
+---------------------------------------------------------------------------
+-- Prüfschritt „twinkauktion“ (/ez debug pruefe twinkauktion; Prüfung vom 05.12.2026, P3-ezAuction-01 und -07): Setzt
+-- Forever containsAccountItem, und zählt numOwnerItems bei Waren die Stücke anderer Charaktere des Kontos mit? Liest
+-- die geladenen Suchergebnisse zu den eigenen Auktionen und zum Gegenstand im Reiter Kaufen (nach einer Suche) und
+-- meldet je Zeile Zahl der Verkäufer, die Felder und ezAuctions Urteil (ns.IsOwnRow) – keine Namen. Nur gelesen.
+-- Ausgabe deutsch wie alle Diagnosen. out wie bei ezCore.Debug.AddCheck. → Tabelle der Werte (für Prüfungen)
+---------------------------------------------------------------------------
+
+Undercut.CHECK_KEYS, Undercut.CHECK_ROWS = 8, 6   -- höchstens so viele Gegenstände und Zeilen je Gegenstand
+
+local function Shown(value)
+    if Core.IsSecret(value) then return "gesperrt" end
+    if value == true then return "ja" elseif value == false then return "nein" end
+    return tostring(value)
+end
+
+-- Gegenstände mit geladenen Ergebnissen: eigene Auktionen, dazu die Ansicht im Reiter Kaufen
+local function CheckKeys()
+    local keys, seen = {}, {}
+    local function Add(itemKey)
+        if type(itemKey) ~= "table" or Core.IsSecret(itemKey) or not Core.Num(itemKey.itemID) then return end
+        local key = ns.KeyString(itemKey)
+        if seen[key] or #keys >= Undercut.CHECK_KEYS then return end
+        seen[key] = true
+        keys[#keys + 1] = itemKey
+    end
+    local ah = AuctionHouseFrame
+    local items = ah and Core.Peek(ah, "ItemBuyFrame")
+    Add(type(items) == "table" and Core.Peek(items, "itemKey") or nil)
+    local goods = ah and Core.Peek(ah, "CommoditiesBuyFrame")
+    local goodsID = type(goods) == "table" and Core.Num(Core.Call(goods.GetItemID, goods))
+    if goodsID then Add({ itemID = goodsID, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }) end
+    for _, auction in ipairs(Undercut.Owned()) do Add(auction.itemKey) end
+    return keys
+end
+
+function Undercut.AccountCheck(out)
+    local api = C_AuctionHouse
+    local v = { open = ns.AuctionHouseShown(), rows = 0, account = 0, accountOnlyGoods = 0, countsAccount = false }
+    out("Auktionshaus offen", v.open, true)
+    out("Schalter „Auktionen deiner Twinks gelten als eigene“ (accountOwn)", ns.Enabled("accountOwn") == true)
+    if not (v.open and api) then return v end
+    for _, itemKey in ipairs(CheckKeys()) do
+        local itemID = itemKey.itemID
+        local goods = Core.Num(Core.Call(api.GetNumCommoditySearchResults, itemID)) or 0
+        local commodity = goods > 0
+        local count = commodity and goods or Core.Num(Core.Call(api.GetNumItemSearchResults, itemKey)) or 0
+        for index = 1, math.min(count, Undercut.CHECK_ROWS) do
+            local row
+            if commodity then
+                row = Core.Call(api.GetCommoditySearchResultInfo, itemID, index)
+            else
+                row = Core.Call(api.GetItemSearchResultInfo, itemKey, index)
+            end
+            if type(row) == "table" and not Core.IsSecret(row) then
+                v.rows = v.rows + 1
+                local owners = type(row.owners) == "table" and not Core.IsSecret(row.owners) and #row.owners or nil
+                local text = ("Verkäufer %s (Namen %s), containsOwnerItem %s, containsAccountItem %s"):format(
+                    Shown(row.totalNumberOfOwners), Shown(owners), Shown(row.containsOwnerItem), Shown(row.containsAccountItem))
+                if commodity then
+                    text = text .. (", numOwnerItems %s von %s"):format(Shown(row.numOwnerItems), Shown(row.quantity))
+                end
+                out(("%s %s, Zeile %d"):format(commodity and "Ware" or "Einzelstück", ns.KeyString(itemKey), index),
+                    text .. "; eigen laut ezAuction: " .. Shown(ns.IsOwnRow(row)))
+                if row.containsAccountItem == true then
+                    v.account = v.account + 1
+                    if commodity and row.containsOwnerItem ~= true then
+                        v.accountOnlyGoods = v.accountOnlyGoods + 1
+                        if (Core.Num(row.numOwnerItems) or 0) > 0 then v.countsAccount = true end
+                    end
+                end
+            end
+        end
+    end
+    if v.rows == 0 then
+        out("Geladene Suchergebnisse", "keine – erst einen Gegenstand suchen, den ein anderer Charakter des Kontos anbietet")
+        return v
+    end
+    out("Zeilen mit containsAccountItem", v.account)
+    local verdict = "unbekannt (keine Warenzeile nur mit Stücken des Kontos)"
+    if v.accountOnlyGoods > 0 then verdict = v.countsAccount and "ja" or "nein" end
+    out("Waren: numOwnerItems zählt Stücke anderer Charaktere des Kontos mit", verdict)
+    return v
+end
+
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("twinkauktion", {
+        owner = "ezAuction",
+        title = "Auktionen anderer Charaktere des Kontos: Felder der Suchergebnisse und ezAuctions Urteil „eigen“",
+        run = function(out) Undercut.AccountCheck(out) end,
+    })
+end
+
+-- Spielprüfung „auktionsreiter“ (Prüfung aller Module vom 05.12.2026, P3-uebergreifend-01: statt zweier /dump-Zeilen
+-- in docs/roadmap/ezAuction.md, F-1 „Fremder Reiter“): gewählter Reiter und welche von Blizzards Ansichten gerade
+-- sichtbar sind. Liest nur, auch im Kampf.
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("auktionsreiter", {
+        owner = "ezAuction", combat = true,
+        title = "Auktionshaus: gewählter Reiter und sichtbare Ansichten (Kaufen, Verkaufen, Auktionen)",
+        run = function(out)
+            local frame = rawget(_G, "AuctionHouseFrame")
+            if not (frame and frame.IsShown and frame:IsShown()) then return out("Auktionshaus", "zu") end
+            out("gewählter Reiter", Core.Call(rawget(_G, "PanelTemplates_GetSelectedTab"), frame))
+            for _, key in ipairs({ "BrowseResultsFrame", "ItemSellFrame", "AuctionsFrame" }) do
+                local part = Core.Peek(frame, key)
+                out(key .. " sichtbar", part and part.IsShown and part:IsShown() or false)
+            end
+        end,
+    })
+end

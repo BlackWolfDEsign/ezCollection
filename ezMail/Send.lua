@@ -137,8 +137,9 @@ local function AddEntries(parent, entries)
 end
 
 local function ShowBook(owner)
-    -- Gildenliste auffrischen (der Server antwortet nur gedrosselt).
-    if IsInGuild and IsInGuild() and C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() end
+    -- Gildenliste auffrischen (der Server antwortet nur gedrosselt) – über ezCores Helfer (P4-ezPanel-06; vorher eine
+    -- eigene Fassung hier, in ezPanel und ezChat): Gilde, Abfrage und Fehlerschutz prüft ezCore.
+    ezCore.RequestGuildRoster()
 
     local opened = Menu.Open(owner, function(root)
         local any = false
@@ -362,10 +363,14 @@ end
 ns.API = ns.API or {}
 ns.API.AttachEntries = Send.AttachEntries
 
--- Alt-Klick: alle Stapel desselben Gegenstands (gleich gebunden), der geklickte zuerst.
+-- Alt-Klick: alle Stapel desselben Gegenstands (gleich gebunden), der geklickte zuerst. Lässt sich der geklickte gar
+-- nicht verschicken (ezCore Mail.CanMailItem: gebunden, herbeigezaubert, begrenzte Lebensdauer, Questgegenstand),
+-- zweiter Wert: der Grund – dann kein vergeblicher Versuch.
 local function SameItems(bag, slot)
     local info = C_Container.GetContainerItemInfo(bag, slot)
     if not (info and info.itemID) then return nil end
+    local mailable, reason = ezCore.Mail.CanMailItem(info)
+    if not mailable then return nil, reason end
     local bound = info.isBound and true or false
     local list = { { bag = bag, slot = slot, itemID = info.itemID } }
     -- Taschenliste "sell" aus ezCore (mit Reagenzientasche, ohne Schlüsselbund) – wie das Schnellanhängen (MAIL-07)
@@ -391,8 +396,13 @@ end
 
 function Send.AttachAll(bag, slot)
     if CursorHasItem() then return end
-    local list = SameItems(bag, slot)
-    if list then Send.AttachEntries(list) end
+    local list, reason = SameItems(bag, slot)
+    if reason then
+        -- Blizzards eigene Meldung zum Grund (z. B. „herbeigezaubert“), sonst ezMails allgemeine
+        ns.Print(ezCore.Mail.UnmailableText(reason) or L.ATTACH_FAILED)
+    elseif list then
+        Send.AttachEntries(list)
+    end
 end
 
 -- Verschicken-Fenster für eine Weiterleitung füllen; der Empfänger bleibt dem Spieler.

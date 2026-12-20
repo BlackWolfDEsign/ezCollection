@@ -20,7 +20,8 @@ local Traits = ns.Traits
     Ausrüstungsset und Leistenprofil (TL-02, VP-36, Frage 19 – Empfehlung umgesetzt, Antwort offen; optional): gear =
     Name eines Sets aus ezGear, bars = Name eines Leistenprofils aus ezMacro. Nach „Übernehmen“ bietet ezTalent beide per
     Zeile im Seitenteil an, nichts geschieht von selbst. Ohne ezGear bzw. ezMacro gibt es die Felder in der Oberfläche
-    nicht (gespeicherte Namen bleiben erhalten).
+    nicht (gespeicherte Namen bleiben erhalten). Statt eines Leistenprofils kann eine Vorlage seit 15.12.2026 das
+    Leisten-Layout aus der Rotation der Vorlage nennen (barsLayout = true; über ezBars, Templates.LayoutRotation).
 
     Bewusst nicht über Core.NewProfiles: Das Gerüst kennt ein „aktives Profil“, das es beim Wechsel und beim Ausloggen
     aus den Arbeitsdaten neu sichert. Die Arbeitsdaten sind hier Blizzards Talentverteilung – nur gestaffelt und
@@ -165,6 +166,8 @@ local function CleanTemplate(tpl)
         out.orderEdited = out.orderFrom ~= "clicks" and tpl.orderEdited == true or nil
     end
     out.gear, out.bars = CleanLink(tpl.gear), CleanLink(tpl.bars)
+    -- Leisten-Layout aus der Rotation der Vorlage (15.12.2026) statt eines Leistenprofils: schließt bars aus
+    out.barsLayout = (not out.bars and tpl.barsLayout == true) or nil
     if type(tpl.groups) == "table" then
         out.groups = {}
         for i, spent in ipairs(tpl.groups) do out.groups[i] = tonumber(spent) or 0 end
@@ -205,7 +208,10 @@ function Templates.Save(scope, name, snapshot, meta)
     local old = list[name]
     if type(old) == "table" then
         tpl.gear = tpl.gear or CleanLink(old.gear)
-        tpl.bars = tpl.bars or CleanLink(old.bars)
+        if not (tpl.bars or tpl.barsLayout) then
+            tpl.bars = CleanLink(old.bars)
+            tpl.barsLayout = (not tpl.bars and old.barsLayout == true) or nil
+        end
     end
     list[name] = tpl
     ns.Fire("TEMPLATES_CHANGED", scope)
@@ -263,9 +269,10 @@ end
 -- Der Text zum Weitergeben trägt keinen Charakter: ohne by (Charakterschlüssel „Name-Realm“ des Erstellers), ohne
 -- saved (wann gespeichert) und ohne die Verknüpfungen gear/bars (T6-4, Gesamtreview 18.11.2026). Die Verknüpfungen
 -- nennen ein Ausrüstungsset bzw. Leistenprofil, das es nur beim Teilenden gibt, und ezMacros vorgeschlagener
--- Profilname lautet „Klasse (Charaktername)“ (Gegenprüfung). Beim Einfügen werden alle vier verworfen.
+-- Profilname lautet „Klasse (Charaktername)“ (Gegenprüfung). Beim Einfügen werden alle vier verworfen – ebenso die
+-- Wahl „Leisten-Layout aus der Rotation“ (barsLayout, 15.12.2026: wie jede Verknüpfung nur beim Teilenden).
 local function Unshared(tpl)
-    tpl.by, tpl.saved, tpl.gear, tpl.bars = nil, nil, nil, nil
+    tpl.by, tpl.saved, tpl.gear, tpl.bars, tpl.barsLayout = nil, nil, nil, nil, nil
     return tpl
 end
 
@@ -376,7 +383,9 @@ end
 --                          Punkten (theirs = dessen Ränge, best = dessen Wert, Zeile .result); ohne best mit der vollen
 --                          Verteilung wie bisher;
 --   all = true           → alle berechneten Verteilungen der Klasse, nicht nur die desselben Hauptbaums;
---   keep(preset) → true  → diese Verteilung zusätzlich (etwa die empfohlene aus einem anderen Baum).
+--   keep(preset) → true  → diese Verteilung zusätzlich (etwa die empfohlene aus einem anderen Baum);
+--   weights(preset)      → Gewichte statt computed.weights (Advice.WeightsFor: für den Charakter angepasst,
+--                          Talentvorschläge je Charakter vom 15.12.2026) – für Wert und Unterschiede wie für das Beste.
 -- Hat das Beste mit diesen Punkten den Wert 0 (nichts im Modell erreichbar), gilt pct = 100 und flat = true.
 function Templates.Rate(ranks, split, class, limit, opts)
     opts = opts or {}
@@ -389,8 +398,10 @@ function Templates.Rate(ranks, split, class, limit, opts)
         local c = type(preset.computed) == "table" and preset.computed or nil
         local wanted = opts.all or mains[preset.tree] or (type(opts.keep) == "function" and opts.keep(preset))
         if wanted and c and type(c.weights) == "table" and (c.value or 0) > 0 then
+            -- opts.weights (Advice.Rate): die Gewichte für den Charakter (Talentvorschläge je Charakter, Teile 3 und 4)
+            local weights = (type(opts.weights) == "function" and opts.weights(preset)) or c.weights
             local value = 0
-            for spell, rank in pairs(ranks) do value = value + Worth(c.weights, spell, rank) end
+            for spell, rank in pairs(ranks) do value = value + Worth(weights, spell, rank) end
             local theirs, talents, bestValue, result = {}, {}, c.value, nil
             for _, t in ipairs(preset.talents or {}) do
                 if t.spell then theirs[t.spell], talents[t.spell] = t[2], t end
@@ -405,7 +416,7 @@ function Templates.Rate(ranks, split, class, limit, opts)
                 seen[spell] = true
                 local mine, other = ranks[spell] or 0, theirs[spell] or 0
                 if mine == other then return end
-                local delta = Worth(c.weights, spell, other) - Worth(c.weights, spell, mine)
+                local delta = Worth(weights, spell, other) - Worth(weights, spell, mine)
                 if math.abs(delta) < 0.005 then return end
                 local row = { spell = spell, preset = talents[spell], mine = mine, theirs = other, delta = math.abs(delta) }
                 row.per = row.delta / math.abs(other - mine)
@@ -829,21 +840,101 @@ function Templates.ClientTalentName(t, class)
 end
 
 -- Wirkungsänderungen durch Hotfixes, die gewählte Talente dieser Vorauswahl betreffen (Baum bleibt, Vermerk sichtbar).
--- → { { name, date, build } … } – name mit dem Namen des Clients (Templates.ClientTalentName); build nur, wenn die neuen
--- Werte auch in den Client-Tabellen dieses Builds stehen (Kopf von ns.PRESET_HOTFIXES, Leitlinie 12)
+-- Gilt für recherchierte und berechnete Verteilungen gleich (seit dem 15.12.2026 auch mit Vermerken, die nur berechnete
+-- treffen). below = n am Vermerk: nur, wenn die Verteilung weniger als n Ränge setzt (Relentless Strikes wirkte bis zum
+-- 03.12. mit weniger Punkten wie 5/5 – bei 5/5 ändert der Hotfix nichts). model = true am Vermerk (seit dem 19.12.2026):
+-- Die berechneten Verteilungen rechnen die Wirkung schon nach dem Hotfix-Text ein (tools/talent_sim.lua,
+-- M.TREE_HOTFIXES; ihre Quelle der Werte nennt den Hotfix) – der Vermerk „aus den Client-Tabellen berechnet, nicht aus
+-- dem Hotfix-Text“ träfe dort nicht zu, er gilt nur für recherchierte Vorauswahlen.
+-- → { { name, en, date, build } … } – name mit dem Namen des Clients (Templates.ClientTalentName), en der englische
+-- Schlüssel; build nur, wenn die neuen Werte auch in den Client-Tabellen dieses Builds stehen (Kopf von
+-- ns.PRESET_HOTFIXES, Leitlinie 12)
 function Templates.PresetHotfixes(class, preset)
     local out = {}
     local fixes = ns.PRESET_HOTFIXES and ns.PRESET_HOTFIXES[class or Core.PlayerClass() or ""]
     if type(fixes) ~= "table" or type(preset) ~= "table" then return out end
+    local computed = preset.grade == "computed"
     for _, fix in ipairs(fixes) do
         for _, t in ipairs(preset.talents or {}) do
-            if t[3] == fix[1] then
-                out[#out + 1] = { name = Templates.ClientTalentName(t, class), date = fix[2], build = fix.build }
+            if t[3] == fix[1] and (fix.below == nil or (tonumber(t[2]) or 0) < fix.below)
+                and not (fix.model and computed) then
+                out[#out + 1] = { name = Templates.ClientTalentName(t, class), en = fix[1], date = fix[2], build = fix.build }
                 break
             end
         end
     end
     return out
+end
+
+-- Vermerke ohne build: Der Thread nennt eine Änderung, die die Client-Tabellen nicht oder anders führen (Leitlinie 12;
+-- etwa Improved Mind Flay: laut Thread 18/25 %, laut Tabellen 18/35 %). Je solchem Talent der eigenen Klasse die Zahlen
+-- je Rang, wie Blizzards Talent-Tooltip sie zeigt (Measure.RankText → Traits.Entry → GetTraitDescription; jeder Rang,
+-- auch ohne gesetzten Punkt). Grundlage der Spielprüfung „vermerke“: Sie zeigt, welcher Wert im Spiel gilt (Review vom
+-- 14.12.2026). Das Talent sucht sie in der Vorauswahl der Klasse und ordnet es zu wie „Laden“ (Templates.ResolvePreset).
+-- → { { en, name, date, ranks = { { Zahl … } je Rang } oder nil (im Client keinem Knoten zugeordnet) } … }
+function Templates.OpenHotfixValues(class, configID, treeID)
+    class = class or Core.PlayerClass()
+    local out = {}
+    local fixes = ns.PRESET_HOTFIXES and ns.PRESET_HOTFIXES[class or ""]
+    if type(fixes) ~= "table" then return out end
+    local index = configID and treeID and Templates.PresetIndex(configID, treeID) or nil
+    local locale = Core.Call(rawget(_G, "GetLocale")) or "enUS"
+    local Measure = ns.Measure
+    for _, fix in ipairs(fixes) do
+        if not fix.build then
+            local talent
+            for _, preset in ipairs(Templates.Presets(class)) do
+                for _, t in ipairs(preset.talents or {}) do
+                    if t[3] == fix[1] then talent = t break end
+                end
+                if talent then break end
+            end
+            local row = { en = fix[1], date = fix[2], name = talent and Templates.ClientTalentName(talent, class) or fix[1] }
+            local pick
+            if talent and index then
+                local _, _, _, _, _, picks = Templates.ResolvePreset({ talents = { talent } }, configID, treeID, index, class)
+                pick = type(picks) == "table" and picks[1] or nil
+            end
+            local node = pick and Traits.Node(configID, pick.node)
+            if node and Measure then
+                row.ranks = {}
+                for rank = 1, math.max(node.max or 1, 1) do
+                    local _, nums = Measure.Template(Measure.RankText(configID, pick.entry, rank), locale)
+                    row.ranks[rank] = nums
+                end
+            end
+            out[#out + 1] = row
+        end
+    end
+    return out
+end
+
+-- Spielprüfung „vermerke“ (nur deutsch, Leitlinie 7, Ausnahme für Diagnose): je Vermerk ohne build „Name (Tag): Zahlen
+-- je Rang laut Client“, etwa „Verbessertes Gedankenschinden (2026-12-07): 18/35“.
+function Templates.CheckOpenHotfixes(out)
+    local configID = Traits.ClassConfigID()
+    local treeID = configID and Traits.TreeOfConfig(configID)
+    if not (configID and treeID) then
+        return out("Talentbaum", "nicht lesbar (der Client liefert den Talentbaum noch nicht)")
+    end
+    local list = Templates.OpenHotfixValues(nil, configID, treeID)
+    out("Vermerke ohne Build (eigene Klasse; Thread gelesen bis " .. tostring(ns.PRESET_HOTFIX_READ) .. ")", #list)
+    for _, row in ipairs(list) do
+        local label = row.name .. (row.name ~= row.en and (" / " .. row.en) or "") .. " (" .. tostring(row.date) .. ")"
+        local value = "im Client keinem Talent zugeordnet"
+        if row.ranks then
+            value = ns.Measure.RankField(row.ranks)
+            if value:gsub("[/%s]", "") == "" then value = "keine Zahl im Text" end
+        end
+        out(label, value)
+    end
+end
+
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("vermerke", {
+        owner = ADDON, title = "Hotfix-Vermerke ohne Build: Zahlen je Rang laut Talent-Tooltip (welcher Wert im Spiel gilt)",
+        run = function(out) Templates.CheckOpenHotfixes(out) end,
+    })
 end
 
 -- Punkte je Baum aus der Talentliste („18/33/0“) – zum Prüfen der Daten gegen split.
@@ -1280,6 +1371,8 @@ function Templates.SetLink(scope, tplName, field, name)
     local tpl = Templates.Get(scope, tplName)
     if not tpl then return false, "missing" end
     tpl[field] = CleanLink(name)
+    -- ein Leistenprofil (oder „keins“) ersetzt das Leisten-Layout aus der Rotation
+    if field == "bars" then tpl.barsLayout = nil end
     ns.Fire("TEMPLATES_CHANGED", scope)
     return true
 end
@@ -1302,20 +1395,99 @@ function Templates.UseLink(field, name)
 end
 
 ---------------------------------------------------------------------------
+-- Leisten-Layout aus der Rotation der Vorlage (15.12.2026; ezBars T6, Sammelfrage nach Runde 3, Punkt e: „Leisten zur
+-- Vorlage“ bietet neben einem Leistenprofil auch „aus der Rotation der Vorlage“ an). Eine eigene Vorlage merkt nur die
+-- Wahl (barsLayout = true); welche Rotation gilt, wird bei Bedarf neu bestimmt, wie ezBars sein Layout neu rechnet
+-- (Ränge und Build gelten so immer; Leitlinie 12):
+--   die Rotationen der Vorlage wie im Abschnitt „Passende Rotationen“ (Templates.RotationsForPlan: zu einer Vorauswahl
+--   die Zuordnung in ezCore, Core.RotationBuilds – dieselbe, aus der ezCombats RotationForBuild liest; zu einer eigenen
+--   Vorlage Hauptbaum und Talente), davon die in ezCombat gewählte, sonst die erste (die Vorgabe).
+-- Gerechnet, gefragt und abgelegt wird in ezBars (ezCore.API("ezBars").LayoutPlan/ApplyLayout): ezBars fragt vorher
+-- nach (Blizzards StaticPopup), sichert die Leisten und legt nur außerhalb des Kampfes ab (Leitlinie 5). ezTalent
+-- selbst fasst keine Aktionsplätze an. Fehlt ezBars oder ezCombat, steht die Wahl grau mit Grund (Leitlinie 11).
+---------------------------------------------------------------------------
+
+-- ezBars mit der Schnittstelle des Leisten-Layouts | nil
+function Templates.LayoutAPI()
+    local api = Core.API("ezBars")
+    if type(api) == "table" and type(api.LayoutPlan) == "function" and type(api.ApplyLayout) == "function" then return api end
+    return nil
+end
+
+-- Geht „Leisten-Layout aus der Rotation“? → true | false, Grund ("bars": ezBars fehlt oder kennt kein Leisten-Layout,
+-- "combat": ezCombat fehlt)
+function Templates.CanLayout()
+    if not Templates.LayoutAPI() then return false, "bars" end
+    if not Templates.AllRotations() then return false, "combat" end
+    return true
+end
+
+-- Rotation, deren Leisten-Layout zur eigenen Vorlage name gehört → rotation ({ key, name, … } aus ezCombat), Herkunft
+-- ("chosen": in ezCombat gewählt, "first": die erste passende) | nil, Grund ("bars" | "combat" | "missing": die
+-- Vorlage gibt es nicht | "rotation": keine passende Rotation)
+function Templates.LayoutRotation(scope, name, ctx)
+    local can, why = Templates.CanLayout()
+    if not can then return nil, why end
+    local plan = ns.Plan and ns.Plan.FromTemplate(scope, name)
+    if not plan then return nil, "missing" end
+    local list = Templates.RotationsForPlan(plan, ctx)
+    if type(list) ~= "table" or #list == 0 then return nil, "rotation" end
+    local chosen = Templates.SelectedRotation()
+    if chosen ~= nil then
+        for _, rotation in ipairs(list) do
+            if rotation.key == chosen then return rotation, "chosen" end
+        end
+    end
+    return list[1], "first"
+end
+
+-- Was ezBars für diese Rotation legen würde (nur lesen) → { rotation, name, pages, count, new, moved, kept, dropped,
+-- fixed, noRoom, same } | nil, Grund (Text von ezBars oder "bars")
+function Templates.LayoutPlan(key)
+    local api = Templates.LayoutAPI()
+    if not api then return nil, "bars" end
+    local ok, plan, why = pcall(api.LayoutPlan, key)
+    if not ok then return nil, "failed" end
+    if type(plan) ~= "table" then return nil, why end
+    return plan
+end
+
+-- Leisten-Layout zur Vorlage wählen (on = false: lösen) – ersetzt ein gemerktes Leistenprofil. → true | false, Grund
+-- ("missing")
+function Templates.SetBarsLayout(scope, tplName, on)
+    local tpl = Templates.Get(scope, tplName)
+    if not tpl then return false, "missing" end
+    tpl.barsLayout = on ~= false or nil
+    if tpl.barsLayout then tpl.bars = nil end
+    ns.Fire("TEMPLATES_CHANGED", scope)
+    return true
+end
+
+-- Leisten-Layout dieser Rotation ablegen: ezBars fragt nach (nur außerhalb des Kampfes; sonst sagt ezBars es im Chat).
+-- → true, wenn ezBars gefragt hat | false, Grund ("bars": ezBars fehlt, "failed": Fehler dort, "refused": ezBars hat
+-- nicht gefragt und den Grund selbst genannt)
+function Templates.UseLayout(key)
+    local api = Templates.LayoutAPI()
+    if not api then return false, "bars" end
+    if key == nil then return false, "failed" end
+    local ok, asked = pcall(api.ApplyLayout, key)
+    if not ok then return false, "failed" end
+    if asked ~= true then return false, "refused" end
+    return true
+end
+
+---------------------------------------------------------------------------
 -- Zuletzt angewandt (je Charakter und Scope) – für die Twink-Übersicht
 ---------------------------------------------------------------------------
 
 -- configID: die Talentgruppe, in der übernommen wurde (Plan.Followed folgt der Vorlage nur dort).
 function Templates.NoteApplied(scope, name, configID)
-    if not (ns.db and scope) then return end
-    local key = ns.charKey or Core.charKey
-    if not key then return end
-    ns.db.chars[key] = type(ns.db.chars[key]) == "table" and ns.db.chars[key] or {}
-    local c = ns.db.chars[key]
-    c.applied = type(c.applied) == "table" and c.applied or {}
-    c.applied[scope] = name
-    c.appliedConfig = type(c.appliedConfig) == "table" and c.appliedConfig or {}
-    c.appliedConfig[scope] = tonumber(configID)
+    if not scope then return end
+    -- Datensatz des Charakters über ns.CharData (Core.lua, eine Stelle)
+    local applied, where = ns.CharData("applied", true), ns.CharData("appliedConfig", true)
+    if not (applied and where) then return end
+    applied[scope] = name
+    where[scope] = tonumber(configID)
     -- die übernommene Vorlage kann die Zielverteilung sein (Plan.Target): ezGear sofort neu (Gear.lua)
     if ns.Gear then ns.Gear.Changed() end
 end

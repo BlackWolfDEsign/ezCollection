@@ -60,7 +60,7 @@ local Core = ezCore
                       knacken“ (Discovery.LOCK_SPELLS) bzw. „Öffnen“; Erfolg mit dem eigenen Rang auch am Schwarm, beim
                       Kürschnern und nach „Schloss knacken“. Dieselbe Zeile im Tooltip von Spielobjekten und Gegnern wird
                       gelesen (Abschnitte „ezCore.skillRead“, ohne eigene Zeile), ebenso Blizzards „kürschnerbar“.
-      PARTY_KILL      Tode (Nenner „bei m getöteten“)
+      PARTY_KILL      Tode (Nenner „bei m getöteten“) – nur allein oder mit Persönlicher Beute (Discovery.CountsDeaths)
       MERCHANT_*      Händler-Sortiment, TRAINER_*  Lehrer-Angebot (spellID aus dem Tooltip, sonst Notschlüssel)
       Plaketten, Ziel, Maus   Gegnerstufen je Karte, seltene Gegner
       Kartenwechsel   Eingänge (letzte Außenposition vor dem Betreten, auch bei PLAYER_LEAVING_WORLD) und Name der
@@ -475,10 +475,19 @@ Discovery.CONTEXT_SECONDS = 6
 -- Herkunft: aus der Probe J5 nicht gelesen (ohne Sammeln); abgeglichen werden sie über wago.tools (Produkt wowf, Tabelle
 -- SpellName – Liste in docs/datengrundlage.md). open (Welle 13): „Öffnen“ 3365 – Kandidat aus klassischer Kenntnis, im
 -- Spiel NICHT gelesen; greift nur, wenn der Client den Namen kennt (ein Name gilt für alle Öffnen-Zauber), sonst nie.
+-- Vor Nummer und Name fragt ContextOf die Client-Tabellen (Prüfung vom 05.12.2026, P3-ezCore-06): ClientData.GatherSpell
+-- kennt jeden gelernten Sammel- und Beutezauber des Builds mit seiner Art – auch Forevers Sammeln an Leichen
+-- („Kräutersammeln“ 1235236, Kürschnern-Art mit Kräutern, deren Name keinem Grundzauber gleicht; „Bergbau“ 1235230).
+-- „Schloss knacken“ (Schloss-Art 1) steht dort nicht und bleibt bei Discovery.LOCK_SPELLS; „Öffnen“ bleibt beim Namen.
+-- CONTEXT_SPELLS bleibt eine Nummer je Art (SpellCheck prüft sie im Spiel).
 Discovery.CONTEXT_SPELLS = { skin = 8613, herb = 2366, mine = 2575, pick = 921, open = 3365 }
 
 local recent
+local lastContext                -- zuletzt erkannter Zauber mit Art (bleibt nach dem Beutefenster; Prüfschritt „leichensammeln“)
 local baseNames, salvageSpells   -- einmal gebildet (Namen und Nummern ändern sich in der Sitzung nicht)
+
+-- Zuletzt erkannter Zauber mit Art → { kind, spell, at, name } oder nil (nur lesen)
+function Discovery.LastContext() return lastContext end
 
 local function ContextOf(spellID)
     spellID = Num(spellID)
@@ -491,6 +500,9 @@ local function ContextOf(spellID)
         end
     end
     if salvageSpells[spellID] then return "salvage" end
+    local CD = Core.ClientData
+    local gather = CD and type(CD.GatherSpell) == "function" and CD.GatherSpell(spellID) or nil
+    if gather and Discovery.CONTEXT_SPELLS[gather.kind] then return gather.kind end
     if not baseNames then
         baseNames = {}
         for kind, id in pairs(Discovery.CONTEXT_SPELLS) do
@@ -566,6 +578,7 @@ ns.OnUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(_, _, castGUID, spellID
     end
     local s = SentFor(castGUID, spellID)
     recent = { kind = kind, spell = Num(spellID), at = Core.Uptime(), name = s and s.name or nil }
+    lastContext = recent
 end)
 
 local CORPSE = { skin = "skin", herb = "herbCorpse", mine = "mineCorpse", pick = "pick" }
@@ -645,26 +658,28 @@ end
 
 -- Art eines geplünderten Spielobjekts (Welle 13, Gegenprüfung: Objekt 2907 „Wasserkrug“ ist ein Quest-Objekt, keine
 -- Kiste – Befund des Nutzers vom 15.11.2026). Reihenfolge:
---   (a) Angeln » pool; Sammelzauber » herb bzw. mine (SAM-01); sonst Gegenstandsklasse der Beute (Handwerkswaren 7:
---       Kraut 9 » herb, Metall und Stein 7 » mine; C_Item.GetItemInfoInstant, 6./7. Rückgabe)
+--   (a) Angeln » pool; Sammelzauber » herb bzw. mine (SAM-01); sonst Gegenstandsklasse der Beute über ezCores eine
+--       Regel Core.Gathering.ItemKind (Handwerkswaren 7: Kraut 9 » herb, Metall und Stein 7 » mine – ohne Rezept-
+--       Produkte wie Barren und Schleifsteine, P3-ezCore-42; vorher führte LootKind die Regel selbst)
 --   (b) alle Gegenstände der Klasse Quest (12) oder ein Platz, den der Client als Quest-Gegenstand nennt
 --       (GetLootSlotInfo, 7. Rückgabe isQuestItem, 8. questID – Form laut Probe G10: 10 Rückgaben) » quest
 --   (c) ein Öffnen-Zauber ging voraus, Geld oder Währung im Fenster, mindestens zwei verschiedene Gegenstände » chest;
 --       sonst die neutrale Art container
 -- Quest-Objekte und Behälter sind keine Sammelknoten (Core.Gathering.Nodes und Core.Finds.Of lassen sie aus).
 -- info = { quest = bool, money = bool, tokens = bool, opened = bool }
-Discovery.QUEST_CLASS = 12
+Discovery.QUEST_CLASS = Core.ITEM_CLASS.Questitem   -- Gegenstandsklasse Quest (Kern/EquipSlots.lua, aus Enum.ItemClass)
 function Discovery.LootKind(items, info)
     info = type(info) == "table" and info or {}
     local n, allQuest = 0, true
+    local Gathering = Core.Gathering
     for id in pairs(items or {}) do
         n = n + 1
         -- Klasse über ezCores eine Umhüllung (Core.ItemInstant: pcall, gesperrte Werte; Gesamtreview 18.11.2026, T16-16)
-        local _, _, _, _, _, c, s = Core.ItemInstant(id, G("C_Item"))
-        local classID, subclassID = Num(c), Num(s)
-        if classID == 7 and subclassID == 9 then return "herb" end
-        if classID == 7 and subclassID == 7 then return "mine" end
-        if classID ~= Discovery.QUEST_CLASS then allQuest = false end
+        local kind = Gathering and Gathering.ItemKind and Gathering.ItemKind(id, G("C_Item"))
+        if kind == "herb" then return "herb" end
+        if kind == "ore" then return "mine" end
+        local _, _, _, _, _, c = Core.ItemInstant(id, G("C_Item"))
+        if Num(c) ~= Discovery.QUEST_CLASS then allQuest = false end
     end
     if info.quest or (n > 0 and allQuest) then return "quest" end
     if info.opened or info.money or info.tokens or n >= 2 then return "chest" end
@@ -1365,7 +1380,7 @@ local function CountSource(r, kind, id, where, ctx, fishing, inGroup)
     local block = Block(r, inGroup)
     local keys
     if kind == "fishing" or kind == "unknown" then
-        keys = { kind, where.map or 0, Keys.Area() }
+        keys = { kind, where.map or 0, Keys.Area(where.map) }   -- Gebiets-ID, wenn eindeutig (P3-ezCore-18)
     elseif id then
         keys = { kind, id }
     else
@@ -1520,13 +1535,32 @@ end
 ns.On("LOOT_READY", function() Core.Try(nil, "Discovery.Loot", Discovery.OnLootReady) end)
 ns.On("LOOT_CLOSED", function() opening, openCtx = {}, nil end)
 
--- Tode: eigene Kills und die der Gruppe (nicht UNIT_DIED: das zählt fremde Tode in der Nähe mit)
+-- Tode: eigene Kills und die der Gruppe (nicht UNIT_DIED: das zählt fremde Tode in der Nähe mit). Im Nenner („bei m
+-- getöteten“) nur, wenn jeder Tod ein eigenes Beutefenster haben kann: allein oder in der Gruppe mit Persönlicher Beute
+-- (P3-ezCore-12). Bei Jeder gegen jeden, Reihum, Plündermeister, Gruppenplündern und Bedarf vor Gier öffnet nur einer
+-- die Leiche – Tode der ganzen Gruppe neben nur den eigenen Fenstern (cnt) machten die Chancen zu klein. Unbekannte
+-- Regel in der Gruppe (Abfrage fehlt oder gesperrt): nicht zählen. Gruppe unbekannt: wie bisher allein.
+function Discovery.CountsDeaths()
+    if Core.Bool(Core.Call(G("IsInGroup")), false) ~= true then return true, "solo" end
+    local method = Core.LootMethod and Core.LootMethod() or nil
+    return method == "personalloot", method or "unknown"
+end
+
+-- Zähler dieser Sitzung für den Prüfschritt „beuteregel“: Tode (PARTY_KILL) gesamt, davon eigene, davon gezählt
+local killStats = { all = 0, own = 0, counted = 0 }
+function Discovery.KillStats() return { all = killStats.all, own = killStats.own, counted = killStats.counted } end
+
 local killed, killedN = {}, 0
-function Discovery.OnPartyKill(_, _, targetGUID)
+function Discovery.OnPartyKill(_, attackerGUID, targetGUID)
     if not DB.Collecting() or IsSecret(targetGUID) or type(targetGUID) ~= "string" or killed[targetGUID] then return end
     local kind, id = Keys.Guid(targetGUID)
     if not ((kind == "Creature" or kind == "Vehicle") and id) then return end
     killedN = Remember(killed, killedN, targetGUID)
+    killStats.all = killStats.all + 1
+    local me = Plain(Core.Call(G("UnitGUID"), "player"))
+    if not IsSecret(attackerGUID) and type(attackerGUID) == "string" and attackerGUID == me then killStats.own = killStats.own + 1 end
+    if not Discovery.CountsDeaths() then return end
+    killStats.counted = killStats.counted + 1
     DB.Observe("drops", { "loot", id }, { diff = { [Keys.Difficulty()] = { deaths = 1 } } })
 end
 ns.On("PARTY_KILL", function(...) Core.Try(nil, "Discovery.Kill", Discovery.OnPartyKill, ...) end)
@@ -1625,7 +1659,15 @@ function Discovery.ScanTrainer()
     local e = Core.Npcs and Core.Npcs.Get and Core.Npcs.Get(npc)
     local N = Core.Npcs
     local kind = N and N.TrainerKind and N.TrainerKind((N.Subtitle and N.Subtitle()) or (e and e.title)) or "other"
-    if kind ~= "profession" and Discovery.IsPetTrainer() then kind = "pet" end
+    -- Fenster vom Typ Pet (P3-ezMerchant-01): Blizzard zeigt den ersten Wert von GetTrainerServiceCost dort als
+    -- Trainingspunkte und prüft die Stufe am Begleiter (Forever-Quelle Blizzard_TrainerUI.lua, ClassTrainerFrame_
+    -- InitServiceButton: unit = "pet", TRAINING_POINTS_ABBREV). Dann steht der Wert als tp, und pr = false überschreibt
+    -- einen Goldpreis aus einem früheren Besuch; tp heißt zugleich: lvl gilt für den Begleiter. Umgekehrt überschreibt
+    -- ein anderes Fenster beim Tierausbilder (kind "pet" nur am Titel) mit tp = false die Punkte eines früheren Besuchs –
+    -- sonst bliebe tp liegen, und der neue Goldpreis ginge unter (Discovery.TrainerStore nimmt tp vor pr). Der zweite
+    -- Wert von GetTrainerServiceCost ist isProfession (bool), keine Trainingspunkte.
+    local petWindow = kind ~= "profession" and Discovery.IsPetTrainer()
+    if petWindow then kind = "pet" end
     local who
     if kind == "class" or kind == "pet" then who = Core.PlayerClass() elseif kind == "profession" then who = 0 end
     local art = Keys.Offer(kind, who)
@@ -1639,10 +1681,10 @@ function Discovery.ScanTrainer()
             local rank = Core.Spells and Core.Spells.ParseRank and Core.Spells.ParseRank(subText) or 0
             local _, key = Keys.Offer(kind, who, TrainerSpellID(i), name, rank)
             if key then
-                local money, talent = Core.Call(G("GetTrainerServiceCost"), i)
+                local money = Core.Call(G("GetTrainerServiceCost"), i)
                 local _, skill = Core.Call(G("GetTrainerServiceSkillReq"), i)
                 local s = { rank = Num(rank) or 0, lvl = Num(reqLevel), pr = Num(money), at = { [npc] = now }, t = now, b = build }
-                if (Num(talent) or 0) > 0 then s.tp = talent end
+                if petWindow then s.tp, s.pr = Num(money) or 0, false elseif kind == "pet" then s.tp = false end
                 if (Num(skill) or 0) > 0 then s.skill = skill end
                 if Num(icon) then s.ic = icon end
                 svc[key] = s
@@ -1965,8 +2007,9 @@ function adopters.trainer()
                         and Keys.FallbackIn(locale, "spell", art, raw.n .. "#" .. tostring(Num(raw.r) or 0)) or nil
                     if key then
                         local s = { rank = Num(raw.r) or 0, lvl = Num(raw.l), t = Num(raw.t), pt = 8 }
-                        -- c war auch beim Tierausbilder der Geldpreis (erster Wert von GetTrainerServiceCost)
-                        s.pr = Num(raw.c)
+                        -- c ist der erste Wert von GetTrainerServiceCost; die alte Art „:PET“ schrieb nur ein Fenster vom
+                        -- Typ Pet – dort sind es Trainingspunkte (P3-ezMerchant-01, wie Discovery.ScanTrainer)
+                        if pet then s.tp = Num(raw.c) or 0 else s.pr = Num(raw.c) end
                         if Num(raw.i) then s.ic = raw.i end
                         svc[key] = s
                         n = n + 1

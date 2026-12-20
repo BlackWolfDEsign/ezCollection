@@ -262,16 +262,15 @@ function Window.AddPlaceLines(tooltip, places)
         return Window.PlaceLine(a) < Window.PlaceLine(b)
     end)
     ezCore.Tooltip.Gap(tooltip)   -- ezCores einer Trenner (S-1811-Tooltipabstand): nie zwei Leerzeilen
-    local r, g, b = ns.TipRGB("normal")
-    local hr, hg, hb = ns.TipRGB("highlight")
+    -- Breite (Spielbefund vom 03.12.2026): über ezCores Helfer – „Liegt: Gildenbank, Fach „…“ (Gilde)“ mit der Anzahl
+    -- rechts wird zu lang eine umbrochene Zeile „Liegt: … · Anzahl“, statt den Tooltip zu verbreitern.
     local n = 0
     for i, p in ipairs(list) do
         if i > MAX_PLACE_LINES then
-            local gr, gg, gb = ns.TipRGB("hint")
-            tooltip:AddLine(L.PLACE_MORE:format(#list - MAX_PLACE_LINES), gr, gg, gb)
+            ezCore.Tooltip.Line(tooltip, L.PLACE_MORE:format(#list - MAX_PLACE_LINES), "hint")
             break
         end
-        tooltip:AddDoubleLine(Window.PlaceLine(p), tostring(p.count), r, g, b, hr, hg, hb)
+        ezCore.Tooltip.Pair(tooltip, Window.PlaceLine(p), tostring(p.count), "normal", "highlight")
         n = n + 1
     end
     return n
@@ -732,18 +731,31 @@ function Window.DockTarget()
     local panel = (bank and bank:IsShown() and bank) or (guild and guild:IsShown() and guild) or nil
     local width = (frame and frame:GetWidth() or 0) > 0 and frame:GetWidth() or (AREA_W + 36)
     local height = (frame and frame:GetHeight() or 0) > 0 and frame:GetHeight() or 560
-    local screenW = UIParent:GetWidth() or 0
+    -- Tasche, Bank und Fenster können verschieden skaliert sein (Blizzard verkleinert die kombinierte Tasche bis auf
+    -- 0,75, UpdateContainerFrameAnchors): gerechnet wird in Bildschirmpunkten (P4-ezBag-01, Prüfung vom 15.12.2026).
+    -- Die Breite neben dem Träger misst ezCore (Core.DockRoom, in den Punkten des Fensters); ohne Fenster zählt die
+    -- Skala von UIParent, an dem es hängt.
+    local child = frame or UIParent
+    local function Scale(f)
+        local s = f and f.GetEffectiveScale and f:GetEffectiveScale()
+        return type(s) == "number" and s > 0 and s or 1
+    end
+    local function ScreenLeft(f)
+        local left = f:GetLeft()
+        return left and left * Scale(f) or 0
+    end
 
     local function Fits(anchor, side)
         local left, right = anchor:GetLeft(), anchor:GetRight()
         if not (left and right) then return false end
-        if side == "left" then return left - DOCK_GAP - width >= 0 end
-        return screenW <= 0 or right + DOCK_GAP + width <= screenW
+        local room = ezCore.DockRoom(child, anchor, side, DOCK_GAP)
+        if room == nil then return side == "right" end   -- Bildschirm noch ohne Maß: wie bisher rechts
+        return room >= width
     end
     local candidates = {}
     if panel and bag then
         -- Tasche und Bank stehen nebeneinander: außen an die Reihe, nicht dazwischen und nicht darüber.
-        local bagRight = (bag:GetLeft() or 0) >= (panel:GetLeft() or 0)
+        local bagRight = ScreenLeft(bag) >= ScreenLeft(panel)
         local rightmost, leftmost = bagRight and bag or panel, bagRight and panel or bag
         candidates = { { rightmost, "right" }, { leftmost, "left" } }
     elseif panel then
@@ -755,8 +767,9 @@ function Window.DockTarget()
         local anchor, side = c[1], c[2]
         if Fits(anchor, side) then
             -- Oben bündig, wenn das Fenster darunter Platz hat; sonst unten bündig (die Tasche wächst von unten).
+            -- Beides in Bildschirmpunkten (die Unterkante des Bildschirms ist überall 0).
             local top = anchor:GetTop()
-            local edge = (top == nil or top - height >= 0) and "top" or "bottom"
+            local edge = (top == nil or top * Scale(anchor) - height * Scale(child) >= 0) and "top" or "bottom"
             return anchor, side, edge
         end
     end
@@ -913,7 +926,7 @@ end
 function Window.ShowBlizzardBank()
     local bank = _G.BankFrame
     if not (bank and bank:IsShown() and ns.Inventory.IsBankOpen()) then return false end
-    if bank.Raise and not (ns.InCombat() and bank.IsProtected and bank:IsProtected()) then bank:Raise() end
+    if bank.Raise and not (ns.InCombat() and ezCore.FrameProtected(bank)) then bank:Raise() end
     ezCore.ErrorMessage(L.WINDOW_USE_BANK, ns.TipRGB("normal"))
     return true
 end
@@ -921,9 +934,12 @@ end
 -- → true, wenn das Fenster offen ist; false, wenn stattdessen Blizzards Bank nach vorn kam. Der vierte Wert „stored“
 -- (an der Bank trotzdem den gespeicherten Stand zeigen) diente nur dem Schalter „Bank öffnet zusätzlich das
 -- ezBag-Fenster“ und entfiel mit ihm (Welle 23, Entscheidung des Nutzers vom 16.11.2026, Nr. 15).
-function Window.Open(owner, location, nextToBank)
+-- whole = true: die ganze eigene Bank auf einen Blick, auch an der offenen Bank – nur nach dem Klick auf den Hinweis
+-- „Seite x/y“ an Blizzards Bank, die nur eine Seite bzw. ein Fach zeigt (Bank.lua, P3-ezBag-06; nur Ansicht, ein- und
+-- ausgelagert wird in Blizzards Bank).
+function Window.Open(owner, location, nextToBank, whole)
     -- Ausdrücklich die eigene Bank verlangt (Menü „Unterwegs ansehen“, /eb bank) und sie ist offen: dorthin.
-    if location == "bank" and (owner == nil or owner == ns.charKey) and Window.ShowBlizzardBank() then
+    if not whole and location == "bank" and (owner == nil or owner == ns.charKey) and Window.ShowBlizzardBank() then
         return false
     end
     Create()
@@ -995,7 +1011,35 @@ function Window.ViewEntries(exclude)
     return list
 end
 
-function Window.OnDataChanged()
+--[[
+    Neu zeichnen nur, wenn die Änderung die gezeigte Ansicht betrifft (P4-ezBag-06, Prüfung vom 15.12.2026): ezCore meldet
+    INVENTORY_CHANGED nach jedem Taschenscan (höchstens alle 0,5 Sek.: Plündern, Umsortieren) und GUILDBANK_CHANGED nach
+    dem Erfassen oder Vergessen einer Gildenbank. Ein anderer Charakter oder eine Gildenbank ändert sich dabei nicht – dann
+    nur der Kopf. „Alle Charaktere“ (Suche über alle gespeicherten Gegenstände) zeichnet gebündelt höchstens alle
+    Window.ALL_DELAY Sekunden neu.
+    kind: "inventory" (Taschen und Bank des eigenen Charakters), "guild" (Gildenbank) oder nil (unbekannt: neu zeichnen)
+]]
+Window.ALL_DELAY = 2
+
+function Window.Affected(kind)
+    if kind == nil or state.owner == ALL then return true end
+    local guild = GuildKeyOf(state.owner) ~= nil
+    if kind == "guild" then return guild end
+    return not guild and state.owner == ns.charKey
+end
+
+local RedrawAll = ns.Throttle(function() Window.Refresh(false) end, Window.ALL_DELAY)
+
+function Window.OnDataChanged(kind)
+    if not frame or not frame:IsShown() then return end
+    if not Window.Affected(kind) then
+        UpdateHeader(UseLive())
+        return
+    end
+    if kind ~= nil and state.owner == ALL then
+        RedrawAll()
+        return
+    end
     Window.Refresh(false)
 end
 
@@ -1065,10 +1109,15 @@ local function AddBagButton()
         local r, g, b = ns.TipRGB("highlight")
         GameTooltip:SetText(L.WINDOW_BUTTON_TIP, r, g, b, 1, true)
         ns.AddTipLine(ns.CmdText(L.WINDOW_BUTTON_CMD), "hint", true)
+        -- Warum die Tasche gerade nicht gruppiert ist (Gamepad-Oberfläche, ClassicUI …; P4-ezBag-04)
+        local paused, reason = ns.LoginNotice()
+        if paused then ns.AddTipLine(reason, "warn", true) end
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", GameTooltip_Hide)
 end
+-- Für Prüfungen (Tests/gamepad_test.lua): nachträglich anbinden, wenn die nachgebaute Tasche erst später entsteht.
+Window.AddBagButton = AddBagButton
 
 ns.OnReady(function()
     AddBagButton()

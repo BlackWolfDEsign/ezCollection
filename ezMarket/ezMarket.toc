@@ -1,10 +1,10 @@
 ## Interface: 16001
-## Title: ezCollection |cff9d9d9d(Prices)|r
-## Title-deDE: ezCollection |cff9d9d9d(Preise)|r
+## Title: ezCollection |cff9d9d9d(Storage: Prices)|r
+## Title-deDE: ezCollection |cff9d9d9d(Speicher: Preise)|r
 ## Notes: Storage of ezCollection's auction prices (per realm and side, with history). No own functions: ezCore reads and writes it. Without this folder the prices stay in ezCore's own file.
 ## Notes-deDE: Speicher der Auktionspreise von ezCollection (je Realm und Seite, mit Verlauf). Ohne eigene Funktionen: ezCore liest und schreibt. Ohne diesen Ordner bleiben die Preise in der Datei von ezCore.
 ## Author: BlackWolf-Design
-## Version: 0.1.2
+## Version: 0.1.3
 ## Category: ezCollection
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01
 ## SavedVariables: ezMarketDB

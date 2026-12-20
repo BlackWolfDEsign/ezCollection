@@ -1,10 +1,10 @@
 ## Interface: 16001
-## Title: ezCollection |cff9d9d9d(World knowledge)|r
-## Title-deDE: ezCollection |cff9d9d9d(Weltwissen)|r
+## Title: ezCollection |cff9d9d9d(Storage: World knowledge)|r
+## Title-deDE: ezCollection |cff9d9d9d(Speicher: Weltwissen)|r
 ## Notes: Storage of ezCollection's discovery database (loot counts, vendors, trainers, gathering spots, entrances). No own functions: ezCore reads and writes it. Without this folder nothing of it is saved.
 ## Notes-deDE: Speicher der Entdecker-Datenbank von ezCollection (Beute-Zählung, Händler, Lehrer, Fundorte, Eingänge). Ohne eigene Funktionen: ezCore liest und schreibt. Ohne diesen Ordner wird davon nichts gespeichert.
 ## Author: BlackWolf-Design
-## Version: 0.1.2
+## Version: 0.1.3
 ## Category: ezCollection
 ## IconTexture: Interface\Icons\INV_Misc_Book_09
 ## SavedVariables: ezWorldDB

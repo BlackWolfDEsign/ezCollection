@@ -78,6 +78,11 @@ Share.Join = {
     Big = function() return false end,
     StatusLines = function() return {} end,
 }
+-- Betreten einer Instanz (ShareDungeon.lua, Wunsch vom 20.12.2026) – leer wie Share.Join, bis die Datei geladen ist.
+Share.Dungeon = {
+    Ready = function() return false end,
+    StatusLines = function() return {} end,
+}
 
 local Call, Num, Flag = Core.Call, Core.Num, Core.Flag
 
@@ -89,9 +94,11 @@ end
 -- Gruppe und Quest lesen
 ---------------------------------------------------------------------------
 
--- In einer Gruppe oder einem Schlachtzug (auch einer Instanzgruppe)? Gesperrt oder unbekannt heißt nein.
+-- In einer Gruppe oder einem Schlachtzug (auch einer Instanzgruppe)? Gesperrt oder unbekannt heißt nein. Die eine Stelle
+-- dafür ist ezCores Core.InGroup (Folgepunkt von P4-uebergreifend-01, 16.12.2026; vorher dieselbe Abfrage hier selbst);
+-- der Name bleibt (Leitlinie 8).
 function Share.InGroup()
-    return Flag(Call(rawget(_G, "IsInGroup")), false) == true or Flag(Call(rawget(_G, "IsInRaid")), false) == true
+    return Core.InGroup() == true
 end
 
 -- Wer das automatische Teilen schon übernimmt (ezCores Erkennung, Leitlinie 9): Name des Addons oder nil.
@@ -113,20 +120,10 @@ function Share.Pushable(questID)
     return Num(Call(log.GetLogIndexForQuestID, questID)) ~= nil
 end
 
--- Einheiten der Mitspieler (ohne dich): im Schlachtzug raid1…, sonst party1….
+-- Einheiten der Mitspieler (ohne dich): im Schlachtzug raid1…, sonst party1… – ezCores eine Schleife (Core.GroupUnits,
+-- P4-uebergreifend-01)
 function Share.Members()
-    local units = {}
-    if Flag(Call(rawget(_G, "IsInRaid")), false) == true then
-        local count = Num(Call(rawget(_G, "GetNumGroupMembers"))) or 0
-        for i = 1, count do
-            local unit = "raid" .. i
-            if Core.UnitIs(unit, "player") ~= true then units[#units + 1] = unit end
-        end
-    else
-        local count = Num(Call(rawget(_G, "GetNumSubgroupMembers"))) or 0
-        for i = 1, count do units[#units + 1] = "party" .. i end
-    end
-    return units
+    return Core.GroupUnits({ self = false })
 end
 
 -- Hat dieser Mitspieler die Quest? true | false | nil (Funktion fehlt, gesperrt, unbekannt)
@@ -191,6 +188,8 @@ local function Next(entry)
     if not Share.InGroup() then return false end
     if entry.join then
         if not Share.Join.Ready(questID) then return false end            -- inzwischen aus, zu weit weg oder schon da
+    elseif entry.dungeon then
+        if not Share.Dungeon.Ready(questID, entry.dungeon) then return false end   -- aus oder die Instanz verlassen
     elseif not entry.manual and not Share.Active() then
         return false                                                      -- inzwischen ausgeschaltet
     end
@@ -256,9 +255,11 @@ function Share.Pump()
 end
 
 -- Quest in die Reihe stellen. manual: ein Klick („Jetzt teilen“) – dann auch, wenn sie schon geteilt wurde; join: sie
--- fehlt jemandem, der gerade dazukam (ShareJoin.lua merkt selbst, wer schon gefragt wurde).
+-- fehlt jemandem, der gerade dazukam (ShareJoin.lua merkt selbst, wer schon gefragt wurde); dungeon: Schlüssel der
+-- Instanz, die du gerade betreten hast (ShareDungeon.lua merkt selbst, dass sie einmal je Gruppe geht – darum auch,
+-- wenn die Quest in dieser Sitzung schon geteilt wurde).
 -- → true, wenn sie neu in der Reihe steht.
-function Share.Add(questID, manual, join)
+function Share.Add(questID, manual, join, dungeon)
     questID = Num(questID)
     if not questID or questID <= 0 then return false end
     if Share.queued[questID] then
@@ -266,14 +267,23 @@ function Share.Add(questID, manual, join)
         -- sobald der Eintrag wegen seiner eigenen Regeln entfällt)
         for _, entry in ipairs(Share.queue) do
             if entry.id == questID and manual and (entry.again or not entry.manual) then
-                entry.manual, entry.join, entry.again, entry.guids = true, false, nil, nil
+                entry.manual, entry.join, entry.again, entry.guids, entry.dungeon = true, false, nil, nil, nil
+                return true
+            end
+            -- betretene Instanz: ein wartender Eintrag ohne Klick folgt ab jetzt ihren Regeln (sonst ginge die Quest bei
+            -- diesem Betreten nicht hinaus, sobald der Eintrag wegen seiner eigenen Regeln entfällt; Review 20.12.2026)
+            if entry.id == questID and dungeon and not manual and not join and not entry.manual and not entry.dungeon then
+                entry.join, entry.again, entry.guids, entry.dungeon, entry.tries = false, nil, nil, dungeon, nil
                 return true
             end
         end
         return false
     end
-    if not manual and not join and (Share.shared[questID] or Share.fromPlayer[questID]) then return false end
-    Share.queue[#Share.queue + 1] = { id = questID, manual = manual == true, join = join == true }
+    if not manual and not join and not dungeon and (Share.shared[questID] or Share.fromPlayer[questID]) then
+        return false
+    end
+    Share.queue[#Share.queue + 1] = { id = questID, manual = manual == true, join = join == true,
+        dungeon = not manual and not join and dungeon or nil }
     Share.queued[questID] = true
     Schedule(Share.DELAY)
     return true
@@ -358,6 +368,8 @@ function Share.AddMenu(root)
         function(on) ns.SetSetting("autoShare", on) end), L.OPT_autoShare, L.OPT_autoShare_TIP)
     Menu.Tip(Menu.Toggle(root, L.OPT_joinShare, function() return ns.Enabled("joinShare") end,
         function(on) ns.SetSetting("joinShare", on) end), L.OPT_joinShare, L.OPT_joinShare_TIP)
+    Menu.Tip(Menu.Toggle(root, L.OPT_dungeonShare, function() return ns.Enabled("dungeonShare") end,
+        function(on) ns.SetSetting("dungeonShare", on) end), L.OPT_dungeonShare, L.OPT_dungeonShare_TIP)
     local count = Share.InGroup() and #Share.PushableInLog(true) or 0
     local entry = Menu.Button(root, L.SHARE_MENU_NOW:format(count), function() ns.Try("Share", Share.Now) end)
     local tip = L.SHARE_MENU_NOW_TIP
@@ -383,6 +395,7 @@ function Share.StatusLines()
     end
     if Share.lastID and Share.Join.AnswerLine then lines[#lines + 1] = Share.Join.AnswerLine() end
     for _, line in ipairs(Share.Join.StatusLines()) do lines[#lines + 1] = line end
+    for _, line in ipairs(Share.Dungeon.StatusLines()) do lines[#lines + 1] = line end
     return lines
 end
 

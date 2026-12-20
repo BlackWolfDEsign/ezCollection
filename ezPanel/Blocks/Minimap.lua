@@ -149,7 +149,7 @@ local function ProxyEnter(self)
         if not ok then geterrorhandler()(err) end
     else
         -- Ohne eigenen Tooltip des Addons: Name und was der Klick tut.
-        local name = type(obj.label) == "string" and obj.label ~= "" and obj.label or self.entry.name
+        local name = ns.LDBLabel(obj) or self.entry.name     -- label über Core.Peek, nie gesperrt (Blocks.lua)
         ezCore.ShowTip(self, name, L.MINIMAP_PROXY_TIP)
     end
 end
@@ -197,17 +197,19 @@ end
 local function UpdateProxy(b, e)
     b.entry = e
     local obj = e.obj
-    local icon = obj.icon
+    -- Symbol, Ausschnitt und Farbe der LDB-Anzeige über dieselben Helfer wie die LDB-Bausteine der Leiste
+    -- (ns.LDBIcon, ns.LDBIconStyle in Blocks.lua; P4-ezPanel-04): gesperrte Felder zählen als nicht gesetzt
+    local icon = ns.LDBIcon(obj)
     if icon == nil and e.button.icon and e.button.icon.GetTexture then icon = e.button.icon:GetTexture() end
     b.icon:SetTexture(icon)
-    local c = obj.iconCoords
-    if type(c) == "table" and #c >= 4 then
+    local c, r, g, bl = ns.LDBIconStyle(obj)
+    if c then
         local dx, dy = (c[2] - c[1]) * 0.05, (c[4] - c[3]) * 0.05
         b.icon:SetTexCoord(c[1] + dx, c[2] - dx, c[3] + dy, c[4] - dy)
     else
         b.icon:SetTexCoord(0.05, 0.95, 0.05, 0.95)
     end
-    b.icon:SetVertexColor(obj.iconR or 1, obj.iconG or 1, obj.iconB or 1)
+    b.icon:SetVertexColor(r or 1, g or 1, bl or 1)
 end
 
 local function Layout()
@@ -330,7 +332,7 @@ function block:OnTooltip(tooltip)
         return
     end
     for _, e in ipairs(all) do
-        local label = type(e.obj.label) == "string" and e.obj.label or e.name
+        local label = ns.LDBLabel(e.obj) or e.name
         if Collected(e.name) then
             ns.TipLine(tooltip, label, "highlight")
         else
@@ -353,7 +355,7 @@ function block:OnMenu(root)
         function(e, on) cfg.skip[e.name] = (not on) or nil end, function() Apply() end)
     for _, e in ipairs(all) do
         local name = e.name
-        pick:CreateCheckbox(type(e.obj.label) == "string" and e.obj.label or name,
+        pick:CreateCheckbox(ns.LDBLabel(e.obj) or name,
             function() return not cfg.skip[name] end,
             function()
                 cfg.skip[name] = not cfg.skip[name] or nil

@@ -36,6 +36,11 @@ ns.DEFAULTS = {
     sizeReady = ezCore.Style.ICON.small,    -- Pixel: rechts (30)
     symbolHold = 2,         -- Sekunden: so lange steht „wieder bereit“
     symbolCenter = true,    -- ein seitliches Symbol allein rückt in die Mitte (Wunsch des Nutzers vom 15.11.2026)
+    -- Kontrollverlust (Spieltest vom 15.12.2026, Bild 4: „rotes rechteck ansich ganz nett, aber diese info steht schon
+    -- rechts von blizz original... also umsetzung mangelhaft“): Solange Blizzards Anzeige des Kontrollverlusts zu sehen
+    -- ist (LossOfControlFrame), treten die Plätze zurück, deren Zauber das Spiel deshalb sperrt (Symbol.EntryYields);
+    -- Tränke, Stein, Rettung und freie Zauber bleiben
+    symbolLossOfControl = true,
     -- Text unter dem Symbol (Symbol.lua; Spielbefund des Nutzers vom 18.11.2026: „viel zu viel text... wenn berhaupt
     -- nötig...“, S-1811-Symboltext): "off" nur das Symbol (ab Werk), "name" eine Zeile mit dem Namen, "full" wie bis
     -- dahin („Als Nächstes: …“ und „wartet: …“). Bis 18.11.2026 gab es keine Wahl, alle sahen „ausführlich“; der
@@ -43,14 +48,24 @@ ns.DEFAULTS = {
     -- eigene Wahl gibt es noch nicht, die bleiben müsste. Umkehrbar: dieser Wert.
     symbolText = "off",
     -- Trank im mittigen Symbol (Potions.lua; Wunsch des Nutzers vom 23.11.2026: „nur die tränke mittig Symbol, beides
-    -- ab 15 %“): Gesundheitsstein bzw. Heiltrank unter der Grenze an Leben, Manatrank unter der Grenze an Mana – ein
-    -- Regler für beides, Deckkraft über Blizzards Kurve (ezCombat liest Leben und Mana nie)
+    -- ab 15 %“): Gesundheitsstein bzw. Heiltrank unter der Grenze an Leben, Manatrank unter der Grenze an Mana,
+    -- Deckkraft über Blizzards Kurve (ezCombat liest Leben und Mana nie). Seit dem 05.12.2026 zwei Regler
+    -- (Entscheidung des Nutzers „Getrennte Regler“). Der neue Regler startet für alle bei 15 % – er übernimmt eine
+    -- verstellte Grenze „fast tot“ nicht (Gegenprüfung vom 05.12.2026: die verstellten Werte stammten aus
+    -- Spielprüfungen, die um 30 % bzw. 50 % baten; der Nutzer wollte den Manatrank „default erst ab 15%“).
     potions = true,
-    potionBelow = 15,       -- Prozent: Trank, Rettungsfähigkeit und Leuchten am Spielerfenster
+    potionBelow = 15,       -- Prozent: Heiltrank, Rettungsfähigkeit und Leuchten am Spielerfenster
+    manaPotionBelow = 15,   -- Prozent: nur der Manatrank
     -- Fast tot oder vergiftet (Frage des Nutzers vom 24.11.2026, docs/roadmap/ezCombat.md): ab Werk an
     rescue = true,          -- Rettungsfähigkeit im mittigen Symbol (Rescue.lua)
     dangerGlow = true,      -- Blizzards Spielerfenster leuchtet (Danger.lua)
-    dispelHint = true,      -- Bann-Zauber am Spielerfenster und an den klassischen Gruppenrahmen (Dispel.lua)
+    -- dispelHint (Bann-Zauber am Spielerfenster und an den klassischen Gruppenrahmen, Dispel.lua) ist seit dem
+    -- 15.12.2026 ein gemeinsamer Schalter mit ezHeals Bann-Zeichen (ns.SHARED unten, ezCore Gruppe dispel)
+    -- Aggro in der Gruppe (Aggro.lua; Wunsch des Nutzers „Tanks, in Gruppe wenn er Aggro verliert, bzw jmd Aggro hat und
+    -- dadurch angegriffen wird“, Entscheidungen vom 05.12.2026 „Rahmen leuchtet + Ton (Empfohlen)“, „Auch für Heiler“)
+    aggroTank = true,       -- als Tank: Rahmen jedes anderen mit Aggro leuchtet
+    aggroHealer = true,     -- als Heiler: Rahmen jedes Nicht-Tanks mit Aggro leuchtet
+    aggroSound = true,      -- kurzer Ton, wenn jemand neu Aggro bekommt (gedrosselt)
 
     -- Rotation (Rotation.lua, Daten in RotationData/<KLASSE>.lua)
     rotation = true,        -- nächste Aktion vorschlagen
@@ -68,9 +83,25 @@ ns.DEFAULTS = {
     rotationAoe = false,    -- Flächenmodus (ezCombat kann Gegner nicht zählen); auch über die Taste in Blizzards
                             -- Tastaturbelegung (ezCore.Keys „combatAoe“) und Klick auf das Symbol in der Mitte
     rotationSide = true,    -- Fähigkeiten ohne globale Abklingzeit leuchten nebenher
+    -- Verfehlt, widerstanden, immun: den eigenen Zauber mit Wirkung am Ziel sofort wieder vorschlagen (Auftrag vom
+    -- 05.12.2026, Punkt 5; entschieden: „Ja, sofort wieder vorn (Empfohlen)“; RotationState, Abschnitt „verfehlt“)
+    rotationRetry = true,
     rotationEstimate = false, -- mitzählen, wenn das Spiel Werte sperrt (Vorschlag trägt „gezählt“); ab Werk aus seit
                               -- der Prüfung auf Blizzards Regeln vom 17.11.2026 (V1, Risiko 1; vorher an; entschieden 17.11.)
-    rotationWarn = 3,       -- Vorwarnung vor Ablauf: Sekunden, ab denen ein Schritt „gleich bereit“ zeigt (Welle 27, Paket
+    -- Eigene DoTs ab dem eigenen Wurf mit der Dauer laut Client zählen, bis das Spiel die Aura wieder herausgibt – auch
+    -- ohne „Mitzählen“ (Entscheidung vom 15.12.2026: „Ja, eigene DoTs, ab Werk an (Empfohlen)“; State.CountingDots)
+    rotationCountDots = true,
+    -- Mehrere Gegner (Vorschläge V-1 bis V-3, Freigabe des Nutzers vom 20.12.2026: „Alle fünf“; RotationState,
+    -- Abschnitte „Plaketten“ und „Mehrere Gegner“, PlateDots.lua):
+    rotationCountBuffs = true,  -- V-3: eigene Buffs nur auf dich ab dem eigenen Wurf zählen (State.CountingBuffs)
+    rotationPlateDots = true,   -- V-1: deine DoTs an den Namensplaketten anderer Gegner (PlateDots.lua, nur mit Rotation)
+    -- Zeile „DoT fehlt auf einem anderen Gegner“ unter „Als Nächstes“ (Entscheidung vom 20.12.2026: „Ja, als Schalter
+    -- (Empfohlen)“; Rotation.DotsElsewhere, nur mit Rotation)
+    rotationDotMissing = true,
+    rotationAoeAuto = false,    -- V-2: Flächenmodus nach der Gegnerzahl aus den Plaketten (ab Werk aus wie bisher;
+                                -- der Schalter rotationAoe des Spielers hat Vorrang)
+    rotationAoeCount = 3,       -- V-2: ab so vielen Gegnern gilt der Flächenmodus
+    rotationWarn = 3,      -- Vorwarnung vor Ablauf: Sekunden, ab denen ein Schritt „gleich bereit“ zeigt (Welle 27, Paket
                             -- modul/ezcombat-abklingzeit; Empfehlung umgesetzt, Antwort offen)
     -- Werte abwägen (RotationValue.lua, Auftrag des Nutzers vom 23.11.2026; Entscheidungen vom 23.11.2026: Schalter
     -- „Ab Werk an (Empfohlen)“, Modell „Treffer zählen, Reserve 30 % (Empfohlen)“ – docs/roadmap/ezCombat.md)
@@ -90,11 +121,12 @@ ns.DEFAULTS = {
     -- große Symbole über dem Zielfenster; ab Werk aus seit der Entscheidung des Nutzers vom 23.11.2026 („Ja, ab Werk
     -- aus (Empfohlen)“, ns.MigrateDots2311) – Leuchten am Knopf und „läuft aus“ in der Mitte hängen nicht daran
     dots = false,
-    dotWarn = 3,            -- Sekunden Restzeit (plus Zauberzeit) für „neu setzen“
+    -- Sekunden Restzeit (plus Zauberzeit) für „neu setzen“ und „läuft aus“ – eine Warnzeit für DoTs, HoTs und Buffs
+    -- (Auras.WarnRule; bis zum 15.12.2026 hatten Buffs eine eigene, buffWarn, ab Werk 10 s)
+    dotWarn = 3,
 
     -- Eigene Buffs auf dir
     buffs = true,           -- Aktionsknopf leuchtet kurz vor dem Ablauf (und danach, bis neu gewirkt)
-    buffWarn = 10,          -- Sekunden Restzeit (plus Zauberzeit)
 
     -- Combo-Punkte (Combo.lua; Entscheidung des Nutzers vom 23.11.2026, „Ziel aus, ein Regler“): die Leiste unter dem
     -- Spielerfenster zeigt sie, Blizzards Punkte am Zielporträt sind ab Werk aus, ein Regler gilt für beide.
@@ -106,6 +138,7 @@ ns.DEFAULTS = {
 
     -- Schlagtimer des Spiels
     swingExtras = true,     -- Autoschuss-Fenster und vorgemerkter Schlag
+    swingRow = true,        -- Blizzards Leisten schmaler nebeneinander (Spieltest 06.12.2026; Swing.lua)
 
     -- Kraftleiste
     energyTick = true,
@@ -134,6 +167,10 @@ ns.DEFAULTS = {
     meterFramesInterrupts = false,  -- Unterbrechungen als Marke (Blizzards Schadensanzeige)
     meterFramesDispels = false,     -- Bannungen als Marke
     meterFramesDeaths = false,      -- Tode als Marke mit der Zahl
+    -- Erlittener und vermeidbarer Schaden als Marke mit dem Betrag (P3-ezCombat-13, Entscheidung vom 15.12.2026: ab Werk
+    -- aus; ohne Platz)
+    meterFramesTaken = false,
+    meterFramesAvoidable = false,
     meterFramesThreat = false,      -- Aggro: Platz 1–3 der Bedrohung im Kampf (Blizzards Bedrohungs-Abfrage)
     meterSummary = false,      -- eine Chat-Zeile nach dem Kampf (MeterSummary.lua), Entscheidung: ab Werk aus
 }
@@ -144,7 +181,13 @@ ns.DEFAULTS = {
 -- tools/Tests/agree_test.lua prüft, dass jeder neue Schalter mit false hier oder in Intro.CONSENT steht.
 ns.AGREE = {
     meterFramesInterrupts = "on", meterFramesDispels = "on", meterFramesDeaths = "on", meterFramesThreat = "on",
+    -- Erlittener und vermeidbarer Schaden (15.12.2026): ab Werk aus, auch mit „Allem zustimmen“ – wer wie viel abbekommt,
+    -- ist eine Frage des Geschmacks, kein Verdienst
+    meterFramesTaken = "choice", meterFramesAvoidable = "choice",
     meterSummary = "choice", rotationAoe = "choice",   -- Zusammenfassung: auch bei „Allem zustimmen“ aus (Nutzer 23.11.2026)
+    -- Flächenmodus nach der Gegnerzahl (V-2, 20.12.2026): eine Empfehlung aus eigener Logik über offene Werte, die
+    -- Blizzard nicht will (Grauzone) – bleibt auch mit „Allem zustimmen“ aus
+    rotationAoeAuto = "risk",
     -- Blizzards Punkte am Zielporträt: ab Werk aus, weil die Combo-Leiste sie schon zeigt (Entscheidung 23.11.2026) –
     -- zusätzlich am Ziel ist Geschmack
     comboTarget = "choice",
@@ -158,19 +201,23 @@ ns.AGREE = {
 -- Neu seit v1.0.0-beta3 und ab Werk an; Einträge bleiben stehen (ezCore, Werkzeuge/ConsentNews.lua: Intro.NewsOnRows;
 -- Nutzer am 24.11.2026): Die Blase „Neu seit dem Update“ nennt sie einmal mit gesetztem Häkchen. tools/Tests/agree_test.lua
 -- ist rot, wenn ein neuer Schalter mit true hier fehlt.
-ns.NEWS = { "potions", { "rotationValues", needs = "rotation" }, "rescue", "dangerGlow", "dispelHint" }
+ns.NEWS = { "potions", { "rotationValues", needs = "rotation" }, "rescue", "dangerGlow",
+    "aggroTank", "aggroHealer", "aggroSound", { "rotationRetry", needs = "rotation" }, "swingRow",
+    { "rotationCountDots", needs = "rotation" }, "symbolLossOfControl",
+    { "rotationCountBuffs", needs = "rotation" }, { "rotationPlateDots", needs = "rotation" },
+    { "rotationDotMissing", needs = "rotation" } }
 
 -- Grenzen der Regler { min, max, Schritt } und Werte der Auswahlfelder: EINE Stelle für die Einstellungsseite
 -- (Options.lua) und die Prüfung importierter Profile (Profiles.lua, CB-44).
 ns.LIMITS = {
     sizeNext = { 24, 96, 1 }, sizeExpiring = { 20, 64, 2 }, sizeReady = { 20, 64, 2 }, symbolHold = { 1, 5, 1 },
-    readyMin = { 2, 60, 1 }, dotWarn = { 1, 10, 1 }, buffWarn = { 5, 60, 5 },
+    readyMin = { 2, 60, 1 }, dotWarn = { 1, 10, 1 },
     -- comboScale: 60 % ist Blizzards Größe am Zielporträt, 150 % (30 px) hält den Bogen um das Porträt noch kürzer als
     -- einen Halbkreis; bis 23.11.2026 { 100, 200, 10 } in Prozent von Blizzards Größe am Ziel (= 60 bis 120 hier)
     comboScale = { 60, 150, 5 }, totemWarn = { 2, 15, 1 }, enchantWarn = { 30, 600, 30 },
     meterReportLines = { 3, 10, 1 }, meterFramesHeight = { 1, 5, 1 }, rotationWarn = { 0, 5, 1 },
-    rotationManaReserve = { 0, 80, 5 },
-    potionBelow = { 5, 50, 5 },
+    rotationManaReserve = { 0, 80, 5 }, rotationAoeCount = { 2, 8, 1 },
+    potionBelow = { 5, 50, 5 }, manaPotionBelow = { 5, 50, 5 },
 }
 
 ---------------------------------------------------------------------------
@@ -194,7 +241,8 @@ Core.NewModule(ADDON, ns, {
     -- fremden Zauber beim Einlesen einer eigenen Rotation); Welle 27: Style.SetTextColor (Medaillenfarben der Marken
     -- an den Gruppenrahmen, MeterTop.lua – kam ohne neue Versionsnummer nach 1.13.0), Buff-Wissen nur über ezCores
     -- Leseschnittstelle (F7)
-    needs = { "NewSettingsProfiles", "Spells.LockedKind", "WeaponEnchantInfo", "ApplySetting", "GroupFrames.TooltipUnit",
+    -- v1.5.0: Schalter-Bits der Spiel-Optionen (Core.CVarBit) und Anker-Sperre (Core.FrameLocked), beide seit ezCore 1.23.0
+    needs = { "CVarBit", "FrameLocked", "NewSettingsProfiles", "Spells.LockedKind", "WeaponEnchantInfo", "ApplySetting", "GroupFrames.TooltipUnit",
         -- Einstellungs-Prüfung 19.11.2026: gespeicherte Werte einmal umstellen (Core.MigrateOnce), Tooltip am Symbol
         "MigrateOnce", "TipLine",
         -- Gesamtreview 18.11.2026, P19c (ohne neue Versionsnummer): Takt mit Griff (T7-3), Ersatzsymbol (T16-NM6)
@@ -221,7 +269,18 @@ Core.NewModule(ADDON, ns, {
     "ActionSlots.MainPage", "ActionSlots.BarShown", "BarProfiles.Rearrange", "BarProfiles.Restore", "BarProfiles.MacroNames",
     "BarProfiles.Movable", "BarProfiles.Exact", "DateText",
     -- Was sich ausschließt (24.11.2026, ohne neue Nummer)
-    "Spells.FamilyInfo" },
+    "Spells.FamilyInfo",
+    -- Schutz eines Rahmens geheim-sicher fragen (03.12.2026, ohne neue Nummer)
+    "FrameProtected",
+    -- Mitte bleibt in jedem Layout des Bearbeitungsmodus (ns.KeepCenter, 14.12.2026, ohne neue Nummer)
+    "AdjustPositions",
+    -- Bann-Vorlage mit ezHeal geteilt (14.12.2026, ohne neue Nummer): Zwischenspeicher, Gruppen, Wortlaut, wer wo zeigt
+    "Spells.KnownDispels", "Spells.ForgetKnownDispels", "Spells.DispelsText", "Spells.DispelsLine",
+    "AuraRows.DispelGroups", "AuraRows.SyncDispels", "AuraRows.ProvideDispels", "AuraRows.DispelsChanged",
+    -- ein Schalter für die Bann-Zeichen mit ezHeal (15.12.2026, ohne neue Nummer): gemeinsamer Schalter in ezCore
+    "ShareSettings", "AdoptModuleShared", "SharedOn", "AuraRows.DISPEL_SHARED",
+    -- Aufladungen der Gifte (15.12.2026, P3-ezCombat-14, ohne neue Nummer): Höchstzahl laut Client
+    "ClientData.EnchantInfo" },
     db = "ezCombatDB",
     tables = { "tour" },                  -- gesehene Erklärblasen (ezCore.NewTour)
     onLoad = function(db) ns.OnLoad(db) end,
@@ -235,6 +294,16 @@ Core.NewModule(ADDON, ns, {
         main = function() ns.PreviewAll() end, mainText = L.MAIN_TEXT, reset = true,
     },
 })
+
+-- Gemeinsamer Schalter mit ezHeal (Entscheidung vom 15.12.2026 zur Sammelfrage „ein gemeinsamer Bann-Schalter“, „Alle so
+-- lassen (Empfohlen)“): ezCombats Bann-Hinweis (dispelHint, Dispel.lua) und ezHeals Bann-Zeichen lesen denselben Wert in
+-- ezCore (Core.AuraRows.DISPEL_SHARED, ab Werk an). ns.Enabled("dispelHint"), ns.SetSetting, das Kästchen der Seite
+-- (Spiegel) und „Einstellungen zurücksetzen“ führen dorthin; die erste Quelle mit gespeichertem Wert setzt ihn, jede
+-- weitere kann nur einschalten. old = ezCombats früherer Standard (an): ein gespeichertes „an“ ist keine Wahl.
+if Core.ShareSettings and Core.AuraRows and Core.AuraRows.DISPEL_SHARED then
+    local shared = Core.AuraRows.DISPEL_SHARED
+    ns.SHARED = Core.ShareSettings(ns, { dispelHint = { shared[1], shared[2], mode = "first", old = true } })
+end
 
 -- Klasse und eigene GUID vor allen übrigen OnReady-Aufgaben (vorher im eigenen PLAYER_LOGIN).
 ns.OnReady(function()
@@ -251,6 +320,35 @@ function ns.Notice1911()
     return true
 end
 ns.OnReady(function() ns.Notice1911() end)
+
+-- Einmalige Chatzeile nach dem Zurücksetzen der Grenze „fast tot“ (ns.MigratePotionBelow0512): von welchem Wert auf
+-- welchen und wo der Regler steht. Getrennt nach Ort (Fund der Gegenprüfung vom 05.12.2026: vorher nannte die Zeile die
+-- Werte der Profile wie die eigene Grenze, auch wenn der Regler weiter z. B. 25 % zeigte): die eigenen Einstellungen
+-- (active) mit dem Satz über die Profile dahinter, nur Profile mit eigenem Satz und der Grenze, die bleibt.
+-- → true, wenn gemeldet.
+function ns.NoticePotion0512()
+    local db = ns.db
+    local notice = type(db) == "table" and db.noticePotion0512
+    if type(notice) ~= "table" then return false end
+    db.noticePotion0512 = nil
+    local active = ns.Num(notice.active)
+    local parts = {}
+    for _, old in ipairs(type(notice.profiles) == "table" and notice.profiles or {}) do parts[#parts + 1] = Core.Percent(old) end
+    if not active and #parts == 0 then return false end
+    local to = Core.Percent(ns.POTION_RESET_0512.to)
+    local path = ns.PathText("OPT_HEADER_DANGER", "OPT_potionBelow")
+    local profiles = table.concat(parts, L.NOTICE_POTION_RESET_OR)
+    if active then
+        local text = L.NOTICE_POTION_RESET_0512:format(Core.Percent(active), to, path)
+        if #parts > 0 then text = text .. " " .. L.NOTICE_POTION_RESET_0512_ALSO:format(profiles, to) end
+        ns.Print(text)
+    else
+        local current = ns.S and ns.Num(ns.S.potionBelow) or ns.DEFAULTS.potionBelow
+        ns.Print(L.NOTICE_POTION_RESET_0512_PROFILES:format(profiles, to, Core.Percent(current), path))
+    end
+    return true
+end
+ns.OnReady(function() ns.NoticePotion0512() end)
 
 ns.Bool = Core.Bool                 -- Wahrheitswert, der geheim sein kann: dann (oder bei nil) gilt fallback
 ns.CVar = Core.CVar
@@ -347,19 +445,24 @@ end
 -- stehen bleibt. ezCore merkt sich nach dem Ziehen eine Ecke (Core.QuadrantPos: BOTTOMLEFT, TOPRIGHT …), keine Mitte;
 -- ohne Ausgleich wüchse das Teil von dieser Ecke weg. Ohne gespeicherte Lage (Standardanker) ist nichts zu tun.
 -- dw, dh: Änderung von Breite und Höhe. Eine Stelle für das Bereit-Symbol (Symbol.KeepCenter) und die Combo-Leiste.
--- → true, wenn die Lage gerückt wurde.
+-- Die Größe gilt in jedem Layout des Bearbeitungsmodus – darum rückt jede gemerkte Lage des Teils nach, die gemeinsame
+-- und die eigene jedes Layouts, je nach ihrer Ecke (Core.AdjustPositions; Nachbesserung zu P3-ezCore-58: vorher nur
+-- die Lage im aktiven Layout, die dabei auch einen eigenen Eintrag bekam). → true, wenn eine Lage gerückt wurde.
 function ns.KeepCenter(part, dw, dh)
     dw, dh = ns.Num(dw) or 0, ns.Num(dh) or 0
-    if (dw == 0 and dh == 0) or type(part) ~= "table" or type(part.Position) ~= "function" then return false end
-    local pos = part:Position()
-    local point = type(pos) == "table" and pos.point or nil
-    if type(point) ~= "string" then return false end
-    local x, y = ns.Num(pos.x) or 0, ns.Num(pos.y) or 0
-    if point:find("LEFT", 1, true) then x = x - dw / 2 elseif point:find("RIGHT", 1, true) then x = x + dw / 2 end
-    if point:find("TOP", 1, true) then y = y + dh / 2 elseif point:find("BOTTOM", 1, true) then y = y - dh / 2 end
-    if x == pos.x and y == pos.y then return false end
-    Core.StorePosition(part.key, { point = point, relPoint = pos.relPoint or point, x = x, y = y })
-    part:Apply()
+    if (dw == 0 and dh == 0) or type(part) ~= "table" or type(part.key) ~= "string" then return false end
+    local function Shift(pos)
+        local point = pos.point
+        if type(point) ~= "string" then return nil end
+        local x, y = ns.Num(pos.x) or 0, ns.Num(pos.y) or 0
+        if point:find("LEFT", 1, true) then x = x - dw / 2 elseif point:find("RIGHT", 1, true) then x = x + dw / 2 end
+        if point:find("TOP", 1, true) then y = y + dh / 2 elseif point:find("BOTTOM", 1, true) then y = y - dh / 2 end
+        if x == pos.x and y == pos.y then return nil end
+        return { point = point, relPoint = pos.relPoint or point, x = x, y = y }
+    end
+    local n = Core.AdjustPositions(part.key, Shift)
+    if n == 0 then return false end
+    if type(part.Apply) == "function" then part:Apply() end
     return true
 end
 
@@ -392,9 +495,9 @@ ns.WeaponEnchantInfo = Core.WeaponEnchantInfo
 ns.SECRET_NORMAL = { health = true }
 
 -- Ist eine Addon-Sperre des Spiels gerade aktiv? true/false, nil = unbekannt (ohne C_RestrictedActions).
--- Weiterleitung an ezCore (Core.RestrictionActive, CB-22): ezCore merkt sich den Zustand aus dem Ereignis, weil
--- Blizzards Abfrage währenddessen „nein“ antwortet. Die Namen bleiben Blizzards (Enum.AddOnRestrictionType) – sie
--- benennen die Zeilen in /ezk status (RESTRICTION_<Name>).
+-- Weiterleitung an ezCore (Core.RestrictionActive, CB-22): ezCore fragt zuerst Blizzards GetAddOnRestrictionState,
+-- nimmt sonst den Zustand aus dem Ereignis und zählt „activating“ als Sperre (P3-ezCore-50). Die Namen bleiben
+-- Blizzards (Enum.AddOnRestrictionType) – sie benennen die Zeilen in /ezk status (RESTRICTION_<Name>).
 ns.RESTRICTIONS = { "Combat", "Encounter", "ChallengeMode", "PvPMatch", "Map", "Chat" }
 local RESTRICTION_KEY = { Combat = "combat", Encounter = "encounter", ChallengeMode = "challenge", PvPMatch = "pvp",
     Map = "map", Chat = "chat" }
@@ -448,7 +551,8 @@ end
 ns.REMOVED_SETTINGS = { "fadeFrames", "fadeAlpha",
     "rotationOffBar", "symbolWaitCooldown", "symbolWaitPower", "symbolWaitRange", "rotationBook", "rotationComputed",
     "meterHighlight", "meterReport", "meterFramesTooltip", "ready", "bigAuras", "combo",
-    "bigAuraSize" }   -- Auren-Größe im Zielfenster entfernt am 22.11.2026 (Taint, Entscheidung „Ganz entfernen“)
+    "bigAuraSize",    -- Auren-Größe im Zielfenster entfernt am 22.11.2026 (Taint, Entscheidung „Ganz entfernen“)
+    "buffWarn" }      -- eigene Warnzeit der Buffs, zusammengelegt mit dotWarn am 15.12.2026 (eine Regel, Auras.WarnRule)
 
 -- Einstellungs-Prüfung vom 19.11.2026 (Entscheidung des Nutzers „Ja, alle umsetzen“): gespeicherte Werte der
 -- zusammengelegten Schalter einmal übernehmen – in den Einstellungen und in jedem gesicherten Profil (ezCores
@@ -567,6 +671,47 @@ function ns.MigrateSymbolText2411(db)
         Adopt(db.settings)
         for _, profile in pairs(type(db.profiles) == "table" and db.profiles or {}) do
             Adopt(type(profile) == "table" and profile.settings or nil)
+        end
+        return true
+    end)
+end
+
+-- Grenze „fast tot“ einmal auf 15 % (Entscheidung des Nutzers vom 05.12.2026 auf „Soll ezCombat die Grenze ‚fast tot‘
+-- einmal auf 15 % zurücksetzen?“: „Einmal auf 15 % (Empfohlen)“). Frühere Spielprüfungen baten, potionBelow auf 30 %
+-- bzw. 50 % zu stellen; wer sie dort stehen ließ, sah Heiltrank, Rettungsfähigkeit und Leuchten am Spielerfenster viel zu
+-- früh. Einmal je Speicherort (ezCombatDB, Merker potionBelow0512, Core.MigrateOnce): Einstellungen und jedes gesicherte
+-- Profil, nur bei genau 30 oder 50 – jeder andere Wert bleibt, und danach gilt jede Wahl (auch wieder 30 oder 50). Ein
+-- später eingefügter Profil-Export bringt seinen Wert mit (wie bei ns.MigrateDots2311: ein Export sagt nicht, ob der
+-- Wert aus einer Spielprüfung stammt). Die alten Werte merkt db.noticePotion0512 für die eine Chatzeile
+-- (ns.NoticePotion0512), getrennt nach Ort: { active = alter Wert der Einstellungen (nil, wenn sie blieben), profiles =
+-- alte Werte der Profile, aufsteigend, je Wert einmal }.
+ns.POTION_RESET_0512 = { from = { 30, 50 }, to = 15 }
+
+function ns.MigratePotionBelow0512(db)
+    return Core.MigrateOnce(db, "potionBelow0512", function()
+        -- → alter Wert, wenn zurückgesetzt, sonst nil
+        local function Adopt(settings)
+            if type(settings) ~= "table" then return nil end
+            for _, from in ipairs(ns.POTION_RESET_0512.from) do
+                if settings.potionBelow == from then
+                    settings.potionBelow = ns.POTION_RESET_0512.to
+                    return from
+                end
+            end
+            return nil
+        end
+        local active = Adopt(db.settings)
+        local seen, profiles = {}, {}
+        for _, profile in pairs(type(db.profiles) == "table" and db.profiles or {}) do
+            local old = Adopt(type(profile) == "table" and profile.settings or nil)
+            if old and not seen[old] then
+                seen[old] = true
+                profiles[#profiles + 1] = old
+            end
+        end
+        if active or #profiles > 0 then
+            table.sort(profiles)
+            db.noticePotion0512 = { active = active, profiles = profiles }
         end
         return true
     end)
@@ -698,6 +843,13 @@ function ns.OnLoad(db)
     ns.MigrateDots2311(db)
     -- Schadensvergleich unter dem Symbol ab Werk aus (Entscheidung 24.11.2026)
     ns.MigrateSymbolText2411(db)
+    -- Grenze „fast tot“ einmal von 30 % bzw. 50 % auf 15 % (Entscheidung 05.12.2026)
+    ns.MigratePotionBelow0512(db)
+    -- Eigener Regler für den Manatrank (Entscheidung 05.12.2026): keine Umstellung – manaPotionBelow ist neu und startet
+    -- über die Standardwerte bei 15 % (siehe ns.DEFAULTS)
+    -- Bann-Zeichen (15.12.2026): der alte Wert von dispelHint geht einmal an ezCores gemeinsamen Schalter (ns.SHARED;
+    -- ein „aus“ zählt, das gespeicherte alte „an“ ist der frühere Standard und keine Wahl) und verlässt db.settings
+    if Core.AdoptModuleShared then Core.AdoptModuleShared(ns, db) end
     -- auch in jedem gesicherten Profil: Die Einmal-Umstellung oben lief bei den meisten schon (Merker settings1911),
     -- später entfernte Schlüssel (bigAuraSize, 22.11.2026) blieben sonst dort liegen (Befund des code-reviewers)
     for _, key in ipairs(ns.REMOVED_SETTINGS) do db.settings[key] = nil end

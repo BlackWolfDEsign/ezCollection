@@ -45,6 +45,18 @@ Model.AP_PER_DPS = 14
 Model.MANA_PER_INT = 15
 -- RÜCKFALL für UnitHPPerStamina: Gesundheit je Ausdauer (hppersta laut Client-Tabellen, auf jeder Stufe 10)
 Model.HEALTH_PER_STA = 10
+-- RÜCKFALL für STAMINA_BREAK und INTELLECT_BREAK: die ersten so vielen Punkte Ausdauer bzw. Intelligenz geben je 1
+-- Gesundheit bzw. Mana, erst darüber gilt der Wert je Punkt (Blizzards Globale aus Camelot/PaperDollFrameConstants.lua:24-25,
+-- gerechnet in Camelot/PaperDollFrameStats.lua:282-283 und :288-290; Prüfung aller Module vom 05.12.2026, P3-ezGear-12)
+Model.STAMINA_BREAK = 20
+Model.INTELLECT_BREAK = 20
+-- Blockwert je Stärke – Blizzards Forever-Wert, keine Annahme (Prüfung aller Module vom 05.12.2026, P3-ezGear-02):
+-- Forevers Charakterfenster rechnet mit der dateilokalen Zahl BLOCK_VALUE_PER_STRENGTH = 20 (Gethe/wow-ui-source, Zweig
+-- forever, Blizzard_UIPanels_Game/Camelot/PaperDollFrameStats.lua:1) und zeigt floor(Stärke ÷ 20) als „Increases Block
+-- Value by %d“ (:313; GlobalStrings WARRIOR/PALADIN/SHAMAN_STRENGTH_TOOLTIP). Die Globale BLOCK_PER_STRENGTH = 0.5 aus
+-- Camelot/PaperDollFrame.lua:36 ist ein Rest aus Retail (wortgleich mit Mainline, keine spätere Datei setzt sie neu) –
+-- nicht lesen. Für Addons ist die 20 nicht lesbar, darum steht sie hier.
+Model.BV_PER_STR = 1 / 20
 -- RÜCKFALL für GetAttackPowerForStat, GetRangedAttackPowerForStat, GetCritChanceFromStat und
 -- GetSpellCritChanceFromStat: je Punkt Stärke bzw. Beweglichkeit Angriffskraft (Nahkampf, Fernkampf), je Punkt
 -- Beweglichkeit bzw. Intelligenz Prozent Krit – je Klasse, sonst DEFAULT (Stufe 60; im Spiel über die Tooltips im

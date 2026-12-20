@@ -3,7 +3,8 @@ local Core = ezCore
 
 --[[
     Stufe vor den Quests in den NPC-Dialogen: „[12] Titel“. Questlog und Verfolgung zeigen sie auf Forever
-    schon selbst (Blizzards Camelot-Override GetQuestTitlePrefix), in der Gossip- und Begrüßungsliste fehlt sie.
+    schon selbst (Blizzards Camelot-Override GetQuestTitlePrefix), in der Gossip- und Begrüßungsliste und im
+    Questfenster selbst (Details, Fortschritt, Belohnung; unten, seit dem 05.12.2026) fehlt sie.
     Taint-sicher: hooksecurefunc nach Blizzards Setup, dann Blizzards eigene Funktion mit dem neuen Titel –
     so bleiben graue und ignorierte Quests so formatiert wie bei Blizzard. Nichts wird in Blizzards Tabellen
     geschrieben. Dazu die Tönung neuer Forever-Quests (Tint.Row).
@@ -86,8 +87,86 @@ function Levels.HookGreeting()
     end
 end
 
+--[[
+    Questfenster selbst (Prüfung vom 05.12.2026, P3-ezQuest-07): Hat ein NPC nur eine Quest, startet ein Gegenstand sie
+    oder teilt ein Mitspieler sie, zeigt Blizzard gleich die Seite der Quest – ohne Liste, also ohne „[12]“. Blizzards
+    Forever-Quelle (Blizzard_UIPanels_Game/Mainline/QuestFrame.lua): QUEST_DETAIL, QUEST_PROGRESS und QUEST_COMPLETE
+    blenden die Seite jedes Mal aus und wieder ein; ihr OnShow setzt den Titel neu (Details und Belohnung über
+    QuestInfo_Display in QuestInfoTitleHeader, Fortschritt in QuestProgressTitleText). Ein HookScript("OnShow") läuft
+    danach und setzt die Stufe davor – so steht das Präfix nie doppelt. Ein hooksecurefunc auf QuestInfo_ShowTitle
+    griffe nicht: Blizzards Vorlage QUEST_TEMPLATE_DETAIL hält die ursprüngliche Funktion (Gegenprüfung vom 05.12.2026).
+    Die Stufe kommt laut Client (C_QuestLog.GetQuestDifficultyLevel); ohne Antwort bleibt der Titel, wie er ist.
+    Taint-sicher wie die Begrüßung: nur der Text an Blizzards Schrift, nichts in Blizzards Tabellen.
+]]
+Levels.FRAME_TITLES = {
+    { panel = "QuestFrameDetailPanel", title = "QuestInfoTitleHeader" },
+    { panel = "QuestFrameProgressPanel", title = "QuestProgressTitleText" },
+    { panel = "QuestFrameRewardPanel", title = "QuestInfoTitleHeader" },
+}
+
+-- Stufe einer Quest laut Client → Zahl oder nil (gesperrt oder unbekannt)
+function Levels.QuestFrameLevel(questID)
+    questID = Core.Num(questID)
+    if not questID or questID <= 0 then return nil end
+    local log = rawget(_G, "C_QuestLog")
+    return Core.Num(Call(type(log) == "table" and log.GetQuestDifficultyLevel or nil, questID))
+end
+
+-- „[12] “ vor den Titel des offenen Questfensters (fontString: Blizzards Titelschrift) → true, wenn gesetzt
+function Levels.DecorateFrame(fontString)
+    if not ns.Enabled("levelInDialogs") then return false end
+    if type(fontString) ~= "table" or type(fontString.GetText) ~= "function" then return false end
+    local questID = Core.Num(Call(rawget(_G, "GetQuestID")))
+    local prefix = ns.LevelPrefix(Levels.QuestFrameLevel(questID), questID)
+    local text = Plain(fontString:GetText())
+    if not prefix or type(text) ~= "string" or text == "" then return false end
+    if text:sub(1, #prefix) == prefix then return false end
+    fontString:SetText(prefix .. text)
+    return true
+end
+
+function Levels.HookQuestFrame()
+    local hooked = 0
+    for _, entry in ipairs(Levels.FRAME_TITLES) do
+        local panel = rawget(_G, entry.panel)
+        if type(panel) == "table" and panel.HookScript then
+            panel:HookScript("OnShow", function()
+                ns.Try("QuestFrameLevel", Levels.DecorateFrame, rawget(_G, entry.title))
+            end)
+            hooked = hooked + 1
+        end
+    end
+    return hooked
+end
+
+-- Prüfschritt im Spiel (/ez debug pruefe questfenster): kommt die Stufe auch für eine Quest, die noch nicht im Log
+-- steht (Angebot eines NPC, geteilte Quest, Gegenstand)? Ausgabe deutsch wie alle Diagnosen.
+function Levels.CheckQuestFrame(out)
+    local frame = rawget(_G, "QuestFrame")
+    out("Questfenster offen", type(frame) == "table" and frame.IsShown and frame:IsShown() == true or false, true)
+    out("Schalter „Stufe in den NPC-Dialogen“", ns.Enabled("levelInDialogs") == true, true)
+    local questID = Core.Num(Call(rawget(_G, "GetQuestID")))
+    out("Quest-ID (GetQuestID)", questID or "keine")
+    out("Stufe laut Client (C_QuestLog.GetQuestDifficultyLevel)", Levels.QuestFrameLevel(questID) or "keine")
+    for _, entry in ipairs(Levels.FRAME_TITLES) do
+        local panel, title = rawget(_G, entry.panel), rawget(_G, entry.title)
+        if type(panel) == "table" and panel.IsShown and panel:IsShown() and type(title) == "table" and title.GetText then
+            out("Titel (" .. entry.panel .. ")", title:GetText() or "leer")
+        end
+    end
+end
+
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("questfenster", {
+        owner = "ezQuest", combat = true,
+        title = "Stufe im Questfenster: Quest-ID, Stufe laut Client und Titel der offenen Seite",
+        run = function(out) Levels.CheckQuestFrame(out) end,
+    })
+end
+
 -- Gleich beim Laden: Blizzards Gossip-Knöpfe entstehen erst beim ersten Gespräch.
 ns.Try("Levels", function()
     if Levels.HookGossip() == 0 then ns.OnReady(Levels.HookGossip) end
 end)
 ns.OnReady(function() ns.Try("Levels", Levels.HookGreeting) end)
+ns.OnReady(function() ns.Try("Levels", Levels.HookQuestFrame) end)

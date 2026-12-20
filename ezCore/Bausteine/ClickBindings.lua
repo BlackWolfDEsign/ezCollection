@@ -54,12 +54,14 @@ local Core = ezCore
     Zusammenbauen (ändern nur die übergebene Liste, nie das Spiel):
       .Button(1–31 | "left" | "right" | "middle" | "button4" … "button31" | Blizzards Name) → "LeftButton" … | nil
       .Modifiers("SHIFT", "CTRL" …) | ("SHIFT-CTRL") | ({ "SHIFT", "ALT" }) | (zahl) → Maske | nil, "missing" | nil, "invalid"
-      .ModifierBits() → { SHIFT = Zahl … } aus Blizzards GetStringFromModifiers erfragt (nil: nicht erfragbar)
+      .ModifierBits() → { SHIFT = Zahl … } aus Blizzards GetStringFromModifiers erfragt (nil: nicht erfragbar) –
+                                       zuerst die heutige, globale Fassung, die alte unter C_ClickBindings nur als
+                                       Rückfall (CB.ModifierStringApi)
       .FullMask(maske) → Maske, in der jede Umschalttaste ganz steht (linkes und rechtes Bit; T4-NG4)
       .Dead(eintrag) → true, wenn seine Maske nur eine Hälfte einer Umschalttaste hat (greift beim Klick nie; so
                                        schrieb ezCore vor dem 15.11.2026 „Umschalt“ als 1)
       .ModifierText(maske) → Blizzards Text ("ALT-SHIFT") | "" | nil     (Zahl: wie bisher)
-      .ModifierText("SHIFT-CTRL" | { … } | nil) → „Umschalt+Strg“, ohne Umschalttaste „keine“ (für Auswahlfelder)
+      .ModifierText("SHIFT-CTRL" | { … } | nil) → „Umschalt-Strg“, ohne Umschalttaste „keine“ (für Auswahlfelder)
 
     Tastentexte (EC-109; vorher doppelt in ezMacro/ClickCast.lua und ezHeal/Templates.lua), Texte in ezCores Locale:
       .KEYS = { buttons = { "left", "right", "middle", "button4", "button5" }, modifiers = { "SHIFT", "CTRL", "ALT" },
@@ -67,7 +69,8 @@ local Core = ezCore
       .ButtonKey(knopf) → "left" | "right" | "middle" | "button4" … | nil     (aus jeder Schreibweise von .Button)
       .ModifierNames(umschalttasten) → { "SHIFT", "CTRL" } in fester Reihenfolge | nil (Text, Liste oder Maske)
       .ButtonText(knopf) → „Linksklick“, „Maustaste 4“
-      .KeyText(knopf, umschalttasten) → „Umschalt + Strg + Linksklick“
+      .KeyText(knopf, umschalttasten) → „Umschalt-Strg-Linksklick“ (verbunden mit „-“ wie Blizzards
+                                       CLICK_BINDINGS_BINDING_TEXT_FORMAT „%s-%s“ und Core.ClickText; P3-ezCore-24)
       .Describe(eintrag, zaubername) → was auf einer Taste liegt: Zaubername (zaubername oder Core.SpellName, sonst
                                        „#id“), „Makro „Name““, Blizzards „Ziel“/„Menü“, sonst „belegt“; ohne Eintrag „frei“
 
@@ -156,6 +159,18 @@ local function Api(name)
     local api = rawget(_G, "C_ClickBindings")
     local fn = type(api) == "table" and api[name] or nil
     return type(fn) == "function" and fn or nil
+end
+
+-- Umschalttasten als Text (Prüfung vom 05.12.2026, P3-ezCore-10): Blizzards heutige Fassung ist global –
+-- GetStringFromModifiers laut Blizzard_APIDocumentationGenerated/InputDocumentation.lua (Forever 1.60.1.71309), so ruft
+-- Blizzard sie selbst (Blizzard_ClickBindingUI.lua, SecureTemplates.lua). C_ClickBindings.GetStringFromModifiers ist
+-- nur noch eine Hülle darum (Blizzard_Deprecated/Mainline/Deprecated_12_0_7.lua, „will be removed“) und entsteht nur mit
+-- der CVar loadDeprecationFallbacks – ohne sie scheiterte jede Belegung mit Umschalttaste still mit „missing“. Die
+-- heutige Fassung zuerst, der alte Name nur als Rückfall (wie im Paket der abgelösten Namen). → Funktion | nil
+function CB.ModifierStringApi()
+    local fn = rawget(_G, "GetStringFromModifiers")
+    if type(fn) == "function" then return fn end
+    return Api("GetStringFromModifiers")
 end
 
 local function EnumOf(name)
@@ -417,7 +432,7 @@ local GENERIC_MODIFIER = {
 
 function CB.ModifierBits()
     if modifierBits ~= nil then return modifierBits or nil end
-    local get = Api("GetStringFromModifiers")
+    local get = CB.ModifierStringApi()
     if not get then return nil end
     local bits, union, found, known = {}, {}, false, 0
     for bit = 0, 15 do
@@ -524,13 +539,13 @@ end
 local function BlizzardModifierText(mask)
     if not Whole(mask) then return nil end
     if mask == 0 then return "" end
-    local ok, text = Core.PCall(Api("GetStringFromModifiers"), mask)
+    local ok, text = Core.PCall(CB.ModifierStringApi(), mask)
     if ok and type(text) == "string" and not Core.IsSecret(text) then return text end
     return nil
 end
 
 ---------------------------------------------------------------------------
--- Tastentexte (EC-109): EINE Stelle für „Umschalt + Strg + Linksklick“
+-- Tastentexte (EC-109): EINE Stelle für „Umschalt-Strg-Linksklick“
 ---------------------------------------------------------------------------
 
 CB.KEYS = {
@@ -599,22 +614,25 @@ function CB.ButtonText(button)
     return key
 end
 
--- „Umschalt + Strg + Linksklick“
+-- „Umschalt-Strg-Linksklick“: Teile mit „-“ wie Blizzards Klick-Zauber-Fenster (CLICK_BINDINGS_BINDING_TEXT_FORMAT
+-- „%s-%s“, Client-Tabelle GlobalStrings 71309, ID 44365; Blizzard_ClickBindingUI.lua) und Core.ClickText (Design-System
+-- 2.9). Bis zum 14.12.2026 mit „ + “ (P3-ezCore-24). CB.ButtonText bleibt der Name der Maustaste, weil Core.ClickText
+-- „Maustaste 4“ bis „31“ nicht kennt.
 function CB.KeyText(button, modifiers)
     local parts = ModifierLabels(modifiers) or {}
     parts[#parts + 1] = CB.ButtonText(button)
-    return table.concat(parts, " + ")
+    return table.concat(parts, "-")
 end
 
--- Zahl: Blizzards Text der Maske (wie bisher). Sonst der kurze Text für Auswahlfelder: „Umschalt+Strg“, ohne
--- Umschalttaste „keine“.
+-- Zahl: Blizzards Text der Maske (wie bisher). Sonst der kurze Text für Auswahlfelder: „Umschalt-Strg“ (wie KeyText
+-- mit „-“), ohne Umschalttaste „keine“.
 function CB.ModifierText(modifiers)
     if Core.IsSecret(modifiers) then return nil end
     if type(modifiers) == "number" then return BlizzardModifierText(modifiers) end
     local parts = ModifierLabels(modifiers)
     if not parts then return nil end
     if #parts == 0 then return Core.L.CLICK_MOD_NONE end
-    return table.concat(parts, "+")
+    return table.concat(parts, "-")
 end
 
 ---------------------------------------------------------------------------

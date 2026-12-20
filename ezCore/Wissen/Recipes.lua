@@ -38,7 +38,8 @@ local Core = ezCore
       Rezepte des Builds nennen die Client-Tabellen (Wissen/Client/Recipes.lua, 24.11.2026; vorher stand hier „Forever hat
       keine Rezept-Datenbank“). Reihenfolge: gesehen (der Client zur Laufzeit), Client-Tabellen, AtlasLoot.
       Knowledge.IsResource(itemID)     → Rohstoff bzw. Handwerksware (Klasse 7) oder Reagenz (Klasse 5)?
-      Knowledge.VendorSources(itemID)  → { { npc, name, zone, price, stack, limited, seen } … } günstigste zuerst:
+      Knowledge.VendorSources(itemID)  → { { npc, name, zone, price, stack, limited, seen, seenPrice, from, fits } … }
+                                         (price = für dich, seit 15.12.2026, P4-ezCore-06) günstigste zuerst:
                                           Händler, die den Rohstoff verkaufen (beim Ansprechen gemerkt, ezCoreDB.knowledge.vendors)
       Nachricht: RECIPES_CHANGED (Beruf)
 
@@ -48,7 +49,8 @@ local Core = ezCore
       Knowledge.RecipeProfession(rezept) → Beruf laut Client-Tabellen (Linie des Rezepts), sonst laut gesehenem Rezept
       Knowledge.OwnProfessions()       → { { key, name, rank, max, line, icon, primary } … } des gespielten Charakters:
                                           GetProfessions (Core.Professions.Read), sonst die gemerkten Ränge
-                                          (Knowledge.CharProfs; dann ohne max)
+                                          (Knowledge.CharProfs; dann ohne max); danach die Klassen-Berufe Gifte und
+                                          Comprehension (in Read mit classProf, sonst gemerkt; primary = false)
       Knowledge.ProfessionOffers(beruf) → Liste, gesehen: was die Berufslehrer dieses Berufs anbieten (Entdecker-Datenbank,
                                           offer der Berufslehrer): { { id, key, name, icon, skill, lvl, price, rankSpell,
                                           learned, npcs, npcName } … } nach Fertigkeit, Rang-Zauber vor Rezepten; gesehen =
@@ -1025,9 +1027,12 @@ function K.VendorSources(itemID)
             local npc = type(key) == "number" and key or nil
             -- Wo der Händler steht, weiß das NPC-Ortswissen (Npcs.lua) – eine Quelle, hier nur nachgeschlagen (V-136).
             local where = npc and npcs and npcs.Get and npcs.Get(npc) or nil
-            list[#list + 1] = { npc = npc, name = e.name, zone = e.zone, price = e.price,
+            local entry = { npc = npc, name = e.name, zone = e.zone, price = e.price,
                 stack = e.stack or 1, limited = e.limited, seen = e.seen,
                 map = where and where.map or nil, x = where and where.x or nil, y = where and where.y or nil }
+            -- Preis für dich und passt der Händler (P4-ezCore-06, wie Discovery.VendorList)
+            if Core.Prices and Core.Prices.VendorEntryForMe then Core.Prices.VendorEntryForMe(entry, itemID, where) end
+            list[#list + 1] = entry
         end
     end
     table.sort(list, function(a, b) return (a.price or 0) / math.max(1, a.stack) < (b.price or 0) / math.max(1, b.stack) end)
@@ -1110,24 +1115,46 @@ function K.OwnProfessions()
     local out, seen = {}, {}
     local P = Core.Professions
     local ok, list = false, nil
+    -- GetProfessions entscheidet über den Rückfall auf die gemerkten Ränge; die Klassen-Berufe (Gifte, Comprehension;
+    -- in Read mit classProf, P4-ezCore-07) kommen danach dazu
     if P and type(P.Read) == "function" then ok, list = pcall(P.Read) end
-    for _, prof in ipairs(ok and type(list) == "table" and list or {}) do
-        local key = K.ProfessionOfLine(prof.line)
+    list = ok and type(list) == "table" and list or {}
+    local function Add(prof)
+        local key = prof.key or K.ProfessionOfLine(prof.line)
         if key and not seen[key] then
             seen[key] = true
             out[#out + 1] = { key = key, name = prof.name or K.ProfessionName(key), rank = Num(prof.rank),
                 max = Num(prof.max), line = Num(prof.line), icon = prof.icon, primary = prof.primary == true }
         end
     end
-    if #out == 0 and Core.charKey and type(K.CharProfs) == "function" then
-        local okMap, map = pcall(K.CharProfs, Core.charKey)
+    for _, prof in ipairs(list) do
+        if type(prof) == "table" and not prof.classProf then Add(prof) end
+    end
+    local stored
+    local function Stored(classProfs)
+        if stored == nil then
+            local okMap, map = false, nil
+            if Core.charKey and type(K.CharProfs) == "function" then okMap, map = pcall(K.CharProfs, Core.charKey) end
+            stored = okMap and type(map) == "table" and map or {}
+        end
         local keys = {}
-        for key in pairs(okMap and type(map) == "table" and map or {}) do keys[#keys + 1] = key end
+        for key in pairs(stored) do
+            if (K.ProfessionClass(key) ~= nil) == classProfs then keys[#keys + 1] = key end
+        end
         table.sort(keys)
         for _, key in ipairs(keys) do
-            out[#out + 1] = { key = key, name = K.ProfessionName(key), rank = Num(map[key]), line = K.ProfessionLine(key) }
+            if not seen[key] then
+                seen[key] = true
+                out[#out + 1] = { key = key, name = K.ProfessionName(key), rank = Num(stored[key]), line = K.ProfessionLine(key) }
+                if classProfs then out[#out].primary = false end
+            end
         end
     end
+    if #out == 0 then Stored(false) end
+    for _, prof in ipairs(list) do
+        if type(prof) == "table" and prof.classProf then Add(prof) end
+    end
+    Stored(true)   -- gemerkte Klassen-Berufe, die die Fertigkeitenliste gerade nicht zeigt
     return out
 end
 

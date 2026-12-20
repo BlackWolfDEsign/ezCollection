@@ -10,8 +10,9 @@ local Data = ns.Data
     Core.Menu) – kein eigener Rahmen, deshalb kein Eintrag in der Liste FENSTER von tools/lint.lua.
 
     Lage laut Forever-Quelle (Gethe/wow-ui-source, Zweig forever):
-      Blizzard_Professions/Camelot/Blizzard_ProfessionsFrame.xml    ProfessionsFrame.BookPage (ProfessionsBookPageTemplate –
-                                    diese Vorlage steht nicht in der öffentlichen Quelle; Book.Content sucht die Karten)
+      Blizzard_Professions/Camelot/Blizzard_ProfessionsFrame.xml    ProfessionsFrame.BookPage (ProfessionsBookPageTemplate
+                                    aus Blizzard_Professions/Blizzard_ProfessionsCrafting.xml, erbt
+                                    ProfessionsBookFrameTemplate; Book.Content sucht die Karten)
       Blizzard_ProfessionsBook/Camelot/Blizzard_ProfessionsBookTemplates.xml
                                     ProfessionsBookFrameTemplate.ProfessionsContentFrame mit PrimaryProfession1/2
                                     (664 × 142; ProfessionName oben links, StatusBar rechts mit Abstand 40, SpellButton1/2
@@ -89,8 +90,8 @@ function Book.Pages()
 end
 
 -- Rahmen mit den Karten: ProfessionsContentFrame (Vorlage ProfessionsBookFrameTemplate), die Seite selbst oder ein
--- direktes Kind, das PrimaryProfession1 trägt (die Vorlage ProfessionsBookPageTemplate steht nicht in der öffentlichen
--- Quelle – darum alle drei Wege; Spieltest W15-2)
+-- direktes Kind, das PrimaryProfession1 trägt (ProfessionsBookPageTemplate erbt ProfessionsBookFrameTemplate laut
+-- Blizzard_ProfessionsCrafting.xml im Zweig forever; die übrigen Wege bleiben als Rückfall – Spieltest W15-2)
 function Book.Content(page)
     if type(page.ProfessionsContentFrame) == "table" then return page.ProfessionsContentFrame end
     if type(page.PrimaryProfession1) == "table" then return page end

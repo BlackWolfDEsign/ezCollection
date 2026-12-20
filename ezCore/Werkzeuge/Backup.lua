@@ -22,14 +22,19 @@ local L = Core.L
     spätere Beitrag an das Projekt (DB-N1, Welle 10/11), nicht „Alles sichern“.
     Positionen (ezCoreDB.positions) kommen nur mit, wenn im Export-Dialog der Haken „Positionen mitnehmen“ gesetzt
     ist (EC-45; ab Werk aus, weil sie an der Auflösung hängen): Core.ExportAll({ positions = true }); beim Übernehmen
-    zählen sie mit und gelten nach /reload (offene Teile ziehen über Mover nach).
+    zählen sie mit und gelten nach /reload (offene Teile ziehen über Mover nach). Dazu die Lagen je Layout des
+    Bearbeitungsmodus (P3-ezCore-58, ezCoreDB.positionsByLayout) für Vorlagen und Konto-Layouts (layoutPositions; ein
+    Eintrag false = Standardplatz in diesem Layout); Charakter-Layouts tragen den Charakterschlüssel und bleiben wie
+    alle persönlichen Daten draußen, ebenso Konto-Layouts, deren Name einen bekannten Charakternamen enthält.
 
       Core.Backup.Collect(opts)    → Daten { kind, v, core, modules = { ezBag = { key = wert } }, own = { comfort = { … } },
-                                     positions = { [key] = { point, relPoint, x, y } } (nur mit opts.positions) },
+                                     optIn = { ezBag = { autoSellOff28 = true } } (Merker der Einmal-Umstellungen),
+                                     positions = { [key] = { point, relPoint, x, y } } (nur mit opts.positions),
+                                     layoutPositions = { [Layout] = { [key] = Lage | false } } (ebenso) },
                                      Zahlen { modules, values, skipped, positions }
       Core.ExportAll(opts)         → Text, Zahlen (nil und Grund, wenn Serialize scheitert)
       Core.ImportAll(text, opts)   → Ergebnis { ok, reason, modules, changes, unchanged, skipped, missing = { Modul … },
-                                     missingCount }
+                                     missingCount, positions, held, heldOff = { Name … }, switchOn = { Name … } }
                                      opts.dryRun = true: nur prüfen und zählen, nichts ändern
                                      reason: "empty" | "format" | "kind" | "version" | "combat" | "size" (zu lang
                                      oder zu viele Einträge, Core.Deserialize)
@@ -43,6 +48,14 @@ local L = Core.L
     (Gegenprüfung 19.11.2026; vorher wurden sie still übergangen): je Schalter zählen zuerst die Werte, die vom alten
     Standard des Moduls abweichen (Core.SharedChoice), unter ihnen gewinnt ein „an“; sonst die gespeicherten Standards.
     Ein Wert unter ezCores eigenen Werten im selben Text geht vor.
+    Abläufe ohne Klick und riskante Schalter (Prüfung vom 15.12.2026, P4-ezCore-01; Entscheidung des Nutzers vom
+    15.12.2026: „Alt nie, neu mit Namen“): Neue Texte tragen data.optIn = { [Modul] = { [Merker] = true } } – die
+    Einmal-Umstellungen „ab Werk an → aus“ (Core.OptInOnce), die beim Sichern schon gelaufen waren. Ein Text ohne dieses
+    Feld ist älter: aus ihm kommt kein „an“ für einen Ablauf ohne Klick (Intro.CONSENT) oder eine Anmeldung „risk“
+    (Intro.SwitchKind) und keins für einen Schlüssel einer Einmal-Umstellung (Core.OptInKeys) – ein „aus“ wird übernommen
+    (wie ezChats „Verlauf beim Einloggen“). Einem neuen Text fehlt nur, was nach dem Sichern umgestellt wurde: dessen „an“
+    fällt ebenso weg. Was so ausbleibt, nennen Rückfrage und Ergebnis (result.heldOff, Namen; result.held, Anzahl). Was
+    ein Text einschaltet und ein Ablauf ohne Klick oder riskant ist, nennt die Rückfrage mit Namen (result.switchOn).
     Übernommen wird nur, was das Modul kennt (Schlüssel in ns.DEFAULTS), im Typ passt und Core.ValidSetting besteht
     (Zahlen endlich und in den Grenzen des Reglers, Texte kurz und aus der Auswahl des Felds; T6-2, vorher prüfte der
     Sammel-Import nur den Typ und umging so die Grenzen der Profil-Importe); ein Modul, das nicht geladen ist, wird
@@ -60,6 +73,7 @@ Backup.VERSION = 1
 Backup.MAX_TEXT = 200          -- längere Texte sind keine Einstellung, sondern Inhalt
 Backup.MAX_MISSING = 10        -- so viele nicht geladene Module nennt das Ergebnis mit Namen, den Rest als Zahl
 
+Backup.MAX_NAMES = 10          -- so viele Schalter nennt die Rückfrage je Liste mit Namen, den Rest als Zahl
 Backup.MAX_KEY = 100           -- Länge eines Positions-Schlüssels (Mover-Namen wie „ezBag.bag“ sind kurz)
 Backup.MAX_NEW_POSITIONS = 200 -- so viele noch nicht gespeicherte Positionen übernimmt ein Text höchstens
 
@@ -69,6 +83,12 @@ local SIMPLE = { boolean = true, number = true, string = true }
 function Backup.PositionKey(key)
     return type(key) == "string" and not Core.IsSecret(key) and key ~= "" and #key <= Backup.MAX_KEY
         and not key:find("[%c|]")
+end
+
+-- Schlüssel eines Layouts aus einem Text (P3-ezCore-58): Vorlage „0:<Nummer>“ oder Konto-Layout „1:<Name>“, wie ein
+-- Positions-Schlüssel kurz und ohne Codes. Charakter-Layouts („2:…“) gehören nicht in einen Text.
+function Backup.LayoutKey(layout)
+    return Backup.PositionKey(layout) and (layout:find("^0:%d+$") ~= nil or layout:find("^1:.") ~= nil) or false
 end
 
 -- Namen, die nicht in den Export dürfen: alle bekannten Charaktere (voller Name und Vorname, ab 3 Zeichen).
@@ -168,7 +188,8 @@ end
 function Backup.Collect(opts)
     local names = PersonalNames()
     local stats = { modules = 0, values = 0, skipped = 0, positions = 0 }
-    local data = { kind = Backup.KIND, v = Backup.VERSION, core = Core.Version and Core.Version(ADDON) or "?", modules = {}, own = {} }
+    local data = { kind = Backup.KIND, v = Backup.VERSION, core = Core.Version and Core.Version(ADDON) or "?", modules = {}, own = {},
+        optIn = {} }
     for _, name in ipairs(Core.moduleOrder) do
         local mod = Core.Module(name)
         local mns = mod and mod.ns
@@ -177,6 +198,11 @@ function Backup.Collect(opts)
             if values then
                 data.modules[name] = values
                 stats.modules = stats.modules + 1
+            end
+            -- Einmal-Umstellungen, die hier schon liefen (P4-ezCore-01): der Text ist jünger als sie
+            for _, flag in pairs(Core.OptInKeys and Core.OptInKeys(mns.db) or {}) do
+                data.optIn[name] = data.optIn[name] or {}
+                data.optIn[name][flag] = true
             end
         end
     end
@@ -193,6 +219,23 @@ function Backup.Collect(opts)
                 data.positions = data.positions or {}
                 data.positions[key] = clean
                 stats.positions = stats.positions + 1
+            end
+        end
+        local byLayout = Core.LayoutPositions and Core.LayoutPositions(false)
+        for layout, entries in pairs(type(byLayout) == "table" and byLayout or {}) do
+            if Backup.LayoutKey(layout) and not Backup.IsPersonal(layout, names) and type(entries) == "table" then
+                for key, pos in pairs(entries) do
+                    local value
+                    if Backup.PositionKey(key) then
+                        if pos == false then value = false else value = CleanPosition(pos) end
+                    end
+                    if value ~= nil then
+                        data.layoutPositions = data.layoutPositions or {}
+                        data.layoutPositions[layout] = data.layoutPositions[layout] or {}
+                        data.layoutPositions[layout][key] = value
+                        stats.positions = stats.positions + 1
+                    end
+                end
             end
         end
     end
@@ -232,9 +275,35 @@ local function ApplyOwnValue(group, key, value)
     return Core.ApplyOwnSetting(group, key, value)
 end
 
+-- Name des Schalters, wenn value einen Ablauf ohne Klick oder einen riskanten Schalter einschaltet (P4-ezCore-01;
+-- Intro.SwitchKind in FirstStart.lua). module/group wie dort. → Text | nil
+local function SwitchOnName(module, key, group, value)
+    local Intro = Core.Intro
+    if type(value) ~= "boolean" or type(key) ~= "string" or not (Intro and Intro.SwitchKind) then return nil end
+    local kind, entry, on = Intro.SwitchKind(module, key, group)
+    if kind and value == on then return Intro.SwitchName(module, key, group, entry) end
+    return nil
+end
+Backup.SwitchOnName = SwitchOnName
+
+local function KeyName(module, key, group)
+    local Intro = Core.Intro
+    if Intro and Intro.SwitchName then return Intro.SwitchName(module, key, group) end
+    return tostring(module) .. ": " .. tostring(key)
+end
+
+local function NoteName(list, name)
+    if type(name) ~= "string" then return end
+    for _, have in ipairs(list) do
+        if have == name then return end
+    end
+    list[#list + 1] = name
+end
+
 function Core.ImportAll(text, opts)
     opts = opts or {}
-    local result = { ok = false, modules = 0, changes = 0, unchanged = 0, skipped = 0, missing = {}, missingCount = 0 }
+    local result = { ok = false, modules = 0, changes = 0, unchanged = 0, skipped = 0, missing = {}, missingCount = 0,
+        held = 0, heldOff = {}, switchOn = {} }
     if type(text) ~= "string" or Core.Trim(text) == "" then
         result.reason = "empty"
         return result
@@ -256,6 +325,8 @@ function Core.ImportAll(text, opts)
         result.reason = "combat"
         return result
     end
+    -- Text ohne Merker der Einmal-Umstellungen: gesichert vor dieser Fassung (P4-ezCore-01, „Alt nie“)
+    local legacy = type(data.optIn) ~= "table"
     local names = {}
     for name in pairs(data.modules) do names[#names + 1] = name end
     table.sort(names, function(a, b) return tostring(a) < tostring(b) end)
@@ -274,25 +345,54 @@ function Core.ImportAll(text, opts)
         else
             result.modules = result.modules + 1
             -- Einmal-Umstellungen des Moduls auch für ältere Texte (code-reviewer 20.11.2026: sonst kamen z. B. in
-            -- ezChat die gespeicherten Lagen ohne den alten Hauptschalter zurück): ns.ImportLegacy(kopie) → Werte
+            -- ezChat die gespeicherten Lagen ohne den alten Hauptschalter zurück): ns.ImportLegacy(kopie, { dryRun })
+            -- → Werte. dryRun ist immer true oder false (16.12.2026, aus P4-ezMap-01): Im echten Übernehmen darf das
+            -- Modul nachholen, was nicht in den Einstellungen steht (ezMap: Berufslehrer in ezMapDB.mapFilter); im
+            -- Probelauf schreibt es nichts. Was es so außerhalb der Einstellungen ändert (bzw. im Probelauf ändern würde),
+            -- meldet es als Anzahl in opts.changes; sie zählt zu result.changes (Nachprüfung R5-ezCore-R1-1: sonst endete
+            -- der Probelauf mit „nichts geändert“, und das echte Übernehmen lief nie, wenn nur die Berufslehrer abwichen).
             if type(mns.ImportLegacy) == "function" then
                 local copy = {}
                 for k, v in pairs(values) do copy[k] = v end
-                local ok, adopted = pcall(mns.ImportLegacy, copy)
+                local legacyOpts = { dryRun = opts.dryRun and true or false }
+                local ok, adopted = pcall(mns.ImportLegacy, copy, legacyOpts)
                 if ok and type(adopted) == "table" then
                     values = adopted
+                    local extra = legacyOpts.changes
+                    if type(extra) == "number" and extra >= 1 and extra < math.huge then
+                        result.changes = result.changes + math.floor(extra)
+                    end
                 elseif not ok then
                     Core.Error(name, adopted, "ImportAll ImportLegacy")
                 end
             end
             local skip = type(mns.EXPORT_SKIP) == "table" and mns.EXPORT_SKIP or nil
+            -- Einmal-Umstellungen des Moduls (Core.OptInOnce) und die, die beim Sichern schon gelaufen waren
+            local flips = Core.OptInKeys and Core.OptInKeys(mns.db) or nil
+            local flags = not legacy and type(data.optIn[name]) == "table" and data.optIn[name] or nil
             local keys = {}
             for key in pairs(values) do keys[#keys + 1] = key end
             table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
             for _, key in ipairs(keys) do
                 local value, voted
+                local raw = values[key]
                 local target = type(mns.SHARED) == "table" and type(key) == "string" and mns.SHARED[key] or nil
-                if type(target) == "table" and type(values[key]) == "boolean" and not (skip and skip[key]) then
+                -- Ablauf ohne Klick oder riskant (gemeinsame Schalter unter ezCores Gruppe) und „an“ im Text?
+                local onName
+                if not (skip and skip[key]) then
+                    if type(target) == "table" then onName = SwitchOnName(ADDON, target[2], target[1], raw)
+                    else onName = SwitchOnName(name, key, nil, raw) end
+                end
+                local flag = raw == true and type(flips) == "table" and type(key) == "string" and flips[key] or nil
+                -- „Alt nie“ (P4-ezCore-01): kein „an“ aus einem älteren Text bzw. aus einem Text vor der Umstellung
+                local held = not (skip and skip[key]) and ((legacy and onName ~= nil)
+                    or (flag ~= nil and not (type(flags) == "table" and flags[flag])))
+                if held then
+                    result.held = result.held + 1
+                    local current
+                    if type(target) == "table" then current = Core.SharedOn(target[1], target[2]) else current = mns.S[key] end
+                    if current ~= raw then NoteName(result.heldOff, onName or KeyName(name, key)) end
+                elseif type(target) == "table" and type(values[key]) == "boolean" and not (skip and skip[key]) then
                     voted = true
                     local id = tostring(target[1]) .. "." .. tostring(target[2])
                     local votes = shared[id]
@@ -307,14 +407,15 @@ function Core.ImportAll(text, opts)
                         votes.default = votes.default or values[key]
                     end
                 elseif not (skip and skip[key]) then value = Core.ValidSetting(mns, key, values[key]) end
-                if voted then
-                    -- oben gezählt; gesetzt wird nach allen Modulen
+                if voted or held then
+                    -- oben gezählt; gesetzt wird nach allen Modulen bzw. gar nicht
                 elseif value == nil then
                     result.skipped = result.skipped + 1
                 elseif mns.S[key] == value then
                     result.unchanged = result.unchanged + 1
                 else
                     result.changes = result.changes + 1
+                    if onName and value == raw then NoteName(result.switchOn, onName) end
                     if not opts.dryRun then
                         local ok, err = pcall(ApplyModuleValue, mns, key, value)
                         if not ok then Core.Error(name, err, "ImportAll " .. key) end
@@ -350,6 +451,7 @@ function Core.ImportAll(text, opts)
             result.unchanged = result.unchanged + 1
         else
             result.changes = result.changes + 1
+            NoteName(result.switchOn, SwitchOnName(ADDON, votes.key, votes.group, want))
             if not opts.dryRun then
                 local ok, err = pcall(Core.SetShared, votes.group, votes.key, want)
                 if not ok then Core.Error(ADDON, err, "ImportAll " .. id) end
@@ -369,12 +471,19 @@ function Core.ImportAll(text, opts)
                 -- Entwickler- und Testschalter werden nie eingelesen (Gesamtreview 18.11.2026, T2-7)
                 if skip and skip[key] then value = nil end
                 if ownTaken[group] and ownTaken[group][key] then value = nil end
-                if value == nil then
+                -- „Alt nie“ (P4-ezCore-01): ezCores Abläufe ohne Klick und riskante Schalter aus älteren Texten nur „aus“
+                local onName = value ~= nil and SwitchOnName(ADDON, key, group, value) or nil
+                local held = legacy and onName ~= nil
+                if held then
+                    result.held = result.held + 1
+                    if tbl[key] ~= value then NoteName(result.heldOff, onName) end
+                elseif value == nil then
                     result.skipped = result.skipped + 1
                 elseif tbl[key] == value then
                     result.unchanged = result.unchanged + 1
                 else
                     result.changes = result.changes + 1
+                    NoteName(result.switchOn, onName)
                     if not opts.dryRun then
                         local ok, err = pcall(ApplyOwnValue, group, key, value)
                         if not ok then Core.Error(ADDON, err, "ImportAll " .. tostring(key)) end
@@ -386,10 +495,11 @@ function Core.ImportAll(text, opts)
         end
     end
     -- Positionen (EC-45): nur gültige Lagen; gesetzt wird in ezCoreDB.positions, die Teile ziehen nach /reload nach
+    local fresh = 0   -- neue Schlüssel über beide Tabellen (Backup.MAX_NEW_POSITIONS)
     if type(data.positions) == "table" then
         local stored = not opts.dryRun and Core.Positions and Core.Positions(true) or (Core.Positions and Core.Positions(false)) or {}
         result.positions = 0
-        local fresh, keys = 0, {}
+        local keys = {}
         for key in pairs(data.positions) do keys[#keys + 1] = key end
         table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)   -- feste Reihenfolge für die Grenze
         for _, key in ipairs(keys) do
@@ -415,6 +525,51 @@ function Core.ImportAll(text, opts)
             end
         end
     end
+    -- Lagen je Layout (P3-ezCore-58): nur Vorlagen und Konto-Layouts, Werte wie oben geprüft (false = Standardplatz)
+    if type(data.layoutPositions) == "table" then
+        result.positions = result.positions or 0
+        local layouts = {}
+        for layout in pairs(data.layoutPositions) do layouts[#layouts + 1] = layout end
+        table.sort(layouts, function(a, b) return tostring(a) < tostring(b) end)
+        for _, layout in ipairs(layouts) do
+            local entries = data.layoutPositions[layout]
+            if not (Backup.LayoutKey(layout) and type(entries) == "table") then
+                result.skipped = result.skipped + 1
+            else
+                local keys = {}
+                for key in pairs(entries) do keys[#keys + 1] = key end
+                table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+                for _, key in ipairs(keys) do
+                    local pos, clean = entries[key], nil
+                    if Backup.PositionKey(key) then
+                        if pos == false then clean = false else clean = CleanPosition(pos) end
+                    end
+                    local stored = Core.LayoutPosition and Core.LayoutPosition(layout, key)
+                    if clean ~= nil and stored == nil then
+                        fresh = fresh + 1
+                        if fresh > Backup.MAX_NEW_POSITIONS then clean = nil end
+                    end
+                    if clean == nil then
+                        result.skipped = result.skipped + 1
+                    else
+                        local old = stored
+                        if type(stored) == "table" then old = CleanPosition(stored) end
+                        local same = (old == false and clean == false) or (type(old) == "table" and type(clean) == "table"
+                            and old.point == clean.point and old.relPoint == clean.relPoint and old.x == clean.x and old.y == clean.y)
+                        if same then
+                            result.unchanged = result.unchanged + 1
+                        else
+                            result.changes = result.changes + 1
+                            result.positions = result.positions + 1
+                            if not opts.dryRun and Core.SetLayoutPosition then Core.SetLayoutPosition(layout, key, clean) end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    table.sort(result.heldOff)
+    table.sort(result.switchOn)
     result.ok = true
     return result
 end
@@ -442,6 +597,29 @@ function Backup.ResultText(result)
         text = text .. " " .. L.BACKUP_IMPORT_MISSING:format(names)
     end
     if (result.positions or 0) > 0 then text = text .. " " .. L.BACKUP_IMPORT_POSITIONS:format(result.positions) end
+    local held = Backup.NameList(result.heldOff)
+    if held then text = text .. " " .. L.BACKUP_IMPORT_HELD:format(held) end
+    return text
+end
+
+-- Namen mit Komma, höchstens Backup.MAX_NAMES, der Rest als „… und N weitere“ (Core.More). → Text | nil
+function Backup.NameList(list)
+    if type(list) ~= "table" or #list == 0 then return nil end
+    local shown = {}
+    for i = 1, math.min(#list, Backup.MAX_NAMES) do shown[i] = list[i] end
+    local text = table.concat(shown, ", ")
+    if #list > #shown then text = text .. " " .. Core.More(#list - #shown) end
+    return text
+end
+
+-- Rückfrage vor dem Übernehmen (P4-ezCore-01, „neu mit Namen“): Anzahl, dann mit Namen, was ohne Klick abläuft oder
+-- riskant ist und eingeschaltet würde, und was aus einem älteren Text ausbleibt. → Text
+function Backup.AskText(check)
+    local text = L.BACKUP_IMPORT_ASK:format(check.changes, check.modules)
+    local on = Backup.NameList(check.switchOn)
+    if on then text = text .. "\n\n" .. L.BACKUP_IMPORT_SWITCH_ON:format(on) end
+    local held = Backup.NameList(check.heldOff)
+    if held then text = text .. "\n\n" .. L.BACKUP_IMPORT_HELD:format(held) end
     return text
 end
 
@@ -487,7 +665,7 @@ function Backup.ShowImport()
                 ns.Print(Backup.ResultText(check))
                 return true
             end
-            Core.Confirm(L.BACKUP_IMPORT_ASK:format(check.changes, check.modules), function()
+            Core.Confirm(Backup.AskText(check), function()
                 local result = Core.ImportAll(text)
                 ns.Print(result.ok and Backup.ResultText(result) or Backup.ReasonText(result.reason))
             end)

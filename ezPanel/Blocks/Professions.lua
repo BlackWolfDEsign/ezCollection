@@ -35,7 +35,8 @@ local CAP = 300
 -- Daten
 ---------------------------------------------------------------------------
 
--- Berufe des gespielten Charakters: { slot, name, icon, rank, max, line, mod, primary } (ezCore).
+-- Berufe des gespielten Charakters: { slot, name, icon, rank, max, line, mod, primary } (ezCore), dazu die Klassen-Berufe
+-- ohne slot, mit key und classProf = true (Gifte, Comprehension).
 local function Read()
     return ezCore.Professions.Read()
 end
@@ -61,9 +62,17 @@ end, "ezPanel")
 -- Anzeige
 ---------------------------------------------------------------------------
 
+-- Obergrenze erreicht, die nächste Stufe gibt es beim Lehrer? Nicht bei Klassen-Berufen (Gifte, Comprehension; ezCore
+-- classProf): ihr Höchstwert steigt vermutlich ohne Lehrer-Rang (Gifte mit der Stufe, Comprehension über Schriftrollen),
+-- und ohne Höchstwert in der Fertigkeitenliste setzt ezCore max = rank. Bis der Spieltest das klärt, ohne Orange und ohne
+-- Hinweis „zum Lehrer“ (Review vom 15.12.2026 zu P4-ezCore-07).
+local function AtTrainerCap(p)
+    return not p.classProf and p.rank < CAP and p.max > 0 and p.rank >= p.max
+end
+
 local function RankColor(p)
     if p.rank >= CAP then return ns.GOLD end                          -- fertig
-    if p.max > 0 and p.rank >= p.max then return ns.OrangeCode() end  -- zum Lehrer!
+    if AtTrainerCap(p) then return ns.OrangeCode() end                -- zum Lehrer!
     return ns.WHITE
 end
 
@@ -104,7 +113,7 @@ function block:OnTooltip(tooltip)
         local gain = Gain(p)
         if gain then right = right .. " " .. ns.GREEN .. "[+" .. gain .. "]|r" end
         ns.TipDoubleLine(tooltip, left, right, "normal", "highlight")
-        if p.rank < CAP and p.max > 0 and p.rank >= p.max then trainer = true end
+        if AtTrainerCap(p) then trainer = true end
     end
     if trainer then
         tooltip:AddLine(" ")

@@ -22,7 +22,19 @@ local L = Core.L
       Queue.SendMoney(to, copper, subject, body, callback)  dasselbe mit Gold (ohne eigene Rückfrage:
                                                    die stellt das aufrufende Modul, z. B. ezMail).
       callback(ok, reason): ok = true nach MAIL_SEND_SUCCESS. Sonst ist reason die Fehlermeldung des
-      Spiels oder "closed", "money", "timeout", "blocked", "error".
+      Spiels oder "closed", "money", "timeout", "blocked", "error" – bei einem Goldbrief nach Ablauf der Frist
+      "unclear" (Ausgang unklar, siehe unten).
+      Goldbrief und Blizzards Sicherheitsabfrage (Prüfung vom 05.12.2026, P3-ezCore-08): Gilt der Empfänger als
+      „Fremder“, schickt Blizzard Gold erst nach „Annehmen“ in seinem Dialog SEND_MONEY_TO_STRANGER ab (Forever-Quelle
+      1.60.1.71309, Blizzard_SecureTransferUI.lua; Annehmen frühestens nach 3 s). Ein Goldbrief wartet darum
+      SEND_TIMEOUT (90 s) wie die Anhang-Schlange, ein reiner Textbrief weiter TEXT_TIMEOUT. Läuft die Frist ab, ist der
+      Ausgang offen: Grund "unclear" statt "timeout" (das Formular wird geleert, V-025). Kommt danach noch
+      MAIL_SEND_SUCCESS, bevor ein anderer Brief hinausgeht oder das Postfenster schließt, ruft die Warteschlange den
+      Rückruf ein zweites Mal mit ok = true (bei MAIL_FAILED mit false und Blizzards Fehler). Schickt in der Wartezeit
+      ein anderer einen Brief (Blizzards Senden-Knopf, SendMail über hooksecurefunc beobachtet), endet der Goldbrief sofort
+      mit "unclear" ohne spätere Zuordnung – die nächste Antwort gehört dem anderen Brief. Ob Addons die Ereignisse der
+      Abfrage bekommen (SECURE_TRANSFER_CONFIRM_SEND_MAIL, SECURE_TRANSFER_CANCEL), ist ungeprüft: Queue.SecureSeen()
+      zählt sie nur mit (Prüfschritt „goldabfrage“), die Frist hängt nicht daran.
       Sperre (ADDON_ACTION_BLOCKED/FORBIDDEN für SendMail): Textbriefe UND die Anhang-Schlange hören sofort auf
       (Grund "BLOCKED"; Prüfung auf Blizzards Regeln vom 17.11.2026, Risiko 10) – vorher wartete die Anhang-Schlange
       bis SEND_TIMEOUT (90 s).
@@ -44,6 +56,8 @@ local LETTER_DELAY = 1         -- Pause zwischen zwei Briefen
 local SEND_TIMEOUT = 90        -- Antwort des Servers (oder Bestätigung der Sicherheitsabfrage)
 local TEXT_PAUSE = 2           -- Pause zwischen zwei Textbriefen
 local TEXT_TIMEOUT = 15        -- Textbrief ohne Antwort: lieber nicht doppelt senden
+local MONEY_TIMEOUT = SEND_TIMEOUT   -- Goldbrief: Blizzards Sicherheitsabfrage bei „Fremden“ läuft mit (P3-ezCore-08)
+Queue.TEXT_TIMEOUT, Queue.MONEY_TIMEOUT = TEXT_TIMEOUT, MONEY_TIMEOUT
 
 local function Changed() Core.Fire("MAIL_QUEUE_CHANGED") end
 
@@ -89,7 +103,7 @@ local function FinishAttach()
     local job = attachJob
     if not job then return end
     attachJob = nil
-    if job.ticker then job.ticker:Cancel() end
+    if job.ticker then job.ticker:Stop() end
     local left = {}
     for i = job.pos, #job.list do left[#left + 1] = job.list[i] end
     if job.done then ns.Try("Anhängen", job.done, left, job.stats) end
@@ -186,7 +200,8 @@ function Queue.Attach(entries, done)
     end
     Changed()
     AttachStep()
-    if attachJob then attachJob.ticker = C_Timer.NewTicker(ATTACH_DELAY, AttachStep) end
+    -- Takt über ezCores Griff (#18c, 17.12.2026): Fehler mit Stapel in /ez fehler, von der Lastmessung gesehen
+    if attachJob then attachJob.ticker = ns.Ticker(ATTACH_DELAY, AttachStep, nil, "MailQueue.AttachStep") end
     return true
 end
 
@@ -346,14 +361,59 @@ local function ClearLetterMoney(letter)
     if letter and letter.money and type(SetSendMailMoney) == "function" then pcall(SetSendMailMoney, 0) end
 end
 
-local function FailAll(reason)
+-- currentReason: Grund für den gerade gesendeten Brief, wenn er ein anderer ist als für die wartenden ("unclear")
+-- keepForm: das Formular gehört schon einem anderen Brief (Senden des Spielers) – den Betrag darin nicht anfassen
+local function FailAll(reason, currentReason, keepForm)
     local list, letter = letters, textCurrent
     letters, textCurrent = {}, nil
-    ClearLetterMoney(letter)
-    if letter then Done(letter, false, reason) end
+    if not keepForm then ClearLetterMoney(letter) end
+    if letter then Done(letter, false, currentReason or reason) end
     for _, item in ipairs(list) do Done(item, false, reason) end
     if letter or #list > 0 then Changed() end
 end
+
+-- Goldbrief mit offenem Ausgang (P3-ezCore-08): Frist abgelaufen, Blizzards Sicherheitsabfrage womöglich noch offen.
+-- Gilt bis zur nächsten Antwort des Servers, bis ein anderer Brief hinausgeht (jeder SendMail-Aufruf, auch Blizzards
+-- eigener Senden-Knopf – über hooksecurefunc, Leitlinie 5) oder bis das Postfenster schließt.
+local unclear
+local hookedSend               -- Blizzards SendMail nach dem Einhängen (einmal je Fassung)
+local pumping                  -- Marke: der SendMail-Aufruf kommt aus Pump (eigener Textbrief)
+local pumpSeen                 -- der Hook lief beim letzten eigenen Aufruf mit
+
+local function ForgetUnclear() unclear = nil end
+
+-- Jeder SendMail-Aufruf, der nicht aus Pump stammt (Blizzards Senden-Knopf, ein anderes Addon, die Anhang-Schlange),
+-- schickt einen anderen Brief. Wartet in dem Moment noch ein Goldbrief – Blizzards Sicherheitsabfrage für „Fremde“ kann
+-- bis zu MONEY_TIMEOUT offen sein, und ihr „Ablehnen“ meldet nichts –, gehört die nächste Antwort des Servers diesem
+-- anderen Brief: Der Goldbrief endet sofort mit „unclear“, ohne spätere Zuordnung (Gegenprüfung P3-ezCore-R1-1).
+-- Wartende Briefe dahinter enden wie nach der Frist mit „timeout“; das Formular (der Betrag des Spielers) bleibt.
+local function OnSendMail()
+    if pumping then pumpSeen = true return end
+    ForgetUnclear()
+    local letter = textCurrent
+    if not (letter and letter.money) then return end
+    restoreName = nil
+    FailAll("timeout", "unclear", true)
+end
+
+-- Einhängen gleich beim Laden (hooksecurefunc, Leitlinie 5) und noch einmal, falls der Hook beim eigenen Aufruf in Pump
+-- nicht mitlief (SendMail wurde ersetzt) – nicht bei jedem Aufruf, sonst hinge er hinter fremden Hooks doppelt.
+local function WatchSends()
+    local fn = rawget(_G, "SendMail")
+    if type(fn) ~= "function" or fn == hookedSend or type(hooksecurefunc) ~= "function" then return end
+    hooksecurefunc("SendMail", OnSendMail)
+    hookedSend = rawget(_G, "SendMail")
+end
+WatchSends()
+
+-- Der Hook hängt schon (beim Laden, sonst nach dem Aufruf in Pump): hier nicht noch einmal einhängen – hinter ezMails
+-- eigenem Hook auf SendMail sähe WatchSends eine neue Fassung und hinge doppelt.
+local function Unclear(letter)
+    FailAll("timeout", "unclear")
+    unclear = letter
+end
+
+function Queue.UnclearLetter() return unclear ~= nil end
 
 local function RestoreName()
     local name = restoreName
@@ -394,9 +454,13 @@ local function Pump()
         end
     end
     textCurrent, lastError = letter, nil
+    unclear = nil                  -- ein neuer Brief geht hinaus: die nächste Antwort gehört ihm
     local nameText = Core.Mail.FieldText(_G.SendMailNameEditBox)
     restoreName = nameText ~= "" and nameText or nil
+    pumping, pumpSeen = true, false
     local ok, err = pcall(SendMail, letter.to, letter.subject, letter.body)
+    pumping = false
+    if ok and not pumpSeen then WatchSends() end   -- Hook fehlt (SendMail ersetzt): für die Wartezeit einhängen
     if not ok then
         if letter.money then pcall(SetSendMailMoney, 0) end
         textCurrent = nil
@@ -407,9 +471,12 @@ local function Pump()
         return PumpLetters(TEXT_PAUSE + 0.1)
     end
     Changed()
-    -- Keine Antwort vom Server: lieber nicht doppelt senden, für diesen Besuch aufhören.
-    C_Timer.After(TEXT_TIMEOUT, function()
-        if textCurrent == letter then FailAll("timeout") end
+    -- Keine Antwort vom Server: lieber nicht doppelt senden, für diesen Besuch aufhören. Ein Goldbrief wartet länger
+    -- (Blizzards Sicherheitsabfrage) und gilt danach als „unklar“, nicht als „nicht verschickt“.
+    C_Timer.After(letter.money and MONEY_TIMEOUT or TEXT_TIMEOUT, function()
+        if textCurrent ~= letter then return end
+        if letter.money then return Unclear(letter) end
+        FailAll("timeout")
     end)
 end
 
@@ -465,6 +532,14 @@ ns.On("MAIL_SEND_SUCCESS", function()
         Done(letter, true)
         Changed()
         PumpLetters(TEXT_PAUSE + 0.1)
+        return
+    end
+    -- Goldbrief mit offenem Ausgang: Blizzards Sicherheitsabfrage wurde nach der Frist doch angenommen (P3-ezCore-08)
+    if unclear then
+        local letter = unclear
+        unclear = nil
+        Done(letter, true, "late")
+        Changed()
     end
 end)
 
@@ -479,19 +554,60 @@ ns.On("MAIL_FAILED", function()
         Done(letter, false, lastError or "error")
         Changed()
         PumpLetters(TEXT_PAUSE + 0.1)
+        return
+    end
+    if unclear then
+        local letter = unclear
+        unclear = nil
+        Done(letter, false, lastError or "error")
+        Changed()
     end
 end)
 
 ns.On("UI_ERROR_MESSAGE", function(_, _, message)
-    if textCurrent and type(message) == "string" and Core.Usable(message) then lastError = message end
+    if (textCurrent or unclear) and type(message) == "string" and Core.Usable(message) then lastError = message end
 end)
 
 Core.Listen("MAILBOX_CLOSED", function()
     if queue then Finish(false, "CLOSED") end
     if attachJob then FinishAttach() end
     restoreName = nil
+    unclear = nil
     FailAll("closed")
 end)
+
+---------------------------------------------------------------------------
+-- Ereignisse von Blizzards Sicherheitsabfrage mitzählen (P3-ezCore-08): ob Addon-Rahmen sie bekommen und ob beim
+-- „Ablehnen“ überhaupt eines kommt, ist ungeprüft (Blizzards Ablehnen-Knopf ruft für SEND_MONEY_TO_STRANGER kein
+-- Abbrechen, nur Hide). Gezählt, nicht genutzt – erst nach der Messung im Spiel (Prüfschritt „goldabfrage“) darf die
+-- Frist daran hängen. Ein Ereignis, das der Client nicht kennt, meldet Core.RegisterEvent mit false.
+-- Ebenso gezählt: die Abfrage beim Nehmen von Gold eines möglichen Fremden (SECURE_TRANSFER_CONFIRM_TAKE_MAIL_MONEY,
+-- Blizzard_SecureTransferUI.lua, Dialog TAKE_MONEY_FROM_STRANGER; Prüfung vom 05.12.2026, P3-ezMail-06, ezMails
+-- Prüfschritt „postgold“), dazu je Ereignis, ob beim Eintreffen ein Post-Befehl lief (Mail.CommandPending).
+--   Queue.SecureSeen() → { [ereignis] = { registered = true|false, n = Anzahl, at = Core.Uptime() des letzten,
+--                          pending = true|false beim letzten } }
+---------------------------------------------------------------------------
+
+Queue.SECURE_EVENTS = { "SECURE_TRANSFER_CONFIRM_SEND_MAIL", "SECURE_TRANSFER_CANCEL",
+    "SECURE_TRANSFER_CONFIRM_TAKE_MAIL_MONEY" }
+local secureSeen = {}
+for _, event in ipairs(Queue.SECURE_EVENTS) do
+    local seen = { n = 0 }
+    secureSeen[event] = seen
+    seen.registered = Core.RegisterEvent(Core.name, event, function()
+        seen.n = seen.n + 1
+        seen.at = Core.Uptime()
+        seen.pending = Core.Mail.CommandPending() and true or false
+    end) == true
+end
+
+function Queue.SecureSeen()
+    local out = {}
+    for event, s in pairs(secureSeen) do
+        out[event] = { registered = s.registered, n = s.n, at = s.at, pending = s.pending }
+    end
+    return out
+end
 
 -- Blockiert das Spiel SendMail für ein Addon, warten dessen Textbriefe auf einen Tastendruck. Die Anhang-Schlange hört
 -- ebenso sofort auf (Risiko 10 der Prüfung vom 17.11.2026; damit auch ezCrafts „Alle verschicken“, Risiko 23): kein

@@ -15,7 +15,8 @@ local L = Core.L
 
 ---------------------------------------------------------------------------
 -- Verzeichnis der Nachrichten (V-016): EINE Liste. Ein Test prüft, dass ezCore keine Nachricht sendet oder hört,
--- die hier fehlt. Module melden eigene Nachrichten über Core.RegisterMessage an.
+-- die hier fehlt; tools/Tests/nachrichten_test.lua prüft dasselbe für alle Module (samt Core.RegisterMessage).
+-- Module melden eigene Nachrichten über Core.RegisterMessage an.
 --   from = wer sendet (Datei in ezCore oder Modul), args = was mitkommt, text = wann
 ---------------------------------------------------------------------------
 
@@ -45,7 +46,7 @@ Core.MESSAGES = {
     HISTORY_REMOVED = { from = "History.lua", args = "art, eintrag", text = "Ein Eintrag wurde aus dem Verlauf genommen (z. B. abgelehnter Anhang)." },
     HISTORY_CLEARED = { from = "History.lua", args = "art | nil", text = "Der Verlauf einer Art oder (nil) der ganze Verlauf wurde geleert (History.Clear, History.ClearAll)." },
     SESSION_RESET = { from = "History.lua", args = "sitzung", text = "Die Sitzung (Core.Session) wurde zurückgesetzt; Module leeren ihre Anzeige der Sitzungszähler." },
-    OTHER_ADDONS_CHANGED = { from = "OtherAddOns.lua", args = "addon, ereignis", text = "Ein fremdes Addon meldet später, was es übernimmt (heute Forever++ nach READY, MODULE_TOGGLED, OPTION_CHANGED, PROFILE_CHANGED). Wer bei PLAYER_LOGIN nach Core.WhoHandles entschieden hat, wendet neu an. Zuhörer: MoveFrames.lua." },
+    OTHER_ADDONS_CHANGED = { from = "OtherAddOns.lua", args = "addon, ereignis", text = "Ein fremdes Addon meldet später, was es übernimmt (heute Forever++ nach READY, MODULE_TOGGLED, OPTION_CHANGED, PROFILE_CHANGED). Wer bei PLAYER_LOGIN nach Core.WhoHandles entschieden hat (auch über einen eigenen Merker), wendet neu an." },
     PRICES_CHANGED = { from = "Prices.lua", args = "itemID | nil", text = "Preis-Wissen geändert: ein Gegenstand oder (nil) viele." },
     PRICES_SCAN_PROGRESS = { from = "Prices.lua", args = "gelesen, gesamt", text = "Fortschritt des Komplett-Scans im Auktionshaus." },
     PRICES_SCAN_DONE = { from = "Prices.lua", args = "anzahl, grund (nil | \"timeout\" | \"other\")", text = "Der Komplett-Scan ist fertig – oder nach Prices.SCAN_TIMEOUT ohne Liste beendet (\"timeout\"), oder ein anderes Addon hat ihn ausgelöst (\"other\")." },
@@ -68,7 +69,7 @@ Core.MESSAGES = {
     DURABILITY_CHANGED = { from = "Durability.lua", args = "summary", text = "Haltbarkeit der Ausrüstung hat sich geändert." },
     JUNK_SOLD = { from = "Junk.lua", args = "verkauft, kupfer, geschützt, owner", text = "Ein Plunder-Verkauf (Core.Junk.Sell) ist fertig oder beim Schließen des Händlers abgebrochen." },
     GLOW_MARKS_CHANGED = { from = "Glow.lua", args = "an", text = "Der Schalter „Zeichen am Leuchten“ (Farbenblind-Hilfe) wurde umgelegt; Marken der Module neu zeichnen (Core.MarkSign, Core.GlowMarkText)." },
-    RESTRICTION_CHANGED = { from = "Util.lua", args = "art, aktiv, zustand", text = "Eine Addon-Sperre des Spiels beginnt oder endet (ADDON_RESTRICTION_STATE_CHANGED): art = \"combat\" | \"encounter\" | \"challenge\" | \"pvp\" | \"map\" | \"chat\", zustand = \"inactive\" | \"activating\" | \"active\". Zuhören über Core.OnRestrictionChanged." },
+    RESTRICTION_CHANGED = { from = "Util.lua", args = "art, aktiv, zustand", text = "Eine Addon-Sperre des Spiels beginnt oder endet (ADDON_RESTRICTION_STATE_CHANGED): art = \"combat\" | \"encounter\" | \"challenge\" | \"pvp\" | \"map\" | \"chat\", zustand = \"inactive\" | \"activating\" | \"active\"; aktiv = zustand ist nicht \"inactive\" (\"activating\" zählt mit: die Sperre greift nach dem Ereignis). Zuhören über Core.OnRestrictionChanged." },
     -- Nachrichten der Module (senden über Core.Fire, damit andere Module zuhören können)
     GEAR_SCORES_CHANGED = { from = "ezGear", text = "Die Bewertung von Ausrüstung hat sich geändert (Gewichte, Profil)." },
     EZCRAFT_SHOPPING_CHANGED = { from = "ezCraft", text = "Die Einkaufsliste hat sich geändert." },

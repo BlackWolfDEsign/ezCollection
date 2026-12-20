@@ -24,7 +24,7 @@ local L = Core.L
                                 Anmeldung; derselbe key ersetzt, fn = nil streicht. Fehler in fn brechen den Bericht
                                 nicht ab (Zeile „key: Fehler“). Statt einer Hülle um Debug.Lines.
         Debug.Developer(), Debug.SetDeveloper(an)   Entwicklerschalter (comfort.developer, ab Werk aus; Schalter
-                                „Entwicklerwerkzeuge“ unter „Erweitert“, /ez debug entwickler): nur mit ihm laufen die
+                                „Entwicklerwerkzeuge“ unter „Für Fehlerberichte“, /ez debug entwickler): nur mit ihm laufen die
                                 Sonderproben der Daten-Probe.
 
     Selbsttest – /ez test (Core.SelfTest)
@@ -53,8 +53,12 @@ local stats, log, logCount, calls = {}, {}, 0, 0
 
 local Clock = Core.Uptime
 
+-- Der Mitschnitt nimmt nur Zuhörer und gesendete Nachrichten; Try, Throttle und Ticker meldet der Fühler seit dem
+-- 16.12.2026 auch (für die Lastmessung, Last.lua) – die lässt er weg.
+local RECORDED_KINDS = { event = true, message = true, fire = true }
+
 local function Probe(kind, name, owner, ms)
-    if not running then return end
+    if not running or not RECORDED_KINDS[kind] then return end
     name, owner = tostring(name), owner ~= nil and tostring(owner) or ""
     calls = calls + 1
     local key = kind .. "\031" .. name .. "\031" .. owner
@@ -252,7 +256,7 @@ end
 -- Rezept-Filter, Betrachten, Sammelabfrage, Menge im Warenkauf, Minikarten-Zoom) – wirken nur, solange er an ist
 -- (den Testschalter comfort.editModeOpen hat der Nutzer am 22.11.2026 gestrichen). Ab Werk aus; an über den Schalter
 -- „Entwicklerwerkzeuge“
--- unter „Erweitert“ (Leitlinie 3) oder „/ez debug entwickler“. Die Automatik der Daten-Probe hängt nicht daran.
+-- unter „Für Fehlerberichte“ (Leitlinie 3) oder „/ez debug entwickler“. Die Automatik der Daten-Probe hängt nicht daran.
 --   Debug.Developer()        → true | false
 --   Debug.SetDeveloper(an)   → neuer Zustand (false, solange ezCoreDB noch nicht geladen ist); setzt über das
 --                              Kästchen (Core.ApplyOwnSetting), damit offene Einstellungen und die Zeilen, die an ihm
@@ -274,7 +278,7 @@ function Debug.SetDeveloper(on)
     return tbl.developer == true
 end
 
--- Zeile unter „Erweitert“ (Collection.lua): der Entwicklerschalter. Den Testschalter comfort.editModeOpen darunter hat
+-- Zeile unter „Für Fehlerberichte“ (Collection.lua): der Entwicklerschalter. Den Testschalter comfort.editModeOpen darunter hat
 -- der Nutzer am 22.11.2026 gestrichen („Verschieben“ öffnet immer den eigenen Modus, Mover.lua).
 -- → Zeile des Entwicklerschalters (nil ohne Client-Unterstützung)
 function Debug.AddDeveloperRows(page)
@@ -296,12 +300,925 @@ local function DeveloperCommand(more)
     return on
 end
 
--- „/ez debug [an|aus|zeigen|entwickler [an|aus]|taint]“
+---------------------------------------------------------------------------
+-- Spielprüfungen (Spielbefund des Nutzers vom 03.12.2026, wörtlich „die run befehle sind zu lang“; Entscheidung des
+-- Nutzers vom 03.12.2026: „/ez debug pruefe <name> (Empfohlen)“). Statt langer /run-Zeilen in „Im Spiel prüfen“ melden
+-- Module kurze, benannte Prüfschritte an: „/ez debug pruefe <name>“ führt einen aus, „/ez debug pruefe“ nennt alle,
+-- der Knopf „Spielprüfungen“ unter „Für Fehlerberichte“ öffnet ein Menü (Leitlinie 3). Entwicklerwerkzeug: nur mit dem
+-- Entwicklerschalter, Ausgabe nur deutsch (Leitlinie 7, Ausnahme für Diagnose und Probe).
+--   Debug.AddCheck(name, def) → true | false
+--     name  kurz, klein, ohne Umlaute („anker“, „bankplaetze“); Umlaute im Befehl werden umgeschrieben
+--     def   { owner = "ezBuff", title = "…", run = fn(out),
+--             combat = true    – darf im Kampf laufen (dann nur lesen); sonst nur außerhalb
+--             ask = "Text"     – verändert Gespeichertes: erst Rückfrage (Core.Confirm)
+--             reload = true }  – danach /reload nötig (die Ausgabe sagt es)
+--     out(beschriftung, wert, erwartet) – eine Zeile „beschriftung: wert“, mit erwartet „ – passt“ bzw.
+--       „ – erwartet: …“; gesperrte Werte heißen „gesperrt“ und werden nie verglichen (Leitlinie 6)
+--   Debug.Checks() → Liste { name, owner, title, combat, ask } nach Namen
+--   Debug.RunCheck(name) → true | false, Grund ("unknown", "dev", "combat", "asked", "error")
+--   Debug.ListChecks() – die Liste im Chat
+--   Debug.AddCheckButton(seite) – der Knopf unter „Für Fehlerberichte“ (nur zu sehen mit Entwicklerschalter)
+---------------------------------------------------------------------------
+
+local checks = {}
+
+local function CheckName(name)
+    if Core.IsSecret(name) or type(name) ~= "string" then return nil end
+    -- string.lower kennt keine Umlaute (UTF-8, zwei Bytes): große und kleine einzeln umschreiben
+    name = Core.Trim(name)
+    for umlaut, plain in pairs({ ["Ä"] = "ae", ["ä"] = "ae", ["Ö"] = "oe", ["ö"] = "oe", ["Ü"] = "ue", ["ü"] = "ue", ["ß"] = "ss" }) do
+        name = name:gsub(umlaut, plain)
+    end
+    name = name:lower()
+    if name == "" or name:find("%s") then return nil end
+    return name
+end
+
+function Debug.AddCheck(name, def)
+    local key = CheckName(name)
+    if not key or type(def) ~= "table" or type(def.run) ~= "function" then return false end
+    checks[key] = {
+        name = key, owner = tostring(def.owner or Core.name), title = tostring(def.title or key), run = def.run,
+        combat = def.combat == true, ask = type(def.ask) == "string" and def.ask or nil, reload = def.reload == true,
+    }
+    return true
+end
+
+function Debug.Checks()
+    local list = {}
+    for _, def in pairs(checks) do
+        list[#list + 1] = { name = def.name, owner = def.owner, title = def.title, combat = def.combat, ask = def.ask }
+    end
+    table.sort(list, function(a, b) return a.name < b.name end)
+    return list
+end
+
+local function ShowValue(value)
+    if Core.IsSecret(value) then return "gesperrt" end
+    if value == nil then return "nil" end
+    return tostring(value)
+end
+
+local function Out(lines)
+    return function(label, value, expected)
+        local text = ("  %s: %s"):format(tostring(label), ShowValue(value))
+        -- gesperrte Werte (gemessen wie erwartet) werden nie verglichen, auch nicht mit nil (Leitlinie 6)
+        if not Core.IsSecret(value) and not Core.IsSecret(expected) and expected ~= nil then
+            if tostring(value) == tostring(expected) then text = text .. " – passt"
+            else text = text .. " – erwartet: " .. tostring(expected) end
+        end
+        lines[#lines + 1] = text
+        ns.Print(text)
+        return text
+    end
+end
+
+local CHECK_DEV = "Spielprüfungen sind Entwicklerwerkzeuge: erst /ez debug entwickler an."
+
+function Debug.RunCheck(name)
+    local key = CheckName(name)
+    local def = key and checks[key]
+    if not def then
+        ns.Print(("Keine Spielprüfung „%s“. /ez debug pruefe nennt alle."):format(tostring(name)))
+        return false, "unknown"
+    end
+    if not Debug.Developer() then ns.Print(CHECK_DEV) return false, "dev" end
+    local function Blocked()
+        if not Debug.Developer() then ns.Print(CHECK_DEV) return "dev" end
+        if Core.InCombat() and not def.combat then
+            ns.Print(("Spielprüfung „%s“ geht nur außerhalb des Kampfes."):format(def.name))
+            return "combat"
+        end
+        return nil
+    end
+    local why = Blocked()
+    if why then return false, why end
+    local result, reason = true, nil
+    local function Go()
+        -- der Schalter oder der Kampf können sich zwischen Rückfrage und „Ja“ ändern
+        if Blocked() then return end
+        ns.Print(("Spielprüfung %s (%s): %s"):format(def.name, def.owner, def.title))
+        local lines = {}
+        local ok, err = pcall(def.run, Out(lines))
+        if not ok then
+            ns.Print("  Fehler: " .. tostring(err))
+            Core.Error(def.owner, err, "Spielprüfung " .. def.name)
+            result, reason = false, "error"
+        elseif def.reload then
+            ns.Print("  Jetzt /reload.")
+        end
+    end
+    if def.ask then
+        Core.Confirm(def.ask, Go, { alert = true })
+        return false, "asked"
+    end
+    Go()
+    return result, reason
+end
+
+function Debug.ListChecks()
+    local list = Debug.Checks()
+    if #list == 0 then ns.Print("Keine Spielprüfungen angemeldet.") return 0 end
+    ns.Print("Spielprüfungen (/ez debug pruefe <name>):")
+    for _, def in ipairs(list) do
+        local flags = {}
+        if def.combat then flags[#flags + 1] = "auch im Kampf" end
+        if def.ask then flags[#flags + 1] = "mit Rückfrage" end
+        ns.Print(("  %s – %s (%s)%s"):format(def.name, def.title, def.owner,
+            #flags > 0 and (" [" .. table.concat(flags, ", ") .. "]") or ""))
+    end
+    if not Debug.Developer() then ns.Print(CHECK_DEV) end
+    return #list
+end
+
+-- Knopf „Spielprüfungen“ unter „Für Fehlerberichte“: nur mit Entwicklerschalter (opts.shown über ezCores SettingsRows). Auf
+-- der gerade offenen Seite wird er beim Umschalten nur grau bzw. wieder hell; ein- und ausgereiht wird er, wenn die
+-- Seite das nächste Mal aufgeht. Öffnet ein Menü mit allen Prüfungen, ohne Menü die Liste im Chat.
+function Debug.OpenChecksMenu(owner)
+    local Menu = Core.Menu
+    local list = Debug.Checks()
+    if #list == 0 or not (Menu and Menu.Open) then return Debug.ListChecks() end
+    local opened = Menu.Open(owner or UIParent, function(root)
+        Menu.Title(root, L.CHECKS_LABEL)
+        for _, def in ipairs(list) do
+            local name = def.name
+            local entry = Menu.Button(root, name .. " – " .. def.title, function() Debug.RunCheck(name) end)
+            if Menu.Tip then Menu.Tip(entry, def.title, "/ez debug pruefe " .. name, def.owner) end
+        end
+    end)
+    if not opened then Debug.ListChecks() end
+    return #list
+end
+
+function Debug.AddCheckButton(page)
+    if type(page) ~= "table" or type(page.Button) ~= "function" then return nil end
+    return page:Button(L.CHECKS_LABEL, L.CHECKS_BUTTON, function(button) Debug.OpenChecksMenu(button) end, L.CHECKS_TIP,
+        { shown = Debug.Developer })
+end
+
+-- ezCores eigene Prüfschritte (vorher lange /run-Zeilen in docs/roadmap/ezCore.md). Prüfrahmen ohne globalen Namen
+-- und ohne Eltern (kein eigener Rahmen unter UIParent). Halter und Knopf gibt es einmal je Sitzung (nur außerhalb des
+-- Kampfes). Der Rahmen der Gegenrichtung hängt an TargetFrame und kann dadurch im Kampf selbst gesperrt sein – dann
+-- wäre schon ClearAllPoints ein gesperrter Aufruf. Darum löst ihn erst Core.AfterCombat (außerhalb des Kampfes
+-- sofort), danach liegt er wieder im Vorrat; bis dahin nimmt jeder Lauf einen freien, an nichts hängenden Rahmen.
+local probeFrames, probeFree = {}, {}
+local function ProbeFrame(key)
+    local frame = probeFrames[key]
+    if not frame and CreateFrame then
+        frame = CreateFrame("Frame")
+        probeFrames[key] = frame
+    end
+    if frame then frame:SetSize(10, 10) end
+    return frame
+end
+local function FreeProbe()
+    local frame = table.remove(probeFree)
+    if not frame and CreateFrame then frame = CreateFrame("Frame") end
+    if frame then frame:SetSize(10, 10) end
+    return frame
+end
+local function ReleaseProbe(frame)
+    frame:ClearAllPoints()
+    probeFree[#probeFree + 1] = frame
+end
+
+local function Restricted(frame)
+    if not (frame and frame.IsAnchoringRestricted) then return "unbekannt (keine Abfrage)" end
+    local ok, value = pcall(frame.IsAnchoringRestricted, frame)
+    if not ok then return "Fehler: " .. tostring(value) end
+    return value
+end
+
+Debug.AddCheck("anker", {
+    owner = Core.name, combat = true,
+    title = "Anker-Sperre: Gegenrichtung (Teil an TargetFrame) und geschützter Knopf an einem Teil",
+    run = function(out)
+        local target = rawget(_G, "TargetFrame")
+        local opposite = target and FreeProbe() or nil
+        if opposite then
+            opposite:SetPoint("BOTTOM", target, "TOP")
+            out("Gegenrichtung (IsAnchoringRestricted)", Restricted(opposite))
+            Core.AfterCombat(function() ReleaseProbe(opposite) end)
+        else
+            out("Gegenrichtung", target and "kein Rahmen" or "TargetFrame fehlt")
+        end
+        if Core.InCombat() then
+            out("Knopf daran", "nur außerhalb des Kampfes")
+            return
+        end
+        local holder = ProbeFrame("holder")
+        local button = probeFrames.button
+        if not button and CreateFrame then
+            button = CreateFrame("Button", nil, nil, "SecureActionButtonTemplate")
+            probeFrames.button = button
+        end
+        if not (holder and button) then return out("Knopf daran", "kein Rahmen") end
+        holder:ClearAllPoints()
+        holder:SetPoint("CENTER")
+        button:ClearAllPoints()
+        button:SetPoint("CENTER", holder)
+        button:Show()   -- jeder Lauf misst denselben Zustand wie die alte /run-Zeile (ein sichtbarer Knopf)
+        out("Knopf daran (IsAnchoringRestricted)", Restricted(holder), true)
+        -- danach lösen: der eigene Prüfrahmen soll im Kampf nicht gesperrt bleiben
+        button:ClearAllPoints()
+        button:Hide()
+    end,
+})
+
+-- Addon-Sperren (Prüfung vom 05.12.2026, P3-ezCore-50): je Art Blizzards Abfragen, die Ereignisse dieser Sitzung
+-- (Folgt auf „activating“ ein zweites Ereignis mit „active“?) und ezCores Antwort. Nur lesen, darf im Kampf laufen.
+local RESTRICTION_STATE_NAMES = { [0] = "inactive", [1] = "activating", [2] = "active" }
+Debug.AddCheck("sperre", {
+    owner = Core.name, combat = true,
+    title = "Addon-Sperren: Blizzards Abfragen, Ereignisse dieser Sitzung, ezCores Zustand",
+    run = function(out)
+        local api = rawget(_G, "C_RestrictedActions")
+        if type(api) ~= "table" then return out("C_RestrictedActions", "fehlt") end
+        for index, kind in ipairs(Core.RESTRICTIONS or {}) do
+            local id = index - 1                  -- Enum.AddOnRestrictionType (Combat 0 … Chat 5)
+            local raw = Core.Num(Core.Call(api.GetAddOnRestrictionState, id))
+            local active = Core.Call(api.IsAddOnRestrictionActive, id)
+            local n, list, at = 0, {}, nil
+            if Core.RestrictionLog then n, list, at = Core.RestrictionLog(kind) end
+            out(kind .. ": GetAddOnRestrictionState", raw and (RESTRICTION_STATE_NAMES[raw] or raw) or "nichts")
+            out(kind .. ": IsAddOnRestrictionActive", Core.IsSecret(active) and "gesperrt" or tostring(active))
+            out(kind .. ": Ereignisse", n == 0 and "keine" or ("%d× (%s)%s"):format(n, table.concat(list, ", dann "),
+                at and Core.Uptime and (", zuletzt vor " .. Core.Seconds(Core.Uptime() - at, 1)) or ""))
+            out(kind .. ": ezCore", ("%s, aktiv %s"):format(tostring(Core.RestrictionState(kind)),
+                tostring(Core.RestrictionActive(kind))))
+        end
+        out("Weiter", "in einer Begegnung, einem Schlachtfeld oder während der Chat-Sperre /ez debug pruefe sperre; "
+            .. "steht bei „Ereignisse“ nach „activating“ ein „active“?")
+    end,
+})
+
+-- Beuteregel und Tode im Nenner (Prüfung vom 05.12.2026, P3-ezCore-12): Welche Regeln bietet Forever an, welche gilt,
+-- zählt ezCore Tode gerade mit, und meldet PARTY_KILL auch Tötungen der Mitspieler? Nur lesen, darf im Kampf laufen.
+Debug.AddCheck("beuteregel", {
+    owner = Core.name, combat = true,
+    title = "Beuteregel der Gruppe, angebotene Regeln, Tode im Nenner der Beute-Chancen",
+    run = function(out)
+        local grouped = Core.Call(rawget(_G, "IsInGroup"))
+        out("In einer Gruppe (IsInGroup)", Core.IsSecret(grouped) and "gesperrt" or tostring(grouped))
+        local name, number = Core.LootMethod()
+        out("Beuteregel (Core.LootMethod)", name and ("%s (%d)"):format(name, number) or "unbekannt")
+        local P = rawget(_G, "C_PartyInfo")
+        local offered = {}
+        if type(P) == "table" and type(P.GetAvailableLootMethods) == "function" then
+            local ok, list = pcall(P.GetAvailableLootMethods)
+            if ok and type(list) == "table" and not Core.IsSecret(list) then
+                for _, n in ipairs(list) do
+                    local v = Core.Num(n)
+                    offered[#offered + 1] = v and (Core.LOOT_METHODS[v] or tostring(v)) or "gesperrt"
+                end
+            else
+                offered[1] = ok and "nichts" or "Fehler"
+            end
+        else
+            offered[1] = "keine Abfrage (GetAvailableLootMethods)"
+        end
+        out("Angebotene Regeln", table.concat(offered, ", "))
+        local D = Core.Discovery
+        if not (D and D.CountsDeaths and D.KillStats) then return out("Core.Discovery.CountsDeaths", "fehlt") end
+        local counts, why = D.CountsDeaths()
+        out("Tode zählen im Nenner", ("%s (%s)"):format(counts and "ja" or "nein", tostring(why)))
+        local stats = D.KillStats()
+        out("PARTY_KILL dieser Sitzung", ("%d, davon eigene %d, gezählt %d"):format(stats.all, stats.own, stats.counted))
+        out("Weiter", "in einer Gruppe Gegner töten, die ein Mitspieler trifft; danach /ez debug pruefe beuteregel: "
+            .. "steigt „PARTY_KILL“ auch ohne eigene Tötung?")
+    end,
+})
+
+-- Gebühr des Auktionshauses und neutrales Haus (Prüfung vom 05.12.2026, P3-ezCore-17): Führt Forever ein eigenes
+-- neutrales Haus (Beutebucht, Gadgetzan, Ewige Warte) mit anderem Anteil? Am offenen Briefkasten die Verkaufsabrechnungen
+-- (Absender = Name des Hauses, Brutto, Gebühr, Anteil), am offenen Auktionshaus die Fraktion des Auktionators. Nur lesen,
+-- darf im Kampf laufen. Käufer und Brieftexte werden nie gezeigt.
+local GEBUEHR_MAIL_MAX = 10
+Debug.AddCheck("gebuehr", {
+    owner = Core.name, combat = true,
+    title = "Gebühr des Auktionshauses: gemessener Anteil, Abrechnungen mit Absender, Fraktion des Auktionators",
+    run = function(out)
+        local P = Core.Prices
+        local cut, stand = nil, nil
+        if P and P.Fee then cut, stand = P.Fee() end
+        out("Gemessener Anteil (Prices.Fee)", cut and ("%s, %s"):format(Core.Percent(cut * 100, 1),
+            tostring(P.StandText and P.StandText(stand) or "?")) or "noch nicht gemessen")
+        local house = Core.HouseKey and Core.HouseKey() or ""
+        out("Bereich der Preise (Fraktion)", house:match("%-([^%-]+)$") or "?")
+        local count = Core.Num(Core.Call(rawget(_G, "GetInboxNumItems")))
+        if not count or count == 0 then
+            out("Briefkasten", "zu oder leer – am Briefkasten mit Verkaufsabrechnungen noch einmal")
+        else
+            local shown = 0
+            for i = 1, math.min(count, GEBUEHR_MAIL_MAX) do
+                local kind, _, _, bid, _, _, fee = Core.Call(rawget(_G, "GetInboxInvoiceInfo"), i)
+                if not Core.IsSecret(kind) and kind == "seller" then
+                    local _, _, sender = Core.Call(rawget(_G, "GetInboxHeaderInfo"), i)
+                    local gross, cost = Core.Num(bid), Core.Num(fee)
+                    sender = Core.Plain(sender)
+                    shown = shown + 1
+                    out(("Abrechnung %d"):format(i), ("%s: Brutto %s, Gebühr %s%s"):format(tostring(sender or "?"),
+                        gross and Core.Money(gross) or "?", cost and Core.Money(cost) or "?",
+                        (gross and cost and gross > 0) and (" (" .. Core.Percent(cost / gross * 100, 1) .. ")") or ""))
+                end
+            end
+            if shown == 0 then out("Verkaufsabrechnungen", "keine im Briefkasten") end
+        end
+        local frame = rawget(_G, "AuctionHouseFrame")
+        local open = type(frame) == "table" and frame.IsShown and frame:IsShown()
+        if open then
+            local npcs = Core.Npcs
+            local faction = npcs and npcs.Faction and npcs.Faction()
+            out("Auktionator: Fraktion", faction == false and "neutral" or tostring(faction))
+            local reaction = Core.Call(rawget(_G, "UnitReaction"), "npc", "player")
+            out("Auktionator: Haltung zu dir (UnitReaction)", Core.IsSecret(reaction) and "gesperrt" or tostring(reaction))
+            local C = rawget(_G, "C_Map")
+            out("Karte", tostring(C and Core.Num(Core.Call(C.GetBestMapForUnit, "player")) or "?"))
+            -- P3-ezCore-23: als neutral erkannt, und gilt der eigene Bereich (Schalter „Neutrales Auktionshaus getrennt führen“)?
+            local Keys = Core.DB and Core.DB.Keys
+            if Keys and Keys.NeutralHouseOpen then
+                out("Als neutrales Haus erkannt", Keys.NeutralHouseOpen() and "ja" or "nein")
+                out("Eigener Bereich (Seite N, Realm-Neutral)", Keys.AuctionSide() == "N" and "ja" or "nein")
+            end
+        else
+            out("Auktionshaus", "zu – am offenen Auktionshaus noch einmal")
+        end
+        out("Weiter", "in Beutebucht, Gadgetzan oder Everlook etwas verkaufen; nach der Abrechnung am Briefkasten "
+            .. "/ez debug pruefe gebuehr: 15 % oder 5 %, und wie heißt das Haus?")
+    end,
+})
+
+-- Gildenreparatur anteilig (Prüfung vom 05.12.2026, P3-ezCore-48): Was gibt die Gilde her, wie teilt ezCore die Kosten,
+-- und liefert GetGuildBankMoney vor dem ersten Öffnen der Gildenbank 0 (Vermutung)? Nur lesen, darf im Kampf laufen.
+Debug.AddCheck("gildenreparatur", {
+    owner = Core.name, combat = true,
+    title = "Gildenreparatur: Tageslimit, Guthaben der Gildenbank, Anteil der Gilde und dein Rest",
+    run = function(out)
+        local function Show(fname)
+            local v = Core.Call(rawget(_G, fname))
+            out(fname, Core.IsSecret(v) and "gesperrt" or tostring(v))
+        end
+        Show("IsInGuild")
+        Show("CanGuildBankRepair")
+        Show("GetGuildBankWithdrawMoney")
+        Show("GetGuildBankMoney")
+        local D = Core.Durability
+        local funds = D and D.GuildFunds and Core.Num(D.GuildFunds())
+        out("Gilde gibt her (Durability.GuildFunds)", funds and (funds == math.huge and "unbegrenzt" or Core.Money(funds)) or "?")
+        local cost = D and D.RepairCost and D.RepairCost()
+        if not cost then
+            out("Händler", "zu, repariert nicht oder nichts zu reparieren – am Händler mit beschädigter Ausrüstung noch einmal")
+        else
+            local guild = math.min(funds or 0, cost)
+            out("Kosten (GetRepairAllCost)", Core.Money(cost))
+            out("Anteil der Gilde", Core.Money(guild))
+            out("Dein Rest", Core.Money(cost - guild))
+        end
+        out("Weiter", "Tooltip an Blizzards Gildenknopf im Händlerfenster: stehen dort dieselben Beträge (bei Rest "
+            .. "die Zeile mit dem eigenen Anteil)? Nach der Reparatur: stimmen Gold, Gildenbank-Protokoll und Meldung? "
+            .. "Einmal vor dem ersten Öffnen der Gildenbank: ist GetGuildBankMoney dort 0?")
+    end,
+})
+
+-- Erfahrung je Stufe (Prüfung vom 05.12.2026, P3-ezCore-11): Passt die Spieltabelle xp des Clients zu UnitXPMax der
+-- jetzigen Stufe? Weicht sie ab, rechnet ezCore die folgenden Stufen im selben Verhältnis („geschätzt“). Nur lesen.
+Debug.AddCheck("erfahrung", {
+    owner = Core.name, combat = true,
+    title = "Erfahrung je Stufe: UnitXPMax gegen die Spieltabelle xp, Hochrechnung „nach Abgabe“",
+    run = function(out)
+        local level = Core.PlayerLevel and Core.PlayerLevel()
+        local xp = Core.Num(Core.Call(rawget(_G, "UnitXP"), "player"))
+        local max = Core.Num(Core.Call(rawget(_G, "UnitXPMax"), "player"))
+        out("Stufe (UnitLevel)", level)
+        out("Erfahrung (UnitXP / UnitXPMax)", ("%s / %s"):format(tostring(xp), tostring(max)))
+        local CD = Core.ClientData
+        local table1 = level and CD and CD.XPToNext and CD.XPToNext(level)
+        out("Spieltabelle xp, diese Stufe", table1 or "fehlt", max)
+        if level and CD and CD.XPToNext then
+            out("Spieltabelle xp, nächste Stufe", CD.XPToNext(level + 1) or "fehlt")
+        end
+        if level and xp and max and max > 0 then
+            local lvl, frac, est = Core.LevelAfterXP(max * 2, level, xp, max)
+            out("Mit zweimal UnitXPMax dazu", lvl and ("Stufe %d, %s%s"):format(lvl, Core.Percent((frac or 0) * 100, 0),
+                est and " (geschätzt)" or "") or "?")
+        end
+        out("Weiter", "nach dem nächsten Stufenaufstieg noch einmal: passt die Tabelle wieder zu UnitXPMax?")
+    end,
+})
+
+-- Zonenstufen je Karte (Prüfung vom 05.12.2026, P3-ezCore-44/-45): Findet ezCore zu jeder Zone der Client-Tabellen eine
+-- Karte (Name laut Client, sonst QuestieDB bzw. Questie)? Auf Zephras Isle: Karte des Spielers, ihre Art und die Stufen.
+-- Nur lesen, darf im Kampf laufen.
+Debug.AddCheck("zonenkarte", {
+    owner = Core.name, combat = true,
+    title = "Zonenstufen: Karte des Spielers, Stufen laut Client-Tabellen, Zonen ohne gefundene Karte",
+    run = function(out)
+        local C = rawget(_G, "C_Map")
+        local map = C and Core.Num(Core.Call(C.GetBestMapForUnit, "player"))
+        local info = map and Core.Map and Core.Map.Info and Core.Map.Info(map)
+        out("Karte des Spielers", map and ("%d (%s, Art %s)"):format(map, tostring(type(info) == "table"
+            and Core.Plain(info.name) or "?"), tostring(type(info) == "table" and Core.Num(info.mapType) or "?")) or "?")
+        local D = Core.Dungeons
+        if map and D and D.ZoneLevels then
+            local lo, hi, source = D.ZoneLevels(map)
+            out("Zonenstufen hier (Dungeons.ZoneLevels)", lo and ("%d–%d (%s)"):format(lo, hi, tostring(source))
+                or ("keine (%s)"):format(tostring(hi)))
+        end
+        local list = D and D.ZoneMaps and D.ZoneMaps() or {}
+        local found, missing = 0, {}
+        for _, z in ipairs(list) do
+            if z.map then found = found + 1 else
+                missing[#missing + 1] = ("%d %s%s"):format(z.area, tostring(z.name or "?"), z.later and " (später)" or "")
+            end
+            if z.area == 16593 then
+                out("Zephras Isle (16593)", z.map and ("Karte %d"):format(z.map) or "keine Karte gefunden")
+            end
+        end
+        out("Zonen der Client-Tabellen mit Karte", ("%d von %d"):format(found, #list))
+        out("Ohne Karte", #missing == 0 and "keine" or table.concat(missing, ", "))
+        out("Weiter", "auf Zephras Isle die Weltkarte öffnen: steht im Kartenmenü „Zonenstufen: 3–12 (laut Client-Tabellen)“?")
+    end,
+})
+
+-- Würfelbeute im Verlauf (Prüfung vom 05.12.2026, P3-ezCore-22): kommt Blizzards LOOT_ITEM_ROLL_WON bei einem eigenen
+-- Gewinn, und wie viele beim Öffnen gesperrte Plätze hat ezCore nicht als eigene Beute gemerkt? Nur lesen, darf im Kampf
+-- laufen.
+Debug.AddCheck("wuerfelbeute", {
+    owner = Core.name, combat = true,
+    title = "Würfelbeute: gewonnene Würfe (LOOT_ITEM_ROLL_WON), gesperrte Plätze, letzte Einträge im Beute-Verlauf",
+    run = function(out)
+        local H = Core.History
+        local stats = H and H.RollStats and H.RollStats() or {}
+        out("LOOT_ITEM_ROLL_WON in dieser Sitzung", stats.won or "?")
+        out("Gesperrte Plätze nicht als eigene Beute gemerkt", stats.locked or "?")
+        local name = Core.LootMethod and Core.LootMethod()
+        out("Beuteregel (Core.LootMethod)", name or "unbekannt")
+        local shown = 0
+        for _, e in ipairs(H and H.List and H.List("loot", { limit = 30 }) or {}) do
+            if e.roll and shown < 5 then
+                shown = shown + 1
+                out(("Gewonnen %d"):format(shown), ("%s × %s, Wurf %s (Art %s)"):format(tostring(e.link or e.id),
+                    tostring(e.n), tostring(e.rv or "?"), tostring(e.rt or "?")))
+            end
+        end
+        if shown == 0 then out("Gewonnene Würfe im Verlauf", "keine unter den letzten 30 Einträgen") end
+        out("Weiter", "in einer Gruppe würfeln (Bedarf/Gier) und gewinnen, dann /ez debug pruefe wuerfelbeute: steigt "
+            .. "„LOOT_ITEM_ROLL_WON“, steht der Gegenstand genau einmal mit der richtigen Menge im Beute-Verlauf?")
+    end,
+})
+
+Debug.AddCheck("waffenlinien", {
+    owner = Core.name, combat = true,
+    title = "Waffenfertigkeit: Linien laut Client-Tabelle",
+    run = function(out)
+        local WS = Core.WeaponSkill
+        if not (WS and WS.Lines) then return out("Core.WeaponSkill.Lines", "fehlt") end
+        local lines = WS.Lines()
+        local low, high
+        for _, line in ipairs(lines) do
+            if type(line) == "number" then
+                low = (low == nil or line < low) and line or low
+                high = (high == nil or line > high) and line or high
+            end
+        end
+        out("Linien", #lines, 17)
+        out("kleinste", low, 43)
+        out("größte", high, 3014)
+    end,
+})
+
+-- Gesundheit je Ausdauer (Build-Wechsel 1.60.1.71309, 05.12.2026): Laut Hotfix vom 01.12.2026 gibt jeder Punkt Ausdauer
+-- über 20 jetzt 15 Gesundheit statt 10; die Spieltabelle hppersta des Builds führt weiter 10. ezGear rechnet je Punkt
+-- mit UnitHPPerStamina × GetUnitMaxHealthModifier, außer der Client-Wert liegt näher an hppersta × Faktor als an
+-- hppersta – dann gilt der Faktor als schon eingerechnet (Parts.HealthPerStamina). Das hält nur, solange Client und
+-- Spieltabelle denselben Grundwert führen: Meldet der Client 15, fällt ein Faktor zwischen 1 und 2 still weg; meldet er
+-- 10 und das Spiel rechnet mit 15, unterschätzt ezGear die Ausdauer um ein Drittel. Blizzards Quelle entscheidet es
+-- nicht: Mainline/PaperDollFrameStats.lua multipliziert mit dem Faktor, Forevers Camelot/PaperDollFrameStats.lua nicht
+-- (20 + (Ausdauer − 20) × UnitHPPerStamina). Welcher Fall gilt, zeigt die Messung über zwei Läufe (dazwischen nur einen
+-- Gegenstand mit Ausdauer an- oder ablegen): Gesundheit je Punkt Ausdauer gegen den Client-Wert allein und mit Faktor.
+-- Der Rückfall Core.Model.HEALTH_PER_STA gilt nur ohne Antwort des Clients.
+local function AskClient(name, ...)
+    local fn = rawget(_G, name)
+    if type(fn) ~= "function" then return "fehlt" end
+    local ok, a, b = pcall(fn, ...)
+    if not ok then return "Fehler" end
+    return a, b
+end
+
+-- offen lesbare Zahl, sonst nil (gesperrt, fehlt, Fehler; Leitlinie 6)
+local function PlainNumber(v)
+    if Core.IsSecret(v) or type(v) ~= "number" then return nil end
+    return v
+end
+
+local staminaBefore   -- letzter lesbarer Lauf dieser Sitzung: { stamina, health }
+
+-- Messung gegen den Client-Wert allein (per) und mit Faktor (per × m). Spielraum: die Höchstgesundheit ist ganzzahlig
+-- (±1 auf den Unterschied), dazu 1 %.
+local function StaminaVerdict(ratio, ds, per, m)
+    local function Near(x) return math.abs(ratio - x) <= 1 / math.abs(ds) + 0.01 * math.abs(x) end
+    local alone, with = Near(per), Near(per * m)
+    if with and not alone then return "Client × Faktor – UnitHPPerStamina enthält den Faktor nicht" end
+    if alone and not with then return "Client allein – UnitHPPerStamina enthält den Faktor schon" end
+    if alone then return "beidem – Faktor zu nah an 1, nicht zu unterscheiden" end
+    return "keinem – das Spiel rechnet mit einer anderen Zahl, als der Client meldet"
+end
+
+Debug.AddCheck("ausdauer", {
+    owner = Core.name, combat = true,
+    title = "Gesundheit je Ausdauer: Client, Spieltabelle, Hotfix vom 01.12.2026 (15 statt 10), Messung über zwei Läufe",
+    run = function(out)
+        local per = AskClient("UnitHPPerStamina", "player")
+        out("UnitHPPerStamina", per, 15)
+        local level = AskClient("UnitLevel", "player")
+        if Core.IsSecret(level) or type(level) ~= "number" then level = nil end
+        local CD = Core.ClientData
+        local e = level and CD and CD.Expected and CD.Expected(level) or nil
+        out("Spieltabelle hppersta (Stufe " .. tostring(level or "?") .. ")", e and e.hpPerSta or "keine")
+        local _, stamina = AskClient("UnitStat", "player", 3)
+        out("Ausdauer", stamina)
+        local health = AskClient("UnitHealthMax", "player")
+        out("Höchstgesundheit", health)
+        local mod = AskClient("GetUnitMaxHealthModifier", "player")
+        out("Faktor der Höchstgesundheit (GetUnitMaxHealthModifier)", mod)
+        local p, m, s, h = PlainNumber(per), PlainNumber(mod), PlainNumber(stamina), PlainNumber(health)
+        if p and m then out("UnitHPPerStamina × Faktor", Core.Round(p * m, 2)) end
+        if not (s and h) then out("Messung", "Ausdauer oder Höchstgesundheit nicht lesbar") return end
+        local before = staminaBefore
+        staminaBefore = { stamina = s, health = h }
+        if not before or before.stamina == s then
+            out("Messung", "einen Gegenstand mit Ausdauer an- oder ablegen (sonst nichts ändern), dann noch einmal "
+                .. "/ez debug pruefe ausdauer")
+        elseif before.stamina <= 20 or s <= 20 then
+            out("Messung", "nur über 20 Ausdauer (die ersten 20 Punkte geben je 1 Gesundheit)")
+        else
+            local ds = s - before.stamina
+            local ratio = (h - before.health) / ds
+            out(("Gesundheit je Ausdauer gemessen (Ausdauer %s » %s, Höchstgesundheit %s » %s)"):format(
+                tostring(before.stamina), tostring(s), tostring(before.health), tostring(h)), Core.Round(ratio, 2))
+            if p and m then out("Messung passt zu", StaminaVerdict(ratio, ds, p, m)) end
+        end
+    end,
+})
+
+-- Auren-Reihen nach einem Wechsel hinter derselben Einheit (Prüfung vom 05.12.2026, P3-ezCore-07): Core.AuraRows lädt
+-- Reihen an „target“ und „focus“ bei PLAYER_TARGET_CHANGED bzw. PLAYER_FOCUS_CHANGED über Blizzards UpdateAllAuras neu,
+-- Reihen an Gruppenrahmen bei GROUP_ROSTER_UPDATE (Vorsorge). Der Schritt nennt die Reihen und was seit dem Einloggen
+-- neu geladen wurde – nur lesen, darf im Kampf laufen. Ob die Reihe danach die richtigen Auren zeigt, sieht man selbst.
+Debug.AddCheck("aurenreihe", {
+    owner = Core.name, combat = true,
+    title = "Auren-Reihen: Einheit je Reihe und Neuladen nach Ziel-, Fokus- und Gruppenwechsel",
+    run = function(out)
+        local AR = Core.AuraRows
+        if not (AR and AR.List and AR.RefreshStats) then return out("Core.AuraRows", "fehlt") end
+        local list = AR.List()
+        out("Reihen", #list)
+        for _, row in ipairs(list) do
+            out(("%s / %s"):format(tostring(row:Owner()), tostring(row:Key())),
+                ("Einheit %s, %s, Rahmen %s"):format(tostring(row:Unit() or "keine"), row:Shown() and "gezeigt" or "aus",
+                    row:Frame() and "da" or "fehlt"))
+        end
+        local st = AR.RefreshStats()
+        for _, event in ipairs({ "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "GROUP_ROSTER_UPDATE" }) do
+            out(event, st.events[event] or 0)
+        end
+        out("neu geladen (Aufrufe)", st.calls)
+        out("davon gescheitert", st.failed, 0)
+        out("davon im Kampf, nachgeholt nach dem Kampf", st.later)
+        if st.last then
+            out("zuletzt", ("%s, %s Reihe(n), vor %s"):format(st.last.event, tostring(st.last.rows),
+                st.last.at and Core.Uptime and Core.Seconds(Core.Uptime() - st.last.at, 1) or "?"))
+        end
+        out("Weiter", "zwei Gegner mit eigenen DoTs belegen, direkt hin und her wechseln, dann noch einmal "
+            .. "/ez debug pruefe aurenreihe")
+    end,
+})
+
+-- Gold an „Fremde“ (Prüfung vom 05.12.2026, P3-ezCore-08): Bekommen Addons die Ereignisse von Blizzards
+-- Sicherheitsabfrage, und kommt beim Ablehnen eines? Die Versand-Warteschlange zählt sie nur mit (Queue.SecureSeen); die
+-- Frist eines Goldbriefs (Queue.MONEY_TIMEOUT) hängt erst nach dieser Messung daran. Nur lesen, darf im Kampf laufen.
+Debug.AddCheck("goldabfrage", {
+    owner = Core.name, combat = true,
+    title = "Gold an Fremde: Ereignisse von Blizzards Sicherheitsabfrage und Frist der Versand-Warteschlange",
+    run = function(out)
+        local Q = Core.MailQueue
+        if not (Q and Q.SecureSeen) then return out("Core.MailQueue.SecureSeen", "fehlt") end
+        out("Frist eines Goldbriefs (Sekunden)", Q.MONEY_TIMEOUT, 90)
+        out("Frist eines Textbriefs (Sekunden)", Q.TEXT_TIMEOUT, 15)
+        local seen = Q.SecureSeen()
+        for _, event in ipairs(Q.SECURE_EVENTS or {}) do
+            local s = seen[event] or {}
+            out(event .. " angemeldet", s.registered and "ja" or "nein (Client kennt das Ereignis nicht)")
+            out(event .. " gekommen", ("%d×%s"):format(s.n or 0, s.at and Core.Uptime
+                and (", zuletzt vor " .. Core.Seconds(Core.Uptime() - s.at, 1)) or ""))
+        end
+        out("Goldbrief mit offenem Ausgang", Q.UnclearLetter and Q.UnclearLetter() and "ja" or "nein")
+        out("Weiter", "Gold über ezMail an einen Charakter außerhalb von Freundesliste und Gilde schicken, Blizzards "
+            .. "Abfrage einmal annehmen und einmal ablehnen, je danach /ez debug pruefe goldabfrage")
+    end,
+})
+
+-- Sammeln an Leichen (Prüfung vom 05.12.2026, P3-ezCore-06): Welche Sammel- und Beutezauber laut Client kennt der
+-- Charakter, welche Art hat ezCore zuletzt erkannt, und was steht beim Ziel unter Beute, Kräutern, Erz und Kürschnern?
+-- Nur lesen, darf im Kampf laufen.
+Debug.AddCheck("leichensammeln", {
+    owner = Core.name, combat = true,
+    title = "Sammeln an Leichen: Sammelzauber laut Client, zuletzt erkannte Art, Zählung beim Ziel",
+    run = function(out)
+        local CD, D = Core.ClientData, Core.Discovery
+        local data = CD and CD.Table and CD.Table("gatherSpells")
+        if type(data) ~= "table" or not CD.GatherSpell then return out("ClientData gatherSpells", "fehlt") end
+        out("Tabelle (Build)", tostring(CD.Build and CD.Build("gatherSpells") or "?"))
+        local ids = {}
+        for id in pairs(data) do if type(id) == "number" then ids[#ids + 1] = id end end
+        table.sort(ids)
+        for _, id in ipairs(ids) do
+            if Core.KnowsSpell(id) then
+                local g = CD.GatherSpell(id)
+                out(("%s (%d)"):format(tostring(Core.SpellName and Core.SpellName(id) or "?"), id),
+                    g and g.kind or "keine Art")
+            end
+        end
+        local last = D and D.LastContext and D.LastContext()
+        out("zuletzt erkannt", last and ("%s über %s, vor %s"):format(last.kind, tostring(last.spell),
+            Core.Uptime and last.at and Core.Seconds(Core.Uptime() - last.at, 1) or "?") or "noch nichts")
+        local npc = Core.DB and Core.DB.Keys and Core.DB.Keys.Npc("target")
+        if not npc then return out("Ziel", "kein Gegner im Ziel – Leiche anklicken und noch einmal prüfen") end
+        out("Ziel (NPC)", npc)
+        for _, kind in ipairs({ "loot", "herbCorpse", "mineCorpse", "skin" }) do
+            local d = Core.Drops and Core.Drops.Of(kind, npc)
+            out(kind, d and ("%d Fenster"):format(d.cnt or 0) or "nichts")
+        end
+        out("Weiter", "Leiche eines Gegners mit „Benötigt Kräuterkunde“ erst plündern, dann sammeln, Leiche anklicken, "
+            .. "dann /ez debug pruefe leichensammeln")
+    end,
+})
+
+-- Ruf- und PvP-Rang-Bedingungen (14.12.2026, Prüfung aller Module vom 05.12.2026, P3-ezCore-15): Die Client-Tabellen
+-- nennen je Gegenstand Fraktion, MinReputation und RequiredPVPRank; ezCore rechnet den Stand als MinReputation + 1
+-- (Vermutung) und den Rang als RequiredPVPRank − 4. Der Schritt stellt den Stand gegen Blizzards Tooltip-Zeile „Benötigt
+-- %s – %s“ („passt“: die Umrechnung stimmt) und nennt beide PvP-Ränge (laufende Saison, höchster überhaupt) – welcher
+-- einen Gegenstand freigibt, zeigt ein Händler mit Rang-Waren. Waren eines offenen Händlers, sonst die Taschen; nur lesen.
+local REQUIREMENT_LINES = 8
+
+local function PlainNum(v) return Core.Num(Core.Plain(v)) end
+
+local function RequirementItems()
+    local ids, seen = {}, {}
+    local function Add(id)
+        id = PlainNum(id)
+        if id and not seen[id] then
+            seen[id] = true
+            ids[#ids + 1] = id
+        end
+    end
+    local frame = rawget(_G, "MerchantFrame")
+    local open = type(frame) == "table" and Core.Plain(Core.Call(frame.IsShown, frame)) == true
+    local n = open and PlainNum(Core.Call(rawget(_G, "GetMerchantNumItems"))) or 0
+    if n > 0 then
+        for i = 1, n do Add(Core.Call(rawget(_G, "GetMerchantItemID"), i)) end
+        return ids, "Händler"
+    end
+    local C = rawget(_G, "C_Container")
+    if type(C) == "table" then
+        for bag = 0, 4 do
+            for slot = 1, PlainNum(Core.Call(C.GetContainerNumSlots, bag)) or 0 do
+                Add(Core.Call(C.GetContainerItemID, bag, slot))
+            end
+        end
+    end
+    return ids, "Taschen"
+end
+
+local function RequirementLine(c, req)
+    local parts = {}
+    if c.faction or c.noFaction then
+        parts[#parts + 1] = ("Fraktion %s (%s), MinReputation %s » Stand %s „%s“"):format(tostring(c.faction or "keine"),
+            tostring(req.factionName or "unbekannt"), tostring(c.minReputation), tostring(c.standing),
+            tostring(req.standingName or "?"))
+    end
+    if c.pvpRank then
+        parts[#parts + 1] = ("RequiredPVPRank %s » Rang %s „%s“"):format(tostring(c.requiredPVPRank), tostring(c.pvpRank),
+            tostring(req.pvpRankName or "?"))
+    end
+    parts[#parts + 1] = "erfüllt: " .. tostring(req.met)
+    return table.concat(parts, " · ")
+end
+
+-- Gegenprobe des Rang-Versatzes (Review der Folgepunkte vom 15.12.2026, Leitlinie 12): Ranktitel, höchster Rang und die
+-- Rang-Bedingungen der Gegenstände rechnen nur mit ClientData.PVP_RANK_OFFSET (Core.PvPRank.Offset). Hier, und nur zur
+-- Probe, liest ezCore Blizzards Aufzählung Enum.PvPRanks.Rank_1 − 1 dagegen – verschiebt ein Build sie, steht es hier.
+-- (Die Prüfung der Module vergleicht dasselbe mit Blizzards Beschreibung des Builds.)
+local function PvPOffsetLines(out)
+    local P = Core.PvPRank
+    local offset = P and P.Offset and P.Offset() or nil
+    local first = Core.Num(Core.Peek(Core.Peek(rawget(_G, "Enum"), "PvPRanks"), "Rank_1"))
+    local fromEnum = first and first - 1 or nil
+    local verdict
+    if not (offset and fromEnum) then verdict = "nicht prüfbar"
+    elseif offset == fromEnum then verdict = "passt"
+    else verdict = "ABWEICHUNG – Titel und Rang-Bedingungen sind verschoben, ClientData.PVP_RANK_OFFSET an den Build anpassen" end
+    out("Rang-Versatz ClientData.PVP_RANK_OFFSET", offset)
+    out("Gegenprobe Enum.PvPRanks.Rank_1 − 1", fromEnum or "nicht lesbar")
+    out("Rang-Versatz", verdict)
+end
+
+Debug.AddCheck("bedingungen", {
+    owner = Core.name, combat = true,
+    title = "Ruf- und PvP-Rang-Bedingungen: Client-Tabellen gegen Blizzards Tooltip-Zeile, PvP-Rang der Saison und überhaupt",
+    run = function(out)
+        local CD, K, P = Core.ClientData, Core.Knowledge, Core.PvPRank
+        if not (CD and CD.ItemRequirement and CD.Table and CD.Table("itemRequirements")) then
+            return out("ClientData itemRequirements", "fehlt")
+        end
+        if not (K and K.Requirement) then return out("Knowledge.Requirement", "fehlt") end
+        out("Tabelle (Build)", tostring(CD.Build and CD.Build("itemRequirements") or "?"))
+        local season, lifetime
+        if P and P.Ranks then season, lifetime = P.Ranks() end   -- eine Quelle (Core.PvPRank, 15.12.2026)
+        out("PvP-Rang der laufenden Saison (Fraktion 2800 wie Blizzards PvP-Reiter)", season)
+        out("höchster PvP-Rang überhaupt (GetPVPLifetimeStats)", lifetime)
+        PvPOffsetLines(out)
+        local ids, where = RequirementItems()
+        local lines = 0
+        for _, id in ipairs(ids) do
+            local c = lines < REQUIREMENT_LINES and CD.ItemRequirement(id) or nil
+            if c then
+                lines = lines + 1
+                local fromTable = K.Requirement(id, true) or {}
+                out(("%s (%d)"):format(tostring(Core.ItemNameByID and Core.ItemNameByID(id) or "?"), id),
+                    RequirementLine(c, fromTable))
+                -- was das Item-Wissen daraus macht (jetzt nutzbar, Marke „Nutzbar“/„Später nutzbar“)
+                local facts = K.Get and K.Get(id) or nil
+                if facts then
+                    local marks = {}
+                    for _, t in ipairs(type(facts.tags) == "table" and facts.tags or {}) do
+                        if t.key == "usable" or t.key == "later" or t.key == "unusable" then marks[#marks + 1] = t.label end
+                    end
+                    out("  Item-Wissen: jetzt nutzbar", ("%s, Marke %s"):format(tostring(facts.usableNow),
+                        #marks > 0 and table.concat(marks, ", ") or "keine"))
+                end
+                local tip = K.RepRequirement and K.RepRequirement(id) or nil
+                if tip then
+                    -- Stand-Name laut Tabelle gegen Blizzards Zeile: „passt“ heißt, MinReputation + 1 stimmt
+                    out(("  Tooltip „Benötigt …“ (%s, Farbe erfüllt: %s)"):format(tostring(tip.faction), tostring(tip.met)),
+                        tip.standing, c.standing and fromTable.standingName or nil)
+                end
+            end
+        end
+        if lines == 0 then
+            out(where, "keine Ware mit Ruf- oder PvP-Rang-Bedingung – beim Ruf-Händler das Händlerfenster öffnen, dann "
+                .. "/ez debug pruefe bedingungen")
+        else
+            out("Quelle", ("%s (höchstens %d Zeilen)"):format(where, REQUIREMENT_LINES))
+        end
+    end,
+})
+
+-- Plunder-Verkauf beim Öffnen des Händlers (Folgepunkt (3) der Fix-Runde vom 05.12.2026, 15.12.2026): was ezCore auf
+-- „Steht ein automatischer Verkauf an?“ antwortet (Core.Junk.AutoComing – ezMerchant und ezPanel warten danach mit
+-- Reparatur und Auffüllen) und woraus. Kurz vor dem Ansprechen des Händlers laufen lassen (danach hat der Verkauf die
+-- Taschen schon geleert); Umschalt zählt im Moment des Aufrufs. Nur lesen, auch im Kampf (dann sagt die Antwort „nein“).
+-- Verkäufer, Grund und Optionen kommen aus derselben Regel wie die Antwort (Core.Junk.AutoSeller).
+local SELLER_REASON = {
+    bagNoAuto = "ezBag ohne Auskunft AutoSell (ältere Schnittstelle)",
+    bagError = "ezBags Auskunft AutoSell wirft einen Fehler",
+    bagOff = "ezBags Schalter „Plunder verkaufen“ aus",
+    none = "weder ezBag noch ezMerchant geladen",
+    blocked = "ezMerchant gesperrt (braucht ein neueres ezCore)",
+    other = "ein anderes Addon verkauft Plunder (ezMerchant hält sich zurück)",
+    off = "gemeinsamer Schalter „Plunder beim Händler verkaufen“ aus",
+}
+
+Debug.AddCheck("plunderverkauf", {
+    owner = Core.name, combat = true,
+    title = "Plunder-Verkauf beim Händler: steht ein automatischer Verkauf an (Core.Junk.AutoComing) und warum",
+    run = function(out)
+        local J = Core.Junk
+        if not (J and J.AutoComing and J.AutoSeller) then return out("Core.Junk.AutoComing", "fehlt") end
+        out("Händler offen", J.AtMerchant and J.AtMerchant() == true)
+        out("Im Kampf (dann verkauft niemand)", Core.InCombat() == true)
+        out("Umschalt gedrückt (hält den Verkauf an)", Core.Call(rawget(_G, "IsShiftKeyDown")) == true)
+        local bag = Core.API("ezBag")
+        if type(bag) == "table" and type(bag.SellJunk) == "function" then
+            local ok, on = true, "keine Auskunft"
+            if type(bag.AutoSell) == "function" then ok, on = pcall(bag.AutoSell) end
+            out("ezBags Schalter „Plunder verkaufen“", ok and tostring(on) or "Fehler")
+        else
+            out("Gemeinsamer Schalter „Plunder beim Händler verkaufen“", J.AutoSell and J.AutoSell() == true)
+            local merchant = Core.Module("ezMerchant")
+            out("ezMerchant", type(merchant) ~= "table" and "nicht geladen" or (merchant.blocked and "gesperrt" or "läuft"))
+        end
+        out("Anderes Addon verkauft Plunder", Core.WhoHandlesInfo and Core.WhoHandlesInfo("sellJunk") or "keines")
+        local seller, opts, why = J.AutoSeller()
+        out("Wer verkauft von selbst", seller or ("niemand – " .. (SELLER_REASON[why] or tostring(why))))
+        if seller then
+            local ok, list = pcall(J.Collect, opts)
+            out(opts and opts.onlyMarked and "Verkäufliches in den Taschen (nur Markiertes, wie ezBag neben dem anderen Addon)"
+                or "Verkäufliches in den Taschen", ok and type(list) == "table" and (#list .. " Plätze") or "Fehler")
+        end
+        out("Antwort: Verkauf steht an", J.AutoComing())
+    end,
+})
+
+-- Ranktitel der Twinks (15.12.2026): gemerktes Geschlecht und Fraktion je Charakter (Characters.SaveSex beim
+-- Anmelden) und der Titel, den Core.PvPRank.TitleOf daraus bildet – wie ezPanels Baustein „PvP-Rang“ ihn zeigt. Ein
+-- Twink hat Geschlecht und Titel erst nach seinem nächsten Anmelden. Nur lesen, auch im Kampf.
+Debug.AddCheck("ranktitel", {
+    owner = Core.name, combat = true,
+    title = "PvP-Ranktitel: Geschlecht und Fraktion je Charakter, gemerkter Rang und Titel (Core.PvPRank.TitleOf)",
+    run = function(out)
+        local P = Core.PvPRank
+        if not (P and P.TitleOf) then return out("Core.PvPRank.TitleOf", "fehlt") end
+        PvPOffsetLines(out)
+        local sexName = { [2] = "männlich (2)", [3] = "weiblich (3)" }
+        local n = 0
+        for _, e in ipairs(Core.CharacterList()) do
+            local c = e.c or {}
+            local saved = P.Of(e.key)
+            local rank = saved and Core.Num(saved.rank)
+            n = n + 1
+            out(tostring(e.key) .. (e.isMe and " (du)" or ""), ("Geschlecht %s, Fraktion %s, Rang %s, Titel %s"):format(
+                sexName[Core.Num(c.sex)] or "unbekannt", tostring(c.faction or "unbekannt"), tostring(rank or "nicht gemerkt"),
+                tostring(rank and P.TitleOf(e.key, rank) or "–")))
+        end
+        if n == 0 then out("Charaktere", "keine") end
+    end,
+})
+
+-- Klick-Belegung (Prüfung aller Module vom 05.12.2026): statt „/dump C_ClickBindings.GetProfileInfo()“ (nur nackte
+-- actionID ohne Name und Rang) und langer /run-Schleifen über Core.ClickBindings.List() je Taste: Art, actionID, Name
+-- samt Rang (Zusatztext des Clients), Grund-ID (ezCores Zauberarten, Gegenprobe C_Spell.GetBaseSpell), ob der höchste
+-- gelernte Rang belegt ist, Taste und Maske, tote Maske (nur eine Hälfte einer Umschalttaste) und Blizzards
+-- Selbstwirk-Taste. Blizzards Doku nennt die actionID „Base spellID for spell“ (ClickBindingsDocumentation.lua);
+-- ob Forever eine Rang-ID behält oder auf die Grund-ID umstellt, zeigt erst dieser Schritt. Nur lesen, auch im Kampf.
+local function ClickSpellText(id)
+    local Sp = Core.Spells
+    local api = rawget(_G, "C_Spell")
+    local name = Sp and Sp.Name and Sp.Name(id) or "?"
+    local sub = Core.PlainCall(type(api) == "table" and api.GetSpellSubtext or nil, id)
+    local parts = { tostring(name) .. ((type(sub) == "string" and sub ~= "") and (" (" .. sub .. ")") or "") }
+    local SK = Core.SpellKinds
+    local base = SK and SK.Base and SK.Base(id)
+    local clientBase = Core.PlainCall(type(api) == "table" and api.GetBaseSpell or nil, id)
+    parts[#parts + 1] = ("Grund-ID %s (Client %s)"):format(tostring(base or "?"), tostring(clientBase or "?"))
+    local maxID, maxRank
+    if Sp and Sp.Highest then maxID, maxRank = Sp.Highest(id) end
+    if maxID == nil then
+        parts[#parts + 1] = "nicht im Zauberbuch"
+    elseif maxID == id then
+        parts[#parts + 1] = ("höchster gelernter Rang: ja (Rang %s)"):format(tostring(maxRank))
+    else
+        local rank = Sp.Rank and Sp.Rank(id)
+        parts[#parts + 1] = ("höchster gelernter Rang: nein – belegt Rang %s, gelernt Rang %s (%s)"):format(
+            tostring(rank or "?"), tostring(maxRank), tostring(maxID))
+    end
+    return table.concat(parts, " · ")
+end
+
+Debug.AddCheck("klickzauber", {
+    owner = Core.name, combat = true,
+    title = "Klick-Belegung: je Taste Art, actionID, Name mit Rang, Grund-ID, höchster Rang, tote Maske, Selbstwirk-Taste",
+    run = function(out)
+        local CB = Core.ClickBindings
+        if not (CB and CB.Available and CB.Available()) then return out("Klick-Zauber im Client", "fehlt") end
+        local selfKey = CB.SelfCastKey and CB.SelfCastKey() or nil
+        out("Selbstwirk-Taste", selfKey or "keine")
+        out("Selbstwirken automatisch", CB.AutoSelfCast and CB.AutoSelfCast())
+        local list, complete = CB.List()
+        if type(list) ~= "table" then return out("Belegung", "nicht lesbar (" .. tostring(complete) .. ")") end
+        out("Einträge", #list)
+        out("alle lesbar", complete == true, true)
+        for i, e in ipairs(list) do
+            local what
+            if e.kind == "spell" then
+                what = ("Zauber %s: %s"):format(tostring(e.id), ClickSpellText(e.id))
+            elseif e.kind == "pet" then
+                what = ("Begleiter-Aktion %s: %s"):format(tostring(e.id), tostring(Core.Spells.Name(e.id) or "?"))
+            elseif e.kind == "macro" then
+                what = ("Makro %s „%s“"):format(tostring(e.id), tostring(e.name or "?"))
+            elseif e.kind == "interaction" then
+                what = ("Interaktion %s (%s)"):format(tostring(e.id), tostring(e.action or "?"))
+            else
+                what = ("%s %s"):format(tostring(e.kind), tostring(e.id))
+            end
+            local parts = { what, ("%s, Maske %s"):format(tostring(e.button), tostring(e.modifiers)) }
+            if CB.Dead and CB.Dead(e) then parts[#parts + 1] = "tot (nur eine Hälfte einer Umschalttaste, greift nie)" end
+            if selfKey and e.kind ~= "interaction" and CB.HitsSelfCast(e.modifiers, selfKey) then
+                parts[#parts + 1] = "auf der Selbstwirk-Taste (wirkt am Rahmen auf dich)"
+            end
+            out(("%d. %s"):format(i, CB.KeyText(e.button, e.modifiers)), table.concat(parts, " · "))
+        end
+    end,
+})
+
+-- „/ez debug [an|aus|zeigen|entwickler [an|aus]|taint|pruefe [name]]“
 function Debug.Command(rest)
     local word, more = Core.Trim(rest or ""):lower():match("^(%S*)%s*(.-)$")
     if word == "entwickler" or word == "developer" or word == "dev" then
         DeveloperCommand(more)
-    elseif word == "taint" and Core.TaintScan then
+    elseif word == "pruefe" or word == "prüfe" or word == "check" then
+        if more == "" then Debug.ListChecks() else Debug.RunCheck(more) end
+    elseif (word == "taint" or word == "blockiert" or word == "blocked") and Core.TaintScan then
         Core.TaintScan.Run()
     elseif word == "an" or word == "on" or word == "start" then
         if Debug.Start() then ns.Print(L.DEBUG_STARTED:format(Debug.MAX_SECONDS)) else ns.Print(L.DEBUG_RUNNING) end
@@ -445,7 +1362,9 @@ Core.SELFTEST = {
         { "PartyFrame.UpdatePartyFrames", optional = true }, { "EditModeManagerFrame.UseRaidStylePartyFrames", optional = true },
         -- Klick-Zauber (ClickBindings.lua: lesen, schreiben nur außerhalb des Kampfes, Fenster öffnen)
         { "C_ClickBindings.GetProfileInfo", optional = true }, { "C_ClickBindings.SetProfileByInfo", optional = true },
-        { "C_ClickBindings.GetStringFromModifiers", optional = true }, { "C_ClickBindings.CanSpellBeClickBound", optional = true },
+        -- Umschalttasten: heutige Fassung global (InputDocumentation.lua); C_ClickBindings.GetStringFromModifiers ist nur
+        -- noch Blizzards Hülle aus Blizzard_Deprecated, in ClickBindings.lua der Rückfall (P3-ezCore-10)
+        { "GetStringFromModifiers", optional = true }, { "C_ClickBindings.CanSpellBeClickBound", optional = true },
         { "ToggleClickBindingFrame", optional = true },
     },
 }
@@ -780,6 +1699,7 @@ Core.AddSelfTest("ezCore", function()
     Collect(Spells.DISPELS)
     Collect(Spells.RESURRECTS)
     Collect(Spells.HELPERS)
+    Collect(Spells.SELF_HELPERS)
     for _, list in pairs(Spells.RESCUES or {}) do
         for _, entry in ipairs(list) do ids[entry.id] = true end
     end

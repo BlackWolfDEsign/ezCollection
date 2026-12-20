@@ -12,16 +12,26 @@ local Core = ezCore
       Periodic.KEY                        "periodic" (Schlüssel in ezCore.ClientData)
       Periodic.KIND                       Art laut Tabelle → "dot" (1), "hot" (2), "percent" (3, Prozent des Höchstlebens)
       Periodic.Info(zauber)               → { id, duration, period (Sekunden), ticks, school (Maske), kind, base,
-                                             perLevel, coefSP, coefAP, baseLevel, maxLevel, spellLevel } oder nil
+                                             perLevel, coefSP, coefAP, baseLevel, maxLevel, spellLevel, area } oder nil
                                              (Tabelle fehlt, Zauber unbekannt, gesperrt). Den Sofortteil desselben
                                              Zaubers führt seit 23.11.2026 ezCore.SpellValue (Client/Direct.lua).
+                                             area = true: über Zeit auf mehrere Gegner (Merkmal 1, P3-ezCore-53);
+                                             combo = true: Punkte je Kombopunkt (Merkmal 4, Blutung, Zerfetzen –
+                                             P3-ezCore-55; Tick dann nil, "combo"). coefSP ist bei Schaden einer rein
+                                             körperlichen Schule 0 (Periodic.SpellCoef)
+      Periodic.MARK, Periodic.HasMark(feld, bit) → Merkmale einer Zeile in Client/Direct.lua und Client/Periodic.lua
+                                             (Feld 12, Bits laut tools/wago_ausliefern.lua A.MARK_*; fehlt = keins):
+                                             area = 1 Fläche, ap = 2 Angriffskraft, combo = 4 Kombopunkte – die eine
+                                             Stelle auch für ezCore.SpellValue
+      Periodic.SpellCoef(faktor, schule, heilung) → Zaubermacht-Faktor beim Lesen: 0 für Schaden ohne Schulbit 2–64
       Periodic.Level(info)                → Stufe für die Punkte je Stufe: eigene Stufe zwischen Grund- und Höchststufe
                                              (Annahme nach der üblichen Formel: gezählt ab der Zauberstufe; in Build
                                              1.60.1.71037 sind Grund- und Zauberstufe bei allen Zeilen mit Punkten je
                                              Stufe gleich) oder nil, "secret"
       Periodic.Power(info)                → Zaubermacht (bei Heilung die Heilungsboni), Angriffskraft – nur die, die der
                                              Tick braucht (sonst 0; der Sofortteil zählt nicht) – oder nil, "secret"
-      Periodic.Tick(zauber)               → geschätzte Höhe eines Ticks oder nil, grund ("unknown" | "secret" | "percent")
+      Periodic.Tick(zauber)               → geschätzte Höhe eines Ticks oder nil, grund ("unknown" | "secret" | "percent"
+                                             | "combo")
       Periodic.Total(zauber)              → Tick × Ticks (ohne Sofortteil) oder nil, grund
       Periodic.Left(info, seit)           → noch ausstehende Ticks seit dem Wirken (seit in Sekunden, 0 … ticks) oder nil
       Periodic.Remaining(zauber, seit)    → Rest der Wirkung: Tick × ausstehende Ticks, oder nil, grund
@@ -33,6 +43,24 @@ Core.Periodic = Periodic
 
 Periodic.KEY = "periodic"
 Periodic.KIND = { [1] = "dot", [2] = "hot", [3] = "percent" }
+Periodic.MARK = { area = 1, ap = 2, combo = 4 }   -- wie tools/wago_ausliefern.lua A.MARK_AREA, A.MARK_AP, A.MARK_COMBO
+-- Schulbits mit Zaubermacht (Heilig bis Arkan, 2–64); rein körperlich (1) zieht nichts aus Zaubermacht – Blizzards
+-- Charakterfenster zählt Zaubermacht nur für die Schulen 2–7 (Forever-Quelle Blizzard_UIPanels_Game/Camelot/
+-- PaperDollFrameStats.lua). P3-ezCore-55: die Tabellen geben 58 körperlichen Fähigkeiten den Faktor 1 (Schildhieb,
+-- Ausweiden, Blutdurst …); beim Lesen zählt er für Schaden nur mit einem dieser Bits.
+Periodic.MAGIC_SCHOOLS = 0x7E
+
+function Periodic.HasMark(marks, flag)
+    marks = Core.Num(marks)
+    return marks ~= nil and flag ~= nil and bit.band(marks, flag) ~= 0
+end
+
+-- Zaubermacht-Faktor einer Zeile beim Lesen: Schaden einer rein körperlichen Schule → 0 (Heilung zählt Heilungsboni,
+-- unabhängig von der Schule)
+function Periodic.SpellCoef(coef, school, heal)
+    if heal or bit.band(Core.Num(school) or 0, Periodic.MAGIC_SCHOOLS) ~= 0 then return coef or 0 end
+    return 0
+end
 
 local L = Core.NewLocale({
     PERIODIC_SOURCE = "geschätzt aus den Client-Tabellen (wago.tools, Build %s)",
@@ -61,9 +89,12 @@ function Periodic.Info(spellID)
     if type(row) ~= "table" then return nil end
     local duration, period = (row[1] or 0) / 1000, (row[2] or 0) / 1000
     if duration <= 0 or period <= 0 then return nil end
+    local kind = Periodic.KIND[row[4]] or "dot"
     local info = { id = id, duration = duration, period = period, ticks = math.floor(duration / period + 1e-6),
-        school = row[3] or 0, kind = Periodic.KIND[row[4]] or "dot", base = row[5] or 0, perLevel = row[6] or 0,
-        coefSP = row[7] or 0, coefAP = row[8] or 0, baseLevel = row[9] or 0, maxLevel = row[10] or 0 }
+        school = row[3] or 0, kind = kind, base = row[5] or 0, perLevel = row[6] or 0,
+        coefSP = Periodic.SpellCoef(row[7], row[3], kind == "hot"), coefAP = row[8] or 0, baseLevel = row[9] or 0,
+        maxLevel = row[10] or 0, area = Periodic.HasMark(row[12], Periodic.MARK.area) or nil,
+        combo = Periodic.HasMark(row[12], Periodic.MARK.combo) or nil }
     info.spellLevel = row[11] or info.baseLevel
     return info
 end
@@ -132,6 +163,7 @@ function Periodic.Tick(spellID)
     local info = Periodic.Info(spellID)
     if not info then return nil, "unknown" end
     if info.kind == "percent" then return nil, "percent" end   -- braucht das Höchstleben des Ziels
+    if info.combo then return nil, "combo" end                 -- hängt an den Kombopunkten (P3-ezCore-55)
     local level, why = Periodic.Level(info)
     if not level then return nil, why end
     local sp, ap = Periodic.Power(info)

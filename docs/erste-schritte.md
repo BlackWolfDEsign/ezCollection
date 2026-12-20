@@ -32,6 +32,10 @@ Bringt ein Update neue Funktionen, die dein Einverständnis brauchen, fragt ezCo
 
 Freiwillig: Du kannst dem Projekt deine Entdeckungen (Fundorte, Beute, Flugzeiten) als anonymen Text schicken, damit alle sie bekommen. Versandt wird nie etwas von selbst; der Knopf „Mithelfen“ auf der Seite „Einführung“ (oder `/ez mithelfen`) erklärt den Weg. Mehr dazu: [beitragen.md](beitragen.md).
 
+### Rotation im Kampf
+
+Wie ezCombat im Kampf die nächste Aktion deiner Rotation wählt – woher die Rotation kommt, wie „Nach Talentbaum“ entscheidet und was bei nicht lesbaren Werten gilt –, erklärt die Seite [Rotation – so entscheidet ezCombat](rotation.md).
+
 ### Abschalten
 
 Das Angebot beim Einloggen lässt sich auf der Seite „Einführung“ unter „Allgemein“ abschalten („Einführung beim ersten Start anbieten“) und unter „Erweitert“ wieder holen („Angebot der Einführung – Erneut zeigen“).
@@ -61,6 +65,10 @@ Anything that costs gold, sends something or changes Blizzard's settings without
 ### Help out
 
 Voluntary: you can send the project your discoveries (gathering spots, loot, flight times) so everyone gets them. Nothing is ever sent by itself; the button “Help out” on the page “Introduction” (or `/ez helpout`) explains how. More: [beitragen.md](beitragen.md) (German).
+
+### Rotation in combat
+
+How ezCombat picks the next action of your rotation in combat – where the rotation comes from, how “By talent tree” decides and what happens when a value cannot be read – is explained on the page [Rotation – how ezCombat decides](rotation.md#english).
 
 ### Turning it off
 

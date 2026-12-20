@@ -93,10 +93,7 @@ local function Register()
 
     -- Emote-Leisten über ezBars: Emotes je Leiste über ihr Zahnrad (oder Rechtsklick), Raster und Lage auf der Seite
     -- der Leiste bei ezBars. Läuft ezBars nicht, steht hier nur der Hinweis mit Knopf (Frage 16).
-    -- Emotes (Emote.lua): Spucken mit Ziel gilt für Leiste, Makro und Hinterherspucken
-    page:Header(L.OPT_HEADER_EMOTES)
-    page:Checkbox("spitAnimation")
-
+    -- (Der Abschnitt „Emotes“ mit „Spucken mit Ziel: Animation + Text“ ist mit dem Schalter entfallen, P4-ezMacro-02.)
     page:Header(L.OPT_HEADER_BAR)
     page:Checkbox("barShown")
     local function WithBars() return ns.EmoteBar.Available() end

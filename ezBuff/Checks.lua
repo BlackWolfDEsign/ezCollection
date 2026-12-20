@@ -7,7 +7,7 @@ local Value = ns.Value
 
 --[[
     Was fehlt? Baut außerhalb des Kampfes eine Aufgabenliste, wichtigstes zuerst:
-      rebuff    jemand hat dich gebufft: zurückgeben und danken (Rebuff.lua)
+      rebuff    jemand hat dich gebufft: zurückgeben und danken; HoT, Schild, Einzel-Buff: danken (Rebuff.lua)
       self      eigener Klassen-Buff fehlt auf dir
       flask     Fläschchen oder Elixier fehlt
       food      Buff-Essen („Satt“) fehlt
@@ -15,6 +15,8 @@ local Value = ns.Value
       group     eigener Klassen-Buff fehlt auf einem Gruppenmitglied
       campfire  Lagerfeuer-Buff fehlt
       other     Buff einer anderen Klasse aus der Gruppe fehlt (nur Meldung)
+      dispel    bannbare Schwächung (Fluch, Gift, Krankheit, Magie) an dir oder einem Gruppenmitglied, mit wer sie
+                bannen kann (Schalter „dispels“); kannst du sie bannen, wirkt der Knopf deinen Bann-Zauber
     Aufgabe: { kind, key, label, icon, action = { type = "item"|"spell", item, spell, unit } oder nil, … }
     Eigene Klassen-Buffs (self, group) nennen in buffKeys ihre Buff-Gruppen: damit leuchten die Aktionsknöpfe
     jedes Rangs (ActionGlow.lua).
@@ -25,17 +27,22 @@ local Check = {}
 ns.Check = Check
 
 local tasks = {}
-local ORDER = { rebuff = 1, self = 2, flask = 3, food = 4, weapon = 4.5, group = 5, campfire = 6, other = 7 }
+-- dispel: bannbare Schwächung an dir oder einem Mitglied (14.12.2026) – vor den Buffs: Eine Schwächung wiegt schwerer
+-- als ein fehlender Buff, und der Knopf wirkt deinen Bann-Zauber nur, wenn du sie bannen kannst
+local ORDER = { rebuff = 1, dispel = 1.5, self = 2, flask = 3, food = 4, weapon = 4.5, group = 5, campfire = 6, other = 7 }
 Check.ORDER = ORDER
 
 function Check.Tasks() return tasks end
 
--- Erste Aufgabe, die der Knopf ausführen kann (sonst die erste überhaupt).
+-- Erste Aufgabe, die der Knopf ausführen kann (sonst die erste, die etwas meldet; ein reiner Hinweis wie „Spender
+-- unbekannt“ beim Danke – Rebuff, hint – nur, wenn sonst nichts ansteht: Er soll kein „Buff fehlt“ verdecken).
 function Check.First()
+    local fallback
     for _, task in ipairs(tasks) do
         if task.action or task.thankOnly then return task end
+        if not fallback and not task.hint then fallback = task end
     end
-    return tasks[1]
+    return fallback or tasks[1]
 end
 
 ---------------------------------------------------------------------------
@@ -75,6 +82,10 @@ function Check.ScanBags(class)
     -- Weapon.Tasks je Hand über Core.BestItems.PickWeaponEnchant – erst dann, damit ein Waffenwechsel ohne neuen
     -- Taschen-Durchlauf zählt
     best.weapons = {}
+    -- Fläschchen und Elixiere getrennt (P3-ezBuff-03): best.flask bleibt das Beste von beiden (Leitlinie 8),
+    -- best.flaskOnly das beste Fläschchen, best.elixirs alle Elixiere (je Gegenstand einmal, das Beste zuerst)
+    best.elixirs = {}
+    local elixirSeen = {}
     -- weak: laut Item-Wissen nur für andere Klassen (Core.BestItems.Fit "other"; nur Buff-Essen kommt so durch die
     -- Vorauswahl)
     local function Offer(slotKind, itemID, f, c, weak)
@@ -111,6 +122,14 @@ function Check.ScanBags(class)
             if spell then
                 Buffs.RememberElixir(spell, c.kind)
                 Offer("flask", itemID, f, c)
+                -- getrennt (P3-ezBuff-03): das beste Fläschchen, dazu jedes Elixier mit seiner Aura
+                if c.kind == "flask" then
+                    Offer("flaskOnly", itemID, f, c)
+                elseif not elixirSeen[itemID] then
+                    elixirSeen[itemID] = true
+                    best.elixirs[#best.elixirs + 1] = { itemID = itemID, name = f.name, icon = Core.ItemIcon(itemID),
+                        kind = c.kind, spell = spell, score = Score(f, c, class), index = #best.elixirs + 1 }
+                end
             end
         elseif c.kind == "weaponEnchant" then
             Offer("weapon", itemID, f, c)
@@ -119,6 +138,10 @@ function Check.ScanBags(class)
             Offer("food", itemID, f, c, Core.BestItems.Fit(f, class) == "other")
         end
     end, "carried")
+    table.sort(best.elixirs, function(a, b)
+        if a.score ~= b.score then return a.score > b.score end
+        return a.index < b.index
+    end)
     return best, complete
 end
 
@@ -231,14 +254,11 @@ end
 -- Gruppe
 ---------------------------------------------------------------------------
 
+-- Mitglieder ohne dich (Check.Member nimmt nur andere), nur in einer Gruppe oder einem Schlachtzug: ezCores eine Schleife
+-- (Core.GroupUnits, P4-uebergreifend-01)
 function Check.GroupUnits()
-    local units = {}
-    if IsInRaid and IsInRaid() then
-        for index = 1, (GetNumGroupMembers and GetNumGroupMembers() or 0) do units[#units + 1] = "raid" .. index end
-    elseif ns.InGroup() then
-        for index = 1, (GetNumSubgroupMembers and GetNumSubgroupMembers() or 0) do units[#units + 1] = "party" .. index end
-    end
-    return units
+    if not ns.InGroup() then return {} end
+    return Core.GroupUnits({ self = false })
 end
 
 -- Einheit, die man jetzt buffen könnte: { unit, name, class, level } oder nil.
@@ -267,14 +287,15 @@ function Check.Reachable(unit)
 end
 
 -- In Reichweite? Über ezCore (Spells.InRange: true/false/nil); ohne C_Spell die alte Abfrage des Clients.
-local function InRange(spellID, unit)
+-- strict: unbekannt heißt „nicht erreicht“ (für das Mitzählen einer Gruppenfassung, Group.ExpectCast)
+local function InRange(spellID, unit, strict)
     local inRange
     if Spells.InRange and C_Spell and C_Spell.IsSpellInRange then
         inRange = Core.Call(Spells.InRange, spellID, unit)
     elseif IsSpellInRange then
         inRange = Value(IsSpellInRange, spellID, unit)
     end
-    if inRange == nil then return true end   -- unbekannt: dem Spiel beim Klick überlassen
+    if inRange == nil then return not strict end   -- unbekannt: dem Spiel beim Klick überlassen
     return inRange == true or inRange == 1
 end
 Check.InRange = InRange
@@ -322,6 +343,16 @@ local function Castable(group)
     return not group.pet or Buffs.PetReady()
 end
 Check.Castable = Castable
+
+-- Ist die Gruppe auf der Einheit erwünscht? Situative Buffs (Dornen, Schattenschutz – Buffs.Wanted, P3-ezBuff-01) nur
+-- nach ihrer Einstellung; eine Gruppe gilt, sobald einer ihrer Einträge erwünscht ist.
+local function Wanted(group, unit)
+    for _, entry in ipairs(group.entries) do
+        if Buffs.Wanted(entry.key, unit) then return true end
+    end
+    return false
+end
+Check.Wanted = Wanted
 
 local function GroupHas(auras, group, minLeft)
     for _, entry in ipairs(group.entries) do
@@ -691,11 +722,56 @@ local function SpellTask(kind, key, label, spell, unit, what)
         action = { type = "spell", spell = spell, unit = unit } }
 end
 
+-- Buffs, die Wut kosten (Schlachtruf), nur mit genug Wut (Prüfung vom 05.12.2026, P3-ezBuff-02; Entscheidung des
+-- Nutzers vom 14.12.2026: „Nur mit genug Wut (Empfohlen)“). Laut Client-Tabellen kostet Schlachtruf 10 Wut
+-- (SpellPower, Kraftart 1); außerhalb des Kampfes hat der Krieger meist keine – vorher stand der Ruf dann vorn am Knopf,
+-- der Klick scheiterte („Nicht genug Wut“), und die Aktionsknöpfe leuchteten dauernd. Gefragt wird ezCore
+-- (Spells.PowerCost: führt die Kostenliste Wut?; Spells.UsableState: "power" = nur die Kraft fehlt). Unbekannt
+-- (gesperrt, keine Abfrage) zählt wie bisher als „genug“. Gemerkt je Zauber, ob die Wut fehlte (rageWatch): Kommt Wut
+-- dazu (Blutrausch, Restwut nach dem Kampf) oder geht sie, prüft ezBuff neu (UNIT_POWER_UPDATE unten).
+-- rageSeen: Antwort je Zauber nur für die laufende Prüfung (Check.Run legt ihn an und räumt ihn ab), auch „keine
+-- Wutkosten“ – Check.MemberNeeds fragt sonst je Mitglied und Buff-Gruppe dieselben Zauber neu, im Schlachtzug über
+-- 100 gleiche Abfragen je Prüfung (Gegenprüfung P2-ezBuff-R1-4). Außerhalb einer Prüfung fragt Check.LacksRage immer.
+local rageWatch, rageSeen = {}, nil
+local function RageType()
+    local enum = rawget(_G, "Enum")
+    local value = type(enum) == "table" and type(enum.PowerType) == "table" and ns.Num(enum.PowerType.Rage) or nil
+    return value or 1
+end
+
+-- Fehlt für den Zauber nur die Wut? → true | false
+function Check.LacksRage(spell)
+    if ns.IsSecret(spell) or type(spell) ~= "number" or type(Spells.PowerCost) ~= "function"
+        or type(Spells.UsableState) ~= "function" then
+        return false
+    end
+    local seen = rageSeen and rageSeen[spell]
+    if seen ~= nil then return seen end
+    local lacks = false
+    local ok, _, _, listed = Core.Try("ezBuff", "PowerCost", Spells.PowerCost, spell, RageType())
+    if ok and listed == true then
+        local okState, state = Core.Try("ezBuff", "UsableState", Spells.UsableState, spell)
+        lacks = okState and state == "power" or false
+        rageWatch[spell] = lacks
+    end
+    if rageSeen then rageSeen[spell] = lacks end
+    return lacks
+end
+
+-- Hat sich für einen gemerkten Zauber geändert, ob die Wut reicht? (Auslöser der neuen Prüfung)
+function Check.RageChanged()
+    for spell, lacked in pairs(rageWatch) do
+        local ok, state = Core.Try("ezBuff", "UsableState", Spells.UsableState, spell)
+        if ok and (state == "power") ~= lacked then return true end
+    end
+    return false
+end
+
 local function CheckSelf(list, auras, minLeft)
     for _, group in ipairs(Groups(ns.playerClass)) do
-        if Castable(group) and not GroupHas(auras, group, minLeft) then
+        if Castable(group) and Wanted(group, "player") and not GroupHas(auras, group, minLeft) then
             local entry, spell = Choose(group, nil)
-            if entry then
+            if entry and not Check.LacksRage(spell) then
                 local what = GroupLabel(group, entry, spell)
                 local task = SpellTask("self", group.id, L.MISSING_SELF:format(what), spell, "player", what)
                 task.buffKeys = KeysOf(group)
@@ -876,7 +952,7 @@ function Check.MemberNeeds(m, auras, minLeft, own)
     local level = not own and m.level or nil
     local who = not own and (m.key or Check.PlayerKey(m.unit)) or nil
     for _, group in ipairs(Groups(ns.playerClass)) do
-        if (own or group.target == "any") and Castable(group) then
+        if (own or group.target == "any") and Castable(group) and Wanted(group, own and "player" or m.unit) then
             local keys, entry, spell = KeysOf(group), nil, nil
             local chosen, why, role
             if not own and group.kind == "blessing" then
@@ -901,7 +977,8 @@ function Check.MemberNeeds(m, auras, minLeft, own)
                         spell = Buffs.BestRank(entry.key, level)
                     end
                 end
-                if entry and spell then
+                -- Schlachtruf ohne genug Wut: nicht am Rahmen und nicht beim Durchbuffen (P3-ezBuff-02)
+                if entry and spell and not Check.LacksRage(spell) then
                     -- warum dieser Segen (Group.BlessingWhy, Leitlinie 11) – nur, wenn es der geplante ist
                     local planned = chosen ~= nil and entry.key == chosen
                     needs[#needs + 1] = { key = group.id, buffKey = entry.key, keys = keys, spell = spell,
@@ -925,12 +1002,33 @@ end
 --   Segen (kind "blessing")  alle Mitglieder derselben Klasse (Großer Segen). Nur, wenn jedes Mitglied dieser Klasse
 --                            denselben Segen will (Wahl je Spieler, je Klasse bzw. deine eigene Wahl) – sonst
 --                            überschriebe der Große Segen eine andere Wahl.
---   sonst                    die Untergruppe des Ziels: in einer Gruppe alle, im Schlachtzug dieselbe Raidgruppe
---                            (GetRaidRosterInfo).
--- Mitgezählt werden Mitglieder, denen der Buff fehlt, die in Reichweite sind und den höchsten gelernten Rang
--- annehmen (ein niedrigstufiges Mitglied bekommt weiter die Einzelfassung im passenden Rang). Was ausläuft, frischt
--- die Gruppenfassung mit auf, zählt aber nicht zur Schwelle.
+--   Wirkung „raid“           alle im Schlachtzug im Umkreis um dich (Arkane Brillanz, Gebete, Gabe der Wildnis – laut
+--                            Client-Tabellen: Aura auf Ziel 56, Radius 100; Prüfung vom 05.12.2026, P3-ezBuff-04). Der
+--                            ganze Schlachtzug zählt als ein Bereich je Buff (Check.GroupScope).
+--   sonst                    wie bisher die Untergruppe des Ziels: in einer Gruppe alle, im Schlachtzug dieselbe
+--                            Raidgruppe (GetRaidRosterInfo; Check.Subgroup) – nur noch, wenn die Tabelle die Wirkung
+--                            nicht kennt.
+-- Mitgezählt werden Mitglieder, denen der Buff fehlt, die in Reichweite des Einzelzaubers sind (wer darin steht, steht
+-- auch im Umkreis um dich – eine eigene Entfernungsrechnung gibt die Schnittstelle nicht her) und den höchsten gelernten
+-- Rang annehmen (ein niedrigstufiges Mitglied bekommt weiter die Einzelfassung im passenden Rang). Was ausläuft, frischt
+-- die Gruppenfassung mit auf, zählt aber nicht zur Schwelle. Nach dem Klick wartet jeder Mitgezählte auf die Aura
+-- (Group.MarkCast, need.groupUnits).
 ---------------------------------------------------------------------------
+
+-- Wen trifft die Gruppenfassung des Buffs key? "raid" | "class" | nil (unbekannt) laut ezCores Client-Tabelle
+-- (ClientData.BuffGroupScope) – die erste Fassung der Liste, die die Tabelle kennt.
+function Check.GroupScope(key)
+    local info = type(key) == "string" and Buffs.Info(key)
+    local CD = Core.ClientData
+    if type(info) ~= "table" or type(info.group) ~= "table" or not (CD and type(CD.BuffGroupScope) == "function") then
+        return nil
+    end
+    for _, id in ipairs(info.group) do
+        local scope = Core.Call(CD.BuffGroupScope, id)
+        if scope then return scope end
+    end
+    return nil
+end
 
 -- Genau dieser Rang gelernt? (Spells.IsKnown nähme bei Rängen irgendeinen.)
 local function KnowsRank(id)
@@ -973,11 +1071,15 @@ function Check.ReagentNeeds(spellID)
     return needs, source
 end
 
--- Was fehlt in den Taschen? → { { item, need, have, tool } … } oder nil (nichts fehlt bzw. kein Bedarf), Quelle.
-function Check.MissingReagents(spellID)
-    if type(Spells.MissingReagents) ~= "function" then return nil end
-    local ok, missing, source = Core.Try("ezBuff", "MissingReagents", Spells.MissingReagents, spellID)   -- T7-1
-    if not ok then return nil end
+-- Was fehlt in den Taschen? → { { item, need, have, tool } … } oder nil (nichts fehlt bzw. kein Bedarf), Quelle,
+-- gescheitert. rückfall wie bei Spells.MissingReagents: Gegenstand, der gilt, wenn die Client-Tabellen den Zauber
+-- nicht kennen (false: keiner; ohne: ezCores Liste der Gruppenfassungen) – das Lagerfeuer gibt das Holz seiner
+-- Buff-Gruppe mit. Fehlt ezCores Rechnung oder scheitert sie (der Fehler steht dann in der Fehlerliste), ist der
+-- dritte Wert true: nil heißt dann „unbekannt“, nicht „nichts fehlt“ (Nachprüfung P3-ezBuff-R1-1).
+function Check.MissingReagents(spellID, fallback)
+    if type(Spells.MissingReagents) ~= "function" then return nil, nil, true end
+    local ok, missing, source = Core.Try("ezBuff", "MissingReagents", Spells.MissingReagents, spellID, fallback)   -- T7-1
+    if not ok then return nil, nil, true end
     return missing, source
 end
 
@@ -1023,15 +1125,22 @@ function Check.MarkGroupSpells(units)
     if not ns.S or type(units) ~= "table" then return end
     local min = ns.Num(ns.S.groupMin) or 3
     if min < 2 then return end
-    local scopes, order = {}, {}
+    local scopes, order, wide = {}, {}, {}
     for unit, m in pairs(units) do
         for _, need in ipairs(m.needs or {}) do
             local scope
             if need.key == "blessing" then
                 scope = "class:" .. tostring(m.class) .. ":" .. tostring(need.buffKey)
             else
-                local subgroup = Check.Subgroup(unit)
-                scope = subgroup and ("group:" .. subgroup .. ":" .. tostring(need.buffKey)) or nil
+                -- Wirkung der Fassung laut Client-Tabelle (P3-ezBuff-04): „raid“ = der ganze Schlachtzug ein Bereich
+                local key = tostring(need.buffKey)
+                if wide[key] == nil then wide[key] = Check.GroupScope(need.buffKey) == "raid" end
+                if wide[key] then
+                    scope = "group:" .. key
+                else
+                    local subgroup = Check.Subgroup(unit)
+                    scope = subgroup and ("group:" .. subgroup .. ":" .. key) or nil
+                end
             end
             local top = need.spell ~= nil and need.spell == Buffs.BestRank(need.buffKey)
             if scope and need.inRange and top then
@@ -1080,6 +1189,45 @@ end
 local byUnit = {}
 function Check.ByUnit() return byUnit end
 
+-- Gezählt statt gelesen (Schalter countedBuffs, Vorschlag V-5 vom 20.12.2026): deine über ezBuffs Knöpfe gewirkten
+-- Buffs auf diesem Mitglied aus ezCores Zählung (Core.OwnCasts) als Aurenliste in der Form von Buffs.Scan – nur noch
+-- laufende; zweiter Wert: die Buff-Schlüssel aller gezählten Einträge, auch der laut Zählung abgelaufenen (dann fehlt
+-- der Buff „gezählt“). Nur was ezBuff selbst gewirkt hat; alles andere am Mitglied bleibt unbekannt.
+function Check.CountedAuras(unit)
+    local auras, keys = {}, {}
+    local OC = Core.OwnCasts
+    if not (OC and ns.S and ns.S.countedBuffs) or ns.IsSecret(unit) or type(unit) ~= "string" then return auras, keys end
+    local now = Core.Uptime()
+    for _, entry in ipairs(OC.ForUnit(unit, "ezBuff")) do
+        local key = Buffs.KeyOf(entry.spell, entry.name)
+        if key then
+            keys[key] = true
+            if entry.expires > now then
+                auras[#auras + 1] = { name = entry.name, spellId = entry.spell, expires = entry.expires,
+                    duration = entry.duration, sourceUnit = "player", key = key, counted = true }
+            end
+        end
+    end
+    return auras, keys
+end
+
+-- Bedarfe eines Mitglieds, dessen Auren gesperrt sind, nur aus der Zählung: nur Buff-Gruppen mit einem gezählten
+-- Eintrag (die übrigen sind unbekannt, nicht „fehlt“); jeder Bedarf trägt counted = true. → needs | nil
+function Check.CountedNeeds(m, minLeft)
+    local auras, keys = Check.CountedAuras(m.unit)
+    if next(keys) == nil then return nil end
+    local out = {}
+    for _, need in ipairs(Check.MemberNeeds(m, auras, minLeft, false)) do
+        local hit = false
+        for _, key in ipairs(need.keys or {}) do if keys[key] then hit = true end end
+        if hit then
+            need.counted = true
+            out[#out + 1] = need
+        end
+    end
+    return out
+end
+
 function Check.Members(members, playerAuras, minLeft)
     local out = {}
     if not ns.InGroup() then return out end
@@ -1095,6 +1243,7 @@ function Check.Members(members, playerAuras, minLeft)
         Fill({ unit = "player", name = ns.UnitFullName("player"), class = ns.playerClass,
             level = Core.PlayerLevel(), visible = true }, playerAuras, true)
     end
+    local OC = Core.OwnCasts
     for _, member in ipairs(members or {}) do
         if member.visible then
             local auras = Buffs.Scan(member.unit)
@@ -1102,6 +1251,17 @@ function Check.Members(members, playerAuras, minLeft)
                 local m = {}
                 for k, v in pairs(member) do m[k] = v end
                 Fill(m, auras, false)
+                -- offen gelesen ersetzt das Gezählte (V-5) – nur ezBuffs Einträge: die Liste nennt die Auren aller
+                -- Wirkenden, ezHeals HoT-Einträge gleicht ezHeal selbst mit deinen Auren ab
+                if OC and ns.S.countedBuffs then OC.Reconcile(member.unit, auras, "ezBuff") end
+            else
+                local m = {}
+                for k, v in pairs(member) do m[k] = v end
+                local needs = Check.CountedNeeds(m, minLeft)
+                if needs then
+                    m.needs, m.food, m.flask, m.counted = needs, false, false, true
+                    out[m.unit] = m
+                end
             end
         end
     end
@@ -1150,7 +1310,7 @@ local function CheckOthers(list, auras, members, minLeft)
         if not seen[first.class] then
             seen[first.class] = true
             for _, group in ipairs(Groups(first.class)) do
-                if group.target == "any" and not GroupHas(auras, group, minLeft) then
+                if group.target == "any" and Wanted(group, "player") and not GroupHas(auras, group, minLeft) then
                     local m, entry, level, source = Giver(group, members, first.class, playerLevel, clientKeys)
                     if m then
                         local what, who = GroupLabel(group, entry), Core.ClassText(m.name, m.class)
@@ -1165,15 +1325,266 @@ local function CheckOthers(list, auras, members, minLeft)
     end
 end
 
--- Buff-Essen und Fläschchen (nur, wenn „Wann prüfen“ es erlaubt): items = Check.BagItems(klasse)
+---------------------------------------------------------------------------
+-- Bannbare Schwächungen (Spieltest vom 06.12.2026, Nutzer: „ezheal/ezbuff auch für flüche und co“; Entscheidung des
+-- Nutzers vom 14.12.2026 „Hinweis in ezBuff“: ezBuff meldet neben fehlenden Buffs bannbare Schwächungen an
+-- Gruppenmitgliedern und wer sie bannen kann). Wie alles in ezBuff nur außerhalb des Kampfes; die Bann-Art kommt aus
+-- Blizzards Aura-Daten über ezCore (Core.Auras.Dispellable: zuerst IsSecret, gesperrte Auren und Arten zählen nicht –
+-- ein Mitglied, dessen Auren das Spiel sperrt, wird still übersprungen wie bei den Buffs). Wer bannen kann, sagt
+-- ezCores Klassen-Wissen (Spells.DISPELS, abgeglichen mit den Client-Tabellen): du über deinen gelernten Zauber,
+-- andere über Klasse und Stufe (Lernstufe laut Client-Tabellen – ob sie den Zauber gelernt haben, sieht niemand;
+-- der Hinweis nennt die Quelle, Leitlinie 11). Gemeldet wird nur, wer bannen kann. Der Schalter gilt für jede Klasse
+-- (Entscheidung des Nutzers nach Runde 1, 14./15.12.2026, Befund P1-Bannen-R1-2: „Für alle sichtbar (Empfohlen)“): Mit
+-- Bann-Zauber „dispels“ (ab Werk an), ohne „dispelsWatch“ (ab Werk aus) – zwei Schlüssel, damit der Standard je Klasse
+-- gilt; die Einstellungsseite zeigt je Klasse eines der beiden Kästchen (Check.CanDispelAny).
+---------------------------------------------------------------------------
+
+-- Hat deine Klasse überhaupt einen Bann-Zauber auf Mitspieler (laut ezCore)?
+function Check.CanDispelAny(class)
+    local types = type(Spells.DispelTypes) == "function" and Spells.DispelTypes(class or ns.playerClass) or {}
+    return next(types) ~= nil
+end
+
+-- Welcher Schalter gilt für deine Klasse? "dispels" (mit Bann-Zauber) | "dispelsWatch" (ohne)
+function Check.DispelSetting()
+    return Check.CanDispelAny() and "dispels" or "dispelsWatch"
+end
+
+-- Ist die Meldung an? Der Schalter, der für deine Klasse gilt
+function Check.DispelsOn()
+    return ns.S ~= nil and ns.S[Check.DispelSetting()] == true
+end
+
+-- Bann über den Begleiter (Prüfung vom 15.12.2026, P4-ezBuff-01; Entscheidung „zuerst in ezBuff, nur Anzeige“): Magie
+-- verschlingen des Teufelsjägers zählt mit, wenn der Begleiter gerufen ist und zur Familie gehört (ezCore
+-- Spells.PetDispels, PetSpells.Family über UnitCreatureFamily – gesperrte Werte zählen nicht). Der Knopf wirkt ihn nicht
+-- (nur Anzeige); bei dir muss der Begleiter den Zauber kennen (Begleiter-Zauberbuch, Spells.PetBook – ist es nicht lesbar,
+-- genügt deine Stufe), bei anderen genügt die Stufe (wie bei den Klassen: laut Client-Tabelle, ob gelernt, sieht niemand).
+-- Begleiter einer Einheit: „player“ → „pet“, „party2“ → „partypet2“, „raid7“ → „raidpet7“
+local function PetUnitOf(unit)
+    if unit == "player" then return "pet" end
+    local kind, n = tostring(unit):match("^(%a+)(%d+)$")
+    if kind == "party" or kind == "raid" then return kind .. "pet" .. n end
+    return nil
+end
+Check.PetUnitOf = PetUnitOf
+
+-- Kann der Begleiter von unit eine Art bannen? → Eintrag (Spells.PetDispels), Name der Familie | nil
+-- level: Stufe des Besitzers (nil: unbekannt, zählt nicht dagegen)
+local function PetDispel(class, kind, unit, level)
+    local PS = Core.PetSpells
+    local petUnit = PetUnitOf(unit)
+    if not (petUnit and PS and type(PS.Family) == "function" and type(Spells.PetDispels) == "function") then return nil end
+    local list = Spells.PetDispels(class, kind)
+    if #list == 0 then return nil end
+    local family, familyName = PS.Family(petUnit)
+    if not family then return nil end
+    for _, e in ipairs(list) do
+        if e.family == family and (not level or not e.level or level >= e.level) then return e, familyName end
+    end
+    return nil
+end
+
+-- Höchster Rang, den dein Begleiter kennt (Begleiter-Zauberbuch: gleiche ID, sonst gleicher Name) → Zauber-ID | nil;
+-- false, wenn das Zauberbuch nicht lesbar ist
+local function PetKnows(entry)
+    local book = type(Spells.PetBook) == "function" and Core.Call(Spells.PetBook) or nil
+    if type(book) ~= "table" then return false end
+    local best
+    for _, rank in ipairs(entry.spells) do
+        for _, known in ipairs(book) do
+            if known.id == rank then best = rank end
+        end
+    end
+    if best then return best end
+    local name = Spells.Name(entry.spells[1])
+    for _, known in ipairs(book) do
+        if name and known.name == name then return tonumber(known.id) or entry.spells[1] end
+    end
+    return nil
+end
+
+-- Dein Begleiter bannt diese Art? → Zauber-ID (höchster bekannter Rang), Name der Familie | nil
+function Check.OwnPetDispel(kind)
+    local entry, familyName = PetDispel(ns.playerClass, kind, "player", Core.PlayerLevel())
+    if not entry then return nil end
+    local spell = PetKnows(entry)
+    if spell == false then spell = entry.spells[1] end   -- Zauberbuch nicht lesbar: die Stufe hat entschieden
+    if not spell then return nil end
+    return spell, familyName
+end
+
+-- Wer kann eine Art bannen? → { { own = true, spell } (du, gelernter Zauber) | { own = true, pet = true, spell, family }
+-- (dein Begleiter) | { name, class, unit, learnLevel } | { name, class, unit, pet = true, family } … }
+-- members: Mitglieder aus Check.Member (ohne dich)
+function Check.Dispellers(kind, members)
+    local out = {}
+    local spell = Spells.DispelSpellFor(kind)
+    if spell then out[1] = { own = true, spell = spell } end
+    local petSpell, petFamily = Check.OwnPetDispel(kind)
+    if petSpell then out[#out + 1] = { own = true, pet = true, spell = petSpell, family = petFamily } end
+    for _, m in ipairs(members or {}) do
+        -- nicht sichtbar (anderes Gebiet, weit weg): kann jetzt nicht helfen, wie bei den Zielen (CheckDispels)
+        if m.unit ~= "player" and m.visible ~= false then
+            local can, _, learnLevel = Spells.ClassCanDispel(m.class, kind, m.level)
+            if can then
+                out[#out + 1] = { name = m.name, class = m.class, unit = m.unit, learnLevel = learnLevel }
+            else
+                local entry, family = PetDispel(m.class, kind, m.unit, m.level)
+                if entry then out[#out + 1] = { name = m.name, class = m.class, unit = m.unit, pet = true, family = family } end
+            end
+        end
+    end
+    return out
+end
+
+-- „du (Fluch aufheben), dein Teufelsjäger (Magie verschlingen), Magier <Name>, Hexenmeister <Name> mit Teufelsjäger
+-- (andere laut Klasse und Stufe)“
+function Check.DispellersText(who)
+    local parts, others = {}, false
+    for _, w in ipairs(who or {}) do
+        local spellName = w.spell and (Spells.Name(w.spell) or ("#" .. tostring(w.spell))) or nil
+        if w.own and w.pet then
+            parts[#parts + 1] = L.DISPEL_YOUR_PET:format(w.family or L.DISPEL_PET, spellName or "?")
+        elseif w.own then
+            parts[#parts + 1] = L.DISPEL_YOU:format(spellName or "?")
+        elseif w.pet then
+            parts[#parts + 1] = L.DISPEL_WITH_PET:format(Core.ClassText(w.name, w.class), w.family or L.DISPEL_PET)
+            others = true
+        else
+            parts[#parts + 1] = Core.ClassText(w.name, w.class)
+            others = true
+        end
+    end
+    local text = table.concat(parts, ", ")
+    if others then text = text .. " " .. L.DISPEL_SOURCE end
+    return text
+end
+
+-- Prüfschritt „/ez debug pruefe begleiterbann“ (Prüfung vom 15.12.2026, P4-ezBuff-01; Diagnose deutsch): Familie
+-- deines Begleiters und der Begleiter der Gruppe laut Client, was ezCore als Bann über den Begleiter führt und wer
+-- danach Magie bannen kann
+function Check.RunPetDispelCheck(out)
+    local PS = Core.PetSpells
+    local function Family(unit)
+        if not (PS and type(PS.Family) == "function") then return "ezCore ohne PetSpells.Family" end
+        local id, name = PS.Family(unit)
+        return id and (tostring(name or "?") .. " (Familie " .. id .. ")") or "kein Begleiter oder gesperrt"
+    end
+    out("dein Begleiter", Family("pet"))
+    for _, unit in ipairs(Check.GroupUnits()) do
+        local petUnit = PetUnitOf(unit)
+        if petUnit then out(unit .. " " .. Core.ARROW .. " " .. petUnit, Family(petUnit)) end
+    end
+    for _, e in ipairs(type(Spells.PetDispels) == "function" and Spells.PetDispels("WARLOCK") or {}) do
+        out("ezCore: Hexenmeister", ("Familie %s bannt %s mit %s ab Stufe %s"):format(tostring(e.family),
+            table.concat(e.kinds, ", "), table.concat(e.spells, ", "), tostring(e.level)))
+    end
+    local spell = Check.OwnPetDispel("magic")
+    out("dein Begleiter bannt Magie", spell and (tostring(Spells.Name(spell) or "?") .. " (" .. spell .. ")") or "nein")
+    local members = {}
+    for _, unit in ipairs(Check.GroupUnits()) do members[#members + 1] = Member(unit) end
+    local who = Check.Dispellers("magic", members)
+    out("Magie bannen kann", #who > 0 and Check.DispellersText(who) or "niemand")
+end
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("begleiterbann", {
+        owner = "ezBuff", combat = false,
+        title = "Bann über den Begleiter: Familie der Begleiter, Magie verschlingen, wer Magie bannen kann",
+        run = function(out) Check.RunPetDispelCheck(out) end,
+    })
+end
+
+-- Je Ziel (du zuerst, dann die sichtbaren Mitglieder) und bannbarer Schwächung eine Aufgabe, wenn jemand sie bannen
+-- kann. Kannst du es selbst und ist das Ziel in Reichweite, wirkt der Knopf deinen Zauber auf das Ziel.
+local function CheckDispels(list, members)
+    if not Check.DispelsOn() or not (Core.Auras and Core.Auras.Dispellable) then return end
+    local targets = { { unit = "player", name = ns.UnitFullName("player"), class = ns.playerClass,
+        level = Core.PlayerLevel(), self = true } }
+    for _, m in ipairs(members or {}) do
+        if m.visible then targets[#targets + 1] = m end
+    end
+    for _, m in ipairs(targets) do
+        for _, aura in ipairs((Core.Auras.Dispellable(m.unit))) do
+            local who = Check.Dispellers(aura.dispel, members)
+            if #who > 0 then
+                local kindName = Spells.DispelKindName(aura.dispel) or aura.dispel
+                local whom = m.self and L.DISPEL_ON_YOU or m.name
+                local task = { kind = "dispel", key = tostring(m.unit) .. ":" .. tostring(aura.instance or aura.spellId),
+                    label = L.DISPEL_ON:format(kindName, whom, aura.name or "?"), icon = aura.icon,
+                    note = L.DISPEL_WHO:format(Check.DispellersText(who)), target = m.name, dispelKind = aura.dispel,
+                    auraName = aura.name }
+                -- nur dein eigener Bann-Zauber; den Bann deines Begleiters wirkt der Knopf nicht (nur Anzeige, P4-ezBuff-01)
+                local own = who[1].own and not who[1].pet and who[1].spell or nil
+                if own and InRange(own, m.unit) then
+                    task.action = { type = "spell", spell = own, unit = m.unit }
+                    task.spellName = Spells.Name(own)
+                    task.icon = Spells.Icon(own) or aura.icon
+                end
+                Add(list, task)
+            end
+        end
+    end
+end
+Check.CheckDispels = CheckDispels
+
+-- Welches Elixier aus der Tasche fehlt? (P3-ezBuff-03) Das erste aus elixirs (Check.ScanBags, das Beste zuerst), dessen
+-- Wirkung laut Client-Tabellen (Buffs.ElixirEffects: Aura-Art und Wert) keins der wirkenden Elixiere schon hat. Vorsichtig,
+-- wo die Tabelle schweigt: Ein wirkendes Elixier ohne bekannte Wirkung könnte jede Wirkung haben – dann keins; ein
+-- Elixier in der Tasche ohne bekannte Wirkung nur, wenn gar keins wirkt. → Eintrag aus elixirs | nil
+function Check.ElixirToOffer(auras, minLeft, elixirs)
+    if type(elixirs) ~= "table" or not elixirs[1] then return nil end
+    local taken, spells, active, unknown = {}, {}, 0, false
+    for _, aura in ipairs(Buffs.Elixirs(auras, minLeft)) do
+        active = active + 1
+        spells[aura.spellId] = true
+        local effects = Buffs.ElixirEffects(aura.spellId)
+        if effects then
+            for _, e in ipairs(effects) do taken[e] = true end
+        else
+            unknown = true
+        end
+    end
+    if unknown then return nil end
+    for _, item in ipairs(elixirs) do
+        if not spells[item.spell] then
+            local effects = Buffs.ElixirEffects(item.spell)
+            if effects then
+                local free = true
+                for _, e in ipairs(effects) do if taken[e] then free = false end end
+                if free then return item end
+            elseif active == 0 then
+                return item
+            end
+        end
+    end
+    return nil
+end
+
+-- Buff-Essen, Fläschchen und Elixiere (nur, wenn „Wann prüfen“ es erlaubt): items = Check.BagItems(klasse).
+-- Fläschchen und Elixiere getrennt (P3-ezBuff-03, Entscheidung des Nutzers vom 14.12.2026 auf die Frage „Fläschchen in
+-- Instanzen, Elixiere je Wert“): ein Fläschchen nur in Dungeon und Schlachtzug (ns.InInstance), wenn keins wirkt – auch
+-- neben einem Elixier; dazu, wo „Wann prüfen“ es erlaubt, ein Elixier, wenn keins mit derselben Wirkung wirkt
+-- (Check.ElixirToOffer). Draußen mahnt ezBuff kein (teures) Fläschchen an (Gegenprüfung, P2-ezBuff-R1-2). Beide
+-- Aufgaben haben die Art "flask" (Reihenfolge, Schalter „flask“), das Elixier mit elixir = true. „Keins in der Tasche“
+-- wie bisher nur in Dungeon und Schlachtzug und nur, wenn weder Fläschchen noch Elixier wirkt.
 local function CheckFoodFlask(list, auras, minLeft, items)
     local inInstance = ns.InInstance()
-    if ns.S.flask and not Buffs.Elixir(auras, minLeft) then
-        local item = items.flask
+    if ns.S.flask then
+        local offered = false
+        local item = inInstance and not Buffs.Flask(auras, minLeft) and items.flaskOnly
         if item then
+            offered = true
             Add(list, { kind = "flask", key = item.itemID, label = L.MISSING_FLASK, what = L.WHAT_FLASK, icon = item.icon, itemName = item.name,
                 action = { type = "item", item = "item:" .. item.itemID } })
-        elseif inInstance then
+        end
+        local elixir = Check.ElixirToOffer(auras, minLeft, items.elixirs)
+        if elixir then
+            offered = true
+            Add(list, { kind = "flask", elixir = true, key = elixir.itemID, label = L.MISSING_ELIXIR, what = L.WHAT_ELIXIR,
+                icon = elixir.icon, itemName = elixir.name, action = { type = "item", item = "item:" .. elixir.itemID } })
+        end
+        if not offered and inInstance and not Buffs.Elixir(auras, minLeft) then
             Add(list, { kind = "flask", key = 0, label = L.MISSING_FLASK_NONE, what = L.WHAT_FLASK_NONE })
         end
     end
@@ -1206,10 +1617,12 @@ local function CheckCampfire(list, auras)
     if not ns.S.campfire or not ns.ContextAllows(ns.S.when) then return end
     local info = Buffs.Info("cozyFire")
     if not (info and info.cast) or Buffs.Has(auras, "cozyFire", 0) or not Spells.IsKnown(info.cast) then return end
-    if info.reagent then
-        local count = ns.Num(Core.Call(C_Item and C_Item.GetItemCount or GetItemCount, info.reagent))
-        if (count or 0) < 1 then return end
-    end
+    -- Was der Zauber braucht, laut Client-Tabellen (Holz als Reagenz, Feuerstein und Zunder als Werkzeug); kennen sie
+    -- ihn nicht, gilt das Holz der Buff-Gruppe (info.reagent). Fehlt etwas, scheiterte der Klick – dann keine Aufgabe
+    -- (Prüfung vom 05.12.2026, P3-ezBuff-06; vorher zählte nur das Holz). Scheitert die Rechnung selbst, ist der
+    -- Bedarf unbekannt – dann ebenfalls keine Aufgabe, wie früher beim Zählen des Holzes (Nachprüfung P3-ezBuff-R1-1).
+    local missing, _, failed = Check.MissingReagents(info.cast, info.reagent or false)
+    if missing or failed then return end
     Add(list, SpellTask("campfire", "cozyFire", L.MISSING_CAMPFIRE, info.cast, nil, L.WHAT_CAMPFIRE))
 end
 
@@ -1244,21 +1657,29 @@ function Check.Stale() readable = false end
 function Check.Run()
     if ns.InCombat() or not ns.S then return tasks end
     local list = {}
+    -- je Prüfung neu: nur Zauber, die diese Prüfung gefragt hat; rageSeen nur bis zum Ende dieser Prüfung (Check.LacksRage)
+    rageWatch, rageSeen = {}, {}
     local dead = Value(UnitIsDeadOrGhost, "player") or Value(UnitOnTaxi, "player")
     local auras = not dead and Buffs.Scan("player")
     readable = auras and true or false
     local units, solo = {}, {}
+    -- Danke per Klick aus jeder Prüfung, aus der eben gelesenen Aurenliste (Rebuff.Collect: neue, erneuerte und im Kampf
+    -- erhaltene Buffs) – auch wenn eine eigene Aura gesperrt ist (dann liest Rebuff die offenen selbst; Befund
+    -- 16.12.2026: vorher leerte eine gesperrte Aura auch das Zurückgeben). Tot, als Geist und auf dem Flug nicht:
+    -- wirken ginge nicht, ein Klick verbrauchte nur das Angebot; es bleibt bis KEEP und kommt danach wieder.
+    if ns.Rebuff and ns.Rebuff.Active() and not dead then
+        ns.Rebuff.Collect(auras or nil)
+        for _, task in ipairs(ns.Rebuff.Tasks()) do Add(list, task) end
+    end
     if auras then
         local minLeft = (ns.S.minLeft or 0) * 60
         local class = ns.playerClass
-        if ns.Rebuff and ns.Rebuff.Active() then
-            for _, task in ipairs(ns.Rebuff.Tasks()) do Add(list, task) end
-        end
         if ns.S.selfBuffs then CheckSelf(list, auras, minLeft) end
         CheckConsumables(list, auras, minLeft, class)
         local members
         local frames = ns.Group ~= nil and ns.Group.Active()
-        if ns.S.groupBuffs or ns.S.otherBuffs or frames then
+        local dispels = Check.DispelsOn()
+        if ns.S.groupBuffs or ns.S.otherBuffs or frames or dispels then
             members = {}
             for _, unit in ipairs(Check.GroupUnits()) do
                 local m = Member(unit)
@@ -1272,8 +1693,19 @@ function Check.Run()
         if ns.S.groupBuffs then CheckGroup(list, members, units) end
         CheckCampfire(list, auras)
         if ns.S.otherBuffs then CheckOthers(list, auras, members, minLeft) end
-        Sort(list)
+        if dispels then CheckDispels(list, members) end
+    elseif not dead and ns.S.countedBuffs and ns.Group ~= nil and ns.Group.Active() then
+        -- Deine eigenen Auren sind gesperrt (etwa gleich nach dem Kampf): Mitglieder mit lesbaren Auren wie sonst,
+        -- die übrigen nur aus der Zählung (V-5). Tot, als Geist und auf dem Flug nicht: wirken ginge nicht.
+        local members = {}
+        for _, unit in ipairs(Check.GroupUnits()) do
+            local m = Member(unit)
+            if m then members[#members + 1] = m end
+        end
+        units = Check.Members(members, nil, (ns.S.minLeft or 0) * 60)
     end
+    Sort(list)
+    rageSeen = nil
     tasks, byUnit, soloNeeds = list, units, solo
     ns.Fire("TASKS", tasks)
     Core.Fire("EZBUFF_TASKS")   -- für andere Module (ezCombat spiegelt fehlende Dauer-Buffs)
@@ -1315,6 +1747,7 @@ function Check.TickNeeded()
     local S = ns.S
     if not S then return false end
     if S.selfBuffs or S.groupBuffs or S.otherBuffs or S.food or S.flask or S.weapon or S.campfire then return true end
+    if Check.DispelsOn() then return true end
     if ns.Group and ns.Group.Active() then return true end
     if ns.Rebuff and ns.Rebuff.Active() then return true end
     return false
@@ -1370,6 +1803,12 @@ ns.OnReady(function()
     end)
     -- Begleiter gerufen, entlassen oder gestorben: Seelenverbindung braucht ihn (lange Selbst-Buffs, T14-2)
     ns.OnUnit("UNIT_PET", "player", function() Check.Request() end)
+    -- Wut kommt oder geht außerhalb des Kampfes (Blutrausch, Restwut): neu prüfen, sobald ein Buff mit Wutkosten
+    -- (Schlachtruf) dadurch wirkbar wird oder nicht mehr (P3-ezBuff-02; Check.RageChanged fragt nur die Zauber der
+    -- letzten Prüfung, sonst kein Aufwand). Im Kampf prüft ezBuff ohnehin nicht.
+    ns.OnUnit("UNIT_POWER_UPDATE", "player", function()
+        if not ns.InCombat() and Check.RageChanged() then Check.Request() end
+    end)
     -- UNIT_FLAGS (tot, Geist, im Kampf, offline …) nur für dich und die Mitglieder, nicht für jede Einheit
     ns.OnUnit("UNIT_FLAGS", Check.WATCHED_UNITS, function(_, unit)
         if IsWatchedUnit(unit) then Check.Request() end

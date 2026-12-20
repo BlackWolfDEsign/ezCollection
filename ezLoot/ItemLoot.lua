@@ -34,7 +34,15 @@ I.LONG = 5                  -- mit Shift
 I.COUNT_MAX = 20            -- Gegner, deren Zählung vor dem Sortieren nachgeschlagen wird
 I.CACHE_TIME = 60           -- Sekunden (Sicherheitsnetz; Änderungen meldet ezCore)
 I.CACHE_MAX = 200           -- Gegenstände im Zwischenspeicher; darüber wird er geleert (wie ezCores Gathering.lua)
-I.RGB = { 0.6, 0.9, 0.6 }   -- wie ezCores Zeilen „Fundorte“ und „Beute bei dir von“ (Platz gathering, direkt davor)
+
+-- Farbrolle wie ezCores Zeilen „Fundorte“ und „Beute bei dir von“ (Platz gathering, direkt davor): ezCores eine Angabe
+-- Core.Gathering.LINE_ROLE („good“ seit Welle 26). Bis zum 03.12.2026 stand hier I.RGB = { 0.6, 0.9, 0.6 } – die
+-- frühere Farbe jener Zeilen; Core.Tooltip.Line zeichnet nach Rolle (Tooltip-Breite).
+function I.Role()
+    local G = Core.Gathering
+    local role = type(G) == "table" and G.LINE_ROLE or nil
+    return type(role) == "string" and role or "good"
+end
 
 local Num, Plain = Core.Num, Core.Plain
 local Clock = Core.Uptime
@@ -245,7 +253,10 @@ function I.AddSection(tooltip, itemID)
         lines = I.Lines(itemID, ShiftDown())
     end
     if #lines > 0 then I.Gap(tooltip) end
-    for _, text in ipairs(lines) do tooltip:AddLine(text, I.RGB[1], I.RGB[2], I.RGB[3], true) end
+    -- Tooltip-Breite (Spielbefund vom 03.12.2026): über Core.Tooltip.Line – länger als Core.TIP_LINE_CHARS bricht um,
+    -- kürzere bleiben einzeilig (vorher brach jede Zeile um)
+    local role = I.Role()
+    for _, text in ipairs(lines) do Core.Tooltip.Line(tooltip, text, role) end
     if #lines > 0 then
         I.shownItem = Num(itemID)
         return #lines
@@ -253,7 +264,7 @@ function I.AddSection(tooltip, itemID)
     local origin = I.OriginLine(itemID)
     if not origin then return 0 end
     I.Gap(tooltip)
-    tooltip:AddLine(origin, I.RGB[1], I.RGB[2], I.RGB[3], true)
+    Core.Tooltip.Line(tooltip, origin, role)
     return 1
 end
 

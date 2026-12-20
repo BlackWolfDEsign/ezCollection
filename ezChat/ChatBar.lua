@@ -41,6 +41,9 @@ local DEFS = {
             local unread = UnreadTotal()
             local lines = { L.BAR_WINDOW_TIP }
             if unread > 0 then lines[#lines + 1] = ezCore.Gold(L.BAR_UNREAD:format(unread)) end
+            -- Flüstern während der Chat-Sperre: nur in Blizzards Chatfenster (P3-ezChat-05)
+            local locked = Conv.LockedWhispers()
+            if locked > 0 then lines[#lines + 1] = ns.ColorText("orange", L.LOCKED_TIP:format(locked)) end
             return lines
         end,
         onClick = function() ns.Window.Toggle() end,
@@ -102,6 +105,9 @@ local function RefreshButton(button)
     local key = button.def.ezChat.key
     if key == "window" then
         button.Dot:SetShown(UnreadTotal() > 0)
+        -- Zahl: Flüstern während der Chat-Sperre, das nur in Blizzards Chatfenster steht (P3-ezChat-05; Tooltip erklärt)
+        local locked = Conv.LockedWhispers()
+        if button.Count then button.Count:SetText(locked > 0 and locked or "") end
     elseif key == "queue" then
         local queued = QueuedTotal()
         button.Count:SetText(queued > 0 and queued or "")

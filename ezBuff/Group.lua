@@ -150,10 +150,15 @@ local function Minutes(seconds)
 end
 
 function Group.NeedText(need)
+    local text
     if need.state == "expiring" and Minutes(need.left) then
-        return L.GROUP_EXPIRING:format(need.name, Minutes(need.left))
+        text = L.GROUP_EXPIRING:format(need.name, Minutes(need.left))
+    else
+        text = L.MISSING_SELF:format(need.name)
     end
-    return L.MISSING_SELF:format(need.name)
+    -- gezählt statt gelesen (Check.CountedAuras, V-5): die Quelle steht dabei (Leitlinie 11)
+    if need.counted then text = L.COUNTED_NOTE:format(text) end
+    return text
 end
 
 -- Welcher Zauber wirkt ein Klick (Symbol, Durchbuffen)? Die Gruppenfassung, wenn ezBuff sie eingetragen hat
@@ -173,6 +178,56 @@ function Group.MarkCast(unit, need)
         end
     end
     Group.MarkRecent(unit, need.key)
+    Group.ExpectCast(unit, need)
+end
+
+-- Gezählt weiter (Schalter countedBuffs, V-5 vom 20.12.2026): Der Klick auf ezBuffs Knopf mit fester Einheit nennt das
+-- Ziel sicher – ezCore zählt den folgenden Wurf gleichen Namens mit der Dauer laut Client (Core.OwnCasts.Expect);
+-- kennt der Client sie nicht, gilt die Dauer aus ezCores Buff-Wissen (Buffs.Minutes). Gruppenfassung: das angeklickte
+-- Ziel und von den beim Planen Mitbedachten nur, wer jetzt beim Wurf sicher erreicht wird (Group.Reached); ihre Dauer
+-- kommt aus ezCores Buff-Wissen je Fassung (die Dauer laut Client fiele sonst auf die der Einzelfassung zurück, solange
+-- der Client die Gruppen-Aura noch nie gezeigt hat). → true, wenn angemeldet
+function Group.ExpectCast(unit, need)
+    local OC = Core.OwnCasts
+    if not (OC and ns.Enabled("countedBuffs")) or type(need) ~= "table" then return false end
+    if ns.IsSecret(unit) or type(unit) ~= "string" then return false end
+    local spell = Group.CastSpell(need)
+    if ns.IsSecret(spell) or type(spell) ~= "number" then return false end
+    local units = { unit }
+    local group = need.groupSpell ~= nil and spell == need.groupSpell
+    if group and type(need.groupUnits) == "table" then
+        for _, other in ipairs(need.groupUnits) do
+            if other ~= unit and Group.Reached(other, need.spell or spell) then units[#units + 1] = other end
+        end
+    end
+    local minutes = group and ns.Buffs.Minutes(need.buffKey, spell) or nil
+    if not (minutes and minutes > 0) and not OC.Duration(spell) then minutes = ns.Buffs.Minutes(need.buffKey, spell) end
+    local opts = (minutes and minutes > 0) and { duration = minutes * 60 } or nil
+    return OC.Expect(OWNER, units, spell, opts) == true
+end
+
+-- Wird ein Mitbedachter der Gruppenfassung jetzt sicher erreicht? Am Leben und laut Spiel in Reichweite der
+-- Einzelfassung (kürzer als die der Gruppenfassung); unbekannt oder gesperrt heißt nein – lieber nicht mitzählen.
+function Group.Reached(unit, spell)
+    if ns.IsSecret(unit) or type(unit) ~= "string" then return false end
+    if Core.PlainCall(rawget(_G, "UnitIsDeadOrGhost"), unit) ~= false then return false end
+    return ns.Check.InRange(spell, unit, true) == true
+end
+
+-- Wie viele deiner Buffs auf Mitgliedern zählt ezBuff gerade? (/ezbuff status)
+function Group.CountedCount()
+    local OC = Core.OwnCasts
+    if not OC then return 0 end
+    local n, seen = 0, {}
+    for _, unit in ipairs(ns.Check.GroupUnits()) do
+        for _, entry in ipairs(OC.ForUnit(unit, OWNER)) do
+            if not seen[entry] then
+                seen[entry] = true
+                n = n + 1
+            end
+        end
+    end
+    return n
 end
 
 -- Tooltip-Zeile zur Fassung: was der Klick wirkt (Gruppenfassung mit Zahl, sonst Einzelfassung) und – falls die

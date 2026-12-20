@@ -28,14 +28,17 @@ local Core = ezCore
                                           dodge, parry, block, shieldBlock, defense = { base, mod },
                                           spellPower = { [2..7] = Zahl je Schule }, healing,
                                           powerType, mana, regen = { base, casting }, spiritRegen = { out, combat },
-                                          dodgeFromAgi, parryFromStr,
+                                          dodgeFromAgi (Prozentpunkte Ausweichen aus Beweglichkeit: der Anteil des
+                                            Clients × PlayerStats.FRACTION, seit 05.12.2026), parryFromStr (Wert des
+                                            Clients ohne Umrechnung, Einheit ungeprüft),
                                           seit 30.11.2026 (Plan „Wirkung auf dich vollständig“, Paket 3):
                                           healthMod, powerMod (GetUnitMaxHealthModifier, GetUnitPowerModifier – Faktor
                                             der Höchstgesundheit bzw. Kraft durch Talente, Volk, Buffs),
                                           resist = { [2..6] = { base, real, eff, bonus } } (UnitResistance je Schule,
-                                            RESISTS), expertise = { mh, oh, ranged } (GetExpertise; ob Punkte oder
-                                            Prozent, ist ungeprüft – der Client führt daneben GetExpertisePercent; die
-                                            Daten-Probe A18 fragt beide), spellPen (GetSpellPenetration),
+                                            RESISTS), expertise = { mh, oh, ranged } (GetExpertise in Prozent laut
+                                            Blizzards Forever-Quelle – Camelot/PaperDollFrame.lua GetEnemyDodgeChance
+                                            zieht ihn vom Ausweichen in Prozent ab, PaperDollFrameStats.lua zeigt ihn
+                                            als „%.1F%%“; im Spiel ungeprüft, 05.12.2026), spellPen (GetSpellPenetration),
                                           healthRegen = { out, combat } (GetHealthRegen), healthFromSpirit = { out, combat }
                                             (GetHealthRegenFromSpirit),
                                           pet = { ap, mhMin, mhMax, speed, stat = { [1..5] = wirksam }, armor, spellBonus }
@@ -49,18 +52,39 @@ local Core = ezCore
                                       → Anstieg je Punkt eines Grundwerts über die Umrechnungen des Clients
                                         (fn = "GetAttackPowerForStat", "GetRangedAttackPowerForStat",
                                         "GetCritChanceFromStat", "GetSpellCritChanceFromStat"; stat 1–5; value ohne
-                                        Angabe: der eigene wirksame Wert; step Vorgabe 10) | nil
+                                        Angabe: der eigene wirksame Wert; step Vorgabe 10) | nil. Krit kommt in
+                                        Prozentpunkten je Punkt: Funktionen, die einen Anteil liefern, rechnet
+                                        PlayerStats.FRACTION um (seit 05.12.2026); Angriffskraft bleibt, wie sie ist
+      PlayerStats.FRACTION            { [Funktion] = Faktor auf Prozent } für Umrechnungen des Clients, die einen Anteil
+                                        liefern (0,05 = 5 %): GetCritChanceFromStat, GetSpellCritChanceFromStat,
+                                        GetDodgeChanceFromAttribute – Quelle beim Wert
       PlayerStats.Constant(name, index, fallback)
                                       → Blizzards Konstante (ATTACK_POWER_MAGIC_NUMBER, MANA_PER_INTELLECT,
-                                        BLOCK_PER_STRENGTH, CR_DEFENSE_SKILL; Tabellen mit index), "client" – oder
+                                        CR_DEFENSE_SKILL, STAMINA_BREAK, INTELLECT_BREAK – die beiden Grenzen der
+                                        ersten Punkte laut Camelot/PaperDollFrameConstants.lua:24-25, Build
+                                        1.60.1.71309, seit 05.12.2026; Tabellen mit index), "client" – oder
                                         fallback, "assumption". Nicht für BASE_MISS_CHANCE_PHYSICAL bzw. _SPELL: Das
                                         sind Reste aus Retail (auf Forever −4,5 … 0), die Fehlchance liefert
-                                        ezCore.WeaponSkill (01.12.2026)
+                                        ezCore.WeaponSkill (01.12.2026). Ebenso nicht für BLOCK_PER_STRENGTH: auf
+                                        Forever ein Rest aus Retail (0,5); Blizzards Wert 1/20 steht in
+                                        Core.Model.BV_PER_STR (05.12.2026)
       PlayerStats.SCHOOLS             Schulen der Zaubermacht (2 Heilig … 7 Arkan, wie Blizzards Charakterfenster)
       PlayerStats.RESISTS             Schulen der Widerstände (Enum.Damageclass FirstResist 2 Feuer … LastResist 6 Arkan;
                                         Heilig hat keinen Widerstand); beide aus Core.Schools (Kern/Schools.lua)
       PlayerStats.Rating(cr, wert)    → Prozent für einen Wertungsbetrag laut Client (GetCombatRatingBonusFor-
                                         CombatRatingValue; cr = Index oder Name der Konstante, etwa "CR_EXPERTISE") | nil
+      PlayerStats.RATINGS             { [Gegenstandswert] = { [Bereich] = Name der Konstante } }: welche Werte der
+                                        Gegenstände Wertungen sind (Treffer, Krit, Tempo, Waffenkunde, Ausweichen,
+                                        Parieren, Blocken) und welche Wertung je Bereich (melee, ranged, spell, defense)
+                                        sie füllen (seit 14.12.2026, P3-ezGear-06; Quelle beim Wert)
+      PlayerStats.RATING_PER_PCT      { [Name der Konstante] = Wertung je 1 % } laut Spieltabelle combatratings des
+                                        Builds – nur der Rückfall, wenn der Client nichts sagt
+      PlayerStats.RatingPct(wert, bereich)
+                                      → Prozent je Punkt einer Wertung, Quelle ("client" | "assumption") | nil (wert
+                                        ist keine Wertung); bereich ohne Angabe: der erste der Liste melee, ranged,
+                                        spell, defense
+      Treffer (hit, rangedHit, spellHit) zählt seit 14.12.2026 wie Blizzards Charakterfenster die Wertung mit:
+      GetCombatRatingBonus(CR_HIT_*) + Get…HitModifier (Camelot/PaperDollFrameStats.lua:524-527)
       Bausteine für Leser mit eigener Ausgabe (ezTalent Measure.Stats, ezPanel Werte; 29.11.2026, Leitlinie 2):
       PlayerStats.Returns(name, …)    → alle Rückgaben einer Client-Funktion als Liste (geschützt, Core.Call)
       PlayerStats.Pick(values, i)     → Zahl i der Liste | nil, geheim? (zuerst IsSecret)
@@ -82,6 +106,41 @@ Core.PlayerStats = PlayerStats
 PlayerStats.SCHOOLS = Core.Schools.List("spellIndex")
 PlayerStats.RESISTS = Core.Schools.List("resistIndex", "resists")
 PlayerStats.STEP = 10
+-- Umrechnungen des Clients, die einen Anteil liefern (0,05 = 5 %) statt Prozent → Faktor auf Prozentpunkte (Prüfung aller
+-- Module vom 05.12.2026, P3-ezGear-03). Quelle: Blizzards Forever-Charakterfenster (Gethe/wow-ui-source, Zweig forever,
+-- Build 1.60.1.71309, Blizzard_UIPanels_Game/Camelot/PaperDollFrameStats.lua – lädt laut Blizzard_UIPanels_Game.toc für
+-- Forever): :277 GetSpellCritChanceFromStat(…) * 100.0, :316 GetDodgeChanceFromAttribute() * 100.0 und
+-- :318 GetCritChanceFromStat(…) * 100.0, ausgegeben als „%.1f%%“ (GlobalStrings DEFAULT_AGILITY_TOOLTIP,
+-- DEFAULT_INTELLECT_TOOLTIP). Die Gesamtchancen (GetCritChance, :604) zeigt dieselbe Datei ohne Faktor – sie liefern
+-- schon Prozent. GetParryChanceFromAttribute nutzt Forevers Charakterfenster nicht (nur Retails Fassung, dort ohne Faktor):
+-- es bleibt ohne Umrechnung, bis ein Spieltest seine Einheit zeigt. GetAttackPowerForStat und
+-- GetRangedAttackPowerForStat liefern Angriffskraft und stehen darum nicht hier.
+PlayerStats.FRACTION = { GetCritChanceFromStat = 100, GetSpellCritChanceFromStat = 100, GetDodgeChanceFromAttribute = 100 }
+-- Wertungen an Gegenständen (Prüfung aller Module vom 05.12.2026, P3-ezGear-06): Treffer, Krit, Ausweichen, Parieren,
+-- Blocken, Tempo und Waffenkunde tragen die Gegenstände auf Forever als Wertung (ItemSparse 1.60.1.71309, StatModifier-
+-- Typen 31, 32, 13, 14, 15, 36, 37; Blizzards Texte ITEM_MOD_*_RATING „Increases your hit by %s.“ sind für alle gleich
+-- gebaut). Blizzards Forever-Charakterfenster rechnet die Wertung in Prozent um (Camelot/PaperDollFrameStats.lua:524-527:
+-- GetCombatRatingBonus(CR_HIT_MELEE) + GetHitModifier()). Je Bereich die Wertung, die ein Punkt füllt; Treffer und Krit
+-- gelten auch für Zauber (die Typen 18–21 für Zauber-Treffer und -Krit trägt kein Gegenstand des Builds; P3-ezGear-07).
+-- Verteidigung fehlt mit Absicht: eine Wertung ist laut Spieltabelle ein Punkt Verteidigung (1 je Punkt, keine Prozent).
+PlayerStats.RATINGS = {
+    HIT = { melee = "CR_HIT_MELEE", ranged = "CR_HIT_RANGED", spell = "CR_HIT_SPELL" },
+    CRIT = { melee = "CR_CRIT_MELEE", ranged = "CR_CRIT_RANGED", spell = "CR_CRIT_SPELL" },
+    SPELLHIT = { spell = "CR_HIT_SPELL" },
+    SPELLCRIT = { spell = "CR_CRIT_SPELL" },
+    HASTE = { melee = "CR_HASTE_MELEE", ranged = "CR_HASTE_RANGED", spell = "CR_HASTE_SPELL" },
+    EXPERTISE = { melee = "CR_EXPERTISE" },
+    DODGE = { defense = "CR_DODGE" },
+    PARRY = { defense = "CR_PARRY" },
+    BLOCK = { defense = "CR_BLOCK" },
+}
+PlayerStats.RATING_AREAS = { "melee", "ranged", "spell", "defense" }
+-- Wertung je 1 % laut Spieltabelle gametables/combatratings.txt (FileDataID 1391669, wago.tools wowf 1.60.1.71309,
+-- tools/daten/wago/spieltabellen.lua; auf jeder Stufe 1–60 gleich): nur der Rückfall, wenn
+-- GetCombatRatingBonusForCombatRatingValue nichts sagt (fehlt, gesperrt) – dann nennt ezGear die Annahme
+PlayerStats.RATING_PER_PCT = { CR_HIT_MELEE = 10, CR_HIT_RANGED = 10, CR_HIT_SPELL = 10, CR_CRIT_MELEE = 14,
+    CR_CRIT_RANGED = 14, CR_CRIT_SPELL = 14, CR_HASTE_MELEE = 10, CR_HASTE_RANGED = 10, CR_HASTE_SPELL = 10,
+    CR_EXPERTISE = 10, CR_DODGE = 12, CR_PARRY = 15, CR_BLOCK = 5 }
 
 local last
 
@@ -188,9 +247,22 @@ function PlayerStats.Read()
     snap.crit = One("GetCritChance")
     snap.rangedCrit = One("GetRangedCritChance")
     snap.spellCrit = One("GetSpellCritChance")
-    snap.hit = One("GetHitModifier")
-    snap.rangedHit = One("GetRangedHitModifier")
-    snap.spellHit = One("GetSpellHitModifier")
+    -- Treffer wie Blizzards Charakterfenster: Zuschlag (Get…HitModifier) plus Wertung (GetCombatRatingBonus(CR_HIT_*),
+    -- Camelot/PaperDollFrameStats.lua:524-527; P3-ezGear-06 – vorher nur der Zuschlag, die Treffer-Kurve setzte mit
+    -- Trefferwertung an Gegenständen zu niedrig an). Ohne die Konstante oder die Funktion bleibt es beim Zuschlag; eine
+    -- gesperrte Wertung zählt als geheim (dann gilt der Abzug ohnehin nicht als offene Lesung)
+    local function Hit(modifier, cr)
+        local mod = One(modifier)
+        local index = PlayerStats.Constant(cr)
+        if mod == nil or type(index) ~= "number" or type(rawget(_G, "GetCombatRatingBonus")) ~= "function" then
+            return mod
+        end
+        local bonus = One("GetCombatRatingBonus", index)
+        return bonus and mod + bonus or mod
+    end
+    snap.hit = Hit("GetHitModifier", "CR_HIT_MELEE")
+    snap.rangedHit = Hit("GetRangedHitModifier", "CR_HIT_RANGED")
+    snap.spellHit = Hit("GetSpellHitModifier", "CR_HIT_SPELL")
     snap.haste = { melee = One("GetMeleeHaste"), ranged = One("GetRangedHaste"), spell = One("UnitSpellHaste", "player") }
     snap.dodge = One("GetDodgeChance")
     snap.parry = One("GetParryChance")
@@ -209,7 +281,9 @@ function PlayerStats.Read()
     snap.regen = { base = Pick(regen, 1), casting = Pick(regen, 2) }
     local spirit = Read("GetManaRegenFromSpirit")
     snap.spiritRegen = { out = Pick(spirit, 1), combat = Pick(spirit, 2) }
-    snap.dodgeFromAgi = One("GetDodgeChanceFromAttribute")
+    -- Anteil des Clients in Prozentpunkten (PlayerStats.FRACTION, P3-ezGear-03)
+    local dodgeFromAgi = One("GetDodgeChanceFromAttribute")
+    snap.dodgeFromAgi = dodgeFromAgi and dodgeFromAgi * PlayerStats.FRACTION.GetDodgeChanceFromAttribute or nil
     snap.parryFromStr = One("GetParryChanceFromAttribute")
     -- Paket 3 des Plans „Wirkung auf dich vollständig“ (30.11.2026): was ezGear für Widerstände, Waffenkunde,
     -- Zauberdurchschlag, Regeneration, Gesundheit und Kraft in Prozent und Begleiter braucht
@@ -281,7 +355,7 @@ function PlayerStats.Slope(fn, stat, value, step)
     if not value or step <= 0 then return nil end
     local a, b = Core.Call(f, stat, value), Core.Call(f, stat, value + step)
     if Core.IsSecret(a) or Core.IsSecret(b) or type(a) ~= "number" or type(b) ~= "number" then return nil end
-    return (b - a) / step
+    return (b - a) / step * (PlayerStats.FRACTION[fn] or 1)
 end
 
 function PlayerStats.Constant(name, index, fallback)
@@ -303,6 +377,25 @@ function PlayerStats.Rating(cr, value)
     local r = Core.Call(rawget(_G, "GetCombatRatingBonusForCombatRatingValue"), cr, value)
     if Core.IsSecret(r) or type(r) ~= "number" then return nil end
     return r
+end
+
+function PlayerStats.RatingPct(key, area)
+    local areas = type(key) == "string" and PlayerStats.RATINGS[key] or nil
+    if not areas then return nil end
+    local name = area and areas[area] or nil
+    if not name then
+        for _, a in ipairs(PlayerStats.RATING_AREAS) do
+            if areas[a] then
+                name = areas[a]
+                break
+            end
+        end
+    end
+    local r = PlayerStats.Rating(name, PlayerStats.STEP)
+    if r and r > 0 then return r / PlayerStats.STEP, "client" end
+    local per = PlayerStats.RATING_PER_PCT[name]
+    if not per then return nil end
+    return 1 / per, "assumption"
 end
 
 function PlayerStats.Forget()

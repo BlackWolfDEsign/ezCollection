@@ -60,11 +60,26 @@ ns.DEFAULTS = {
     -- Route ohne Klick berechnen (Wunsch des Nutzers vom 18.11.2026, wörtlich „sollte es nicht grundsätzlich erstmal nach
     -- dem einschalten die route berechnen?“): nur Nachschlage-Wissen im Arbeitsspeicher, stellt an Blizzard nichts um
     routeAuto = true,
+    -- Reihenfolge der Route (RouteWay.lua): "way" = Kürzester Rundweg (ab Werk seit dem 19.12.2026, Antwort des Nutzers
+    -- „Ja, und ab Werk (Empfohlen)“: erst alle Ziele auf dem kürzesten Weg, dann die Abgaben je Ort gesammelt), "quests" =
+    -- Quests je Weg (Entscheidung vom 05.12.2026, „Quests je Weg > kürzeste Strecke“; ab Werk bis zum 19.12.2026), "xp" =
+    -- Erfahrung je Zeit (die Bewertung davor). Gespeicherter alter Standard: ns.MigrateRouteOrder1912
+    routeOrder = "way",
+    -- Abgaben je Ort sammeln (Spieltest vom 15.12.2026; RouteWay.lua, LR.Collect): ein Besuch an einem Ort für alle Abgaben
+    -- dort statt Rückwegen zwischen den Zielen – nur die Reihenfolge, stellt an Blizzard nichts um, darum ab Werk an
+    routeCollect = true,
     routeVendor = true,     -- Händler am Weg einplanen (Antwort 4)
     routeVendorFree = 4,    -- … bei höchstens so vielen freien Plätzen in den Taschen (Antwort 4, Schieber 0–20)
+    -- Klassenlehrer am Weg einplanen, sobald neue Ränge warten (Prüfung vom 15.12.2026, P4-ezQuest-02; Entscheidung des
+    -- Nutzers vom 15.12.2026 „Alle nach Empfehlung (Empfohlen)“: optional wie der Händlerhalt, Schalter ab Werk an)
+    routeTrainer = true,
     routeGather = true,     -- Kräuter und Erze am Weg, nur mit Beruf und reichendem Rang (Antwort 5)
     routeDetour = 60,       -- Grenze eines Abstechers in Yards (Antwort 6, Schieber 0–200)
-    routeHard = true,       -- Elite-, Dungeon- und Quests über drei Stufen einplanen (Antwort 9; aus beim Leveln allein)
+    routeHard = true,       -- Elite- und Quests über drei Stufen einplanen (Antwort 9; aus beim Leveln allein)
+    -- Dungeon-Quests einplanen (Prüfung vom 05.12.2026, P3-ezQuest-02; Entscheidung des Nutzers vom 14.12.2026 „eher
+    -- optional einschaltbar“): an = ein Halt „Dungeon X“ am Eingang mit geschätzter Dauer; aus = Grund „Dungeon“ unter
+    -- „Nicht in der Route“. Vorher gehörten Dungeon-Quests zu routeHard (Antwort 9)
+    routeDungeon = false,
     routeLine = true,       -- Linie der Route auf der Weltkarte über ezMap (Antwort 3)
     -- Nester und Rundgang des laufenden Schritts auf der Weltkarte über ezMap (Entscheidung des Nutzers vom 22.11.2026,
     -- „Gebiet mit Rundgang“; RouteAreas.lua): reine Anzeige, darum ab Werk an
@@ -91,24 +106,30 @@ ns.DEFAULTS = {
     joinShare = false,
     joinButton = true,
     joinShareWhich = "near",    -- "near": verfolgt oder im jetzigen Gebiet | "all": alle teilbaren
+    -- Dungeon-Quests beim Betreten der Instanz teilen (ShareDungeon.lua; Wunsch des Nutzers vom 20.12.2026): ohne Klick,
+    -- darum ab Werk aus mit Hinweis („Aus + Hinweis (Empfohlen)“)
+    dungeonShare = false,
 }
 
-ns.CHOICES = { joinShareWhich = { "near", "all" } }
+ns.CHOICES = { joinShareWhich = { "near", "all" }, routeOrder = { "way", "quests", "xp" } }
 
 -- „Allem zustimmen“ (ezCore, Werkzeuge/FirstStart.lua: Intro.Registered; Spieltest 20.11.2026): jeder Schalter oben,
 -- der ab Werk aus ist und kein Ablauf ohne Klick (die stehen in Intro.CONSENT). "on": mit der Zustimmung gesetzt;
 -- "risk": bleibt aus, riskiert Blizzards Regeln oder Schutz; "choice": Geschmack, Filter, Leitlinie 9 oder 11.
 -- tools/Tests/agree_test.lua prüft, dass jeder neue Schalter mit false hier oder in Intro.CONSENT steht.
--- risk hier: Wiederholbare verbrauchen Gegenstände, die Belohnung wird ohne Klick gewählt
+-- risk hier: Wiederholbare verbrauchen Gegenstände, die Belohnung wird ohne Klick gewählt; choice: Dungeon-Quests in der
+-- Leveling-Route (routeDungeon, P3-ezQuest-02) sind Geschmack – wer allein levelt, will sie nicht
 ns.AGREE = {
-    autoRepeatable = "risk", autoReward = "risk", autoTrivial = "choice",
+    autoRepeatable = "risk", autoReward = "risk", autoTrivial = "choice", routeDungeon = "choice",
 }
 
 -- Neu seit v1.0.0-beta3 und ab Werk an; Einträge bleiben stehen (ezCore, Werkzeuge/ConsentNews.lua: Intro.NewsOnRows;
 -- Nutzer am 24.11.2026): Die Blase „Neu seit dem Update“ nennt sie einmal mit gesetztem Häkchen. tools/Tests/agree_test.lua
 -- ist rot, wenn ein neuer Schalter mit true hier fehlt.
 ns.NEWS = { { "routeArea", needs = "levelRoute" }, "joinButton",
-    { "routeArrowText", needs = { "levelRoute", "routeMiniArrow" } } }
+    { "routeArrowText", needs = { "levelRoute", "routeMiniArrow" } },
+    { "routeTrainer", needs = "levelRoute" },     -- Lehrer am Weg (P4-ezQuest-02, 15.12.2026)
+    { "routeCollect", needs = "levelRoute" } }    -- Abgaben je Ort sammeln (Spieltest vom 15.12.2026)
 
 -- Schalter für /ezq <befehl> (deutsches Wort, englisches im Feld en – T10-1: „/ezq sort“ im englischen Client –,
 -- sonst der Schlüssel klein geschrieben).
@@ -179,6 +200,44 @@ function ns.MigrateMiniArrow(db)
     return changed
 end
 
+-- Reihenfolge der Route (Antwort des Nutzers vom 19.12.2026, „Ja, und ab Werk (Empfohlen)“): „Kürzester Rundweg“ ist der
+-- neue Standard. ezCore speichert jeden Standardwert (Core.FillDefaults) – ein gespeichertes "quests" ist darum bei
+-- jedem Spieler der alte Standard und von einer eigenen Wahl nicht zu unterscheiden (wie die Pfeilgröße oben). Es wird
+-- einmal "way" (Merker db.routeOrder1912; db.routeOrder1912Was = "quests": das stand vorher da, die Route sagt die
+-- Umstellung einmal im Chat und löscht den Merker dann – LR.SayOrderSwitched, auch erst beim späteren Einschalten der
+-- Leveling-Route). Ein gespeichertes "xp" kann nur eine eigene Wahl sein und bleibt; wer
+-- danach wieder „Quests je Weg“ wählt, behält es (der Merker verhindert ein zweites Umstellen). → true, wenn umgestellt
+function ns.MigrateRouteOrder1912(db)
+    if type(db) ~= "table" or type(db.settings) ~= "table" then return nil end
+    return Core.MigrateOnce(db, "routeOrder1912", function()
+        if db.settings.routeOrder ~= "quests" then return nil end
+        db.settings.routeOrder = ns.DEFAULTS.routeOrder
+        db.routeOrder1912Was = "quests"
+        return true
+    end)
+end
+
+-- Ältere Sicherungstexte („Alles übernehmen“, ezCores Core.ImportAll; P4-ezMap-01, Prüfung vom 15.12.2026): dieselben
+-- Umstellungen wie beim Laden. Die Schlüssel aus ns.RETIRED_1911 fallen weg (sonst zählten sie als übersprungen), und
+-- eine alte Standardgröße des Pfeils (24, 44 – ns.MINI_ARROW_OLD) wird die heutige – aber nur in einem Text von vor
+-- dem 24.11.2026 abends, erkannt am fehlenden Schlüssel routeArrowText (kam nach der Größe 32 auf main): Danach ist
+-- 24 bzw. 44 eine eigene Wahl am Schieber. values ist eine Kopie; ezQuestDB bleibt unberührt, denn Core.ImportAll ruft
+-- das auch im Probelauf (den Merker routeArrowOff1911Was setzt ein Text darum nicht).
+-- Ausnahme: die Reihenfolge der Route (ns.MigrateRouteOrder1912, 19.12.2026) stellt ein Sicherungstext NICHT um. Mit
+-- dem neuen Standard kam kein neuer Schlüssel, an dem ein Text von vor dem 19.12.2026 zu erkennen wäre; ein "quests"
+-- darin kann der alte Standard sein oder eine eigene Wahl danach – es bleibt, wie es im Text steht (Review vom
+-- 19.12.2026; docs/roadmap/ezQuest.md, „Offen“). → values
+function ns.ImportLegacy(values)
+    if type(values) ~= "table" then return values end
+    for _, key in ipairs(ns.RETIRED_1911) do values[key] = nil end
+    if values.routeArrowText == nil then
+        for _, old in ipairs(ns.MINI_ARROW_OLD) do
+            if values.routeMiniArrowSize == old.size then values.routeMiniArrowSize = ns.DEFAULTS.routeMiniArrowSize end
+        end
+    end
+    return values
+end
+
 -- Print, Error, Try, On, OnReady, RunReady, OnSettingChanged, SettingChanged, SetSetting,
 -- Enabled(key), Throttle(fn, delay), WhenAddOnLoaded, AfterCombat … (ezCore gibt sie jedem Modul).
 -- Das Gerüst (ezCore, Core.ModuleScaffold) übernimmt, was vorher hier stand:
@@ -196,8 +255,10 @@ Core.NewModule(ADDON, ns, {
     -- (Liste je Modul in docs/roadmap/uebergreifend.md, P7)
     core = "1.15.0",   -- Dungeons.EntranceLabel/EntranceMap prüft das Modul selbst (Rückfall auf EntranceZone)
     needs = { "Inventory.QuestUseItems", "Inventory.QuestWatched", "Inventory.QuestInZone", "scaffold", "scaffoldHelpers", "AfterCombat", "TogglePanel", "tourOwner", "AskText", "Menu.Toggle", "UnitIs",
+        "InGroup",          -- „In einer Gruppe?“ für Teilen und Leveling-Route (16.12.2026, Folgepunkt von P4-uebergreifend-01)
         "Style.ColorText", "Style.BUTTON", "MigrateOnce",   -- Umzug der Einstellungs-Prüfung vom 19.11.2026
         "Ticker",           -- Leveling-Route: Blick auf deinen Ort beim Rundgang von Nest zu Nest (RouteAreas.lua, 22.11.2026)
+        "GroupUnits",       -- Mitspieler beim Teilen aus ezCores einer Schleife (15.12.2026, P4-uebergreifend-01)
         -- Welle 23 (ezCore 23c ohne neue Versionsnummer): Menü-Tooltip, Quest-Abfrage, Spielobjekte, Karte nach Namen
         "Menu.Tip", "QuestTitle", "QuestDone", "ObjectID", "Tooltip.AddObjectSection", "Tooltip.ObjectName",
         "Tooltip.ObjectID", "Discovery.LootNames", "Map.ByName", "Map.NameKey",
@@ -221,7 +282,11 @@ Core.NewModule(ADDON, ns, {
     -- Gesamtreview 18.11.2026 (P19a, kern/ssot-helfer; ohne neue Nummer): gemeinsame Helfer statt Kopien
     "OptInOnce",
     -- Einstellungs-Prüfung 19.11.2026 (ezCore ohne neue Versionsnummer): gemeinsame Schalter mehrerer Module
-    "ShareSettings", "AdoptModuleShared", "SharedOn" },
+    "ShareSettings", "AdoptModuleShared", "SharedOn",
+    -- Tooltip-Breite (03.12.2026, ohne neue Nummer): lange Fortschritts-Zeilen brechen um (Progress.lua)
+    "Tooltip.Line",
+    -- Erfahrung je Stufe laut Client-Tabellen (15.12.2026, P3-ezQuest-01; ohne neue Nummer): Leveling-Route und Vorschau
+    "XPToNext", "XPAdvance", "XPScale", "XPNeedFn", "ClientData.XPToNext" },
     db = "ezQuestDB",
     -- worldSaved: Blizzards Werte der Interaktions-CVars (World.lua); sparkleSaved: Umriss-Modus und Funkeln (Sparkle.lua);
     -- routeWatched: [charKey] = { [questID] = true } – von der Leveling-Route in Blizzards Verfolgung aufgenommene Quests
@@ -235,6 +300,10 @@ Core.NewModule(ADDON, ns, {
         ns.worldSwitched = ns.MigrateWorldOptIn(db)
         ns.MigrateSettings1911(db)      -- Einstellungs-Prüfung vom 19.11.2026
         ns.MigrateMiniArrow(db)         -- Pfeil auf der Minikarte: Vorgabe 24 → 44 → 32 (24.11.2026)
+        -- Reihenfolge der Route: alter Standard „Quests je Weg“ → „Kürzester Rundweg“ (19.12.2026); ns.orderSwitched:
+        -- in dieser Sitzung umgestellt. Gesagt wird es einmal über den gespeicherten Merker db.routeOrder1912Was
+        -- (LR.SayOrderSwitched) – auch wenn die Leveling-Route erst später eingeschaltet wird
+        ns.orderSwitched = ns.MigrateRouteOrder1912(db)
         -- alter Wert von questIdTip einmal an ezCores „IDs in Tooltips“ (ns.SHARED unten; ein „an“ bleibt an)
         Core.AdoptModuleShared(ns, db)
     end,
@@ -353,6 +422,7 @@ function ns.StatusLines()
     Line(L.OPT_autoQuest, "autoQuest", ns.OtherHandles("questAccept") or ns.OtherHandles("questTurnIn"))
     Line(L.OPT_autoShare, "autoShare", ns.Share and ns.Share.Other())
     Line(L.OPT_joinShare, "joinShare", ns.Share and ns.Share.Other())
+    Line(L.OPT_dungeonShare, "dungeonShare", ns.Share and ns.Share.Other())
     if ns.Share then
         for _, line in ipairs(ns.Share.StatusLines()) do lines[#lines + 1] = line end
     end

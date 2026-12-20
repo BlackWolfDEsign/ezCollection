@@ -2,7 +2,8 @@ local _, ns = ...
 local L = ns.L
 
 -- Einstellungen unter Esc → Optionen → AddOns → ezCollection → ezGear (Seite von ezCore):
--- „Allgemein“ (Gewichtung, Pawn-Skala) → Pfeil (auch der rote) → Tooltip → Charakterfenster → Ausrüstungs-Check der Gruppe → Umziehen
+-- „Allgemein“ (Gewichtung, Pawn-Skala, Leveln unter Stufe 60) → Pfeil (auch der rote) → Tooltip → Charakterfenster → Ausrüstungs-Check der Gruppe
+-- → Ausrüstungsziele → Umziehen
 -- → Profile → „Erweitert“.
 local page
 
@@ -27,6 +28,8 @@ local function Register()
     -- Allgemein: die Gewichtung bestimmt alles andere
     page:Button(L.OPT_WEIGHTS, L.OPT_WEIGHTS_BUTTON, function() ns.OpenWeightMenu(UIParent) end, L.OPT_WEIGHTS_TIP)
     page:Button(L.OPT_PAWN, L.OPT_PAWN_BUTTON, function() ns.AskPawnScale() end, L.OPT_PAWN_TIP)
+    -- unter Stufe 60 „Leveln“, solange „Wofür?“ in ezTalent offen ist (Value.AssumesLeveling; ab Werk an, Entscheidung des Nutzers vom 16.12.2026)
+    Check("levelBelowTop")
 
     -- Einstellungs-Prüfung 19.11.2026: roter Pfeil unter „Pfeil“ (Abschnitt 3); fest sind die Vergleichszeile samt
     -- „schlechter“ (Nr. 41, 42) und die Haltbarkeit an den Plätzen (Nr. 43); die Meldung bei ezPanel wählt man nur
@@ -37,6 +40,8 @@ local function Register()
     Check("questArrows")
     Check("questCoin")
     page:Slider("minPercent", 0, 20, 1, Percent)
+    -- gelber Pfeil höchstens so viele Stufen voraus (Spieltest 15.12.2026, „max 5lvl“; Score.Ahead)
+    page:Slider("arrowAhead", 0, ns.Score.AHEAD_MAX, 1, function(value) return tostring(value) end)
 
     page:Header(L.OPT_HEADER_TOOLTIP, L.OPT_HEADER_TOOLTIP_TIP)
     Check("tooltipEffect")
@@ -53,6 +58,14 @@ local function Register()
 
     page:Header(L.OPT_HEADER_GROUP)
     Check("groupCheck")
+
+    -- Ausrüstungsziele (15.12.2026): Liste, Platzmarke, Vorausschau, Kartenpunkte der Jagdliste; die Quellen Questie
+    -- und AtlasLoot unter „Erweitert“
+    page:Header(L.OPT_HEADER_GOALS)
+    Check("goals")
+    Check("goalsMarks")
+    page:Slider("goalsAhead", 0, 10, 1, function(value) return tostring(value) end)
+    Check("huntPins")
 
     -- Einstellungs-Prüfung 19.11.2026, Nr. 78/79 (Querschnitt „Unterschalter ausgrauen“): „Beim Reiten/Angeln
     -- umziehen“ grau, solange es kein Set für den Anlass gibt (Swap.SetName); der Tooltip sagt dann, was fehlt.
@@ -90,6 +103,8 @@ local function Register()
     end
 
     page:Advanced()
+    Check("goalsQuestie")
+    Check("goalsAtlas")
     page:Button(L.OPT_COMPARE, L.OPT_COMPARE_BUTTON, function() ns.PrintCompare() end, L.OPT_COMPARE_TIP)
     page:StatusButton(L.OPT_STATUS_TIP)
     if ns.Tour then page:TourButton(ns.Tour) end
@@ -101,9 +116,17 @@ end
 
 ns.OnReady(function() ns.Try("Settings", Register) end)
 
--- Jede Einstellung, die die Bewertung betrifft, zeichnet Pfeile und Tooltip neu.
+-- Jede Einstellung, die die Bewertung betrifft, zeichnet Pfeile und Tooltip neu – auch „Gelber Pfeil: Stufen voraus“
+-- (arrowAhead, Spieltest vom 15.12.2026): sie bestimmt, bis wohin der gelbe Pfeil reicht (Score.Ahead).
 ns.OnSettingChanged(function(key)
-    if key == "minPercent" or key == "downArrows" then ns.Changed() end
+    if key == "minPercent" or key == "downArrows" or key == "arrowAhead" then ns.Changed() end
+    -- „Leveln“ unter Stufe 60 (levelBelowTop): Gegnerstufe und Prioritäten ändern sich – Grundlage neu lesen wie nach
+    -- einer anderen Gewichtung (Weights.SetChoice)
+    if key == "levelBelowTop" then
+        if ns.Value then ns.Value.Forget() end
+        ns.Changed()
+        if ns.RefreshOwn then ns.RefreshOwn() end
+    end
 end)
 
 function ns.OpenSettings()

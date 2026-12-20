@@ -21,7 +21,12 @@ local Core = ezCore
       Keys.Fallback(raum, …)         → "~deDE~raum~…~Text" – der einzige Notschlüssel; Keys.IsFallback(k)
       Keys.GatherFallback(art, itemID) → Notschlüssel eines Sammel-Objekts ohne lesbare GUID: Art (herb, mine) plus
                                        Hauptertrag ("~deDE~obj~gather~herb~765"); Keys.GatherOf(k) → art, itemID
-      Keys.Area()                    → Notschlüssel der Unterzone oder 0 (Gebiet bei „fishing“ und „unknown“)
+      Keys.Area(karte)               → Gebiet bei „fishing“ und „unknown“: die Gebiets-ID, wenn sie an der Lage eindeutig
+                                       ist (Keys.AreaIDAt(karte, text)), sonst der Notschlüssel der Unterzone, ohne
+                                       Unterzone 0
+      Keys.AreaText(k)               → Name zu einem Gebiet: Notschlüssel von Keys.Area → die gemerkte Unterzone (auch
+                                       in einer anderen Sprache), Gebiets-ID 1…Keys.AREA_ID_MAX → C_Map.GetAreaInfo;
+                                       0, gesperrt, Bruch, zu groß, Text ohne „area“ → nil (nie an den Client)
       Keys.MapOf(mapID)              → Speicherkarte: die Dungeon-Ebene oder die nächste Elternkarte vom Typ Zone
       Keys.PlayerSpot()              → Speicherkarte, xy (xi*10000 + yi, je 0–9999) – ohne Karte -instanceID bzw. 0
                                        und xy nil
@@ -40,7 +45,12 @@ local Core = ezCore
       Keys.MarketWhy()               → Text: was der Client für Realm und Seite liefert (Komplett-Scan, Grund "realm")
       Keys.Side()                    → Seite des eigenen Charakters ("A", "H", "N")
       Keys.Market(ablage)            → Laufnummer des Preis-Bereichs (Realm + Seite) im Träger der Preise, Realm-
-                                       Laufnummer dort; die Zuordnung steht in ablage.meta.realms/areas (nur Zahlen)
+                                       Laufnummer dort; die Zuordnung steht in ablage.meta.realms/areas (nur Zahlen).
+                                       Seite: bei offenem neutralem Auktionshaus "N" (Keys.AuctionSide), sonst Keys.Side()
+      Keys.AuctionSide()             → "N", solange ein neutrales Auktionshaus offen ist und der Schalter „Neutrales
+                                       Auktionshaus getrennt führen“ an ist, sonst nil (P3-ezCore-23, 15.12.2026)
+      Keys.NeutralHouseOpen()        → true, solange ein Auktionshaus offen ist, das ezCore als neutral erkannt hat
+                                       (Keys.DetectNeutralHouse bei AUCTION_HOUSE_SHOW), unabhängig vom Schalter
       Keys.MarketArea(ablage, realm, seite) → dasselbe für eine Realm-Laufnummer aus ezCoreDB.realms (Umzug, Trägerwechsel)
       Keys.Variant(link | ItemKey)   → Schlüssel der Abwandlung oder nil, Bestandteile { sfx, il, bon, linkLvl }:
                                        "s<Suffix>", sonst "x<Bonus-IDs>" (eine Form für Link und Auktions-ItemKey)
@@ -205,11 +215,65 @@ function Keys.Source(guid, ctx)
     return "unknown", nil
 end
 
-function Keys.Area()
+-- Spielbefund vom 03.12.2026 (/ez fehler vom 30.11.2026: „bad argument #1 to '?' (outside of expected range
+-- -2147483648 to 2147483647 – Usage: local name = C_Map.GetAreaInfo(areaID))“): ezMap gab den Notschlüssel eines
+-- Angelplatzes als Gebiets-ID weiter. Gebiete nur noch über Keys.AreaText lesen – eine Stelle für beide Formen.
+-- Kennungen der Client-Tabellen sind ganze Zahlen bis Keys.ID_MAX (int32; Größeres lehnt der Client ab).
+Keys.ID_MAX = 2147483647
+Keys.AREA_ID_MAX = Keys.ID_MAX
+
+function Keys.AreaText(key)
+    if IsSecret(key) then return nil end
+    if type(key) == "string" then
+        local text = key:match("^~[^~]+~area~(.+)$")
+        if type(text) == "string" and text ~= "" then return text end
+        return nil
+    end
+    if type(key) ~= "number" or key < 1 or key > Keys.AREA_ID_MAX or key ~= math.floor(key) then return nil end
+    local api = G("C_Map")
+    local fn = type(api) == "table" and api.GetAreaInfo or nil
+    if type(fn) ~= "function" then return nil end
+    local ok, name = pcall(fn, key)
+    if not ok or IsSecret(name) or type(name) ~= "string" or name == "" then return nil end
+    return name
+end
+
+-- Gebiets-ID der Unterzone an der eigenen Lage (P3-ezCore-18): Kandidaten liefert
+-- C_MapExplorationInfo.GetExploredAreaIDsAtPosition(karte, Lage) (MapExplorationDocumentation.lua); genommen wird der
+-- eine, dessen Name (C_Map.GetAreaInfo, über Keys.AreaText) gleich dem Text der Unterzone ist – nur wenn genau einer passt.
+-- Nie über den Namen allein: In AreaTable 71309 kommen 133 Namen mehrfach vor, zwei davon unter derselben Elternzone.
+-- → areaID oder nil
+function Keys.AreaIDAt(map, text)
+    map = Num(map)
+    if not map or map <= 0 or IsSecret(text) or type(text) ~= "string" or text == "" then return nil end
+    local C, E = G("C_Map"), G("C_MapExplorationInfo")
+    if type(C) ~= "table" or type(E) ~= "table" or type(C.GetPlayerMapPosition) ~= "function"
+        or type(E.GetExploredAreaIDsAtPosition) ~= "function" then return nil end
+    local okPos, pos = pcall(C.GetPlayerMapPosition, map, "player")
+    if not okPos or IsSecret(pos) or pos == nil then return nil end
+    local ok, list = pcall(E.GetExploredAreaIDsAtPosition, map, pos)
+    if not ok or IsSecret(list) or type(list) ~= "table" then return nil end
+    local hit
+    for _, id in ipairs(list) do
+        id = Num(id)
+        if id and Keys.AreaText(id) == text then
+            if hit and hit ~= id then return nil end
+            hit = id
+        end
+    end
+    return hit
+end
+
+-- Gebiet eines Fangs bzw. eines Fensters ohne Quelle: die Gebiets-ID, wenn sie sich an der Lage eindeutig bestimmen lässt
+-- (Keys.AreaIDAt, mit Karte), sonst der Notschlüssel der Unterzone wie bisher; ohne Unterzone 0. Eine Zahl geht in den
+-- anonymen Beitrag, ein Notschlüssel nicht (DBAnon.lua).
+function Keys.Area(map)
     local fn = G("GetSubZoneText")
     local text = type(fn) == "function" and Plain(fn()) or nil
-    if type(text) == "string" and text ~= "" then return Keys.Fallback("area", text) or 0 end
-    return 0
+    if type(text) ~= "string" or text == "" then return 0 end
+    local id = map and Keys.AreaIDAt(map, text) or nil
+    if id then return id end
+    return Keys.Fallback("area", text) or 0
 end
 
 -- Speicherkarte zu einer Karte: die Dungeon-Ebene selbst, sonst die nächste Elternkarte vom Typ Zone.
@@ -445,6 +509,70 @@ function Keys.Side()
     return SIDES[raw] or "N"
 end
 
+-- Neutrales Auktionshaus (Prüfung aller Module vom 05.12.2026, P3-ezCore-23; Prüfweg P3-ezCore-17): Beutebucht, Gadgetzan
+-- und die Ewige Warte sind laut Drittseiten (wow.gg, abgerufen 05.12.2026) ein gemeinsamer Markt beider Fraktionen mit
+-- eigenem Anteil – Blizzards Forever-Quelle sagt nichts dazu (Vermutung bis zum Spieltest). Erkannt beim Öffnen
+-- (AUCTION_HOUSE_SHOW): Der Auktionator hat keine Fraktion (Core.Npcs.Faction() == false, nur mit NPC) oder das Teilgebiet
+-- heißt wie eines der drei Gebiete laut Client (C_Map.GetAreaInfo, AreaTable 35 Booty Bay, 976 Gadgetzan, 2255 Everlook
+-- – Build 1.60.1.71427; so in jeder Spielsprache). Solange es offen ist und der Schalter „Neutrales Auktionshaus getrennt
+-- führen“ (ezCoreDB.comfort.neutralHouse, ab Werk an) an ist, gilt für Preise und Regeln des Hauses (etwa die
+-- Anzahlung) der Bereich der Seite „N“ (Keys.Market) und für „Zuletzt“, den Einstell-Verlauf und die Schnäppchen der
+-- Schlüssel „Realm-Neutral“ (Core.HouseKey). Vorhandene Daten bleiben, wo sie sind: was vorher im neutralen Haus
+-- gemessen wurde, steht ununterscheidbar im Bereich der Fraktion. Den Anteil einer Verkaufsabrechnung ordnet ezCore noch
+-- nicht dem Haus zu (am Briefkasten ist kein Haus offen) – das wartet auf den Absender laut Spieltest (Rest in der
+-- Roadmap). Die Erkennung läuft auch bei der ersten Frage nach dem Öffnen, falls ein Zuhörer von AUCTION_HOUSE_SHOW, der
+-- vor diesem lädt (Prices.lua: Regeln des Hauses), schon nach dem Bereich fragt.
+Keys.NEUTRAL_TOWNS = { 35, 976, 2255 }
+Core.OwnDefaults("comfort", { neutralHouse = true })
+local neutralOpen          -- true | false für das offene Haus; nil: zu oder noch nicht geprüft
+
+local function NeutralTown()
+    local sub = Plain(Core.Call(G("GetSubZoneText")))
+    if type(sub) ~= "string" or sub == "" then return false end
+    local api = G("C_Map")
+    local info = type(api) == "table" and api.GetAreaInfo or nil
+    for _, area in ipairs(Keys.NEUTRAL_TOWNS) do
+        local name = Plain(Core.Call(info, area))
+        if type(name) == "string" and name ~= "" and name == sub then return true end
+    end
+    return false
+end
+
+-- Beim Öffnen des Auktionshauses: neutral? → true | false (gemerkt bis AUCTION_HOUSE_CLOSED)
+function Keys.DetectNeutralHouse()
+    local npc = Core.Bool(Core.Call(G("UnitExists"), "npc"), false) == true
+    local Npcs = Core.Npcs
+    local faction
+    if npc and Npcs and Npcs.Faction then faction = Npcs.Faction() end
+    neutralOpen = faction == false or NeutralTown()
+    return neutralOpen
+end
+
+local function HouseOpen()
+    local P = Core.Prices
+    if P and P.IsOpen and P.IsOpen() then return true end
+    return Core.AuctionHouseOpen and Core.AuctionHouseOpen() == true or false
+end
+
+function Keys.NeutralHouseOpen()
+    if neutralOpen == nil and HouseOpen() then Keys.DetectNeutralHouse() end
+    return neutralOpen == true
+end
+
+function Keys.AuctionSide()
+    if Keys.NeutralHouseOpen() and Core.OwnSetting("comfort", "neutralHouse") ~= false then return "N" end
+    return nil
+end
+
+-- Schalter „Neutrales Auktionshaus getrennt führen“ (Leitlinie 3 und 7): ezCollection » Erweitert
+function Keys.AddNeutralHouseSetting(page)
+    if type(page) ~= "table" or type(page.OwnCheckbox) ~= "function" then return nil end
+    return page:OwnCheckbox("comfort", "neutralHouse")
+end
+
+ns.On("AUCTION_HOUSE_SHOW", function() Keys.DetectNeutralHouse() end)
+ns.On("AUCTION_HOUSE_CLOSED", function() neutralOpen = nil end)
+
 -- Preis-Bereich: Realm + Seite als lokale Laufnummer im Träger der Preise (Entwurf 1.5). Der Realm wird über
 -- GetRealmID()/GetNativeRealmID() gefunden (Keys.Realm); ohne Kennung über seine Laufnummer in ezCoreDB.realms (dort
 -- stehen die Namen, nie in der Ablage der Preise). Eine spätere Erkenntnis (verbundene Realms, gemeinsames Haus)
@@ -455,7 +583,7 @@ end
 -- und Core.HouseKey gemeinsam angepasst (Gesamtreview 18.11.2026, T4-NR7).
 function Keys.Market(root)
     if type(root) ~= "table" then root = DB.Market and DB.Market.Root and DB.Market.Root() end
-    return Keys.MarketArea(root, Keys.Realm(), Keys.Side())
+    return Keys.MarketArea(root, Keys.Realm(), Keys.AuctionSide() or Keys.Side())
 end
 
 -- Warum Keys.Market nichts liefert – für die Meldung des Komplett-Scans (Prices.Scan, Grund "realm"). Nur Kennungen

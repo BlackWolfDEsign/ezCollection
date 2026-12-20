@@ -110,7 +110,11 @@ Core.NewModule(ADDON, ns, {
     -- Gesamtreview 18.11.2026 (P19a, kern/ssot-helfer; ohne neue Nummer): gemeinsame Helfer statt Kopien
     "ICON_FALLBACK", "QualityName", "QualityText", "MigrateOnce",
     -- Einstellungs-Prüfung 19.11.2026 (ezCore ohne neue Versionsnummer): gemeinsame Schalter mehrerer Module
-    "ShareSettings", "AdoptModuleShared", "SharedOn" },
+    "ShareSettings", "AdoptModuleShared", "SharedOn",
+    -- Tooltip-Breite (03.12.2026, ohne neue Nummer): lange Zeilen der Gegenstands-Abschnitte brechen um (ItemLoot, Contents)
+    "Tooltip.Line", "Tooltip.Pair",
+    -- Beuteregel der Gruppe aus ezCore (15.12.2026, ohne neue Nummer; FastLoot.MasterThreshold)
+    "LootMethod" },
     db = "ezLootDB", tables = { "tour" }, login = true,
     -- Einstellungs-Prüfung vom 19.11.2026: eigene Umzüge, danach die alten Werte der gemeinsamen Schalter einmal an
     -- ezCore (ns.SHARED unten; ein „an“ bleibt an)
@@ -295,15 +299,21 @@ function ns.CountStatusLine()
     return L.STATUS_COUNT_LOG
 end
 
--- Statuszeile „Mögliche Beute“: nennt die Quellen, die gerade antworten, beim Namen; sonst warum keine
--- (Core.Sources.Hint; stille Rückfälle nennt ezCore dort nicht); ältere ezCore-Fassung ohne
+-- Statuszeile „Mögliche Beute“: nennt die Quellen, die gerade antworten, beim Namen – angebundene Addons und, sobald
+-- ezCore Beute an Gegnern ausgeliefert hat, die Beiträge anderer Spieler (Prüfung vom 05.12.2026, P3-ezLoot-04: vorher
+-- hieß es „keine Quelle“, während der Tooltip Zeilen „aus Beiträgen“ zeigte); sonst warum keine (Grund ohne
+-- Vorsilbe aus Core.Sources.Hint; stille Rückfälle nennt ezCore dort nicht); ältere ezCore-Fassung ohne
 -- Core.Sources.LootOf.
 function ns.SourcesStatusLine()
     local D = ns.Drops
     if not (D and D.SourcesAvailable()) then return L.STATUS_SOURCES_OFF end
-    local names = D.ActiveSources()
+    local names, shared = D.ActiveSources(), D.SharedSource()
+    if #names > 0 and shared then return L.STATUS_SOURCES_ON_SHIP:format(table.concat(names, ", "), shared) end
     if #names > 0 then return L.STATUS_SOURCES_ON:format(table.concat(names, ", ")) end
-    return L.STATUS_SOURCES_NONE:format(D.SourceHint())
+    if shared then return L.STATUS_SOURCES_SHIP:format(shared) end
+    local reason = D.SourceReason()
+    if reason then return L.STATUS_SOURCES_NONE:format(reason) end
+    return L.STATUS_SOURCES_EMPTY
 end
 -- ns.StatusLines, ns.PrintStatus (Kopf ns.StatusHeader()) und ns.HandleSlash (/ezloot, /ezl) stellt das Gerüst;
 -- die eigenen Befehle stehen oben in ns.SlashExtra.

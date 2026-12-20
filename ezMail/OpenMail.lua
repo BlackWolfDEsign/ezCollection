@@ -130,7 +130,7 @@ local function FinishForward(complete)
     local job = forward
     if not job then return end
     forward = nil
-    if job.ticker then job.ticker:Cancel() end
+    if job.ticker then job.ticker:Stop() end
     local gained = math.max(0, GetMoney() - job.moneyBefore)
     local entries = ReceivedEntries(job.before, job.expect)
     if not FillForward(job, math.min(job.wantMoney, gained)) then return Update() end
@@ -163,13 +163,19 @@ local function Forward()
     if h.cod > 0 then
         if h.items > 0 then ns.Print(L.FORWARD_COD) end
     else
+        local currency = false
         for attachment = 1, ATTACHMENTS_MAX_RECEIVE or 16 do
-            local _, itemID, _, count = GetInboxItem(index, attachment)
-            if itemID then
+            -- Währung (7. Wert isCurrency, wie Blizzards MailFrame.lua; P3-ezMail-05) braucht keinen Taschenplatz, landet
+            -- nicht in den Taschen und lässt sich nicht anhängen – sie zählt weder als Stapel noch als erwarteter Gegenstand.
+            local _, itemID, _, count, _, _, isCurrency = GetInboxItem(index, attachment)
+            if itemID and ezCore.Bool(isCurrency, false) then
+                currency = true
+            elseif itemID then
                 job.expect[itemID] = (job.expect[itemID] or 0) + (count or 1)
                 job.stacks = job.stacks + 1
             end
         end
+        if currency then ns.Print(L.FORWARD_CURRENCY) end
         job.wantMoney = h.money
     end
     if job.stacks == 0 and job.wantMoney == 0 then
@@ -183,7 +189,8 @@ local function Forward()
     job.before, job.moneyBefore = Snapshot(), GetMoney()
     forward = job
     AutoLootMailItem(index)
-    job.ticker = C_Timer.NewTicker(FORWARD_STEP, ForwardStep)
+    -- über ezCores Takt (ns.Ticker, P4-uebergreifend-02): ein Fehler steht mit Ort „Forward“ in ezMails Fehlerliste
+    job.ticker = ns.Ticker(FORWARD_STEP, ForwardStep, nil, "Forward")
     Update()
 end
 
@@ -329,7 +336,7 @@ ns.On("MAIL_INBOX_UPDATE", Update)
 ns.On("MAIL_CLOSED", function()
     StopCopy()
     if forward then
-        if forward.ticker then forward.ticker:Cancel() end
+        if forward.ticker then forward.ticker:Stop() end
         forward = nil
     end
 end)

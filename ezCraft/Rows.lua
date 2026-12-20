@@ -321,7 +321,9 @@ end
 function Rows.Draw(button, info)
     if type(button) ~= "table" or type(button.CreateFontString) ~= "function" or type(info) ~= "table" then return false end
     local W = Rows.W
-    local chanceOn, levelOn, gear = ns.Enabled("chanceNumber"), ns.Enabled("rowLevel"), Rows.Gear()
+    -- die Zahl nicht, wenn SkillUp Forever oder ForeverArtisan die Chance zeigt (Leitlinie 9, Filter.lua Skill.Other)
+    local chanceOn = ns.Enabled("chanceNumber") and not ns.Skill.Other()
+    local levelOn, gear = ns.Enabled("rowLevel"), Rows.Gear()
     local extra = ns.Wide.Extra()
     local s = parts[button]
     if not s then

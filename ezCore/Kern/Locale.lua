@@ -247,11 +247,13 @@ local de = {
     MOVER_BUTTON_TIP = "Zeigt alle verschiebbaren Teile mit Blizzards Rahmen aus dem Bearbeitungsmodus. Linksziehen verschiebt, Rechtsklick setzt ein Teil zurück, „Fertig“ schließt. Im Bearbeitungsmodus (Esc » Bearbeitungsmodus) erscheinen sie ebenfalls.",
     MOVER_RESET_LABEL = "Position zurücksetzen",
     MOVER_RESET_BUTTON = "Zurücksetzen",
-    MOVER_RESET_TIP = "Setzt alle verschiebbaren Teile von %s auf ihren Standardplatz zurück.",
-    MOVER_RESET_CONFIRM = "Alle Teile von %s auf ihren Standardplatz zurücksetzen?",
+    MOVER_RESET_TIP = "Setzt alle verschiebbaren Teile von %s auf ihren Standardplatz zurück – im aktiven Layout des Bearbeitungsmodus; in den anderen Layouts bleiben ihre Lagen.",
+    MOVER_RESET_CONFIRM = "Alle Teile von %s im aktiven Layout des Bearbeitungsmodus auf ihren Standardplatz zurücksetzen?",
     MOVER_RESET_DONE = "%d Teile auf den Standardplatz zurückgesetzt.",
     MOVER_RESET_ONE = "Position zurücksetzen",
     MOVER_RESET_ONE_CONFIRM = "„%s“ auf den Standardplatz zurücksetzen?",
+    MOVER_RESET_ONE_TIP = "Setzt „%s“ auf seinen Standardplatz zurück – im aktiven Layout des Bearbeitungsmodus.",
+    MOVER_RESET_ONE_NONE = "Zuerst ein Teil anklicken.",
     -- Design-System, Regel „Mehrfachauswahl“ (Core.Style.AllText, page:AllToggle): nur, wo Blizzards CHECK_ALL bzw.
     -- UNCHECK_ALL fehlt
     ALL_CHECK = "Alle auswählen",
@@ -265,14 +267,17 @@ local de = {
     MOVER_BAR = "%s: Teile mit der linken Maustaste ziehen, Rechtsklick für das Menü.",
     MOVER_DONE = "Fertig",
     MOVER_DONE_TIP = "Blendet die Rahmen wieder aus. Die Positionen sind schon gespeichert.",
-    MOVER_TIP = "Linksziehen: verschieben\nRechtsklick: Menü (Position zurücksetzen)",
+    -- Tooltip der Auswahl (P3-ezCore-24): zwei grüne Klick-Zeilen (Core.TipClick); die zweite baut Core.ClickText("right")
+    MOVER_TIP_DRAG = "Linksziehen: verschieben",
+    MOVER_TIP_MENU = "Menü (Position zurücksetzen)",
+    MOVER_TIP_KEYS = "Pfeiltasten: um 1 verschieben, mit Umschalt um 10",
     MOVER_NONE = "%s hat gerade keine verschiebbaren Teile.",
     MOVER_BAR_EDITMODE = "Dieselben Rahmen zeigt auch Blizzards Bearbeitungsmodus (Esc %s Bearbeitungsmodus).",
-    MOVER_EDITMODE_HINT = "ezCollection-Teile werden beim Loslassen sofort gemerkt. „ez-Teile verwerfen“ setzt sie auf den Stand beim Öffnen zurück. Blizzards „Alle Änderungen verwerfen“ wirkt nur mit, wenn du auch Blizzards Fenster geändert hast.",
+    MOVER_EDITMODE_HINT = "ezCollection-Teile werden beim Loslassen sofort gemerkt. „ez-Teile verwerfen“ setzt sie auf den Stand beim Öffnen bzw. beim letzten Speichern zurück. Blizzards „Alle Änderungen verwerfen“ wirkt nur mit, wenn du auch Blizzards Fenster geändert hast.",
     MOVER_REVERT_BUTTON = "ez-Teile verwerfen",
-    MOVER_REVERT_TIP = "Setzt alle ezCollection-Teile auf die Lage zurück, die sie beim Öffnen des Bearbeitungsmodus hatten. Blizzards eigene Fenster bleiben, wie sie sind.",
-    MOVER_REVERTED = "%d ezCollection-Teile auf den Stand beim Öffnen des Bearbeitungsmodus zurückgesetzt.",
-    MOVER_REVERT_NONE = "Seit dem Öffnen des Bearbeitungsmodus wurde kein ezCollection-Teil verschoben.",
+    MOVER_REVERT_TIP = "Setzt alle ezCollection-Teile auf die Lage zurück, die sie beim Öffnen des Bearbeitungsmodus bzw. beim letzten Speichern hatten. Blizzards eigene Fenster bleiben, wie sie sind.",
+    MOVER_REVERTED = "%d ezCollection-Teile auf den Stand beim Öffnen des Bearbeitungsmodus bzw. beim letzten Speichern zurückgesetzt.",
+    MOVER_REVERT_NONE = "Seit dem Öffnen des Bearbeitungsmodus bzw. dem letzten Speichern wurde kein ezCollection-Teil verschoben.",
     OVERVIEW_STATUS = "Status",
     OVERVIEW_STATUS_BUTTON = "Im Chat zeigen",
     OVERVIEW_STATUS_TIP = "Zeigt Version und Zustand aller Module und die zuletzt gemerkten Fehler im Chat (wie /ezcollection status).",
@@ -335,6 +340,8 @@ local de = {
     GATHER_VENDOR_ENTRY = "%s (%s) %s",
     GATHER_STACK = "%d für %s",
     GATHER_LIMITED = "(begrenzt)",
+    GATHER_VENDOR_BASE = "(laut Client, ohne Ruf-Rabatt)",
+    GATHER_VENDOR_SEEN = "(gesehen, mit dem Ruf-Rabatt eines Twinks möglich)",
     OPT_ttGathering = "Fundorte und Bezugsquellen von Rohstoffen",
     OPT_ttGathering_TIP = "Nennt im Tooltip von Rohstoffen und Ressourcen (Kräuter, Erze, Fische, Stoff, Leder, Fleisch, Reagenzien und andere Handwerkswaren), wo du sie gesammelt hast (aus deinen eigenen Ernten), welche Gegner sie fallen ließen (eigene Beute aller Charaktere) und welche Händler sie verkaufen (gemerkt, sobald du einen Händler ansprichst).",
     UT_HEADER_TIP = "Zusätzliche Zeilen im Tooltip von Spielern und NPCs. Sperrt das Spiel einen Wert, bleibt die Zeile weg – das Leben erscheint trotzdem, dann ohne Tausenderpunkte.",
@@ -358,7 +365,7 @@ local de = {
     OPT_ttRelation_TIP = "Zeigt bei Spielern, ob sie dein Freund, Battle.net-Freund oder Gildenmitglied sind.",
     OPT_ttItemLevel = "Ø-Itemlevel",
     OPT_ttItemLevel_TIP = "Zeigt das durchschnittliche Itemlevel der angelegten Ausrüstung – Blizzards eigene Zahl wie im Betrachten-Fenster. Bei anderen Spielern liest ezCore sie außerhalb des Kampfes über „Betrachten“ (in Reichweite) und merkt sie sich zehn Minuten; die Zeile erscheint, sobald die Antwort da ist.",
-    COMFORT_HEADER_TIP = "Kleine Schalter für Blizzards eigene Einstellungen, die die Optionen auf Forever nicht anbieten. Der Wert liegt im Spiel (CVar); ezCollection speichert ihn nicht noch einmal.",
+    COMFORT_HEADER_TIP = "Kleine Schalter für Blizzards eigene Einstellungen, die die Optionen auf Forever nicht anbieten. Der Wert liegt im Spiel selbst; ezCollection speichert ihn nicht noch einmal.",
     COMFORT_HANDLED = "Übernimmt schon: %s – ezCollection hält sich zurück.",
     OPT_betaHints = "Beta-Hinweise ausblenden",
     OPT_moveFrames = "Blizzard-Fenster verschieben",
@@ -412,21 +419,21 @@ local de = {
     OPT_screenshotQuality_TIP = "1 = kleine Dateien, 10 = beste Qualität.",
     -- Konsolen-Schalter (ST-01, MACRO-32; erscheinen nur, wenn der Client die CVar kennt und Blizzard sie nicht anbietet)
     OPT_threatNumeric = "Bedrohung in Prozent am Zielfenster",
-    OPT_threatNumeric_TIP = "Zeigt am Zielfenster, wie viel Prozent der Bedrohung du beim Ziel hast (CVar threatShowNumeric).",
+    OPT_threatNumeric_TIP = "Zeigt am Zielfenster, wie viel Prozent der Bedrohung du beim Ziel hast.",
     OPT_nameplateClassColor = "Klassenfarben an gegnerischen Namensplaketten",
-    OPT_nameplateClassColor_TIP = "Färbt die Namensplaketten gegnerischer Spieler in ihrer Klassenfarbe (CVar nameplateShowClassColor).",
+    OPT_nameplateClassColor_TIP = "Färbt die Namensplaketten gegnerischer Spieler in ihrer Klassenfarbe.",
     OPT_nameplateFriendlyClassColor = "Klassenfarben an freundlichen Namensplaketten",
-    OPT_nameplateFriendlyClassColor_TIP = "Färbt die Namensplaketten freundlicher Spieler in ihrer Klassenfarbe (CVar nameplateShowFriendlyClassColor).",
+    OPT_nameplateFriendlyClassColor_TIP = "Färbt die Namensplaketten freundlicher Spieler in ihrer Klassenfarbe.",
     OPT_rawMouse = "Direkte Mauseingabe",
-    OPT_rawMouse_TIP = "Liest die Maus ohne Beschleunigung des Betriebssystems (CVar rawMouseEnable) – gleichmäßigeres Drehen der Kamera.",
+    OPT_rawMouse_TIP = "Liest die Maus ohne Beschleunigung des Betriebssystems – gleichmäßigeres Drehen der Kamera.",
     OPT_groundDensity = "Dichte der Bodenvegetation",
-    OPT_groundDensity_TIP = "Wie viel Gras und Kleinzeug am Boden steht (CVar groundEffectDensity); kleiner heißt weniger.",
+    OPT_groundDensity_TIP = "Wie viel Gras und Kleinzeug am Boden steht; kleiner heißt weniger.",
     OPT_groundDistance = "Sichtweite der Bodenvegetation",
-    OPT_groundDistance_TIP = "Bis zu welcher Entfernung Gras und Kleinzeug gezeichnet werden (CVar groundEffectDist).",
+    OPT_groundDistance_TIP = "Bis zu welcher Entfernung Gras und Kleinzeug gezeichnet werden.",
     OPT_sharpen = "Bild immer schärfen",
-    OPT_sharpen_TIP = "Schärft das Bild auch dann, wenn es nicht hochgerechnet wird (CVar resampleAlwaysSharpen).",
+    OPT_sharpen_TIP = "Schärft das Bild auch dann, wenn es nicht hochgerechnet wird.",
     OPT_gamepad = "Controller-Oberfläche",
-    OPT_gamepad_TIP = "Schaltet die Steuerung mit einem Controller (Gamepad) ein oder aus (CVar GamePadEnable).",
+    OPT_gamepad_TIP = "Schaltet die Steuerung mit einem Controller (Gamepad) ein oder aus.",
     COMFORT_GRAPHICS_NOTE = "Grafik-Wert: kann Leistung kosten. Wählst du in Blizzards Grafik-Einstellungen eine Stufe, kann sie den Wert überschreiben.",
     OVERVIEW_ERRORLIST_BUTTON = "Zeigen",
     OVERVIEW_ERRORLIST_TIP = "Zeigt alle gemerkten Fehler mit Version und Client, markiert zum Kopieren (Strg+C) – für eine Fehlermeldung.",
@@ -456,8 +463,9 @@ local de = {
         "  /ez start – Erster Start: was läuft, welche fremden Addons erkannt wurden",
         "  /ez debug – Mitschnitt starten bzw. stoppen und zeigen",
         "  /ez debug entwickler – Entwicklerwerkzeuge an oder aus (Sonderproben der Daten-Probe)",
-        "  /ez debug taint – Taint-Suche: Werte in Blizzards Tabellen, die ein Modul verunreinigt hat",
-        "  /ez test – Selbsttest: Vorlagen, Atlanten und APIs des Clients prüfen",
+        "  /ez debug blockiert (oder taint) – Ursache für „Aktion blockiert“ suchen, als Text zum Kopieren",
+        "  /ez debug pruefe [name] – Spielprüfungen: kurze Prüfschritte aus „Im Spiel prüfen“ (mit Entwicklerwerkzeugen)",
+        "  /ez test – Selbsttest: stellt das Spiel alles bereit, was ezCollection braucht?",
         "  /ez zauber – Zauber-Prüfung: Name, Symbol, Stufe und „kennt“ je Zauber-ID, als Text zum Kopieren",
         "  /ez probe – Daten-Probe: festhalten, was der Client wirklich antwortet (/ez probe hilfe)",
         "  /ez mithelfen – wie du dem Projekt deine Entdeckungen schicken kannst",
@@ -611,6 +619,7 @@ local de = {
     SALVAGE_disenchant = "Entzaubern", SALVAGE_prospect = "Sondieren", SALVAGE_mill = "Mahlen",
     SALVAGE_UNVERIFIED = "ungeprüft – im Spiel abgleichen",
     SALVAGE_UNVERIFIED_SHORT = "ungeprüft",
+    SALVAGE_NOT_DISENCHANTABLE = "Nicht entzauberbar",   -- Rückfall für Blizzards ITEM_DISENCHANT_NOT_DISENCHANTABLE
 
     -- Seite „ezCollection“: eigene Schalter zurücksetzen (V-018)
     RESET_OWN_LABEL = "Schalter dieser Seite zurücksetzen",
@@ -706,6 +715,7 @@ local de = {
     DB_MB = "%s MB",
     DB_ENTRANCE_OWN = "%s (bei dir)",
     DB_ENTRANCE_TABLES = "%s (laut Client-Tabellen)",
+    DB_ENTRANCE_LIST = "%s (ezCore-Liste, ungeprüft)",
     DB_MARKET_LINE = "Preise: %d Gegenstände in %d |4Bereich:Bereichen;, %s",
     DB_MARKET_CARRIER = "gespeichert im Ordner ezMarket",
     DB_MARKET_CORE = "in der Datei von ezCore (der Ordner ezMarket fehlt oder ist abgeschaltet)",
@@ -727,6 +737,14 @@ local de = {
     DB_SHIP_WHY_life = "andere Schicht – ezCore und ezData passen nicht zusammen",
     DB_SHIP_WHY_version = "andere Tabellen-Version – ezCore und ezData passen nicht zusammen",
     DB_LIMIT_WARN = "Die Datenbank (Ordner ezWorld) ist etwa %s groß. Es wird weiter gesammelt; unter Esc » Optionen » AddOns » ezCollection » „Erweitert“ räumt „Datenbank: lange nicht Gesehenes“ » „Entfernen …“ auf.",
+    DB_MARKET_LIMIT_WARN = "Die Preise (Datei %s) sind etwa %s groß. Wird die Datei zu groß, lädt das Spiel sie nicht mehr. Erfasst wird weiter; unter Esc » Optionen » AddOns » ezCollection » „Erweitert“ räumt „Preise: lange nicht Gesehenes“ » „Aufräumen …“ auf.",
+    DB_MARKET_SIZE = "Preise: etwa %s (Hinweis ab %s)",
+    DB_MARKET_PRUNE_LABEL = "Preise: lange nicht Gesehenes",
+    DB_MARKET_PRUNE_BUTTON = "Aufräumen …",
+    DB_MARKET_PRUNE_TIP = "Entfernt Preise, die seit %d Tagen niemand erfasst hat (in allen Auktionshäusern). Von selbst fallen sie erst später weg. Vorher kommt eine Rückfrage mit der Zahl.",
+    DB_MARKET_PRUNE_ASK = "%d |4Preis:Preise; seit %d Tagen nicht mehr erfasst. Entfernen? Das lässt sich nicht rückgängig machen.",
+    DB_MARKET_PRUNE_NONE = "Nichts aufzuräumen: alle Preise wurden in den letzten %d Tagen erfasst.",
+    DB_MARKET_PRUNE_DONE = "%d |4Preis:Preise; entfernt.",
     DB_CARRIER_LOST_WARN = "Die Datei von %s ist zu groß und konnte nicht geladen werden. Für diese Sitzung wird darin nichts gespeichert. Eine Sicherungskopie liegt im Ordner WTF\\Account\\<Konto>\\SavedVariables (%s.lua.bak).",
     CHARS_HEADER = "Bekannte Charaktere",
     CHARS_HEADER_TIP = "Jeder Twink, mit dem du dich angemeldet hast, hat hier eine Zeile. „Vergessen“ entfernt seine Taschen, Bank, Post, Berufe und Rezepte aus allen Modulen – nach einer Rückfrage (wie /ez vergessen Name). Ein neuer Charakter erscheint nach dem nächsten Anmelden.",
@@ -829,7 +847,7 @@ local de = {
     DEBUG_HINT = "Strg+C kopiert den Bericht für eine Fehlermeldung.",
     DEBUG_STARTED = "Mitschnitt läuft (höchstens %d Sekunden). Noch einmal /ez debug oder der Knopf stoppt und zeigt den Bericht.",
     DEBUG_STOPPED = "Mitschnitt beendet (%d |4Aufruf:Aufrufe;).",
-    DEBUG_AUTOSTOP = "Mitschnitt nach %d Sekunden beendet. Den Bericht zeigt der Knopf „Bericht zeigen“ (Einstellungen » ezCollection » Erweitert) oder /ez debug zeigen.",
+    DEBUG_AUTOSTOP = "Mitschnitt nach %d Sekunden beendet. Den Bericht zeigt der Knopf „Bericht zeigen“ (Einstellungen » ezCollection » Für Fehlerberichte) oder /ez debug zeigen.",
     DEBUG_REPORT_LABEL = "Bericht des Mitschnitts",
     DEBUG_REPORT_BUTTON = "Bericht zeigen",
     DEBUG_REPORT_TIP = "Zeigt den Bericht des letzten Mitschnitts zum Kopieren, ohne einen neuen zu starten – auch nachdem er nach fünf Minuten von selbst geendet hat (wie /ez debug zeigen).",
@@ -837,26 +855,29 @@ local de = {
     DEBUG_NOT_RUNNING = "Es läuft kein Mitschnitt.",
     OPT_developer = "Entwicklerwerkzeuge",
     OPT_developer_TIP = "Nur für Entwickler und Helfer des Projekts: zeigt die Sonderproben der Daten-Probe (Komplett-Scan, Wegpunkt, Rezept-Filter, Betrachten, Sammelabfrage, Menge im Warenkauf, Minikarten-Zoom – jede mit Nebenwirkung und Rückfrage); nur mit diesem Schalter wirken sie. Die Automatik der Daten-Probe hängt nicht daran. Ab Werk aus, wie /ez debug entwickler.",
-    DEBUG_DEV_ON = "Entwicklerwerkzeuge an: Die Sonderproben stehen unter Einstellungen » ezCollection » Erweitert. /ez debug entwickler schaltet sie wieder aus.",
+    DEBUG_DEV_ON = "Entwicklerwerkzeuge an: Die Sonderproben stehen unter Einstellungen » ezCollection » Für Fehlerberichte. /ez debug entwickler schaltet sie wieder aus.",
     DEBUG_DEV_OFF = "Entwicklerwerkzeuge aus: Die Sonderproben wirken nicht.",
+    CHECKS_LABEL = "Spielprüfungen",
+    CHECKS_BUTTON = "Auswählen",
+    CHECKS_TIP = "Kurze Prüfschritte für Spieltests (statt langer /run-Zeilen): ein Menü mit allen, ein Klick führt einen aus und schreibt das Ergebnis in den Chat (wie /ez debug pruefe <name>). Nur mit Entwicklerwerkzeugen.",
     DEBUG_HEAD = "ezCollection %s – Mitschnitt über %.1f Sekunden, %d |4Aufruf:Aufrufe;",
     DEBUG_EMPTY = "Nichts mitgeschnitten.",
     DEBUG_STATS_HEAD = "   ms ges.  Aufrufe    max ms  Art  Name  Modul",
     DEBUG_FIRED = "Gesendete Nachrichten: %s",
     DEBUG_LOG_HEAD = "Die letzten %d Aufrufe:",
     DEBUG_KIND_event = "Ereignis", DEBUG_KIND_message = "Nachricht", DEBUG_KIND_fire = "gesendet",
-    SELFTEST_LABEL = "Selbsttest (Vorlagen, Atlanten, APIs)",
+    SELFTEST_LABEL = "Selbsttest (stellt das Spiel alles bereit, was ezCollection braucht?)",
     SELFTEST_BUTTON = "Prüfen",
-    SELFTEST_TIP = "Prüft, ob die Vorlagen, Atlanten und Funktionen von Blizzard, die ezCollection nutzt, in diesem Client vorhanden sind. Das Ergebnis steht danach in der Fehlerliste zum Kopieren (wie /ez test).",
-    TAINT_LABEL = "Taint-Suche (verunreinigte Werte)",
+    SELFTEST_TIP = "Prüft, ob dieses Spiel alle Bausteine von Blizzard bereitstellt, die ezCollection nutzt (Vorlagen, Symbole, Funktionen). Das Ergebnis steht danach in der Fehlerliste zum Kopieren (wie /ez test).",
+    TAINT_LABEL = "Ursache für „Aktion blockiert“ suchen",
     TAINT_BUTTON = "Suchen",
-    TAINT_TIP = "Sucht Werte in Blizzards Tabellen und Rahmen, die ein Modul der ezCollection verunreinigt hat – die Ursache von Meldungen wie „tainted by ezCore“. Ändert nichts und dauert einige Sekunden; danach zeigt ein Fenster den Bericht zum Kopieren. Am besten direkt nach so einem Fehler (wie /ez debug taint).",
-    TAINT_STARTED = "Taint-Suche läuft – das dauert einige Sekunden.",
-    TAINT_RUNNING = "Die Taint-Suche läuft schon.",
-    TAINT_NO_API = "Taint-Suche nicht verfügbar: Der Client bietet issecurevariable nicht.",
-    TAINT_DONE = "Taint-Suche fertig: %d Funde der ezCollection.",
-    TAINT_FAILED = "Taint-Suche abgebrochen – der Fehler steht in der Fehlerliste (/ez fehler).",
-    TAINT_TITLE = "Taint-Suche",
+    TAINT_TIP = "Für Meldungen des Spiels wie „Aktion wurde blockiert“ oder wenn ein Rechtsklick nichts mehr tut: Sucht, wo ein Modul der ezCollection Blizzards Oberfläche so berührt hat, dass das Spiel dort Aktionen sperrt. Ändert nichts und dauert einige Sekunden; danach zeigt ein Fenster den Bericht zum Kopieren. Am besten direkt nach so einem Fehler (wie /ez debug blockiert).",
+    TAINT_STARTED = "Die Suche nach der Ursache läuft – das dauert einige Sekunden.",
+    TAINT_RUNNING = "Die Suche nach der Ursache läuft schon.",
+    TAINT_NO_API = "Die Suche nach der Ursache ist auf diesem Client nicht möglich: Das Spiel gibt die nötige Auskunft nicht heraus.",
+    TAINT_DONE = "Suche nach der Ursache fertig: %d Funde der ezCollection.",
+    TAINT_FAILED = "Suche nach der Ursache abgebrochen – der Fehler steht in der Fehlerliste (/ez fehler).",
+    TAINT_TITLE = "Ursache für „Aktion blockiert“",
     TAINT_HINT = "Bericht zum Kopieren (Strg+C) – bitte mit der Fehlermeldung an die Entwickler schicken.",
     SETTINGS_NOT_OPENED = "Blizzards Einstellungen ließen sich nicht öffnen. Von Hand: Esc » Optionen » AddOns » %s.",
     SETTINGS_NOT_OPENED_BLIZZ = "Blizzards Einstellungen ließen sich nicht öffnen. Von Hand: Esc » Optionen » %s.",
@@ -960,7 +981,7 @@ local de = {
     PROBE_NEED_PROFESSION = "Dafür muss das Berufefenster offen sein.",
     PROBE_NEED_PLAYER = "Dafür brauchst du einen Spieler als Ziel.",
     PROBE_SPECIAL_COMBAT = "Sonderproben laufen nicht im Kampf.",
-    PROBE_SPECIAL_DEV = "Sonderproben sind Entwicklerwerkzeuge mit Nebenwirkung: erst /ez debug entwickler oder den Schalter „Entwicklerwerkzeuge“ (Einstellungen » ezCollection » Erweitert) einschalten.",
+    PROBE_SPECIAL_DEV = "Sonderproben sind Entwicklerwerkzeuge mit Nebenwirkung: erst /ez debug entwickler oder den Schalter „Entwicklerwerkzeuge“ (Einstellungen » ezCollection » Für Fehlerberichte) einschalten.",
     PROBE_START = "Daten-Probe „%s“ läuft …",
     PROBE_DONE = "Daten-Probe „%s“: %d Abfragen festgehalten (Fehler: %d, fehlen: %d, gesperrt: %d). %s",
     PROBE_DONE_SAME = "Dazu %d Abfragen mit derselben Antwort wie schon in der Ablage – nur gezählt, nicht noch einmal abgelegt.",
@@ -1064,7 +1085,6 @@ local de = {
     OPT_ttCounts_TIP = "Zeigt im Tooltip eines Gegenstands, wie viele du in Taschen, Bank, Post, angelegt, auf anderen Charakteren und in der Gildenbank hast.",
     OPT_ttKnowledge = "Item-Wissen",
     OPT_ttKnowledge_TIP = "Zeigt, was ein Gegenstand ist und wofür: Rezept für welchen Beruf und welches Material, Handwerksware für welche Berufe, Buff-Essen und für welche Klasse, Besonderheiten. Jede Zeile nennt ihre Quelle, etwa „bei dir gesehen“; wo noch nichts bekannt ist, steht, wie du es erfährst.",
-    TTC_BAG_NOTE = "Läuft ezBag in einer älteren Fassung, zeigt ezBag diesen Abschnitt noch selbst – dann gilt sein Schalter auf der ezBag-Seite.",
     TTC_BAGS = "Taschen", TTC_BANK = "Bank", TTC_MAIL = "Post", TTC_EQUIPPED = "angelegt",
     TTC_GUILD_BANK = "Gildenbank %s", TTC_TOTAL = "Gesamt",
     -- Kurz und ausführlich (Bausteine/Tooltip.lua, Entscheidung des Nutzers vom 01.12.2026)
@@ -1085,7 +1105,7 @@ local de = {
     MODULE_TIP_ezCraft = "Erweitert Blizzards Berufefenster: Material aller Twinks, wer es herstellt, Skill-Farben, Einkaufsliste.",
     MODULE_TIP_ezGear = "Bessere Ausrüstung auf einen Blick: Pfeile an Taschen und Belohnungen, Vergleich im Tooltip, Itemlevel.",
     MODULE_TIP_ezLoot = "Plündern wie im Original, nur schneller: Itemlevel im Plündern-Fenster, Beute-Verlauf aller Twinks.",
-    MODULE_TIP_ezMap = "Kartenhilfen auf Blizzards Karte: /way, Flugzeiten, besuchte Lehrer als Wegpunkt.",
+    MODULE_TIP_ezMap = "Kartenhilfen auf Blizzards Karte: /way, Flugzeiten, Lehrer (besuchte und laut Questie) als Wegpunkt.",
     MODULE_TIP_ezMerchant = "Händler und Lehrer im Originalstil: breiteres Händlerfenster, Stapel kaufen, reparieren, alles lernen.",
     MODULE_TIP_ezQuest = "Ergänzt Questie: Stufen in Dialogen, Verfolgung nach Stufe, automatisch annehmen und abgeben.",
     MODULE_TIP_ezSocial = "Gruppensuche mit Klassen und Rollen, farbige Listen, Bereitschafts-Timer, Beschwörung annehmen.",
@@ -1440,11 +1460,13 @@ local en = {
     MOVER_BUTTON_TIP = "Shows every movable part with Blizzard's Edit Mode frame. Left-drag moves, right-click resets a part, “Done” closes. They also appear in Edit Mode (Esc » Edit Mode).",
     MOVER_RESET_LABEL = "Reset position",
     MOVER_RESET_BUTTON = "Reset",
-    MOVER_RESET_TIP = "Puts every movable part of %s back in its default place.",
-    MOVER_RESET_CONFIRM = "Put every part of %s back in its default place?",
+    MOVER_RESET_TIP = "Puts every movable part of %s back in its default place – in the active Edit Mode layout; other layouts keep their positions.",
+    MOVER_RESET_CONFIRM = "Put every part of %s back in its default place in the active Edit Mode layout?",
     MOVER_RESET_DONE = "%d parts back in their default place.",
     MOVER_RESET_ONE = "Reset position",
     MOVER_RESET_ONE_CONFIRM = "Put “%s” back in its default place?",
+    MOVER_RESET_ONE_TIP = "Puts “%s” back in its default place – in the active Edit Mode layout.",
+    MOVER_RESET_ONE_NONE = "Click a part first.",
     ALL_CHECK = "Check All",
     ALL_UNCHECK = "Uncheck All",
     ALL_CHECK_TIP = "Turns on every entry of this section. You can still change each tick afterwards; the choice is remembered.",
@@ -1456,14 +1478,16 @@ local en = {
     MOVER_BAR = "%s: drag parts with the left mouse button, right-click for the menu.",
     MOVER_DONE = "Done",
     MOVER_DONE_TIP = "Hides the frames again. Positions are already saved.",
-    MOVER_TIP = "Left-drag: move\nRight-click: menu (reset position)",
+    MOVER_TIP_DRAG = "Left-drag: move",
+    MOVER_TIP_MENU = "menu (reset position)",
+    MOVER_TIP_KEYS = "Arrow keys: nudge by 1, with Shift by 10",
     MOVER_NONE = "%s has no movable parts right now.",
     MOVER_BAR_EDITMODE = "Blizzard's Edit Mode shows the same frames (Esc %s Edit Mode).",
-    MOVER_EDITMODE_HINT = "ezCollection parts are saved as soon as you let go. “Revert ez parts” puts them back where they were when Edit Mode opened. Blizzard's “Revert All Changes” only does so too if you also changed Blizzard's frames.",
+    MOVER_EDITMODE_HINT = "ezCollection parts are saved as soon as you let go. “Revert ez parts” puts them back where they were when Edit Mode opened or you last saved. Blizzard's “Revert All Changes” only does so too if you also changed Blizzard's frames.",
     MOVER_REVERT_BUTTON = "Revert ez parts",
-    MOVER_REVERT_TIP = "Puts every ezCollection part back where it was when Edit Mode opened. Blizzard's own frames stay as they are.",
-    MOVER_REVERTED = "%d ezCollection parts put back where they were when Edit Mode opened.",
-    MOVER_REVERT_NONE = "No ezCollection part has been moved since Edit Mode opened.",
+    MOVER_REVERT_TIP = "Puts every ezCollection part back where it was when Edit Mode opened or you last saved. Blizzard's own frames stay as they are.",
+    MOVER_REVERTED = "%d ezCollection parts put back where they were when Edit Mode opened or you last saved.",
+    MOVER_REVERT_NONE = "No ezCollection part has been moved since Edit Mode opened or you last saved.",
     OVERVIEW_STATUS = "Status",
     OVERVIEW_STATUS_BUTTON = "Show in chat",
     OVERVIEW_STATUS_TIP = "Shows version and state of all modules and the last remembered errors in the chat (like /ezcollection status).",
@@ -1523,6 +1547,8 @@ local en = {
     GATHER_VENDOR_ENTRY = "%s (%s) %s",
     GATHER_STACK = "%d for %s",
     GATHER_LIMITED = "(limited)",
+    GATHER_VENDOR_BASE = "(per client, without reputation discount)",
+    GATHER_VENDOR_SEEN = "(seen, may include a twink's reputation discount)",
     OPT_ttGathering = "Locations and sources of materials",
     OPT_ttGathering_TIP = "In the tooltip of materials and resources (herbs, ores, fish, cloth, leather, meat, reagents and other trade goods) names where you gathered them (from your own harvests), which enemies dropped them (your own loot on all characters) and which vendors sell them (remembered when you talk to a vendor).",
     UT_HEADER_TIP = "Extra lines in the tooltip of players and NPCs. If the game locks a value, its line is left out – health still shows, then without thousands separators.",
@@ -1546,7 +1572,7 @@ local en = {
     OPT_ttRelation_TIP = "Shows whether a player is your friend, Battle.net friend or guild member.",
     OPT_ttItemLevel = "Average item level",
     OPT_ttItemLevel_TIP = "Shows the average item level of the equipped gear – Blizzard's own number, as in the inspect window. For other players ezCore reads it out of combat via inspect (in range) and remembers it for ten minutes; the line appears once the answer arrives.",
-    COMFORT_HEADER_TIP = "Small switches for Blizzard's own settings that the options on Forever do not offer. The value lives in the game (CVar); ezCollection does not store it again.",
+    COMFORT_HEADER_TIP = "Small switches for Blizzard's own settings that the options on Forever do not offer. The value lives in the game itself; ezCollection does not store it again.",
     COMFORT_HANDLED = "Already handled by: %s – ezCollection stays out of it.",
     OPT_betaHints = "Hide beta hints",
     OPT_moveFrames = "Move Blizzard windows",
@@ -1599,21 +1625,21 @@ local en = {
     OPT_screenshotQuality = "Screenshot quality",
     OPT_screenshotQuality_TIP = "1 = small files, 10 = best quality.",
     OPT_threatNumeric = "Threat percentage on the target frame",
-    OPT_threatNumeric_TIP = "Shows on the target frame how much of the threat on your target you hold, in percent (CVar threatShowNumeric).",
+    OPT_threatNumeric_TIP = "Shows on the target frame how much of the threat on your target you hold, in percent.",
     OPT_nameplateClassColor = "Class colors on enemy nameplates",
-    OPT_nameplateClassColor_TIP = "Colors the nameplates of enemy players in their class color (CVar nameplateShowClassColor).",
+    OPT_nameplateClassColor_TIP = "Colors the nameplates of enemy players in their class color.",
     OPT_nameplateFriendlyClassColor = "Class colors on friendly nameplates",
-    OPT_nameplateFriendlyClassColor_TIP = "Colors the nameplates of friendly players in their class color (CVar nameplateShowFriendlyClassColor).",
+    OPT_nameplateFriendlyClassColor_TIP = "Colors the nameplates of friendly players in their class color.",
     OPT_rawMouse = "Raw mouse input",
-    OPT_rawMouse_TIP = "Reads the mouse without the operating system's acceleration (CVar rawMouseEnable) – smoother camera turning.",
+    OPT_rawMouse_TIP = "Reads the mouse without the operating system's acceleration – smoother camera turning.",
     OPT_groundDensity = "Ground clutter density",
-    OPT_groundDensity_TIP = "How much grass and small detail covers the ground (CVar groundEffectDensity); lower means less.",
+    OPT_groundDensity_TIP = "How much grass and small detail covers the ground; lower means less.",
     OPT_groundDistance = "Ground clutter distance",
-    OPT_groundDistance_TIP = "Up to which distance grass and small detail are drawn (CVar groundEffectDist).",
+    OPT_groundDistance_TIP = "Up to which distance grass and small detail are drawn.",
     OPT_sharpen = "Always sharpen the image",
-    OPT_sharpen_TIP = "Sharpens the image even when it is not upscaled (CVar resampleAlwaysSharpen).",
+    OPT_sharpen_TIP = "Sharpens the image even when it is not upscaled.",
     OPT_gamepad = "Gamepad interface",
-    OPT_gamepad_TIP = "Turns controller (gamepad) input on or off (CVar GamePadEnable).",
+    OPT_gamepad_TIP = "Turns controller (gamepad) input on or off.",
     COMFORT_GRAPHICS_NOTE = "Graphics value: may cost performance. Choosing a level in Blizzard's graphics settings can overwrite it.",
     OVERVIEW_ERRORLIST_BUTTON = "Show",
     OVERVIEW_ERRORLIST_TIP = "Shows all remembered errors with version and client, selected for copying (Ctrl+C) – for a bug report.",
@@ -1640,8 +1666,9 @@ local en = {
         "  /ez start – first start: what is running, which other addons were found",
         "  /ez debug – start or stop the recording and show it",
         "  /ez debug developer – developer tools on or off (special probes of the data probe)",
-        "  /ez debug taint – taint search: values in Blizzard's tables tainted by a module",
-        "  /ez test – self test: check the client's templates, atlases and APIs",
+        "  /ez debug blocked (or taint) – find the cause of “Action blocked”, as text to copy",
+        "  /ez debug check [name] – game checks: short test steps (with developer tools; output in German)",
+        "  /ez test – self test: does the game provide everything ezCollection needs?",
         "  /ez spells – spell check: name, icon, level and “known” for every spell ID, as text to copy",
         "  /ez probe – data probe: record what the client really answers (/ez probe help)",
         "  /ez helpout – how to send your discoveries to the project",
@@ -1794,6 +1821,7 @@ local en = {
     SALVAGE_disenchant = "Disenchant", SALVAGE_prospect = "Prospecting", SALVAGE_mill = "Milling",
     SALVAGE_UNVERIFIED = "unverified – compare in game",
     SALVAGE_UNVERIFIED_SHORT = "unverified",
+    SALVAGE_NOT_DISENCHANTABLE = "Cannot be disenchanted",
 
     RESET_OWN_LABEL = "Reset the switches of this page",
     RESET_OWN_ASK = "Reset every switch of the \"ezCollection\" page (comfort, tooltip, glow colours) to its default?",
@@ -1886,6 +1914,7 @@ local en = {
     DB_MB = "%s MB",
     DB_ENTRANCE_OWN = "%s (seen by you)",
     DB_ENTRANCE_TABLES = "%s (according to the client tables)",
+    DB_ENTRANCE_LIST = "%s (ezCore list, unverified)",
     DB_MARKET_LINE = "Prices: %d items in %d |4area:areas;, %s",
     DB_MARKET_CARRIER = "saved in the ezMarket folder",
     DB_MARKET_CORE = "in ezCore's file (the ezMarket folder is missing or disabled)",
@@ -1907,6 +1936,14 @@ local en = {
     DB_SHIP_WHY_life = "other layer - ezCore and ezData do not match",
     DB_SHIP_WHY_version = "other table version - ezCore and ezData do not match",
     DB_LIMIT_WARN = "The database (ezWorld folder) is about %s. Collecting goes on; under Esc » Options » AddOns » ezCollection » \"Advanced\", \"Database: not seen for a long time\" » \"Remove ...\" cleans up.",
+    DB_MARKET_LIMIT_WARN = "The prices (%s file) are about %s. If the file gets too large, the game no longer loads it. Capturing goes on; under Esc » Options » AddOns » ezCollection » \"Advanced\", \"Prices: not seen for a long time\" » \"Clean up ...\" cleans up.",
+    DB_MARKET_SIZE = "Prices: about %s (notice from %s)",
+    DB_MARKET_PRUNE_LABEL = "Prices: not seen for a long time",
+    DB_MARKET_PRUNE_BUTTON = "Clean up ...",
+    DB_MARKET_PRUNE_TIP = "Removes prices nobody has captured for %d days (in all auction houses). On their own they drop only later. Asks first and shows the number.",
+    DB_MARKET_PRUNE_ASK = "%d |4price:prices; not captured for %d days. Remove them? This cannot be undone.",
+    DB_MARKET_PRUNE_NONE = "Nothing to clean up: all prices were captured within the last %d days.",
+    DB_MARKET_PRUNE_DONE = "%d |4price:prices; removed.",
     DB_CARRIER_LOST_WARN = "The file of %s is too large and could not be loaded. Nothing is saved in it this session. A backup copy is in the folder WTF\\Account\\<account>\\SavedVariables (%s.lua.bak).",
     CHARS_HEADER = "Known characters",
     CHARS_HEADER_TIP = "Every alt you have logged in with has a row here. \"Forget\" removes its bags, bank, mail, professions and recipes from all modules – after a confirmation (like /ez forget Name). A new character appears after the next login.",
@@ -2005,7 +2042,7 @@ local en = {
     DEBUG_HINT = "Ctrl+C copies the report for a bug report.",
     DEBUG_STARTED = "Recording (at most %d seconds). /ez debug again or the button stops it and shows the report.",
     DEBUG_STOPPED = "Recording finished (%d |4call:calls;).",
-    DEBUG_AUTOSTOP = "Recording finished after %d seconds. The button “Show report” (Settings » ezCollection » Advanced) or /ez debug show shows the report.",
+    DEBUG_AUTOSTOP = "Recording finished after %d seconds. The button “Show report” (Settings » ezCollection » For bug reports) or /ez debug show shows the report.",
     DEBUG_REPORT_LABEL = "Recording report",
     DEBUG_REPORT_BUTTON = "Show report",
     DEBUG_REPORT_TIP = "Shows the report of the last recording to copy, without starting a new one – also after it ended by itself after five minutes (like /ez debug show).",
@@ -2013,26 +2050,29 @@ local en = {
     DEBUG_NOT_RUNNING = "No recording is running.",
     OPT_developer = "Developer tools",
     OPT_developer_TIP = "Only for developers and helpers of the project: shows the special probes of the data probe (full scan, waypoint, recipe filter, inspect, key search, quantity in the commodity purchase, minimap zoom – each with a side effect and a confirmation); they only work with this switch. The automatic data probe does not depend on it. Off by default, like /ez debug developer.",
-    DEBUG_DEV_ON = "Developer tools on: the special probes are under Settings » ezCollection » Advanced. /ez debug developer turns them off again.",
+    DEBUG_DEV_ON = "Developer tools on: the special probes are under Settings » ezCollection » For bug reports. /ez debug developer turns them off again.",
     DEBUG_DEV_OFF = "Developer tools off: the special probes have no effect.",
+    CHECKS_LABEL = "Game checks",
+    CHECKS_BUTTON = "Choose",
+    CHECKS_TIP = "Short test steps for game tests (instead of long /run lines): a menu with all of them, a click runs one and writes the result to the chat (like /ez debug check <name>; output in German). Developer tools only.",
     DEBUG_HEAD = "ezCollection %s – recording over %.1f seconds, %d |4call:calls;",
     DEBUG_EMPTY = "Nothing recorded.",
     DEBUG_STATS_HEAD = " ms total    calls    max ms  kind  name  module",
     DEBUG_FIRED = "Messages sent: %s",
     DEBUG_LOG_HEAD = "The last %d calls:",
     DEBUG_KIND_event = "event", DEBUG_KIND_message = "message", DEBUG_KIND_fire = "sent",
-    SELFTEST_LABEL = "Self test (templates, atlases, APIs)",
+    SELFTEST_LABEL = "Self test (does the game provide everything ezCollection needs?)",
     SELFTEST_BUTTON = "Check",
-    SELFTEST_TIP = "Checks whether Blizzard's templates, atlases and functions used by ezCollection exist in this client. The result is then in the error list to copy (like /ez test).",
-    TAINT_LABEL = "Taint search (tainted values)",
+    SELFTEST_TIP = "Checks whether this game provides all of Blizzard's building blocks that ezCollection uses (templates, icons, functions). The result is then in the error list to copy (like /ez test).",
+    TAINT_LABEL = "Find the cause of “action blocked”",
     TAINT_BUTTON = "Search",
-    TAINT_TIP = "Searches Blizzard's tables and frames for values tainted by an ezCollection module – the cause of messages like \"tainted by ezCore\". Changes nothing and takes a few seconds; then a window shows the report to copy. Best right after such an error (like /ez debug taint).",
-    TAINT_STARTED = "Taint search running – this takes a few seconds.",
-    TAINT_RUNNING = "The taint search is already running.",
-    TAINT_NO_API = "Taint search not available: the client does not offer issecurevariable.",
-    TAINT_DONE = "Taint search done: %d findings from ezCollection.",
-    TAINT_FAILED = "Taint search stopped – the error is in the error list (/ez errors).",
-    TAINT_TITLE = "Taint search",
+    TAINT_TIP = "For game messages like “action was blocked” or when right-click stops working: searches for places where an ezCollection module touched Blizzard's interface in a way that makes the game block actions there. Changes nothing and takes a few seconds; then a window shows the report to copy. Best right after such an error (like /ez debug blocked).",
+    TAINT_STARTED = "Searching for the cause – this takes a few seconds.",
+    TAINT_RUNNING = "The search for the cause is already running.",
+    TAINT_NO_API = "The search for the cause is not possible on this client: the game does not provide the information it needs.",
+    TAINT_DONE = "Search for the cause done: %d findings from ezCollection.",
+    TAINT_FAILED = "Search for the cause stopped – the error is in the error list (/ez errors).",
+    TAINT_TITLE = "Cause of “action blocked”",
     TAINT_HINT = "Report to copy (Ctrl+C) – please send it to the developers together with the error message.",
     SETTINGS_NOT_OPENED = "Blizzard's settings did not open. By hand: Esc » Options » AddOns » %s.",
     SETTINGS_NOT_OPENED_BLIZZ = "Blizzard's settings did not open. By hand: Esc » Options » %s.",
@@ -2136,7 +2176,7 @@ local en = {
     PROBE_NEED_PROFESSION = "The profession window must be open for this.",
     PROBE_NEED_PLAYER = "You need a player as target for this.",
     PROBE_SPECIAL_COMBAT = "Special probes do not run in combat.",
-    PROBE_SPECIAL_DEV = "Special probes are developer tools with side effects: first turn on /ez debug developer or the switch “Developer tools” (Settings » ezCollection » Advanced).",
+    PROBE_SPECIAL_DEV = "Special probes are developer tools with side effects: first turn on /ez debug developer or the switch “Developer tools” (Settings » ezCollection » For bug reports).",
     PROBE_START = "Data probe “%s” is running …",
     PROBE_DONE = "Data probe “%s”: %d queries recorded (errors: %d, missing: %d, locked: %d). %s",
     PROBE_DONE_SAME = "Plus %d queries with the same answer as already stored – only counted, not stored again.",
@@ -2240,7 +2280,6 @@ local en = {
     OPT_ttCounts_TIP = "Shows in an item's tooltip how many you have in bags, bank, mail, equipped, on other characters and in the guild bank.",
     OPT_ttKnowledge = "Item knowledge",
     OPT_ttKnowledge_TIP = "Shows what an item is and what it's for: recipe for which profession and material, trade good for which professions, buff food and for which class, special traits. Each line names its source, for example \"seen by you\"; where nothing is known yet, it says how to find out.",
-    TTC_BAG_NOTE = "If an older version of ezBag is running, ezBag still shows this section itself – then its switch on the ezBag page applies.",
     TTC_BAGS = "Bags", TTC_BANK = "Bank", TTC_MAIL = "Mail", TTC_EQUIPPED = "equipped",
     TTC_GUILD_BANK = "Guild bank %s", TTC_TOTAL = "Total",
     -- Short and detailed (Bausteine/Tooltip.lua, user decision of 01.12.2026)
@@ -2261,7 +2300,7 @@ local en = {
     MODULE_TIP_ezCraft = "Extends Blizzard's profession window: materials of all alts, who crafts it, skill colors, shopping list.",
     MODULE_TIP_ezGear = "Better gear at a glance: arrows on bags and rewards, comparison in the tooltip, item level.",
     MODULE_TIP_ezLoot = "Looting like the original, only faster: item level in the loot window, loot history of all alts.",
-    MODULE_TIP_ezMap = "Map helpers on Blizzard's map: /way, flight times, visited trainers as waypoints.",
+    MODULE_TIP_ezMap = "Map helpers on Blizzard's map: /way, flight times, trainers (visited and according to Questie) as waypoints.",
     MODULE_TIP_ezMerchant = "Merchant and trainer in the original look: wider merchant window, buy stacks, repair, learn all.",
     MODULE_TIP_ezQuest = "Complements Questie: levels in dialogs, tracking sorted by level, accept and turn in automatically.",
     MODULE_TIP_ezSocial = "Group finder with classes and roles, coloured lists, ready timer, accept summons.",
@@ -2412,6 +2451,8 @@ de.REPAIR_DONE = "Repariert für %s."
 en.REPAIR_DONE = "Repaired for %s."
 de.REPAIR_DONE_GUILD = "Aus der Gildenbank repariert für %s."
 en.REPAIR_DONE_GUILD = "Repaired from the guild bank for %s."
+de.REPAIR_DONE_SPLIT = "Repariert für %s: %s aus der Gildenbank, %s selbst."
+en.REPAIR_DONE_SPLIT = "Repaired for %s: %s from the guild bank, %s yourself."
 de.REPAIR_NO_MONEY = "Nicht genug Gold für die Reparatur (%s)."
 en.REPAIR_NO_MONEY = "Not enough gold to repair (%s)."
 de.REPAIR_NOTHING = "Hier gibt es nichts zu reparieren."
@@ -2699,6 +2740,10 @@ de.MOVEFRAMES_WHAT = "Das Verschieben dieses Fensters"
 en.MOVEFRAMES_WHAT = "Moving this window"
 de.PANEL_WHAT = "Das Öffnen oder Schließen dieses Fensters"
 en.PANEL_WHAT = "Opening or closing this window"
+-- Blizzards Einstellungen mit offenen Änderungen schließt ezCore nicht (Panels.SettingsPending; P3-ezCore-39): Mover
+-- („Verschieben“) und die Taste „Einstellungen“ sagen, was zu tun ist
+de.PANEL_SETTINGS_PENDING = "Blizzards Einstellungen haben noch Änderungen, die nicht übernommen sind. Erst dort übernehmen oder das Fenster selbst schließen."
+en.PANEL_SETTINGS_PENDING = "Blizzard's settings still have changes that are not applied. Apply them there or close the window yourself first."
 -- Zauberbuch, Talente und Klick-Zauber öffnet bzw. schließt der Spieler selbst (Kern/Panels.lua, selfOnly; Spielbefund vom
 -- 23.11.2026)
 de.PANEL_SELF_BOOK = "Bitte das Zauberbuch selbst öffnen (%s). Aus einem Addon geöffnet, blockiert es im Kampf Blizzards Aktionsleisten."
@@ -2711,10 +2756,77 @@ de.PANEL_SELF_KEY = "Taste %s"
 en.PANEL_SELF_KEY = "key %s"
 de.PANEL_SELF_NOKEY = "über das Mikromenü"
 en.PANEL_SELF_NOKEY = "through the micro menu"
+-- Taschen nur selbst öffnen (Kern/PanelBags.lua; Spielbefund vom 14.12.2026): Hinweis und Schalter
+de.PANEL_BAGS_SELF = "Bitte die Taschen selbst öffnen und schließen (%s). Öffnet oder schließt ein Addon Blizzards Taschen, sperrt das Spiel dort bis /reload den Rechtsklick: Rezepte, Tränke und andere Gegenstände lassen sich dann nicht mehr benutzen."
+en.PANEL_BAGS_SELF = "Please open and close your bags yourself (%s). If an addon opens or closes Blizzard's bags, the game blocks right-click there until /reload: recipes, potions and other items can then no longer be used."
+de.PANEL_BAGS_NOKEY = "Rucksack in der Taschenleiste"
+en.PANEL_BAGS_NOKEY = "backpack on the bag bar"
+de.OPT_neutralHouse = "Neutrales Auktionshaus getrennt führen"
+en.OPT_neutralHouse = "Keep the neutral auction house separate"
+de.OPT_neutralHouse_TIP = "Im Auktionshaus von Beutebucht, Gadgetzan und der Ewigen Warte merkt sich ezCollection Preise, „Zuletzt“, den Einstell-Verlauf und die Schnäppchen getrennt vom Auktionshaus deiner Fraktion – dort handeln laut Drittseiten beide Fraktionen auf einem eigenen Markt mit höherem Anteil des Hauses (im Spiel noch ungeprüft). Erkannt wird es am Auktionator ohne Fraktion oder am Namen des Gebiets. Was du dort vorher gemessen hast, bleibt beim Auktionshaus deiner Fraktion. Aus: alles zählt wie früher zum Auktionshaus deiner Fraktion."
+en.OPT_neutralHouse_TIP = "At the auction house of Booty Bay, Gadgetzan and Everlook, ezCollection keeps prices, “Last”, the posting history and the bargains apart from your faction's auction house – according to third-party sites both factions trade there on a market of its own with a higher house cut (not yet checked in game). It is recognised by an auctioneer without a faction or by the name of the area. What you measured there before stays with your faction's auction house. Off: everything counts towards your faction's auction house as before."
+de.OPT_bagGuard = "Taschen nur selbst öffnen (schützt den Rechtsklick auf Gegenstände)"
+en.OPT_bagGuard = "Open bags yourself only (protects right-clicking items)"
+de.OPT_bagGuard_TIP = "ezCollection öffnet und schließt Blizzards Taschen nicht selbst – weder beim Handeln noch an der Gildenbank oder für die Reagenzientasche in der Tasche. Öffnet oder schließt ein Addon sie, sperrt das Spiel dort bis /reload den Rechtsklick: Rezepte, Tränke und andere Gegenstände lassen sich dann nicht mehr benutzen. Der Taschen-Knopf in ezPanels Leiste drückt dafür Blizzards eigenen Rucksack-Knopf (so, als hättest du selbst geklickt); ohne ihn nennt er die Taste für „Alle Taschen öffnen“ (meist B). Eingeschaltet wirkt er ganz erst nach /reload: Was ezCollection vorher geöffnet oder geschlossen hat, bleibt bis dahin gesperrt, und Taschen, die es beim Handeln oder an der Gildenbank geöffnet hat, gehen danach nicht mehr von selbst zu. Aus: ezCollection öffnet und schließt die Taschen wie früher – mit diesem Risiko."
+en.OPT_bagGuard_TIP = "ezCollection does not open or close Blizzard's bags itself – neither when trading nor at the guild bank or for the reagent bag inside the bag. If an addon opens or closes them, the game blocks right-click there until /reload: recipes, potions and other items can then no longer be used. The bag button on ezPanel's bar presses Blizzard's own backpack button instead (as if you had clicked it yourself); without it, it names the key for “Open All Bags” (usually B). Once turned on, it takes full effect only after /reload: whatever ezCollection opened or closed before stays blocked until then, and bags it opened for a trade or at the guild bank no longer close by themselves afterwards. Off: ezCollection opens and closes the bags as before – with this risk."
 de.CLICKBIND_WHAT = "Das Setzen der Klick-Belegung"
 en.CLICKBIND_WHAT = "Setting the click bindings"
 de.BACKUP_WHAT = "Das Übernehmen von Einstellungen"
 en.BACKUP_WHAT = "Applying settings"
+-- Von ezCollection angepasste Spiel-Optionen (Werkzeuge/GameOptions.lua; Antwort des Nutzers vom 19.12.2026)
+de.GAMEOPT_HEADER = "Von ezCollection angepasste Spiel-Optionen"
+en.GAMEOPT_HEADER = "Game options adjusted by ezCollection"
+de.GAMEOPT_HEADER_TIP = "Diese Einstellungen des Spiels hat ein Schalter der ezCollection umgestellt. „Zurückholen“ stellt den Schalter aus und deinen alten Wert wieder her – nicht Blizzards Standard. Der Abschnitt erscheint nur, solange etwas umgestellt ist."
+en.GAMEOPT_HEADER_TIP = "A switch of ezCollection changed these game settings. “Restore” turns the switch off and brings back your old value – not Blizzard's default. The section only appears while something is changed."
+de.GAMEOPT_BUTTON = "Zurückholen"
+en.GAMEOPT_BUTTON = "Restore"
+de.GAMEOPT_TIP = "Stellt diese Einstellung des Spiels wieder auf deinen alten Wert – den von vor dem Umstellen, nicht Blizzards Standard."
+en.GAMEOPT_TIP = "Sets this game setting back to your old value – the one from before the change, not Blizzard's default."
+de.GAMEOPT_TIP_SWITCH = "Dazu wird der Schalter „%s“ (%s) ausgestellt. Schaltest du ihn wieder ein, stellt er das Spiel erneut um."
+en.GAMEOPT_TIP_SWITCH = "This turns off the switch “%s” (%s). If you turn it back on, it changes the game again."
+de.GAMEOPT_DONE = "Zurückgeholt: %s – das Spiel steht wieder auf deinem alten Wert."
+en.GAMEOPT_DONE = "Restored: %s – the game is back on your old value."
+de.GAMEOPT_KEPT = "%s: Der Schalter ist jetzt aus, das Spiel steht aber weiter auf diesem Wert – nichts zurückgeholt. Ein anderes Addon hält ihn, du hattest ihn schon vorher so gewählt, oder das Spiel hat das Umstellen abgelehnt."
+en.GAMEOPT_KEPT = "%s: the switch is off now, but the game still has this value – nothing restored. Another addon keeps it, you had chosen it yourself before, or the game refused the change."
+de.GAMEOPT_FAILED = "Zurückholen ging nicht: %s. Versuch es über den Schalter des Moduls."
+en.GAMEOPT_FAILED = "Restoring did not work: %s. Try the switch of the module."
+de.GAMEOPT_autoSelfCast = "Selbstwirken „Automatisch“ ausgestellt"
+en.GAMEOPT_autoSelfCast = "Self Cast “Automatic” turned off"
+de.GAMEOPT_showSwingTimer = "Schlagtimer des Spiels eingeschaltet"
+en.GAMEOPT_showSwingTimer = "Game swing timer turned on"
+de.GAMEOPT_blockTrades = "Handel am Briefkasten blockiert"
+en.GAMEOPT_blockTrades = "Trades blocked at the mailbox"
+de.GAMEOPT_worldIcons = "Symbole über Objekten in der Welt eingeschaltet"
+en.GAMEOPT_worldIcons = "Icons above objects in the world turned on"
+de.GAMEOPT_worldSparkle = "Funkeln statt Umriss an Quest-Objekten"
+en.GAMEOPT_worldSparkle = "Sparkle instead of outline on quest objects"
+de.GAMEOPT_cameraZoom = "Kamera weiter herausgezoomt"
+en.GAMEOPT_cameraZoom = "Camera zoomed out further"
+de.GAMEOPT_NOTE_blockTrades = "Das Spiel ist nur umgestellt, solange der Briefkasten offen ist; danach gilt von selbst wieder dein Wert."
+en.GAMEOPT_NOTE_blockTrades = "The game is only changed while the mailbox is open; afterwards your own value applies again by itself."
+de.GAMEOPT_NOTE_worldSparkle = "Der Umriss kommt erst nach einem Neustart des Spiels zurück."
+en.GAMEOPT_NOTE_worldSparkle = "The outline only comes back after restarting the game."
+-- Unterseite „Für Fehlerberichte“ der Seite „ezCollection“ (Werkzeuge/Collection.lua; Antwort des Nutzers vom 19.12.2026)
+de.SETTINGS_REPORTS = "Für Fehlerberichte"
+en.SETTINGS_REPORTS = "For bug reports"
+de.SETTINGS_REPORTS_TIP = "Werkzeuge, mit denen du einen Fehler meldest oder beim Sammeln von Daten hilfst: Mitschnitt, Selbsttest, die Suche nach der Ursache von „Aktion blockiert“, „Zauber prüfen“ und die Daten-Probe. Zum Spielen selbst brauchst du nichts davon."
+en.SETTINGS_REPORTS_TIP = "Tools for reporting a bug or helping to collect data: recording, self test, the search for the cause of “action blocked”, “Check spells” and the data probe. You need none of this for playing."
+-- Unterseite „Feinheiten“ großer Modulseiten (page:Fine, 19.12.2026): Titel an dieser einen Stelle; der Knopf
+-- „<Unterseite> – Öffnen“ (page:SubButton) auch für benannte Unterseiten
+de.SETTINGS_FINE = "Feinheiten"
+en.SETTINGS_FINE = "Fine tuning"
+de.SETTINGS_FINE_TIP = "Öffnet die Unterseite „Feinheiten“ von %s: seltener Gebrauchtes wie Unterschalter, Größen, Abstände, Schwellen, Listen und Vorschauen. Am Ende steht dort „Erweitert“ (Zurücksetzen, Status, Hilfe). Die Suche oben findet auch diese Schalter."
+en.SETTINGS_FINE_TIP = "Opens the subpage “Fine tuning” of %s: rarely used things such as sub-options, sizes, distances, thresholds, lists and previews. “Advanced” (reset, status, help) is at its end. The search at the top finds these options too."
+de.SETTINGS_SUB_BUTTON = "Öffnen"
+en.SETTINGS_SUB_BUTTON = "Open"
+de.SETTINGS_SUB_TIP = "Öffnet die Unterseite „%s“."
+en.SETTINGS_SUB_TIP = "Opens the subpage “%s”."
+de.REPORTS_OPEN_LABEL = "Werkzeuge für Fehlerberichte"
+en.REPORTS_OPEN_LABEL = "Tools for bug reports"
+de.REPORTS_OPEN_BUTTON = "Seite öffnen"
+en.REPORTS_OPEN_BUTTON = "Open page"
+de.REPORTS_OPEN_TIP = "Öffnet die Unterseite „Für Fehlerberichte“: Mitschnitt, Selbsttest, die Suche nach der Ursache von „Aktion blockiert“, „Zauber prüfen“, die Daten-Probe und die Entwicklerwerkzeuge."
+en.REPORTS_OPEN_TIP = "Opens the subpage “For bug reports”: recording, self test, the search for the cause of “action blocked”, “Check spells”, the data probe and the developer tools."
 de.CVAR_WHAT = "Das Umschalten dieser Spieleinstellung"
 en.CVAR_WHAT = "Toggling this game setting"
 de.JUNK_WHAT = "Das Verkaufen von Plunder"
@@ -3061,13 +3173,15 @@ for key, text in pairs({
     OPT_markItemLevel_TIP = "Zeigt das Itemlevel auf Waffen und Rüstung – an ezBags Taschenplätzen und in ezLoots Plündern- und Würfelfenster (ein Schalter für beide). Ab Werk an.",
     OPT_markBoe = "„BoE“ auf Ausrüstung",
     OPT_markBoe_TIP = "Zeigt „BoE“ auf Ausrüstung, die erst beim Anlegen bindet – an ezBags Taschenplätzen (nur ungebunden) und in ezLoots Plündern- und Würfelfenster (ein Schalter für beide). Ab Werk an.",
+    OPT_dispelMarks = "Was du bannen kannst, an den Rahmen zeigen",
+    OPT_dispelMarks_TIP = "Zeigt das Symbol deines Bann-Zaubers, sobald auf dir oder einem Gruppenmitglied eine Schwächung liegt, die er nimmt (Fluch, Gift, Krankheit, Magie) – mit ezCombat auf dem Porträt am Spielerfenster und an den klassischen Gruppenrahmen, mit ezHeal an Blizzards Raidrahmen (ohne ezCombat auch an den klassischen). Ein Schalter für beide Module; zu sehen ist nur etwas mit gelerntem Bann-Zauber. Ab Werk an.",
     INTRO_ON_autoSell = "Verkauft beim Ansprechen eines Händlers von selbst deinen Plunder (es verkauft ezBag, ohne ezBag ezMerchant; nie im Kampf).",
     INTRO_ON_repairAuto = "Repariert beim Händler von selbst deine Ausrüstung und zahlt dafür Gold (es repariert ezMerchant, ohne ezMerchant ezPanel; nie im Kampf).",
     VENDOR_REPAIR_MIXED = "„Automatisch reparieren“ gilt jetzt für das ganze Konto; ezPanels Profile standen dafür je Charakter verschieden.",
     INTRO_OFFER_NEVER = "Nicht mehr anbieten",
     INTRO_OFFER_NEVER_DONE = "Die Einführung wird nicht mehr angeboten. Du findest sie jederzeit über %s.",
     DEBUG_NONE_HEAD = "ezCollection %s – in dieser Sitzung lief noch kein Mitschnitt.",
-    DEBUG_NONE_HOW = "So geht es: Einstellungen » ezCollection » Erweitert » „Mitschnitt“ – „Starten / Stoppen“ einmal klicken (oder /ez debug), kurz weiterspielen, dann denselben Knopf noch einmal klicken: Der Bericht erscheint von selbst.",
+    DEBUG_NONE_HOW = "So geht es: Einstellungen » ezCollection » Für Fehlerberichte » „Mitschnitt“ – „Starten / Stoppen“ einmal klicken (oder /ez debug), kurz weiterspielen, dann denselben Knopf noch einmal klicken: Der Bericht erscheint von selbst.",
     COMFORT_GRAPHICS_HEADER = "Grafik",
     COMFORT_GRAPHICS_HEADER_TIP = "Grafik-Werte des Spiels, die Blizzards Grafik-Einstellungen auf Forever nicht einzeln anbieten. Sie können Leistung kosten; eine Grafikstufe in Blizzards Einstellungen kann sie überschreiben.",
 }) do de[key] = text end
@@ -3089,13 +3203,15 @@ for key, text in pairs({
     OPT_markItemLevel_TIP = "Shows the item level on weapons and armor – on ezBag's bag slots and in ezLoot's loot and roll windows (one switch for both). On by default.",
     OPT_markBoe = "“BoE” on gear",
     OPT_markBoe_TIP = "Shows “BoE” on gear that only binds when equipped – on ezBag's bag slots (unbound only) and in ezLoot's loot and roll windows (one switch for both). On by default.",
+    OPT_dispelMarks = "Show what you can dispel on the frames",
+    OPT_dispelMarks_TIP = "Shows the icon of your dispel spell as soon as you or a party member carries a debuff it removes (curse, poison, disease, magic) – with ezCombat on the portrait of the player frame and on the classic party frames, with ezHeal on Blizzard's raid frames (without ezCombat also on the classic ones). One switch for both modules; you only see something with a dispel spell learned. On by default.",
     INTRO_ON_autoSell = "Sells your junk by itself when you talk to a vendor (ezBag sells, without ezBag ezMerchant; never in combat).",
     INTRO_ON_repairAuto = "Repairs your gear by itself at a vendor and pays gold for it (ezMerchant repairs, without ezMerchant ezPanel; never in combat).",
     VENDOR_REPAIR_MIXED = "“Repair automatically” now applies to the whole account; ezPanel's profiles had it set differently per character.",
     INTRO_OFFER_NEVER = "Don't offer again",
     INTRO_OFFER_NEVER_DONE = "The introduction will not be offered again. You can always find it via %s.",
     DEBUG_NONE_HEAD = "ezCollection %s – no recording has run in this session yet.",
-    DEBUG_NONE_HOW = "How it works: Settings » ezCollection » Advanced » “Recording” – click “Start / stop” once (or /ez debug), keep playing for a bit, then click the same button again: the report appears by itself.",
+    DEBUG_NONE_HOW = "How it works: Settings » ezCollection » For bug reports » “Recording” – click “Start / stop” once (or /ez debug), keep playing for a bit, then click the same button again: the report appears by itself.",
     COMFORT_GRAPHICS_HEADER = "Graphics",
     COMFORT_GRAPHICS_HEADER_TIP = "Graphics values of the game that Blizzard's graphics settings on Forever do not offer one by one. They may cost performance; a graphics level in Blizzard's settings can overwrite them.",
 }) do en[key] = text end
@@ -3122,6 +3238,13 @@ de.OPT_optInHints = "Hinweise und Angebote zeigen"
 en.OPT_optInHints = "Show hints and offers"
 de.OPT_optInHints_TIP = "Einmalige Hinweise von ezCollection: Was ab Werk aus ist, weil es ohne deinen Klick Gold kostet, verkauft, Briefe sendet oder Blizzards Anzeigen umstellt, erklärt eine Blase am passenden Blizzard-Fenster – mit Knopf „Einschalten“ (jede Funktion einmal je Account). Dazu das Angebot der Einführung nach dem Einloggen und der Hinweis „Mithelfen“ nach einigen Anmeldungen. Aus: keine dieser Blasen mehr. Einzeln abwählen: „Nicht mehr zeigen“ bzw. „Nicht mehr anbieten“ in der Blase."
 en.OPT_optInHints_TIP = "One-time hints from ezCollection: whatever is off by default because it costs gold, sells, sends mail or changes Blizzard's displays without your click is explained by a bubble at the matching Blizzard window – with an “Enable” button (each feature once per account). Also the offer of the introduction after logging in and the hint “Help out” after a few logins. Off: none of these bubbles anymore. To turn off one of them: “Don't show again” or “Don't offer again” in the bubble."
+-- Knopf „Keine Hinweise mehr“ in der Hinweis-Blase (Kern/OptInHint.lua; Antwort des Nutzers vom 19.12.2026)
+de.OPTIN_NEVER = "Keine Hinweise mehr"
+en.OPTIN_NEVER = "No more hints"
+de.OPTIN_NEVER_TIP = "Stellt „Hinweise und Angebote zeigen“ aus: keine Blasen dieser Art mehr, auch nicht das Angebot der Einführung und der Hinweis „Mithelfen“. Wieder einschalten: Esc » Optionen » AddOns » ezCollection » Erweitert. Was du noch nicht gesehen hast, kommt dann wieder."
+en.OPTIN_NEVER_TIP = "Turns off “Show hints and offers”: no more bubbles of this kind, including the offer of the introduction and the hint “Help out”. To turn it back on: Esc » Options » AddOns » ezCollection » Advanced. Whatever you have not seen yet comes back then."
+de.OPTIN_NEVER_DONE = "Hinweise und Angebote sind jetzt aus. Wieder einschalten: %s"
+en.OPTIN_NEVER_DONE = "Hints and offers are off now. To turn them back on: %s"
 de.TOURS_ALL_LABEL = "Alle Hinweise und Erklärblasen"
 en.TOURS_ALL_LABEL = "All hints and help bubbles"
 de.TOURS_ALL_TIP = "Setzt die Erklärblasen aller Module, den Rundgang „Erster Start“, die Hinweise auf Abläufe ohne Klick, das Angebot der Einführung und den Hinweis „Mithelfen“ zurück. Sie erscheinen beim nächsten passenden Anlass wieder (Fenster öffnen bzw. Einloggen), solange „Hinweise und Angebote zeigen“ an ist."
@@ -3200,6 +3323,38 @@ for key, text in pairs({
     INTRO_NEWS_LATER = "%d |4feature stays:features stay; off. Turn on any time: Settings » ezCollection » Introduction, “New since the update”.",
     INTRO_NEWS_NONE = "The last update added nothing to ask about. All switches that need your consent are under Settings » ezCollection » Introduction, “Consent”.",
 }) do en[key] = text end
+
+-- Bann-Arten (Wissen/Spells.lua, Spells.DispelKindName; 14.12.2026): eine Stelle für ezHeal und ezBuff. Der Client
+-- führt keine Texte dafür (GlobalStrings des Builds 1.60.1.71309 kennen nur die Kürzel DEBUFF_SYMBOL_*).
+de.DISPEL_KIND_magic = "Magie"
+en.DISPEL_KIND_magic = "Magic"
+de.DISPEL_KIND_curse = "Fluch"
+en.DISPEL_KIND_curse = "Curse"
+de.DISPEL_KIND_poison = "Gift"
+en.DISPEL_KIND_poison = "Poison"
+de.DISPEL_KIND_disease = "Krankheit"
+en.DISPEL_KIND_disease = "Disease"
+-- Deine Bann-Zauber in Tooltips (Spells.DispelsText, Spells.DispelsLine): ezCombats Bann-Hinweis und ezHeals
+-- Bann-Zeichen sagen es gleich (vorher je ein eigener Wortlaut)
+de.DISPEL_SPELL_ENTRY = "%s (%s)"
+en.DISPEL_SPELL_ENTRY = "%s (%s)"
+de.DISPEL_SPELLS_KNOWN = "Deine Bann-Zauber: %s"
+en.DISPEL_SPELLS_KNOWN = "Your dispel spells: %s"
+de.DISPEL_SPELLS_NONE = "Dein Charakter hat noch keinen Bann-Zauber gelernt – es erscheint nichts."
+en.DISPEL_SPELLS_NONE = "Your character hasn't learned a dispel spell yet – nothing appears."
+
+-- „Alles übernehmen“ (Werkzeuge/Backup.lua, Prüfung vom 15.12.2026): Rückfrage und Ergebnis nennen Abläufe ohne Klick
+-- und riskante Schalter mit Namen
+de.BACKUP_IMPORT_SWITCH_ON = "Schaltet ein (läuft ohne Klick oder ist riskant): %s."
+en.BACKUP_IMPORT_SWITCH_ON = "Turns on (runs without a click or is risky): %s."
+de.BACKUP_IMPORT_HELD = "Bleibt aus – ein älterer Text schaltet nichts ein, was ohne Klick läuft, riskant ist oder seither nur mit Zustimmung läuft (bei Bedarf selbst einschalten): %s."
+en.BACKUP_IMPORT_HELD = "Stays off – an older text turns on nothing that runs without a click, is risky or has since needed your consent (turn it on yourself if you want): %s."
+
+-- Schriftrollen zum Entziffern (Wissen/Knowledge.lua, Prüfung vom 15.12.2026): eigene Art statt „Rolle“ mit Buff
+de.KIND_decipher = "Schriftrolle zum Entziffern"
+en.KIND_decipher = "Scroll to decipher"
+de.D_DECIPHER = "lesen mit %s – die Wirkung kommt erst über den Zauber zum Entziffern"
+en.D_DECIPHER = "read with %s – the effect only comes from the deciphering spell"
 
 Core.L = Core.NewLocale(de, en)
 ns.L = Core.L

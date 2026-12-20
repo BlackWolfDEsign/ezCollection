@@ -11,6 +11,9 @@ local UI = ns.UI
 -- Hier bleiben das Werkzeug „Leisten-Profile“ (Liste, Knöpfe, Häkchen), der Dialog „Als Text“ und die Weiterleitungen
 -- (Leitlinie 8: jede bisherige Funktion bleibt unter ihrem Namen). ezMacro meldet beim Dienst an: lange Makros
 -- (Long.lua, über 255 Zeichen), seine drei Einstellungen als Standard fürs Laden und das Auffrischen des Werkzeugs.
+-- Seit dem 19.12.2026 hat das Werkzeug den Knopf „Wiederherstellen“: der zuletzt gesicherte Stand der Leisten aus ezCore
+-- (Core.BarSteps – vor jedem Laden eines Profils, vor ezBars' Leisten-Layout, vor ezCombats Ablegen der Rotation) kommt
+-- nach ezCores gemeinsamer Rückfrage (Core.BarSteps.AskRestore, dieselbe wie in ezBars) zurück; nur außerhalb des Kampfes.
 local Profiles = {}
 ns.Profiles = Profiles
 
@@ -32,9 +35,11 @@ Profiles.KIND = BP.KIND
 Profiles.VERSION = BP.VERSION
 Profiles.MACROS_PER_PAGE = BP.MACROS_PER_PAGE   -- nur lesen: die Seitengröße der Rückfrage gilt aus BP.MACROS_PER_PAGE
 
+-- Ohne Weiterleitung (toter Code, am 19.12.2026 mit Beleg entfernt – docs/roadmap/ezMacro.md): Profiles.Place und
+-- Profiles.Remap hatten keinen Aufrufer mehr. Ablegen ohne Rückfrage und Umlegen nach Reihenfolge braucht nur ezCores
+-- Laden selbst (BP.Load → BP.Remap, BP.Place); geplant wird über Core.BarPlanner, abgelegt über BP.Rearrange.
 function Profiles.CaptureSlot(slot) return BP.CaptureSlot(slot) end
 function Profiles.Capture(slots) return BP.Capture(slots) end
-function Profiles.Remap(data, order, targets) return BP.Remap(data, order, targets) end
 function Profiles.Save(name, opts) return BP.Save(name, WithOwner(opts)) end
 function Profiles.Get(name) return BP.Get(name) end
 function Profiles.Names() return BP.Names() end
@@ -47,7 +52,6 @@ function Profiles.KeyFormat(key) return BP.KeyFormat(key) end
 function Profiles.CleanKey(key) return BP.CleanKey(key) end
 function Profiles.Import(value) return BP.Import(value) end
 function Profiles.PlaceSpell(slot, id) return BP.PlaceSpell(slot, id) end
-function Profiles.Place(data, opts) return BP.Place(data, WithOwner(opts)) end
 function Profiles.BindingSet() return BP.BindingSet() end
 function Profiles.BindingSetText() return BP.BindingSetText() end
 function Profiles.BindingPlan(list) return BP.BindingPlan(list) end
@@ -56,6 +60,63 @@ function Profiles.MacroLines(plan) return BP.MacroLines(plan) end
 function Profiles.KeepLine(plan) return BP.KeepLine(plan) end
 -- opts wie BP.Load; macros/bindings/clearEmpty fehlen → ezMacros Einstellungen (über BP.SetDefaults unten)
 function Profiles.Load(name, opts) return BP.Load(name, WithOwner(opts)) end
+
+---------------------------------------------------------------------------
+-- Wiederherstellen: der zuletzt gesicherte Stand der Leisten (Core.BarSteps)
+---------------------------------------------------------------------------
+
+-- Wortlaut von ezMacro für ezCores gemeinsame Rückfrage (Core.BarSteps.AskRestore, RestoreText)
+function Profiles.RestoreTexts()
+    return { none = L.PROFILE_RESTORE_NONE, step = L.PROFILE_RESTORE_STEP, ask = L.PROFILE_RESTORE_ASK,
+        own = L.PROFILE_RESTORE_ASK_OWN, last = L.PROFILE_RESTORE_ASK_LAST, button = L.PROFILE_RESTORE,
+        done = L.PROFILE_RESTORE_DONE, missing = L.PROFILE_RESTORE_MISSING, changed = L.PROFILE_RESTORE_CHANGED,
+        something = L.PROFILE_RESTORE_SOMETHING, macro = L.PROFILE_RESTORE_MACRO }
+end
+
+-- Der zuletzt gesicherte Stand der aktiven Talentgruppe (alle Module) | nil
+function Profiles.RestoreInfo() return Core.BarSteps.Last() end
+
+-- „Stand vor <Name> (<Zeit>), <n> Plätze“ | nil
+function Profiles.RestoreStepText(step) return Core.BarSteps.RestoreText(step, Profiles.RestoreTexts()) end
+
+-- Kampf – für die Anzeige (graue Knöpfe, Grund im Tooltip) schon ab PLAYER_REGEN_DISABLED: das Ereignis kommt, bevor
+-- der Client sperrt (InCombatLockdown ist dann noch falsch). Die Sperre selbst prüft RestoreBlocked bzw. ezCore.
+local fighting = false
+function Profiles.Fighting() return fighting or ns.InCombat() end
+
+-- Warum „Wiederherstellen“ gerade nicht geht (Text für den grauen Knopf) | nil
+function Profiles.RestoreReason()
+    if Profiles.Fighting() then return Core.CombatText(L.PROFILE_RESTORE_WHAT) end
+    if not Profiles.RestoreInfo() then return L.PROFILE_RESTORE_NONE end
+    return nil
+end
+
+-- Kampf oder etwas am Mauszeiger: Hinweis. → true, wenn es gerade nicht geht
+function Profiles.RestoreBlocked()
+    if ns.InCombat() then
+        Core.CombatNotice(ns, L.PROFILE_RESTORE_WHAT)
+        return true
+    end
+    if type(GetCursorInfo) == "function" and GetCursorInfo() ~= nil then
+        ns.Print(L.PROFILE_RESTORE_CURSOR)
+        return true
+    end
+    return false
+end
+
+-- Den zuletzt gesicherten Stand zurücklegen, nach einer Rückfrage (nennt, was der Spieler seitdem selbst abgelegt
+-- hat). Geschützte Aktionen nur außerhalb des Kampfes (Leitlinie 5). → true, wenn gefragt wurde
+function Profiles.Restore()
+    return (Core.BarSteps.AskRestore({
+        owner = ADDON,
+        texts = Profiles.RestoreTexts(),
+        print = ns.Print,
+        blocked = function() return Profiles.RestoreBlocked() end,
+        onDone = function()
+            if ns.Tools and ns.Tools.RefreshKey then ns.Tools.RefreshKey("profiles") end
+        end,
+    }))
+end
 
 ---------------------------------------------------------------------------
 -- Anmeldung beim Dienst
@@ -75,8 +136,20 @@ BP.SetDefaults(function()
     if type(S) ~= "table" then return nil end
     return { macros = S.profileMacros, bindings = S.profileBindings, clearEmpty = S.profileClearEmpty }
 end)
-BP.OnChange(function()
+local function RefreshTool()
     if ns.Tools and ns.Tools.RefreshKey then ns.Tools.RefreshKey("profiles") end
+end
+BP.OnChange(RefreshTool)
+-- Das offene Werkzeug zieht nach, wenn irgendein Modul einen Stand sichert oder verbraucht (ezBars' Leisten-Layout,
+-- ezCombats „Ordnen“ und „Zurück“) und wenn der Kampf beginnt oder endet – reine Anzeige.
+Core.BarSteps.OnChange(RefreshTool)
+ns.On("PLAYER_REGEN_DISABLED", function()
+    fighting = true
+    RefreshTool()
+end)
+ns.On("PLAYER_REGEN_ENABLED", function()
+    fighting = false
+    RefreshTool()
 end)
 
 ---------------------------------------------------------------------------
@@ -181,20 +254,35 @@ ns.Tools.Register({
             Profiles.TextDialog(item and item.key)
         end, L.PROFILE_TEXT, L.PROFILE_TEXT_TIP)
         panel.text:SetPoint("LEFT", panel.delete, "RIGHT", 4, 0)
+        -- eigene Zeile darüber: „Wiederherstellen“ und daneben, welcher Stand zurückkäme (grau: der Grund)
+        panel.restore = UI.Button(panel, L.PROFILE_RESTORE, 130, function() Profiles.Restore() end, L.PROFILE_RESTORE,
+            function()
+                local reason = Profiles.RestoreReason()
+                if not reason then return L.PROFILE_RESTORE_TIP end
+                return L.PROFILE_RESTORE_TIP .. "\n\n" .. UI.Colored("RED_FONT_COLOR", reason)
+            end)
+        panel.restore:SetPoint("BOTTOMLEFT", panel.save, "TOPLEFT", 0, 4)
+        panel.restoreInfo = UI.Text(panel, "GameFontHighlightSmall", panel.width - 130 - 12)
+        panel.restoreInfo:SetPoint("LEFT", panel.restore, "RIGHT", 8, 0)
+        panel.restoreInfo:SetJustifyV("MIDDLE")
+        if panel.restoreInfo.SetWordWrap then panel.restoreInfo:SetWordWrap(false) end
 
         panel.list = UI.List(panel, "ezMacroProfileList", panel.width, function() ns.Tools.RefreshKey("profiles") end,
             function(item) Profiles.Load(item.key) end)
-        -- Unten: drei Häkchen (je 24 hoch) und die Knopfzeile – zusammen rund 98 Punkte.
+        -- Unten: drei Häkchen (je 24 hoch), die Knopfzeile und die Zeile „Wiederherstellen“ – zusammen rund 124 Punkte.
         panel.list.frame:SetPoint("TOPLEFT", panel.top, "BOTTOMLEFT", 0, -8)
-        panel.list.frame:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 98)
+        panel.list.frame:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 124)
     end,
     refresh = function(panel)
         panel.list:SetItems(Items(), L.PROFILE_EMPTY)
         local selected = panel.list:Selected() ~= nil
-        local free = not ns.InCombat()
+        local free = not Profiles.Fighting()
         panel.save:SetEnabled(free)
         panel.load:SetEnabled(selected and free)
         panel.delete:SetEnabled(selected)
+        local step = Profiles.RestoreInfo()
+        panel.restore:SetEnabled(step ~= nil and free)
+        panel.restoreInfo:SetText(step and Profiles.RestoreStepText(step) or L.PROFILE_RESTORE_NONE)
         panel.macros.Refresh()
         panel.bindings.Refresh()
         panel.clearEmpty.Refresh()

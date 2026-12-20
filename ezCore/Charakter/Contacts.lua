@@ -9,6 +9,7 @@ local Core = ezCore
       Core.Contact(name)        → { full, online, source, sources, bnLabel, class, level, zone, from, lastOnline,
                                     lastSeen } oder nil (nur lesen)
       Core.ContactSource(name)  → "friend" | "bnet" | "guild" oder nil
+      Core.ContactSourceByGUID(guid) → dasselbe über die GUID, direkt beim Client (ohne Index; Einzelheiten unten)
     Steht ein Name in mehreren Listen, gilt die erste Quelle (Freund vor Battle.net vor Gilde), alle stehen in
     sources; online gewinnt: ist er in einer Liste online, ist er online, Stufe, Klasse und Gebiet kommen dann
     von dort. Welle 23c (A49): Stufe 0 und ein leeres oder „Unbekannt“ genanntes Gebiet (Blizzards UNKNOWN – so meldet
@@ -18,7 +19,8 @@ local Core = ezCore
     (GetGuildRosterLastOnline, Zeit seit dem letzten Login) und lastSeen = ungefährer Zeitpunkt (Core.Now() minus
     diese Zeit; Monat = Contacts.MONTH_DAYS Tage, Jahr = 365 Tage). Kontakt-Ereignisse markieren den Index als veraltet. Neu gebaut wird beim nächsten Zugriff,
     höchstens alle 0,5 s; hört ein Modul auf CONTACTS_CHANGED, baut ezCore spätestens 0,5 s nach dem Ereignis
-    neu und meldet danach CONTACTS_CHANGED (ohne Werte).
+    neu und meldet danach CONTACTS_CHANGED (ohne Werte). Die Gildenliste fordert Core.RequestGuildRoster(abstand) an
+    (eine Stelle für alle Module, unten).
 
     Twinks der Battle.net-Freunde: jeder Charakter, mit dem ein Freund in diesem Spiel online war, in
     ezCoreDB.bnAlts[BattleTag][voller Name] = { c = Klasse, l = Stufe, t = zuletzt gesehen } (für alle eigenen
@@ -192,6 +194,108 @@ end
 function Core.ContactSource(name)
     local contact = Core.Contact(name)
     return contact and contact.source or nil
+end
+
+--[[
+    Gildenliste beim Server anfordern (P4-ezPanel-06; vorher je eine eigene Fassung in ezPanel, ezChat und ezMail mit
+    unterschiedlichen Schutzprüfungen): Der Server schickt die Liste (und damit GUILD_ROSTER_UPDATE für den Kontakt-Index
+    oben) nur auf Nachfrage. Nur in einer Gilde (IsInGuild; gesperrt oder Fehler heißt nein), über Blizzards
+    C_GuildInfo.GuildRoster (GuildInfoDocumentation.lua, Zweig forever), geschützt aufgerufen. Das alte globale
+    GuildRoster, auf das ezChat zurückfiel, kennt Forevers Client nicht (tools/api_pruefung.lua, Build 1.60.1.71427).
+      Core.RequestGuildRoster(abstand) → true (angefordert) | false, grund: "guild" (in keiner Gilde), "wait" (die letzte
+        Anforderung über diesen Helfer liegt keine abstand Sekunden zurück – eine Drossel für alle Module), "api" (keine
+        Abfrage im Client), "error" (Fehler beim Aufruf). Ohne abstand fordert er immer an (Blizzard drosselt selbst).
+      Contacts.LastRosterRequest() → Core.Uptime() der letzten Anforderung oder nil (gezeigt im Prüfschritt
+        „gildenliste“ von ezPanel, Blocks/Social.lua).
+]]
+local lastRoster
+
+function Contacts.LastRosterRequest()
+    return lastRoster
+end
+
+function Core.RequestGuildRoster(gap)
+    local inGuild = rawget(_G, "IsInGuild")
+    if type(inGuild) ~= "function" or Core.Flag(Core.Call(inGuild), false) ~= true then return false, "guild" end
+    gap = Core.Num(gap)
+    local now = Now()
+    if gap and lastRoster and now - lastRoster < gap then return false, "wait" end
+    local api = rawget(_G, "C_GuildInfo")
+    local fn = type(api) == "table" and api.GuildRoster or nil
+    if type(fn) ~= "function" then return false, "api" end
+    lastRoster = now
+    if not pcall(fn) then return false, "error" end
+    return true
+end
+
+--[[
+    Beziehung über die GUID (Prüfung vom 05.12.2026, P3-ezSocial-05): fragt den Client direkt statt über den Namen –
+    Forever nennt in Ereignissen mitunter nur den Vornamen. Abfragen und Reihenfolge wie Blizzards
+    SocialQueueUtil_GetRelationshipInfo (Forever-Quelle Blizzard_UIPanels_Game/Shared/SocialQueue.lua): Battle.net-Freund
+    (C_BattleNet.GetAccountInfoByGUID), Freund (C_FriendList.IsFriend, nur mit Blizzards altem Freundessystem
+    C_FriendList.IsLegacyFriendSystemEnabled), Gilde (IsGuildMember). Eine gesperrte GUID geht nie an den Client (die
+    Abfragen nehmen gesperrte Argumente nur ungetaintet an); eine gesperrte Antwort, ein Fehler oder eine fehlende
+    Abfrage heißt „unbekannt“.
+      Contacts.BNetByGUID(guid)      → Blizzards Kontoangaben (Tabelle) | false (kein Battle.net-Freund) | nil (unbekannt)
+      Contacts.FriendByGUID(guid)    → true | false (auch: altes Freundessystem aus) | nil
+      Contacts.GuildByGUID(guid)     → true | false | nil
+      Core.ContactSourceByGUID(guid) → "bnet" | "friend" | "guild" (die erste Antwort „ja“), false (alle drei sagen nein)
+                                       oder nil (GUID gesperrt oder kein Text, sonst eine Abfrage unbekannt); beim
+                                       Battle.net-Freund als zweiter Wert Blizzards Kontoangaben
+    Nutzer: ezSocial (Fremde ablehnen), ezCores Einheiten-Tooltip (Zeile „Freund, Battle.net-Freund“).
+]]
+local function UsableGUID(guid)
+    return not Core.IsSecret(guid) and type(guid) == "string" and guid ~= ""
+end
+
+-- Eine Abfrage des Clients: → true, Antwort | false (fehlt, Fehler oder gesperrte Antwort)
+local function Ask(fn, ...)
+    if type(fn) ~= "function" then return false end
+    local ok, value = pcall(fn, ...)
+    if not ok or Core.IsSecret(value) then return false end
+    return true, value
+end
+
+function Contacts.BNetByGUID(guid)
+    if not UsableGUID(guid) then return nil end
+    local api = rawget(_G, "C_BattleNet")
+    local ok, info = Ask(type(api) == "table" and api.GetAccountInfoByGUID or nil, guid)
+    if not ok then return nil end
+    return type(info) == "table" and info or false
+end
+
+function Contacts.FriendByGUID(guid)
+    if not UsableGUID(guid) then return nil end
+    local api = rawget(_G, "C_FriendList")
+    if type(api) ~= "table" then return nil end
+    if type(api.IsLegacyFriendSystemEnabled) == "function" then
+        local ok, legacy = Ask(api.IsLegacyFriendSystemEnabled)
+        if not ok then return nil end
+        if not legacy then return false end
+    end
+    local ok, friend = Ask(api.IsFriend, guid)
+    if not ok then return nil end
+    return friend and true or false
+end
+
+function Contacts.GuildByGUID(guid)
+    if not UsableGUID(guid) then return nil end
+    local ok, member = Ask(rawget(_G, "IsGuildMember"), guid)
+    if not ok then return nil end
+    return member and true or false
+end
+
+local BY_GUID = { { "bnet", "BNetByGUID" }, { "friend", "FriendByGUID" }, { "guild", "GuildByGUID" } }
+function Core.ContactSourceByGUID(guid)
+    if not UsableGUID(guid) then return nil end
+    local unknown = false
+    for _, step in ipairs(BY_GUID) do
+        local answer = Contacts[step[2]](guid)
+        if answer then return step[1], type(answer) == "table" and answer or nil end
+        if answer == nil then unknown = true end
+    end
+    if unknown then return nil end
+    return false
 end
 
 --[[

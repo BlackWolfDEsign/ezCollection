@@ -15,7 +15,9 @@ local Core = ezCore
     (Core.Call), jeder Wert und jede Tabelle zuerst auf geheim geprüft (Core.Num, Tab, Field).
 
       Talents.SpecGroup()          → aktive Spezialisierungsgruppe (1 oder 2)
-      Talents.ConfigID()           → Konfiguration dieser Gruppe | nil
+      Talents.NumSpecGroups()      → Zahl der Talentgruppen (2 mit „Duale Talente“, sonst 1)
+      Talents.ConfigIDForGroup(n)  → Konfiguration der Talentgruppe n | nil
+      Talents.ConfigID()           → Konfiguration der aktiven Gruppe | nil
       Talents.TreeID(configID)     → erster Baum der Konfiguration | nil
       Talents.Groups(configID, treeID) → { { id, name, icon, spent } } (Talentbäume 1–3 in Blizzards Reihenfolge), lesbar
                                      (false: der Client antwortet nicht oder ein Wert ist gesperrt; ein Baum ohne Angabe
@@ -32,6 +34,13 @@ local Core = ezCore
       Talents.TreeName(n)          → Name des Talentbaums n der eigenen Klasse aus dem Client | nil
       Talents.Role(klasse, n)      → Rolle des Baums ("TANK" | "HEALER" | "DAMAGER"), Reichweite ("melee" | "ranged" |
                                      "caster") | nil (Talents.TREES, die eine Zuordnung)
+      Talents.NodeIDs(treeID)      → Liste der Knoten eines Baums (leer: der Client antwortet nicht)
+      Talents.Node(configID, nodeID) → schlichte Kopie eines Knotens { id, purchased, current, active, max, entry, chosen,
+                                     entries, choice, x, y, canPurchase, visible, groups, conditions, edges } | nil
+      Talents.EntryDefinition(configID, entryID) → Definition eines Eintrags (nur lesen), Höchstrang des Eintrags | nil
+                                     (die drei: eine Lesung für ezTalents Trait-Kern und den Rang eines Talents)
+      Talents.Rank(zauberID)       → bestätigter Rang (0: nicht gewählt), Höchstrang | nil (unbekannt) – Rang eines Talents
+                                     über Blizzards C_Traits (Abschnitt „Rang eines Talents“ unten; P3-ezCombat-02)
       Nachricht TALENTS_CHANGED (hauptbaum, stand) – beim ersten Lesen nach dem Einloggen und wenn sich die bestätigten
                                      Punkte je Baum oder die Konfiguration (Spezialisierungsgruppe) geändert haben. Umlernen
                                      mit denselben Summen je Baum meldet sie nicht (dafür gibt es SPELLS_CHANGED).
@@ -53,9 +62,22 @@ function Talents.SpecGroup()
     return type(spec) == "table" and Num(Core.Call(spec.GetActiveSpecGroup)) or 1
 end
 
-function Talents.ConfigID()
+-- Talentgruppen („Duale Talente“, 15.12.2026 für ezTalents Twink-Übersicht, P3-ezTalent-09): wie Blizzards Talentfenster
+-- (Camelot/ClassTalents/Blizzard_ClassTalentsFrame.lua: zweiter Reiter frei bei GetNumSpecGroups() > 1, Konfiguration je
+-- Gruppe über C_SpecializationInfo.GetCombatConfigIDForSpecGroup). Ohne Antwort des Clients eine Gruppe.
+function Talents.NumSpecGroups()
+    local n = Num(Core.Call(rawget(_G, "GetNumSpecGroups")))
+    return (n and n >= 1) and n or 1
+end
+
+-- Konfiguration der Talentgruppe group (1 oder 2) | nil
+function Talents.ConfigIDForGroup(group)
     local spec = rawget(_G, "C_SpecializationInfo")
-    local id = type(spec) == "table" and Num(Core.Call(spec.GetCombatConfigIDForSpecGroup, Talents.SpecGroup())) or nil
+    return type(spec) == "table" and group ~= nil and Num(Core.Call(spec.GetCombatConfigIDForSpecGroup, group)) or nil
+end
+
+function Talents.ConfigID()
+    local id = Talents.ConfigIDForGroup(Talents.SpecGroup())
     if id then return id end
     local talents = rawget(_G, "C_ClassTalents")
     return type(talents) == "table" and Num(Core.Call(talents.GetActiveConfigID)) or nil
@@ -228,6 +250,114 @@ function Talents.Role(class, n)
     return tree[1], tree[2]
 end
 
+---------------------------------------------------------------------------
+-- Knoten und Einträge des Talentbaums (15.12.2026, eine Lesung für ezTalent und ezCombat, Leitlinie 2): ezTalents
+-- Trait-Kern (Traits.NodeIDs, Traits.Node, die Definition eines Eintrags) und der Rang eines Talents unten lesen hierüber.
+-- Quelle: Blizzards C_Traits (Forever-Quelle Blizzard_APIDocumentationGenerated/SharedTraitsDocumentation.lua:
+-- GetTreeNodes; GetNodeInfo → TraitNodeInfo mit entryIDs, activeEntry, activeRank, currentRank, ranksPurchased, maxRanks,
+-- posX/posY, groupIDs, conditionIDs, visibleEdges; GetEntryInfo → definitionID, maxRanks; GetDefinitionInfo → spellID,
+-- overrideName …). Gelesen wird nur; Knoten als schlichte Kopie (nie Blizzards Tabelle weiterreichen), jeder Wert über
+-- Core.Num, Core.Plain bzw. Tab.
+---------------------------------------------------------------------------
+
+-- Liste von Zahlen aus einer lesbaren Tabelle (gesperrte und andere Werte fallen weg)
+local function NumList(value)
+    local list = {}
+    for _, v in ipairs(Tab(value) or {}) do
+        v = Num(v)
+        if v then list[#list + 1] = v end
+    end
+    return list
+end
+
+-- Knoten eines Baums → Liste der IDs (leer: der Client antwortet nicht)
+function Talents.NodeIDs(treeID)
+    return NumList(treeID and Traits("GetTreeNodes", treeID))
+end
+
+-- Schlichte Kopie der Knotendaten | nil. purchased = gekaufte Ränge samt gestaffelten, current = Rang in der Vorschau,
+-- active = bestätigter Rang; entry = gewählter Eintrag oder der erste, chosen = gewählter Eintrag laut Client (nil: keiner).
+function Talents.Node(configID, nodeID)
+    local info = configID and nodeID and Tab(Traits("GetNodeInfo", configID, nodeID))
+    if not info or Num(info.ID) == 0 then return nil end
+    local entries = NumList(info.entryIDs)
+    local activeEntry = Tab(info.activeEntry)
+    local active = activeEntry and Num(activeEntry.entryID) or nil
+    local current = Num(info.currentRank) or 0
+    local edges = {}
+    for _, e in ipairs(Tab(info.visibleEdges) or {}) do  -- Kanten zum Nachfolger (Voraussetzung „erst dieses Talent“)
+        local target = Tab(e) and Num(e.targetNode)
+        if target then edges[#edges + 1] = { target = target, kind = Num(e.type), active = Core.Plain(e.isActive) == true } end
+    end
+    return {
+        id = nodeID,
+        purchased = Num(info.ranksPurchased) or current,
+        current = current,
+        active = Num(info.activeRank) or current,
+        max = Num(info.maxRanks) or 1,
+        entry = active or entries[1],
+        chosen = active,
+        entries = entries,
+        choice = #entries > 1,
+        x = Num(info.posX) or 0,
+        y = Num(info.posY) or 0,
+        canPurchase = Core.Plain(info.canPurchaseRank) == true,
+        visible = Core.Plain(info.isVisible) ~= false,
+        groups = NumList(info.groupIDs),                -- Talentbäume (Gruppen), zu denen der Knoten gehört
+        conditions = NumList(info.conditionIDs),        -- Bedingungen (Schwellen, Stufe …)
+        edges = edges,
+    }
+end
+
+-- Definition eines Eintrags (Blizzards Tabelle, nur lesen, nie weiterreichen) | nil, dazu die Höchstzahl an Rängen des
+-- Eintrags | nil
+function Talents.EntryDefinition(configID, entryID)
+    local entry = configID and entryID and Tab(Traits("GetEntryInfo", configID, entryID))
+    local definitionID = entry and Num(entry.definitionID)
+    local definition = definitionID and Tab(Traits("GetDefinitionInfo", definitionID))
+    if not definition then return nil end
+    return definition, Num(entry.maxRanks)
+end
+
+---------------------------------------------------------------------------
+-- Rang eines Talents (Prüfung aller Module vom 05.12.2026, P3-ezCombat-02; 15.12.2026): ezCombats Bedingung need.talent
+-- fragt, ob ein Talent mit vollem Rang gewählt ist (Hexenmeister: Schatten und Flamme 426316). Gelesen über die Knoten
+-- und Einträge oben (Talents.NodeIDs, Talents.Node, Talents.EntryDefinition), nur außerhalb des Kampfes; gemerkt bis zum
+-- nächsten Ereignis der Talente (unten). Ein Wahlknoten gibt den Rang nur dem gewählten Eintrag.
+---------------------------------------------------------------------------
+
+local ranks                     -- [Zauber-ID] = { rank, max } aus der letzten Lesung; nil: neu lesen
+
+local function ReadRanks()
+    local configID = Talents.ConfigID()
+    local treeID = Talents.TreeID(configID)
+    local nodes = treeID and Talents.NodeIDs(treeID)
+    if not nodes or #nodes == 0 then return nil end     -- nichts Lesbares: beim nächsten Fragen neu
+    local out = {}
+    for _, nodeID in ipairs(nodes) do
+        local node = Talents.Node(configID, nodeID)
+        for _, entryID in ipairs(node and node.entries or {}) do
+            local definition, entryMax = Talents.EntryDefinition(configID, entryID)
+            local spell = definition and Num(definition.spellID)
+            if spell then
+                local own = (not node.choice or node.chosen == entryID) and node.active or 0
+                local old = out[spell]
+                if not old or own > old.rank then out[spell] = { rank = own, max = entryMax or node.max } end
+            end
+        end
+    end
+    return out
+end
+
+function Talents.Rank(spellID)
+    spellID = Num(spellID)
+    if not spellID then return nil end
+    if not ranks and not Core.InCombat() then ranks = ReadRanks() end
+    local entry = ranks and ranks[spellID]
+    if not entry then return nil end
+    return entry.rank, entry.max
+end
+
 -- Nach einem Ereignis neu lesen; nur bei geändertem Stand melden (nie für „unbekannt“). Kommt nichts Lesbares, fragt sie
 -- ein paar Mal nach; nach dem Kampf noch einmal.
 local function Check()
@@ -254,11 +384,15 @@ end
 -- Alles vergessen (Prüfungen)
 function Talents.Forget()
     current, currentConfig, currentGroup, dirty, nextRead, reported, tries = nil, nil, nil, true, 0, "", 0
+    ranks = nil
 end
 
 CheckSoon = Core.Throttle(function() Talents.Check() end, 0.2, Core.name)
 for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "TRAIT_CONFIG_UPDATED", "TRAIT_CONFIG_LIST_UPDATED",
     "ACTIVE_COMBAT_CONFIG_CHANGED", "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED", "CHARACTER_POINTS_CHANGED" }) do
-    Core.RegisterEvent(Core.name, event, function() CheckSoon() end)
+    Core.RegisterEvent(Core.name, event, function()
+        ranks = nil             -- Rang eines Talents: beim nächsten Fragen neu lesen
+        CheckSoon()
+    end)
 end
 Core.RegisterEvent(Core.name, "PLAYER_REGEN_ENABLED", function() if dirty then CheckSoon() end end)

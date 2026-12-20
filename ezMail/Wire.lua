@@ -10,8 +10,10 @@ local Menu = ezCore.Menu     -- Menüs an einer Stelle (Blizzards MenuUtil)
 
     Verschickt wird über ezCores Versand-Warteschlange (MailQueue.SendMoney), sobald ezCore sie
     anbietet. Davor fragt ezMail einmal nach – abschaltbar mit dem Schalter „Vor dem Überweisen
-    nachfragen“ (wireConfirm, ab Werk an; MAIL-01): Fragt das Spiel beim Gold selbst noch einmal nach
-    (sichere Bestätigung), wäre die eigene Rückfrage doppelt. Ohne die Warteschlange trägt ezMail
+    nachfragen“ (wireConfirm, ab Werk an; MAIL-01). Das Spiel fragt selbst nur, wenn der Server den
+    Empfänger als möglicherweise fremd einstuft (sichere Bestätigung SEND_MONEY_TO_STRANGER, Blizzard_SecureTransferUI);
+    nur dort ist die eigene Rückfrage doppelt. Vorher erfährt ezMail das nicht: C_SecureTransfer ist für Addons nil
+    (Blizzard_EnvironmentCleanup). Ohne die Warteschlange trägt ezMail
     Empfänger, Betrag und Betreff in Blizzards Formular ein, und „Senden“ schickt ab.
     Daten: ezMailDB.wire[Realm] = { { to, copper, mode = "amount"|"above" } } (für alle Charaktere).
 ]]
@@ -103,18 +105,24 @@ local function ViaQueue()
 end
 Wire.ViaQueue = ViaQueue
 
--- Grund aus ezCore.MailQueue ("money", "closed", "timeout", "blocked", "error" oder Blizzards Fehlermeldung) als Text.
-local REASONS = { money = true, closed = true, timeout = true, blocked = true, error = true }
+-- Grund aus ezCore.MailQueue ("money", "closed", "timeout", "blocked", "error", "unclear" oder Blizzards
+-- Fehlermeldung) als Text.
+local REASONS = { money = true, closed = true, timeout = true, blocked = true, error = true, unclear = true }
 function Wire.Reason(reason)
     if REASONS[reason] then return L["WIRE_FAIL_" .. reason] end
     return tostring(reason or "?")
 end
 
+-- "unclear" (Prüfung vom 05.12.2026, P3-ezCore-08): Blizzards Sicherheitsabfrage für Gold an „Fremde“ blieb über
+-- ezCores Frist offen – ob das Gold hinausging, ist unbekannt. Darum nicht „nicht verschickt“, sondern „unklar“; nimmt
+-- der Spieler die Abfrage danach noch an, meldet die Warteschlange es ein zweites Mal mit ok (dann „verschickt“).
 local function QueueSend(to, copper)
     ezCore.MailQueue.SendMoney(to, copper, ns.PlainMoney(copper), "", function(ok, reason)
         if ok then
             ns.Send.Remember(to)
             ns.Print(L.WIRE_SENT:format(ns.CoinText(copper), to))
+        elseif reason == "unclear" then
+            ns.Print(L.WIRE_UNCLEAR:format(ns.CoinText(copper), to))
         else
             ns.Print(L.WIRE_FAILED:format(to, Wire.Reason(reason)))
         end

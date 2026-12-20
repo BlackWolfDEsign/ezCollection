@@ -35,11 +35,24 @@ ns.DEFAULTS = {
     longTrueshotAura = true,   -- Aura des Volltreffers (Jäger, Talent)
     longRighteousFury = false, -- Zorn der Gerechtigkeit (Paladin, erhöht die Bedrohung)
     longSoulLink = true,       -- Seelenverbindung (Hexenmeister, Talent, nur mit Begleiter)
+    -- Volkszauber der Priester (P3-ezBuff-07; Entscheidung des Nutzers vom 14.12.2026: „Ja, Berührung ab Werk aus
+    -- (Empfohlen)“): Schattenschild angemahnt, Berührung der Schwäche ab Werk aus (der nächste Nahkampftreffer
+    -- verbraucht sie, ezCombat führt sie als situativ)
+    longShadowguard = true,       -- Schattenschild (Troll)
+    longTouchOfWeakness = false,  -- Berührung der Schwäche (Untote)
+    -- situative Buffs auf andere (Buffs.SITUATIONAL, P3-ezBuff-01; Entscheidung des Nutzers vom 14.12.2026: „Abwählbar
+    -- machen (Empfohlen)“): Dornen nur auf Tanks ("tank" | "all" | "off"), Schattenschutz ab Werk aus
+    thorns = "tank",
+    shadowProt = false,
     groupBuffs = true,      -- eigene Klassen-Buffs auf Gruppenmitgliedern
     otherBuffs = true,      -- Buffs anderer Klassen in der Gruppe (nur Meldung)
     missingGlow = true,     -- Aktionsknöpfe fehlender eigener Buffs leuchten (jeder Rang)
     groupFrames = true,     -- Abschnitt „Gruppe“: Symbol „dein Buff fehlt“ an Blizzards Gruppen- und Raidrahmen
     groupSigns = true,      -- dort auch Zeichen für fehlendes Buff-Essen und Fläschchen
+    -- deine Buffs auf Mitspielern, gewirkt über ezBuffs Knöpfe, laufen gezählt weiter (Vorschlag V-5 vom 20.12.2026;
+    -- Core.OwnCasts): sind die Auren eines Mitglieds nach dem Kampf noch gesperrt, zeigt das Symbol am Rahmen das
+    -- Gezählte. Ab Werk aus (Grauzone: gezählt statt gelesen)
+    countedBuffs = true,
     -- Symbol und Durchbuffen wirken die Gruppenfassung, wenn sie mehreren fehlt (BF-09): ab so vielen Mitgliedern ohne
     -- den Buff (in Reichweite); 1 = aus (Einstellungs-Prüfung 19.11.2026, Nr. 75: nur noch der Regler, bis dahin dazu
     -- das Kästchen groupSpells)
@@ -55,13 +68,26 @@ ns.DEFAULTS = {
     rebuff = true,          -- Buff zurückgeben, wenn dich jemand bufft
     thank = true,           -- dabei mit Emote danken (ezCore.PerformEmote)
     report = true,          -- im Chat melden: Bereitschaftscheck, Instanz betreten
+    -- bannbare Schwächungen an dir und an Gruppenmitgliedern melden, mit wer sie bannen kann (Checks.lua, CheckDispels;
+    -- Entscheidung des Nutzers vom 14.12.2026 „Hinweis in ezBuff“). Gilt für Klassen mit Bann-Zauber.
+    dispels = true,
+    -- dasselbe für Klassen ohne Bann-Zauber: nur „wer bannen kann“ (Check.DispelsOn). Eigener Schlüssel, damit der
+    -- Standard je Klasse gilt – ab Werk an nur mit Bann-Zauber (Entscheidung des Nutzers nach Runde 1, 14./15.12.2026,
+    -- Befund P1-Bannen-R1-2: „Für alle sichtbar (Empfohlen)“); die Einstellungsseite zeigt je Klasse eines der beiden.
+    dispelsWatch = false,
     -- Meldungen bei ezPanels Baustein „Meldungen“: kein eigener Schalter mehr, ezPanels Auswahl der Meldungsquellen ist
     -- die eine Stelle (Einstellungs-Prüfung 19.11.2026, Nr. 76)
 }
 
 -- Seit der letzten Veröffentlichung neu und ab Werk an: die Blase „Neu seit dem Update“ nennt sie (ezCore, ConsentNews.lua).
 -- „Segen nach Klasse und Rolle“ nur für Paladine (die anderen Klassen haben keine Segen).
-ns.NEWS = { { "blessingAuto", available = function() return ns.playerClass == "PALADIN" end } }
+ns.NEWS = { { "blessingAuto", available = function() return ns.playerClass == "PALADIN" end },
+    { "dispels", available = function() return ns.Check ~= nil and ns.Check.CanDispelAny() end },
+    -- Schattenschild (P3-ezBuff-07) nur für Priester, deren Volk ihn laut Client lernt
+    { "longShadowguard", available = function()
+        return ns.Buffs ~= nil and ns.Buffs.LongSelfOf("shadowguard", ns.playerClass) == true end },
+    -- V-5 ab Werk an (vom Nutzer am 20.12.2026: „Ja, ezBuff an“)
+    { "countedBuffs" } }
 
 -- „Allem zustimmen“ (ezCore, Werkzeuge/FirstStart.lua: Intro.Registered; Spieltest 20.11.2026): jeder Schalter oben,
 -- der ab Werk aus ist und kein Ablauf ohne Klick (die stehen in Intro.CONSENT). "on": mit der Zustimmung gesetzt;
@@ -69,13 +95,19 @@ ns.NEWS = { { "blessingAuto", available = function() return ns.playerClass == "P
 -- tools/Tests/agree_test.lua prüft, dass jeder neue Schalter mit false hier oder in Intro.CONSENT steht.
 ns.AGREE = {
     campfire = "on", longRighteousFury = "choice",
+    -- Meldung „wer bannen kann“ für Klassen ohne Bann-Zauber: Geschmack (die Klasse kann selbst nichts tun)
+    dispelsWatch = "choice",
+    -- Schattenschutz nützt nur gegen Schattenschaden (P3-ezBuff-01): Filter, bleibt aus
+    shadowProt = "choice",
+    -- Berührung der Schwäche verbraucht sich beim nächsten Nahkampftreffer (P3-ezBuff-07): Geschmack, bleibt aus
+    longTouchOfWeakness = "choice",
 }
 
 -- Grenzen der Regler und Werte der Auswahlfelder – eine Stelle für die Einstellungsseite (Options.lua) und die
 -- Prüfung der Profile (Profiles.lua, Welle 23).
 ns.LIMITS = { minLeft = { 0, 10 }, groupMin = { 1, 10 } }   -- groupMin 1 = Gruppenfassung aus
 ns.GROUP_MIN_OFF = 1
-ns.CHOICES = { when = { "always", "group", "instance" } }
+ns.CHOICES = { when = { "always", "group", "instance" }, thorns = { "tank", "all", "off" } }
 
 local Core = ezCore
 -- Gerüst von ezCore (EC-66): Datenbank ezBuffDB samt Einstellungen und Tabellen, Anmelden (RunReady), /ezbuff mit
@@ -89,7 +121,7 @@ Core.NewModule(ADDON, ns, {
     -- (Liste je Modul in docs/roadmap/uebergreifend.md, P7)
     core = "1.15.0",
     -- Welle 22 (ezCore 1.12.0 auf main): Symbolgröße aus dem Design-System, Dienst „Makro anlegen“, Kennzeichen am Knopf
-    needs = { "NewSettingsProfiles", "Style.ICON", "Macro.Find", "Macro.Write", "Macro.Limits", "MacroBadge.Register",
+    needs = { "NewSettingsProfiles", "Style.ICON", "OwnCasts", "Macro.Find", "Macro.Write", "Macro.Limits", "MacroBadge.Register",
         -- Einstellungs-Prüfung 19.11.2026: gespeicherte Werte einmal umstellen (Core.MigrateOnce)
         "MigrateOnce",
         -- Gesamtreview 18.11.2026, P19c (ohne neue Versionsnummer): Takt mit Griff (T7-3)
@@ -121,12 +153,24 @@ Core.NewModule(ADDON, ns, {
         "compartmentMain", "slashMain", "CombatNotice", "SettingsPathText", "Menu.Settings",
         -- lange Selbst-Buffs (T14-2): Begleiter da?
         "UnitPresent",
+        -- Einheiten der Gruppe aus ezCores einer Schleife (15.12.2026, P4-uebergreifend-01; ohne neue Nummer)
+        "GroupUnits",
         -- Tooltip-Zeilen mit Rollen statt Farbzahlen (T9-6)
         "TipLine",
         -- Gesamtreview 18.11.2026 (D3, kern/einheit-rest; ohne neue Nummer): Texthelfer statt Kopien im Modul
         "Word",
     -- Gesamtreview 18.11.2026 (P19a, kern/ssot-helfer; ohne neue Nummer): gemeinsame Helfer statt Kopien
-    "ICON_FALLBACK" },
+    "ICON_FALLBACK",
+    -- Schutz eines Rahmens geheim-sicher fragen (03.12.2026, ohne neue Nummer)
+    "FrameProtected",
+    -- Bannen (14.12.2026, ohne neue Nummer): Bann-Arten, wer bannen kann, Schwächungen aus ezCore (Spells.lua, Auras.lua)
+    "Spells.DispelTypes", "Spells.DispelKindName", "Spells.DispelKindsText", "Spells.DispelSpellFor",
+    "Spells.ClassCanDispel", "Auras.Dispellable",
+    -- Prüfung vom 15.12.2026 (ohne neue Nummer): Volksmaske über ezCores eine Stelle; Bann über den Begleiter
+    -- (P4-ezBuff-01: Magie verschlingen des Teufelsjägers, Familie des Begleiters, sein Zauberbuch)
+    "ClientData.RaceAllowsSpell", "Spells.PetDispels", "PetSpells.Family", "Spells.PetBook",
+    -- Danke per Klick (16.12.2026, ohne neue Nummer): Grau des Hinweises „Spender unbekannt“ am Knopf
+    "RoleRGB" },
     db = "ezBuffDB",
     -- elixirs: [Zauber-ID der Aura] = "flask" | "elixir"; chars: [charKey] = { prefer = { [Buff] = Zauber-ID } };
     -- hints: gesehene Erklärblasen des Rundgangs
@@ -276,10 +320,11 @@ function ns.InInstance()
     return false, kind
 end
 
--- In Gruppe oder Schlachtzug? ezCore (Core.InGroup); ohne ezCore-Abfrage die alte Prüfung.
+-- In Gruppe oder Schlachtzug? Weiterleitung an Core.InGroup (P4-uebergreifend-01). Der Rückfall auf das rohe IsInGroup
+-- (aus der Umstellung vom 13.11.2026) ist entfallen: ezBuff verlangt ezCore 1.15.0 (core oben), Core.InGroup gibt es
+-- seit dem 13.11.2026.
 function ns.InGroup()
-    if Core.InGroup then return Core.InGroup() == true end
-    return IsInGroup ~= nil and IsInGroup() == true
+    return Core.InGroup() == true
 end
 
 -- when: "always" | "group" | "instance"
@@ -316,13 +361,23 @@ function ns.PrintMissing(force)
         return
     end
     -- Hinter „Es fehlt:“ steht nur, WAS fehlt (task.what) – der ganze Satz task.label endet selbst auf „fehlt“.
-    -- Aufgaben ohne what fehlen nicht, sie sind zu tun (Buff zurückgeben, danken): eigene Zeile.
-    local missing, todo = {}, {}
+    -- Aufgaben ohne what fehlen nicht, sie sind zu tun (Buff zurückgeben, danken): eigene Zeile. Bannbare Schwächungen
+    -- (Art „dispel“) stehen je Ziel in einer eigenen Zeile samt wer sie bannen kann.
+    local missing, todo, dispels = {}, {}, {}
     for _, task in ipairs(tasks) do
-        if task.what then missing[#missing + 1] = task.what else todo[#todo + 1] = task.label end
+        if task.kind == "dispel" then
+            dispels[#dispels + 1] = task
+        elseif task.what then
+            missing[#missing + 1] = task.what
+        else
+            todo[#todo + 1] = task.label
+        end
     end
     if #missing > 0 then ns.Print(L.REPORT_MISSING:format(table.concat(missing, ", "))) end
     if #todo > 0 then ns.Print(L.REPORT_TODO:format(table.concat(todo, ", "))) end
+    for _, task in ipairs(dispels) do
+        ns.Print(L.REPORT_DISPEL:format(task.label, task.note or ""))
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -338,6 +393,8 @@ function ns.PrintStatus()
     elseif ns.S.rebuff and ns.S.thank then
         ns.Print(L.STATUS_EMOTE_OK)
     end
+    -- Danke per Klick (16.12.2026): offene Angebote und frische Buffs, deren Spender das Spiel noch nicht nennt
+    if ns.Rebuff.Active() then ns.Print(L.STATUS_THANKS:format(ns.Rebuff.Counts())) end
     -- „Zuletzt gesperrte Daten: Auren (vor 5 Sek.)“ aus dem Gerüst (ezCore, ns.SecretLine; Leitlinie 2)
     ns.Print(ns.SecretLine() or L.STATUS_NO_SECRET)
     -- Taste des Buff-Knopfs aus ezCores Tasten-Dienst (Eintrag „buff“) und bekannte Fläschchen (BF-10)
@@ -354,6 +411,7 @@ function ns.PrintStatus()
         else
             ns.Print(L.STATUS_GROUP:format(Group.Count(), Group.KeyLine()))
         end
+        if ns.Enabled("countedBuffs") then ns.Print(L.STATUS_COUNTED:format(Group.CountedCount())) end
         local singles = ns.Check and #ns.Check.PlayerBlessings() or 0
         if singles > 0 then
             ns.Print(L.STATUS_PLAYERS:format(singles, ns.PathText("SETTINGS_ADVANCED", "OPT_PLAYER_BLESSINGS")))
@@ -376,6 +434,18 @@ function ns.PrintStatus()
     end
     local panelLine = ns.Panel and ns.Panel.StatusLine()
     if panelLine then ns.Print(panelLine) end
+    -- Bannbare Schwächungen (Checks.lua): an oder aus, und was du selbst bannst
+    if ns.Check then
+        local kinds = {}
+        for kind in pairs(Core.Call(Core.Spells.DispelTypes, ns.playerClass, true) or {}) do kinds[#kinds + 1] = kind end
+        local text = #kinds > 0 and Core.Spells.DispelKindsText(kinds) or L.STATUS_NONE
+        if not ns.Check.CanDispelAny() then
+            -- Klasse ohne Bann-Zauber: eigener Schalter „dispelsWatch“ (nur „wer bannen kann“)
+            ns.Print(L.STATUS_DISPELS_WATCH:format(ns.S.dispelsWatch and L.ON or L.OFF))
+        else
+            ns.Print(L.STATUS_DISPELS:format(ns.S.dispels and L.ON or L.OFF, text))
+        end
+    end
     ns.PrintMissing(true)
 end
 
@@ -418,6 +488,7 @@ end
 ns.API = {
     -- Was fehlt gerade? Zwei Werte: Liste, lesbar.
     --   Liste   Kopie: { kind, key, label, spell = Zauber-ID oder nil, icon, keys = Buff-Schlüssel der Gruppe oder nil }
+    --           ohne bannbare Schwächungen (Art dispel): die fehlen nicht, sie stehen nur im Knopf und im Bericht
     --           label ist der ganze Satz („Rüstung (Dämonenhaut) fehlt“).
     --   lesbar  falsch im Kampf, tot, auf dem Flug oder wenn Auren gesperrt bzw. nicht lesbar sind – dann ist
     --           die Liste leer und sagt nichts (im Kampf nicht mehr die Liste der letzten Prüfung, V-147).
@@ -428,14 +499,18 @@ ns.API = {
         local out = {}
         if not (ns.Check ~= nil and ns.Check.Readable() == true) then return out, false end
         for _, task in ipairs(ns.Check.Tasks()) do
-            local action = task.action
-            local keys
-            if type(task.buffKeys) == "table" then
-                keys = {}
-                for i, key in ipairs(task.buffKeys) do keys[i] = key end
+            -- bannbare Schwächungen (Art dispel, 14.12.2026) fehlen nicht – sie stehen nicht in dieser Liste, ebenso
+            -- wenig der Hinweis „Spender unbekannt“ beim Danke (hint, 16.12.2026)
+            if task.kind ~= "dispel" and not task.hint then
+                local action = task.action
+                local keys
+                if type(task.buffKeys) == "table" then
+                    keys = {}
+                    for i, key in ipairs(task.buffKeys) do keys[i] = key end
+                end
+                out[#out + 1] = { kind = task.kind, key = task.key, label = task.label, icon = task.icon, keys = keys,
+                    spell = type(action) == "table" and action.type == "spell" and action.spell or nil }
             end
-            out[#out + 1] = { kind = task.kind, key = task.key, label = task.label, icon = task.icon, keys = keys,
-                spell = type(action) == "table" and action.type == "spell" and action.spell or nil }
         end
         return out, true
     end,

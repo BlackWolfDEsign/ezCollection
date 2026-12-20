@@ -13,7 +13,70 @@ local SECTIONS = { "groups", "display", "bank", "vendor", "space" }
 -- (Layout.lua, BuildGroups → GroupsFromSlots(…, true); Bank und „Unterwegs ansehen“ rufen es ohne „Neu“). „Freie
 -- Plätze zusammenfassen“ und „Gleiche Gegenstände zusammenfassen“ wirken auch in Bank und Gildenbank – sie bleiben
 -- bedienbar; Bank- und Gildenbank-Gruppen sind eigene Oberschalter.
-ns.OPTION_PARENT = { newItems = "grouping", reagentSection = "grouping" }
+-- Seit 15.12.2026 dazu die beiden abgetrennten Teile: „Tasche an der Gildenbank öffnen“ wirkt nur mit „Tasche an Bank
+-- andocken“ (GuildBank.lua), „Reagenzientasche mit der Tasche öffnen“ nur mit dem Abschnitt (Reagent.lua).
+ns.OPTION_PARENT = { newItems = "grouping", reagentSection = "grouping", guildBankOpen = "dockBank",
+    reagentOpen = "reagentSection" }
+
+-- Schalter, die Blizzards Taschen öffnen oder schließen: Solange ezCores Schutz „Taschen nur selbst öffnen
+-- (taint-sicher)“ greift (Core.Panels.BagGuardActive), wirken sie nicht – dann grau mit dem Grund im Tooltip, der
+-- gespeicherte Wert bleibt (Entscheidung des Nutzers vom 14.12.2026: „Grau mit Grund (Empfohlen)“). Andocken und der
+-- Abschnitt Reagenzientasche selbst wirken mit dem Schutz weiter; darum sind ihre öffnenden Teile eigene Schalter.
+ns.BAG_GUARDED = { openOnTrade = true, guildBankOpen = true, reagentOpen = true }
+
+-- Greift ezCores Schutz gerade? (ohne ezCores Panels: nein)
+function ns.BagGuardBlocks()
+    local P = ezCore.Panels
+    return type(P) == "table" and type(P.BagGuardActive) == "function" and P.BagGuardActive() == true
+end
+
+-- Tooltip eines Schalters mit Zusatz: der Text, „Übernimmt schon: …“ wie bei page:Checkbox und – wenn reason() einen
+-- Text gibt – dieser Grund. → Funktion (Blizzards Settings.InitTooltip nimmt sie)
+local function ReasonTip(key, feature, reason)
+    return function()
+        local text = L["OPT_" .. key .. "_TIP"]
+        local ask = ezCore.WhoHandlesInfo or ezCore.WhoHandles
+        local who = feature and ask and ask(feature)
+        if who then text = text .. "\n\n" .. ezCore.L.COMFORT_HANDLED:format(who) end
+        local why = reason()
+        if type(why) == "string" and why ~= "" then text = text .. "\n\n" .. why end
+        return text
+    end
+end
+
+-- Tooltip eines geschützten Schalters: der Text, „Übernimmt schon: …“ wie bei page:Checkbox und – solange der Schutz
+-- greift – der Grund fürs Grau. → Funktion (Blizzards Settings.InitTooltip nimmt sie)
+function ns.BagGuardTip(key, feature)
+    return ReasonTip(key, feature, function()
+        if ns.BagGuardBlocks() then return L.BAG_GUARD_GREY:format(ezCore.L.OPT_bagGuard) end
+    end)
+end
+
+-- „Tasche automatisch gruppieren“: Solange die Gruppierung pausiert (Gamepad-Oberfläche, ClassicUI, anderes Taschen-Addon,
+-- kombinierte Tasche aus – ns.LoginNotice), nennt der Tooltip den Grund (P4-ezBag-04, Prüfung vom 15.12.2026).
+function ns.GroupingTip(key, feature)
+    return ReasonTip(key, feature, function()
+        local paused, reason = ns.LoginNotice()
+        if paused then return reason end
+    end)
+end
+
+-- Zeile grau, solange der Schutz greift (zusätzlich zu einem Oberschalter), auch wenn er bei offener Seite umgeschaltet
+-- wird – über ezCores Helfer (ezCore.SettingsGreyWhen, derselbe wie für ezChats Chat-Sperre; Refresh unten).
+-- → true, wenn angemeldet
+function ns.GreyWhileGuarded(owner, row)
+    if type(ezCore.SettingsGreyWhen) ~= "function" then return false end
+    return ezCore.SettingsGreyWhen(owner, row, function() return ns.BagGuardBlocks() end) == true
+end
+
+-- Schutz umgeschaltet: bei offenem Einstellungsfenster das Grau der gezeigten Zeilen gleich neu auswerten
+if type(ezCore.Listen) == "function" and ezCore.OWN_SETTING_CHANGED then
+    ezCore.Listen(ezCore.OWN_SETTING_CHANGED, function(group, key)
+        if group ~= "comfort" or key ~= "bagGuard" then return end
+        local rows = ezCore.SettingsRows
+        if rows and type(rows.Refresh) == "function" then rows.Refresh(true) end
+    end, "ezBag")
+end
 
 local function Register()
     if page then return end
@@ -30,8 +93,12 @@ local function Register()
         page:Header(L["OPT_SECTION_" .. section], section == "vendor" and L.OPT_SECTION_vendor_TIP or nil)
         for _, entry in ipairs(ns.TOGGLES) do
             if entry[3] == section then
-                page:Checkbox(entry[1], nil, { feature = entry[4], parent = ns.OPTION_PARENT[entry[1]] })
-                placed[entry[1]] = true
+                local key = entry[1]
+                local guarded = ns.BAG_GUARDED[key]
+                local tip = guarded and ns.BagGuardTip(key, entry[4]) or (key == "grouping" and ns.GroupingTip(key, entry[4]))
+                local _, row = page:Checkbox(key, tip or nil, { feature = entry[4], parent = ns.OPTION_PARENT[key] })
+                if guarded then ns.GreyWhileGuarded(page, row) end
+                placed[key] = true
             end
         end
         -- Die Tooltip-Zeilen „Anzahl bei Twinks“ und „Item-Wissen“ schaltet seit BAG-05 ezCore (Seite „ezCollection“,

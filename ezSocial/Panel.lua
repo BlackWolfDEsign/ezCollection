@@ -113,7 +113,8 @@ function Panel.BlockDef()
     function def:GetText()
         local n = Panel.Count()
         if n == 0 then return Core.Grey("0") end
-        return Core.ColorCode(0.1, 1, 0.1) .. n .. "|r"
+        -- Rolle „good“ (Blizzards GREEN_FONT_COLOR) statt einer eigenen Farbzahl (P4-ezSocial-02, Design-System 2.5)
+        return Core.Style.ColorText("good", n)
     end
     function def:OnTooltip(tooltip)
         Panel.FillTooltip(tooltip)

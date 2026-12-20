@@ -17,6 +17,10 @@ local Core = ezCore
     rechts, nach links wachsend; klassisch rechts auf Blizzards Lebensbalken (seit dem Spielbefund vom 18.11.2026 im
     Rahmen statt rechts außen daneben). Vorher oben rechts, wo ezBuffs Symbol und
     Blizzards bannbare Debuffs liegen. ezBuff weicht den sichtbaren HoTs (die Reihe steht auch im Kampf).
+    Bann-Zeichen (Dispel.lua, 14.12.2026): Dieselbe Reihe trägt je gelerntem Bann-Zauber eine Gruppe „das kannst du
+    bannen“ (Schalter dispelFrames). Sie teilen sich die vier vorgemerkten Plätze mit den HoTs – so bleibt die
+    Vormerkung am Platz midRight gleich groß, und nichts wächst in ezBuffs Seite. Die Reihe besteht, solange einer der
+    beiden Teile an diesem Rahmen gewünscht ist; jeder Teil schaltet nur seine Gruppen ein und aus.
 ]]
 
 local H = {}
@@ -37,7 +41,24 @@ if Core.GroupFrames and Core.GroupFrames.Reserve and H.ICON then
 end
 
 local rows = setmetatable({}, { __mode = "k" })   -- [Blizzards Rahmen] = Reihe
+local kinds = setmetatable({}, { __mode = "k" })  -- [Blizzards Rahmen] = Art aus ezCore.GroupFrames ("raid" …)
 local watching = false
+
+local function HotsOn() return ns.Enabled("hots") end
+
+-- Bann-Zeichen an diesem Rahmen gewünscht? (Dispel.lua: Schalter, gelernte Zauber, Art des Rahmens)
+local function DispelOn(frame)
+    return ns.Dispel ~= nil and ns.Dispel.WantedOn(kinds[frame]) == true
+end
+
+local function Wanted(frame)
+    return HotsOn() or DispelOn(frame)
+end
+
+function H.AnyWanted()
+    return HotsOn() or (ns.Dispel ~= nil and ns.Dispel.AnyWanted() == true)
+end
+
 
 local function Options(frame, unit)
     return {
@@ -47,16 +68,35 @@ local function Options(frame, unit)
     }
 end
 
-function H.Add(frame, unit)
-    if not (ns.Enabled("hots") and Core.AuraRow) then return nil end
+-- Gruppen der Reihe auf den Wunsch bringen: HoTs an oder aus, Bann-Zeichen über Dispel.lua
+local function Sync(frame, row)
+    if type(row.SetEnabled) == "function" then row:SetEnabled(H.GROUP, HotsOn()) end
+    if ns.Dispel then ns.Dispel.Sync(row, frame, DispelOn(frame)) end
+end
+
+function H.Add(frame, unit, kind)
+    if kind ~= nil then kinds[frame] = kind end
+    if not Core.AuraRow or not Wanted(frame) then return nil end
     local row, reason = Core.AuraRow(ADDON, frame, Options(frame, unit))
-    if row then rows[frame] = row end
+    if row then
+        rows[frame] = row
+        Sync(frame, row)
+    end
     return row, reason
 end
 
-function H.SetUnit(frame, unit)
+function H.SetUnit(frame, unit, kind)
+    if kind ~= nil then kinds[frame] = kind end
     local row = rows[frame]
-    if row then return row:SetUnit(unit) end
+    if row then
+        if not Wanted(frame) then
+            H.Remove(frame)
+            return nil
+        end
+        local ok, reason = row:SetUnit(unit)
+        Sync(frame, row)
+        return ok, reason
+    end
     return H.Add(frame, unit)
 end
 
@@ -80,29 +120,52 @@ function H.Count()
     return n
 end
 
+function H.Row(frame) return rows[frame] end
+
+-- Ein Zuhörer an Core.GroupFrames für die Reihe und die gezählten HoTs (Counted.lua, 20.12.2026): beide brauchen
+-- dieselben Rahmen und Einheiten.
+local function CountedOn() return ns.Counted ~= nil and ns.Counted.On() end
+
 local function Watch()
     if watching or not (Core.GroupFrames and Core.GroupFrames.Watch) then return end
     watching = Core.GroupFrames.Watch(ADDON, {
-        onAdd = function(frame, unit) H.Add(frame, unit) end,
-        onUnit = function(frame, unit) H.SetUnit(frame, unit) end,
-        onRemove = function(frame) H.Remove(frame) end,
+        onAdd = function(frame, unit, kind)
+            H.Add(frame, unit, kind)
+            if ns.Counted then ns.Counted.Frame(frame, unit) end
+        end,
+        onUnit = function(frame, unit, _, kind)
+            H.SetUnit(frame, unit, kind)
+            if ns.Counted then ns.Counted.Frame(frame, unit) end
+        end,
+        onRemove = function(frame)
+            H.Remove(frame)
+            if ns.Counted then ns.Counted.Remove(frame) end
+        end,
     }) == true
 end
 
--- Einstellung anwenden: an → für jeden bekannten Rahmen eine Reihe, aus → alle ausblenden
+-- Einstellung anwenden: an → für jeden bekannten Rahmen eine Reihe, aus → alle ausblenden. Gilt für beide Teile der
+-- Reihe (HoTs und Bann-Zeichen): Sie bleibt, solange einer davon an diesem Rahmen gewünscht ist. Die gezählten HoTs
+-- brauchen den Zuhörer auch ohne Reihe.
 function H.Apply()
-    if not ns.Enabled("hots") then
+    if not H.AnyWanted() then
         H.Stop()
+        if not CountedOn() then return end
+        if not watching then Watch() end
         return
     end
     if not watching then
         Watch()   -- onAdd läuft sofort für jeden schon bekannten Rahmen
         return
     end
-    for _, info in ipairs(Core.GroupFrames.List()) do H.SetUnit(info.frame, info.unit) end
+    for _, info in ipairs(Core.GroupFrames.List()) do H.SetUnit(info.frame, info.unit, info.kind) end
 end
 
 ns.OnReady(function() ns.Try("HoTs", H.Apply) end)
 ns.OnSettingChanged(function(key)
-    if key == "hots" then H.Apply() end
+    if key == "hots" then
+        H.Apply()
+        -- die gezählten HoTs weichen der Reihe bzw. kommen zurück, wenn sie aus ist (Counted.lua, C.Covered)
+        if ns.Counted and ns.Counted.On() then ns.Try("Gezählte HoTs", ns.Counted.PaintAll) end
+    end
 end)

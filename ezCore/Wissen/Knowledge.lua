@@ -136,6 +136,8 @@ local function Setup()
     for _, p in ipairs(D.PROFESSIONS or EMPTY) do
         PROF_BY_KEY[p.key] = p
         if p.skillLine then PROF_BY_LINE[p.skillLine] = p.key end
+        -- Unterlinie (Klassen-Berufe, P4-ezCore-07): Blizzards Berufefenster nennt sie als professionID
+        if p.childLine then PROF_BY_LINE[p.childLine] = p.key end
     end
 
     for token, list in pairs(D.WEAPONS_BY_CLASS or EMPTY) do
@@ -296,6 +298,45 @@ end
 
 K.ProfessionName = ProfessionName
 K.ClassName = ClassLabel
+
+-- Name eines Berufs aus der Fertigkeitenliste (Klassen-Berufe, P4-ezCore-07): Core.Professions.ReadClass findet die
+-- Zeile über die Fertigkeitslinie und meldet den Namen, den der Client dort zeigt – so erkennt ProfKeyFromName auch
+-- „Benötigt <Name> (175)“ im Tooltip, wenn GetTradeSkillDisplayName für die Linie nichts liefert. → true, wenn neu
+function K.NoteProfessionName(key, name)
+    Setup()
+    name = Str(name)
+    if type(key) ~= "string" or not name or not PROF_BY_KEY[key] or ezCore.IsSecret(name) then return false end
+    if profNames[key] == name and (not profByName or profByName[lower(name)] == key) then return false end
+    profNames[key] = name   -- der Name, den der Client in der Fertigkeitenliste zeigt, gilt auch für die Anzeige
+    if profByName then profByName[lower(name)] = key end
+    return true
+end
+
+-- Klassen-Berufe einer Klasse (KnowledgeData.PROFESSIONS mit class; P4-ezCore-07). Ohne Klasse alle. → Liste der Einträge
+function K.ClassProfessions(class)
+    Setup()
+    local out = {}
+    for _, p in ipairs(D.PROFESSIONS or EMPTY) do
+        if p.class and (class == nil or p.class == class) then out[#out + 1] = p end
+    end
+    return out
+end
+
+-- Verlangt ein Gegenstand einen Klassen-Beruf (Blizzards Zeile „Benötigt Comprehension (175)“, req wie facts.reqSkill)?
+-- → { profession, rank, class } oder nil – für die Schriftrollen zum Entziffern (P4-ezCore-05)
+function K.ClassSkillRequirement(req)
+    Setup()
+    local p = type(req) == "table" and type(req.profession) == "string" and PROF_BY_KEY[req.profession] or nil
+    if not (p and p.class) then return nil end
+    return { profession = req.profession, rank = Num(req.rank), class = p.class }
+end
+
+-- Ist der Beruf ein Klassen-Beruf (Gifte, Comprehension)? → Klasse oder nil
+function K.ProfessionClass(key)
+    Setup()
+    local p = type(key) == "string" and PROF_BY_KEY[key] or nil
+    return p and p.class or nil
+end
 -- Name eines Gegenstandswerts (ein Name je Wert aus ezCore, Paket S5; Setup baut die Namen beim ersten Gebrauch)
 function K.StatName(key)
     Setup()
@@ -325,6 +366,15 @@ end
 function K.ProfessionOfName(name)
     Setup()
     return ProfKeyFromName(name)
+end
+
+-- Art einer Handwerksware (Gegenstandsklasse 7) nach ihrer Unterklasse: "cloth", "leather", "metal", "herb", "elemental",
+-- "enchanting", "parts" … oder "other" (Sonstiges); nil bei unbekannter Unterklasse. Eine Tabelle
+-- (KnowledgeData.TRADEGOODS, auch vor der Einrichtung gültig); Leser: ezCrafts Reiter „Verarbeiten“ (Process.lua).
+function K.TradeGoodsMaterial(subClassID)
+    local tg = (ns.KnowledgeData or EMPTY).TRADEGOODS
+    local entry = type(tg) == "table" and tg[Num(subClassID) or -1] or nil
+    return type(entry) == "table" and entry.mat or nil
 end
 
 -- Schlüssel aus GetItemStats → eigener Wert-Schlüssel; Waffenschaden je nach Platz MELEEDPS oder RANGEDDPS.
@@ -383,6 +433,74 @@ local function InvalidateAll(silent)
 end
 
 function K.Invalidate() InvalidateAll(false) end
+
+-- Nach dem Lernen eines Zaubers (G9-3): gemerktes Wissen über Lernbares verwerfen, dessen „Bereits bekannt“ sich
+-- geändert haben kann – Bücher (Rezept-Gegenstände ohne Beruf) und Gegenstände außerhalb der Rezepte, die laut
+-- Client-Tabellen einen Zauber lehren (ClientData.Teaches: Reittiere, Runen, Schriftrollen …), solange sie noch nicht
+-- als bekannt gelten. Ein Benutzen-Zauber allein genügt nicht: Ruhestein, Questgegenstände und Spielzeug lehren nichts
+-- (Gegenprüfung vom 19.12.2026 – sonst zählte fast jede Tasche mit). Berufsrezepte bleiben (für sie leert
+-- NEW_RECIPE_LEARNED alles). Der nächste K.Get liest den Tooltip neu. → Anzahl verworfener Einträge
+K.LEARN_EVENTS = { "SPELLS_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "PET_BAR_UPDATE" }
+K.LEARN_DELAY = 0.5
+local learnEvents = {}
+local function Learnable(f)
+    if type(f) ~= "table" or f.known or (f.recipe and f.recipe.known) then return false end
+    if f.recipe then return f.recipe.profession == nil end
+    local CD = ezCore.ClientData
+    return type(CD) == "table" and type(CD.Teaches) == "function" and CD.Teaches(f.itemID) == true
+end
+function K.ForgetLearnable()
+    local n = 0
+    for id, f in pairs(cache) do
+        if Learnable(f) then cache[id] = nil; n = n + 1 end
+    end
+    for id, set in pairs(variants) do
+        for key, f in pairs(set) do
+            if Learnable(f) then set[key] = nil; n = n + 1 end
+        end
+        if next(set) == nil then variants[id] = nil end
+    end
+    return n
+end
+-- Nach einem Lern-Ereignis (K.LEARN_EVENTS): nur das Lernbare neu ansehen, und nur melden, was jetzt wirklich „Bereits
+-- bekannt“ trägt – je Gegenstand eine Meldung mit seiner ID (K.OnReady), nie „alles hat sich geändert“. Was nicht
+-- bekannt geworden ist, bleibt dieselbe Tabelle; SPELLS_CHANGED und PET_BAR_UPDATE kommen oft, auch im Kampf, und die
+-- Leser (Taschen, Händler, Buffs) zeichnen auf jede Meldung neu. → Anzahl der jetzt bekannten (verworfenen) Einträge
+local ReadTooltip
+local function TipKnown(lines)
+    for i = 2, lines and #lines or 0 do
+        local line = lines[i]
+        if line.known or (line.l and MatchP("known", line.l)) then return true end
+    end
+    return false
+end
+-- Jetzt bekannt: laut Tooltip oder laut Gemerktem (19.12.2026, Paket petbuch: ein Dämon wurde gerufen, sein Zauberbuch
+-- gemerkt – seine Grimoires gelten auch, wenn der Tooltip schon wieder einen anderen Dämon meint)
+local function NowKnown(f, id)
+    local LN = ezCore.Learnable
+    if LN and type(LN.Known) == "function" and LN.Known(f.itemID or id) == true then return true end
+    return TipKnown(ReadTooltip(f.itemID or id, f.link))
+end
+function K.RefreshLearnable()
+    local n, changed = 0, {}
+    for id, f in pairs(cache) do
+        if Learnable(f) and NowKnown(f, id) then cache[id] = nil; changed[id] = true; n = n + 1 end
+    end
+    for id, set in pairs(variants) do
+        for key, f in pairs(set) do
+            if Learnable(f) and NowKnown(f, id) then set[key] = nil; changed[id] = true; n = n + 1 end
+        end
+        if next(set) == nil then variants[id] = nil end
+    end
+    for id in pairs(changed) do QueueReady(id) end
+    return n
+end
+-- Zähler der Lern-Ereignisse dieser Sitzung (Prüfschritt „bekannt“) → { [Ereignis] = Zahl } (Kopie)
+function K.LearnEvents()
+    local copy = {}
+    for event, n in pairs(learnEvents) do copy[event] = n end
+    return copy
+end
 
 -- Werte der Verzauberung eines Links (Paket 4 des Plans „Wirkung auf dich vollständig“, 30.11.2026; Entscheidung des
 -- Nutzers: „Mitzählen, mit Hinweis (Empfohlen)“): GetItemStats des Links minus GetItemStats ohne Verzauberung und Sockel
@@ -485,8 +603,12 @@ local function SkillProfList(map)
     local list = {}
     for key, rank in pairs(type(map) == "table" and map or EMPTY) do
         if type(key) == "string" then
+            -- Klassen-Berufe (Gifte, Comprehension; P4-ezCore-07) sind Nebenberufe, mit Linie und Symbol aus der Liste
+            local p = PROF_BY_KEY[key]
+            local class = p and p.class
             list[#list + 1] = { key = key, name = ProfessionName(key) or key, rank = Num(rank) or 0,
-                primary = not SECONDARY_PROF[key], src = "skill" }
+                primary = not (SECONDARY_PROF[key] or class), src = "skill",
+                line = class and p.skillLine or nil, icon = class and p.icon or nil, classProf = class and true or nil }
         end
     end
     table.sort(list, function(a, b)
@@ -672,7 +794,20 @@ local function LineTexts(line)
     return Clean(left), Clean(right)
 end
 
-local function ReadTooltip(itemID, link)
+-- Ist die Zeile Blizzards „Bereits bekannt“ laut Zeilenart (19.12.2026, G9-1)? Enum.TooltipDataLineType.
+-- UsageRequirement mit Enum.TooltipDataUsageRequirementType.NotAlreadyKnown (Blizzards Beschreibung des Builds,
+-- TooltipInfoSharedDocumentation) – unabhängig von der Sprache und vom Wortlaut. Ohne die Enums oder die Felder: false.
+local LineField
+local function KnownLine(line)
+    if type(line) ~= "table" then return false end
+    local enum = Enum or EMPTY
+    local lineType = (enum.TooltipDataLineType or EMPTY).UsageRequirement
+    local knownType = (enum.TooltipDataUsageRequirementType or EMPTY).NotAlreadyKnown
+    if lineType == nil or knownType == nil then return false end
+    return LineField(line, "type") == lineType and LineField(line, "requirementType") == knownType
+end
+
+ReadTooltip = function(itemID, link)
     local api = C_TooltipInfo
     if not api then return nil end
     local ok, data = false, nil
@@ -683,10 +818,184 @@ local function ReadTooltip(itemID, link)
     local lines = {}
     for i = 1, #data.lines do
         local left, right = LineTexts(data.lines[i])
-        if left or right then lines[#lines + 1] = { l = left, r = right } end
+        if left or right then
+            lines[#lines + 1] = { l = left, r = right, known = KnownLine(S(data.lines[i])) or nil }
+        end
     end
     if #lines == 0 then return nil end
     return lines
+end
+
+--[[
+    Ruf-Bedingung eines Gegenstands für den gespielten Charakter (P3-ezMerchant-04: der Tooltip über einem Händler
+    zählte Waren als „neu“, die der Charakter erst mit mehr Ruf kaufen darf). Frisch aus Blizzards Tooltip-Daten
+    (C_TooltipInfo.GetItemByID), nicht im Item-Wissen gemerkt – der Rufstand ändert sich.
+      K.RepRequirement(itemID) → nil (keine Ruf-Bedingung, noch nicht geladen, Tooltip nicht lesbar) oder
+        { faction = "Thoriumbruderschaft", standing = "Freundlich", met = true | false | nil }
+        met nil: Stand unbekannt (die Farbe der Zeile ist nicht lesbar); faction und standing fehlen, wenn Blizzards
+        Text ITEM_REQ_REPUTATION nicht passt.
+    Die Zeile erkennt ezCore am Zeilentyp UsageRequirement mit der Art Reputation (Enum.TooltipDataLineType und
+    Enum.TooltipDataUsageRequirementType, Forever-Quelle Blizzard_APIDocumentationGenerated/
+    TooltipInfoSharedDocumentation.lua) oder an Blizzards Text ITEM_REQ_REPUTATION (enUS „Requires %s - %s“). Unerfüllte
+    Bedingungen zeichnet Blizzard rot (RED_FONT_COLOR; Blizzards Bonusfenster übernimmt dafür leftColor der Zeile):
+    rot heißt „nicht erfüllt“, jede andere lesbare Farbe „erfüllt“. Die Tooltip-Zeile des PvP-Rangs (Art PvPRank) liest
+    ezCore nicht; den Rang nennt seit 14.12.2026 K.Requirement aus den Client-Tabellen (unten) – ob er in Forever den
+    Kauf sperrt, ist ungeprüft.
+]]
+LineField = function(line, name)
+    local value = line[name]
+    if value == nil and type(line.args) == "table" then
+        for _, arg in ipairs(line.args) do
+            if type(arg) == "table" and arg.field == name then
+                value = arg.colorVal or arg.intVal or arg.stringVal
+            end
+        end
+    end
+    return S(value)
+end
+
+local function LineRGB(line)
+    local c = LineField(line, "leftColor")
+    if type(c) ~= "table" then return nil end
+    local r, g, b = Num(S(c.r)), Num(S(c.g)), Num(S(c.b))
+    if not (r and g and b) and type(c.GetRGB) == "function" then
+        local ok, rr, gg, bb = pcall(c.GetRGB, c)
+        if ok then r, g, b = Num(S(rr)), Num(S(gg)), Num(S(bb)) end
+    end
+    if r and g and b then return r, g, b end
+    return nil
+end
+
+function K.RepRequirement(itemID)
+    Setup()
+    local id = ezCore.ItemID(itemID)
+    local api = C_TooltipInfo
+    if not (id and api and api.GetItemByID) then return nil end
+    local ok, data = pcall(api.GetItemByID, id)
+    data = ok and S(data) or nil
+    if type(data) ~= "table" or type(data.lines) ~= "table" then return nil end
+    local enum = Enum or EMPTY
+    local lineType = (enum.TooltipDataLineType or EMPTY).UsageRequirement
+    local repType = (enum.TooltipDataUsageRequirementType or EMPTY).Reputation
+    for i = 1, #data.lines do
+        local line = S(data.lines[i])
+        if type(line) == "table" then
+            local faction, standing = MatchP("reqRep", (LineTexts(line)))
+            local typed = lineType ~= nil and repType ~= nil and LineField(line, "type") == lineType
+                and LineField(line, "requirementType") == repType
+            if faction or typed then
+                local r, g, b = LineRGB(line)
+                local met
+                if r then met = not (r >= 0.9 and g <= 0.35 and b <= 0.35) end
+                return { faction = faction, standing = standing, met = met }
+            end
+        end
+    end
+    return nil
+end
+
+--[[
+    Ruf- und PvP-Rang-Bedingung eines Gegenstands für den gespielten Charakter, auch für nicht geladene Gegenstände
+    (14.12.2026, Prüfung aller Module vom 05.12.2026, P3-ezCore-15):
+      K.Requirement(itemID, noTooltip) → nil (keine Bedingung bekannt) oder { faction, factionName, standing, standingName,
+          noFaction, reaction, reactionName, pvpRank, pvpRankName, season, lifetime, repMet, pvpMet, met, source }
+        faction (Fraktions-ID), standing (1 Hasserfüllt … 8 Ehrfürchtig) und pvpRank (1 … 14) laut Client-Tabellen
+          (ClientData.ItemRequirement: ItemSparse MinFactionID, MinReputation + 1, RequiredPVPRank − 4); noFaction = true:
+          Mindeststand ohne Fraktion laut Tabelle (welche gilt, sagt nur der Tooltip)
+        factionName und repMet aus dem eigenen Ruf (Core.Factions.Info: reaction ≥ standing; eine Fraktion, die der
+          Charakter nicht kennt, oder ein gesperrter Stand → repMet nil), standingName aus Blizzards FACTION_STANDING_LABELn;
+          reaction und reactionName: der eigene Stand bei dieser Fraktion (nil, wenn nicht lesbar)
+        Geladener Gegenstand mit Blizzards Tooltip-Zeile „Benötigt %s – %s“ (K.RepRequirement): Name, Stand und Farbe der
+          Zeile gehen vor (source = "tooltip"); ohne Tabellen-Eintrag zählt nur sie. noTooltip = true fragt den Tooltip
+          nicht (viele Gegenstände auf einmal, etwa UpdateDynamic); source = "client".
+        pvpMet: true, wenn der Rang der laufenden Saison reicht; false, wenn auch der höchste überhaupt (lifetime) nicht
+          reicht; sonst nil – welcher der beiden zählt, ist auf Forever unbestätigt (Core.PvPRank.Ranks, „Im Spiel prüfen“)
+        pvpRankName: Blizzards Ranktitel für den gespielten Charakter (Core.PvPRank.Title – eine Quelle für Titel und
+          Versatz, Leitlinie 2)
+        met: false, wenn eine Bedingung sicher nicht erfüllt ist; true, wenn alle sicher erfüllt sind; sonst nil
+      K.RequirementMet(itemID, noTooltip) → true (keine Bedingung laut Client oder alle erfüllt) | false | nil (unbekannt:
+          keine Tabelle, Stand nicht lesbar). nil heißt nie „erfüllt“.
+]]
+-- Blizzards Text je Geschlecht (GetText wie Blizzards PvP-Reiter), sonst der globale Text
+local function GenderText(key)
+    local Ask = ezCore.Call
+    local sex = Ask(rawget(_G, "UnitSex"), "player")
+    if IsSecret(sex) then sex = nil end
+    return Str(Ask(rawget(_G, "GetText"), key, sex)) or Str(rawget(_G, key))
+end
+
+local function StandingName(n)
+    return n and GenderText("FACTION_STANDING_LABEL" .. n) or nil
+end
+
+-- Ranktitel und Versatz Enum.PvPRanks − Rang an einer Stelle: Core.PvPRank.Title (Charakter/PvPRank.lua, Leitlinie 2;
+-- vorher baute diese Datei den Schlüssel PVP_RANK_<n>_<Seite> selbst). Unlesbare Fraktion: nil.
+local function PvPRankName(rank)
+    local P = ezCore.PvPRank
+    if not (rank and type(P) == "table" and type(P.Title) == "function") then return nil end
+    return P.Title(rank)
+end
+
+-- Stand je Fraktion, den K.Requirement zuletzt gelesen hat: UPDATE_FACTION kommt bei jedem Rufgewinn, neu bewertet wird nur,
+-- wenn sich einer dieser Stände geändert hat (RegisterEvents, StandingsChanged)
+local seenReaction = {}
+
+function K.Requirement(itemID, noTooltip)
+    local id = ezCore.ItemID(itemID)
+    if not id then return nil end
+    local CD = ezCore.ClientData
+    local c = CD and CD.ItemRequirement and CD.ItemRequirement(id) or nil
+    local tip = not noTooltip and K.RepRequirement(id) or nil
+    if not c and not tip then return nil end
+    local out = { source = tip and "tooltip" or "client" }
+    if c then
+        out.faction, out.standing, out.noFaction, out.pvpRank = c.faction, c.standing, c.noFaction, c.pvpRank
+    end
+    if out.faction then
+        local F = ezCore.Factions
+        local info = F and F.Info and F.Info(out.faction) or nil
+        out.factionName = info and Str(info.name) or nil
+        local reaction = info and info.reaction
+        -- nur der erste Stand je Fraktion; danach schreibt ihn nur StandingsChanged fort (eine Abfrage zwischen
+        -- UPDATE_FACTION und dem Vergleich darf den alten Stand nicht überschreiben)
+        if type(reaction) == "number" and seenReaction[out.faction] == nil then seenReaction[out.faction] = reaction end
+        if type(reaction) == "number" and out.standing then out.repMet = reaction >= out.standing end
+        -- eigener Stand samt Blizzards Namen (15.12.2026, P3-ezCraft-05: „du: Neutral“ neben dem verlangten Stand)
+        if type(reaction) == "number" then out.reaction, out.reactionName = reaction, StandingName(reaction) end
+    end
+    out.standingName = StandingName(out.standing)
+    if tip then
+        out.factionName = Str(tip.faction) or out.factionName
+        out.standingName = Str(tip.standing) or out.standingName
+        if tip.met ~= nil then out.repMet = tip.met end
+    end
+    if out.pvpRank then
+        local P = ezCore.PvPRank
+        local season, lifetime
+        if type(P) == "table" and type(P.Ranks) == "function" then season, lifetime = P.Ranks() end
+        out.season, out.lifetime, out.pvpRankName = season, lifetime, PvPRankName(out.pvpRank)
+        if season and season >= out.pvpRank then out.pvpMet = true
+        elseif lifetime and lifetime < out.pvpRank then out.pvpMet = false end
+    end
+    -- false schlägt alles, nil (unbekannt) schlägt true
+    local met = true
+    local function Take(v)
+        if v == false then met = false
+        elseif v ~= true and met ~= false then met = nil end
+    end
+    if out.faction or out.noFaction or tip then Take(out.repMet) end
+    if out.pvpRank then Take(out.pvpMet) end
+    out.met = met
+    return out
+end
+
+function K.RequirementMet(itemID, noTooltip)
+    local req = K.Requirement(itemID, noTooltip)
+    if req then return req.met end
+    local CD = ezCore.ClientData
+    local c = CD and CD.ItemRequirement and CD.ItemRequirement(itemID)
+    if c == false then return true end   -- Tabelle da, keine Bedingung laut Client
+    return nil
 end
 
 --[[
@@ -701,6 +1010,12 @@ local function ParseTooltip(f, lines)
     local parts = {}
     local isRecipe = f.recipe ~= nil
     local seenUse, reagentLine, candidate = false, nil, nil
+    -- Forever zeigt ein Berufsrezept in anderer Reihenfolge als Retail (Spielwert vom 19.12.2026, „Rezept: Eierflip“):
+    -- Name, Produktname, „Benutzen:“ des Produkts, „Benutzen: Lehrt Euch …“, Zutaten, „Benötigt Kochkunst (35)“,
+    -- „Bereits bekannt“. Steht die eigene Berufszeile des Rezepts nach „Benutzen:“, ist der Produkt-Teil vorbei: ein
+    -- „Bereits bekannt“ danach gehört dem Rezept (ownAfterUse). In Retail steht die Berufszeile vor „Benutzen:“, dort
+    -- bleibt der Schutz G9-1b unverändert.
+    local ownAfterUse = false
     local createdName = isRecipe and f.recipe.createdName and lower(f.recipe.createdName)
     for i, line in ipairs(lines) do
         local l, r = line.l, line.r
@@ -709,7 +1024,13 @@ local function ParseTooltip(f, lines)
         if i == 1 then
             if MatchP("retrieving", l) then tip.incomplete = true end
         elseif l then
-            local inCreated = isRecipe and seenUse
+            -- Nach „Benutzen:“ beschreibt ein Berufsrezept den hergestellten Gegenstand. Bücher (Klasse 9 ohne Beruf:
+            -- Folianten, Grimoires, Kodizes, Tafeln – Unterklasse 0, im Build 900 Gegenstände) stellen nichts her; bei
+            -- ihnen gingen „Bereits bekannt“, „Klassen:“ und die Stufe nach „Benutzen:“ verloren (19.12.2026, G9-1): ein
+            -- gelerntes Grimoire blieb beim Händler farbig, und ohne Klassenzeile galt es für jede Klasse als nutzbar.
+            -- Für Berufsrezepte bleibt der Schutz: Ein Bauplan, dessen Produkt man selbst lernt (im Build vier, etwa
+            -- 4408 » 4401), darf „Bereits bekannt“ aus dem Produkt-Teil nicht als eigenes lesen (G9-1b).
+            local inCreated = isRecipe and seenUse and f.recipe.profession ~= nil
             local lvl = MatchP("minLevel", l)
             local rep = not lvl and MatchP("reqRep", l)
             local skill = not lvl and not rep and MatchP("reqSkill", l)
@@ -726,6 +1047,7 @@ local function ParseTooltip(f, lines)
                 local pkey = pname and ProfKeyFromName(pname)
                 -- Steht die Berufszeile erst nach "Benutzen:", zählt sie nur beim eigenen Beruf des Rezepts.
                 local own = pkey ~= nil and isRecipe and pkey == f.recipe.profession and not tip.reqSkill
+                if inCreated and own then ownAfterUse = true end
                 if pname and (pkey or not seenUse) and (not inCreated or own) then
                     if not tip.reqSkill then tip.reqSkill = { name = pname, rank = tonumber(rank), profession = pkey } end
                 elseif seenUse and not pkey then
@@ -747,6 +1069,8 @@ local function ParseTooltip(f, lines)
                     for _, key in ipairs(FLAG_KEYS) do
                         if MatchP(key, l) then tip.flags[key] = true; break end
                     end
+                    -- „Bereits bekannt“ laut Zeilenart, auch wenn der Wortlaut nicht passt (KnownLine)
+                    if line.known then tip.flags.known = true end
                     for key in pairs(D.STAT_LINE_GLOBALS or EMPTY) do
                         local sign, value = MatchP("stat:" .. key, l)
                         value = tonumber(value)
@@ -755,6 +1079,8 @@ local function ParseTooltip(f, lines)
                 end
             end
             if inCreated then
+                -- „Bereits bekannt“ nach der eigenen Berufszeile (Forever-Reihenfolge, oben): laut Zeilenart oder Wortlaut
+                if ownAfterUse and not skill and (line.known or MatchP("known", l)) then tip.flags.known = true end
                 if SLOT_BY_NAME[l] and not tip.createdSlot then
                     tip.createdSlot, tip.createdSubType = SLOT_BY_NAME[l], r
                 end
@@ -853,9 +1179,11 @@ local function BuildBase(f)
     if slotKey then
         f.slotKey, f.slotName = slotKey, SlotLabel(f.equipLoc)
     end
-    if f.classID == 4 and D.ARMOR_KEYS then f.armorType = D.ARMOR_KEYS[f.subClassID] end
-    if f.classID == 2 then f.weaponType, f.weaponSubClass = f.subClassName, f.subClassID end
-    if f.classID == 9 then
+    -- Gegenstandsklassen aus ezCore (Core.ITEM_CLASS, Kern/EquipSlots.lua, aus Enum.ItemClass; P3-uebergreifend-04)
+    local CLASS = ezCore.ITEM_CLASS
+    if f.classID == CLASS.Armor and D.ARMOR_KEYS then f.armorType = D.ARMOR_KEYS[f.subClassID] end
+    if f.classID == CLASS.Weapon then f.weaponType, f.weaponSubClass = f.subClassName, f.subClassID end
+    if f.classID == CLASS.Recipe then
         f.recipe = {
             profession = D.RECIPE_SUBCLASS and D.RECIPE_SUBCLASS[f.subClassID],
             createdName = f.name and f.name:match("^[^:]+:%s*(.+)$"),
@@ -958,6 +1286,14 @@ local function BuildConsumable(f, tip)
         c.restoresHealth = true
     end
     c.buff = c.wellFed or next(c.stats) ~= nil or c.kind == "elixir" or c.kind == "flask" or c.kind == "scroll"
+    -- Schriftrollen zum Entziffern (Prüfung vom 15.12.2026, P4-ezCore-05): Verlangt eine Rolle einen Klassen-Beruf
+    -- (Comprehension, Blizzards Zeile „Benötigt Comprehension (175)“), liest sie nur der Magier mit dem Zauber „Comprehend
+    -- Scroll“ – die Wirkung kommt erst über den Zauber (laut Client 1.60.1.71427: ItemSparse RequiredSkill 3012, keine
+    -- Zeile in ItemXItemEffect, Beschreibung „A Mage can decipher this with their Comprehension skill.“). Darum keine
+    -- Buff-Rolle, sondern die eigene Art „decipher“ mit der nötigen Stufe. Welcher Zauber welche Rolle liest (Stufen in
+    -- Client/RecipeStages.lua), zeigt erst ein Spieltest; bis dahin steht er nicht im Tooltip.
+    local decipher = c.kind == "scroll" and K.ClassSkillRequirement(tip.reqSkill) or nil
+    if decipher then c.kind, c.buff, c.decipher = "decipher", false, decipher end
     -- Aura über den Zauber des Gegenstands (Fläschchen, Elixier, Rolle, Waffenverzauberung): Spells.FindAura findet
     -- sie damit auch ohne Namensvergleich; Quelle der Client (C_Item.GetItemSpell, oben in f.useSpellID)
     if c.buff or c.kind == "weaponEnchant" then c.auraSpell = f.useSpellID end
@@ -970,6 +1306,8 @@ local function BuildEquipStats(f, tip)
     local fn = (C_Item and C_Item.GetItemStats) or GetItemStats
     local ok, t = Call(fn, f.link)
     t = ok and S(t) or nil
+    -- reiner Zauberschaden des Teils (Wertart 42), getrennt gemerkt für die Regel „Heilung neben Zauberschaden“ unten
+    local spellDamage = 0
     if type(t) == "table" then
         for k, v in pairs(t) do
             local key = K.StatKey(k, f.equipLoc)
@@ -977,6 +1315,7 @@ local function BuildEquipStats(f, tip)
             if v and v ~= 0 then
                 if key then
                     stats[key] = (stats[key] or 0) + v
+                    if not IsSecret(k) and k == D.SPELL_DAMAGE_STAT then spellDamage = spellDamage + v end
                 elseif type(k) == "string" and not IsSecret(k) then
                     -- unbekannter Schlüssel: nicht still weg (Paket 4 des Plans „Wirkung auf dich vollständig“) – unter dem
                     -- Namen des Clients, damit ezGear ihn als „Nicht bewertet“ nennen kann
@@ -987,6 +1326,15 @@ local function BuildEquipStats(f, tip)
         end
     end
     if other then f.otherStats = other end
+    -- Heilung neben reinem Zauberschaden (19.12.2026, F2.1a): „+33 Heilung, +11 Zauberschaden“ kam als HEAL 33 und
+    -- SPELL 11 an, und weil SPELL in der Bewertung mitheilt, zählte der Schadensanteil doppelt. Dieselbe Regel wie bei
+    -- Anlegen-Zaubern (ItemEffects.HealSurplus): als HEAL zählt nur der Überschuss über den Zauberschaden. Zaubermacht
+    -- (ITEM_MOD_SPELL_POWER) bleibt unberührt – sie addiert sich wirklich zur Heilung.
+    local E0 = ezCore.ItemEffects
+    if spellDamage > 0 and (stats.HEAL or 0) > 0 and E0 and E0.HealSurplus then
+        local part = E0.HealSurplus(stats.HEAL, spellDamage)
+        stats.HEAL = part > 0 and part or nil
+    end
     if next(stats) == nil then
         for key, v in pairs(tip.lineStats) do stats[key] = v end
     end
@@ -1293,6 +1641,25 @@ local function Build(itemID, link)
     local tip = ParseTooltip(f, lines or EMPTY)
     f.text = tip.text
     BuildRecipe(f, tip)
+    -- Allgemein „Bereits bekannt“ (19.12.2026, G9-2): für alles Lernbare, auch außerhalb der Rezepte (Runen, Notizen,
+    -- Beschwörungs-Schriftrollen …) – Blizzards Tooltip-Zeile außerhalb eines hergestellten Teils. Bei Rezepten gleich
+    -- recipe.known. Ein gesammeltes Aussehen ist das nicht (das steht in f.collect). Noch liest es kein Modul.
+    f.known = tip.flags.known or nil
+    -- Gemerktes (19.12.2026, Paket petbuch; Core.Learnable): eine gelesene Zeile „Bereits bekannt“ wird je Charakter (bei
+    -- Grimoires je Dämon) gemerkt; schweigt der Tooltip – Blizzard nennt sie bei Büchern für den Begleiter nur für den
+    -- gerufenen Dämon –, gilt das Gemerkte (auch nach /reload). Berufsrezepte merkt Learnable nicht.
+    local LN = ezCore.Learnable
+    if LN then
+        if f.known or (f.recipe and f.recipe.known) then
+            LN.Remember(itemID, "tooltip")
+        else
+            local known, source = LN.Known(itemID)
+            if known then
+                f.known, f.knownFrom = true, source
+                if f.recipe then f.recipe.known = true end
+            end
+        end
+    end
     BuildConsumable(f, tip)
     BuildEquipStats(f, tip)
     BuildUsable(f, tip)
@@ -1431,13 +1798,23 @@ local function UpdateDynamic(f)
             end
         end
     end
+    -- Ruf- und PvP-Rang-Bedingung laut Client-Tabellen (14.12.2026, P3-ezCore-15): sicher unerfüllt » nicht jetzt
+    -- lernbar bzw. benutzbar, f.requirement nennt sie (K.Requirement); unbekannt ändert nichts. Nur die Tabelle, nicht
+    -- der Tooltip – hier läuft es für jeden Gegenstand.
+    local req = f.itemID and K.Requirement(f.itemID, true) or nil
+    local blocked = false            -- nur die Bedingung hält zurück: Ruf und Rang lassen sich erarbeiten („Später nutzbar“)
+    f.requirement = req
+    if req and req.met == false then
+        if r and r.learnableNow then r.learnableNow = false end
+        if f.usableNow then f.usableNow, blocked = false, true end
+    end
     local tags = {}
     for i, t in ipairs(f._staticTags or EMPTY) do tags[i] = t end
     local isProfRecipe = r ~= nil and r.profession ~= nil
     if HasUse(f) and f.usableNow ~= nil and not (r and r.known) then
         if f.usableNow then
             tags[#tags + 1] = { key = "usable", label = LL.T_usable }
-        elseif f.usableFrom or (isProfRecipe and r.playerSkill) then
+        elseif f.usableFrom or (isProfRecipe and r.playerSkill) or blocked then
             tags[#tags + 1] = { key = "later", label = LL.T_later }
         else
             tags[#tags + 1] = { key = "unusable", label = isProfRecipe and LL.T_noprof or LL.T_unusable }
@@ -1856,6 +2233,15 @@ K.SortModes = {
 
 local STRING_MODES = { name = true, type = true, profession = true }
 
+-- Erweiterung eines Gegenstands: die Kennung des Clients ab 0, eine negative gilt wie keine (P3-ezBag-03, 14.12.2026;
+-- ItemSparse.csv, Build 1.60.1.71309: 19 385 Gegenstände mit 0, 18 mit -3 – sonst bildeten sie eine Untergruppe „-3“).
+local function ExpacOf(f)
+    local id = type(f) == "table" and f.expacID or nil
+    if type(id) ~= "number" or id < 0 then return nil end
+    return id
+end
+K.ExpacOf = ExpacOf
+
 -- Zahl oder Text, je Modus immer derselbe Typ (Text: "name", "type", "profession").
 function K.SortValue(f, mode)
     if type(f) ~= "table" then return STRING_MODES[mode] and "" or 0 end
@@ -1872,7 +2258,7 @@ function K.SortValue(f, mode)
         return key and lower(ProfessionName(key)) or "\255"
     elseif mode == "value" then return f.vendorPrice or 0
     elseif mode == "skill" then return (f.recipe and f.recipe.skill) or (f.reqSkill and f.reqSkill.rank) or 0
-    elseif mode == "expac" then return f.expacID or -1
+    elseif mode == "expac" then return ExpacOf(f) or -1
     end
     return 0
 end
@@ -1944,8 +2330,9 @@ K.Facets = {
         return "for:" .. tconcat(keys, "+"), ClassList(f.goodFor), tconcat(keys, "+")
     end),
     Facet("expac", LL.F_expac, function(f)
-        if not f.expacID then return nil end
-        return "x" .. f.expacID, Str(_G["EXPANSION_NAME" .. f.expacID]) or tostring(f.expacID), format("%02d", f.expacID)
+        local id = ExpacOf(f)
+        if not id then return nil end
+        return "x" .. id, Str(_G["EXPANSION_NAME" .. id]) or tostring(id), format("%02d", id)
     end),
     Facet("quality", LL.F_quality, function(f)
         if not f.quality then return nil end
@@ -2049,6 +2436,13 @@ local function Describe(f, full, tip)
             if c.restoresMana then what[#what + 1] = Str(_G.MANA) or "Mana" end
             add(kind, format(LL.D_RESTORES, tconcat(what, LL.D_AND)), nil, "restores")
             if f.goodFor and not f.goodForAll then add(LL.DL_GOOD, ClassList(f.goodFor), GoodForTone(), "good") end
+        elseif c.decipher then
+            -- Schriftrolle zum Entziffern (P4-ezCore-05): Beruf und nötige Stufe laut Blizzards Tooltip; rot, solange
+            -- dir die Stufe sicher fehlt (f.skillMissing), grün, wenn du sie hast
+            local d = c.decipher
+            local need = Trim((ProfessionName(d.profession) or d.profession or "") .. (d.rank and (" " .. d.rank) or ""))
+            local tone = f.skillMissing and "warn" or (f.usableNow and "ok") or nil
+            add(kind, format(LL.D_DECIPHER, need), tone, "decipher")
         end
     end
 
@@ -2282,7 +2676,10 @@ local function RefreshCharProfs()
     -- Berufe liest ezCore an einer Stelle (Professions.lua); hier nur der Schlüssel je Beruf.
     if GetProfessions and GetProfessionInfo and ezCore.Professions then
         apiOk = true
-        for _, p in ipairs(ezCore.Professions.Read()) do
+        -- nur GetProfessions: die Klassen-Berufe (Professions.ReadClass, P4-ezCore-07) kommen aus der Fertigkeitenliste
+        -- und sagen nicht, ob GetProfessions geantwortet hat
+        local P = ezCore.Professions
+        for _, p in ipairs((P.ReadSlots or P.Read)()) do
             local key = PROF_BY_LINE[p.line or -1] or ProfKeyFromName(p.name)
             if key then profs[key] = p.rank or 0 end
         end
@@ -2359,6 +2756,12 @@ local function CurrentProfession()
         if ok then key, rank = ProfKeyFromName(name), Num(r) end
     end
     return key, rank, isOwn
+end
+-- Beruf des offenen Berufefensters (Schlüssel, Rang, eigenes Fenster?) – für den Prüfschritt „nebenberufe“
+-- (P4-ezCore-07: Was meldet Blizzards Fenster für Gifte und Comprehension?). Nur lesen.
+function K.CurrentProfession()
+    Setup()
+    return CurrentProfession()
 end
 
 local function SameRecipe(old, new)
@@ -2623,6 +3026,25 @@ RegisterEvents = function()
         Debounce("profs", 3, RefreshCharProfs)
     end)
     On("SKILL_LINES_CHANGED", function() Debounce("profs", 1, RefreshCharProfs) end)
+    -- Ruf oder PvP-Rang geändert (14.12.2026, P3-ezCore-15): Ruf- und Rang-Bedingungen der Gegenstände neu bewerten
+    local function RequirementsChanged()
+        dynStamp = dynStamp + 1
+        QueueReady(nil)
+    end
+    -- nur, wenn sich ein Stand geändert hat, den eine Bedingung gelesen hat (UPDATE_FACTION kommt bei jedem Rufgewinn)
+    local function StandingsChanged()
+        local F, changed = ezCore.Factions, false
+        for faction, old in pairs(seenReaction) do
+            local info = F and F.Info and F.Info(faction) or nil
+            local now = info and info.reaction
+            if type(now) ~= "number" then now = nil end
+            if now ~= old then changed = true end
+            seenReaction[faction] = now
+        end
+        if changed then RequirementsChanged() end
+    end
+    On("UPDATE_FACTION", function() Debounce("requirements", 2, StandingsChanged) end)
+    On("MAJOR_FACTION_RENOWN_LEVEL_CHANGED", function() Debounce("pvprank", 2, RequirementsChanged) end)
     -- Die Berufe-Quelle hat neu gelesen: veränderliche Aussagen („erlernbar“, „dein Beruf“) neu rechnen.
     if ezCore.Listen then
         ezCore.Listen("PROFESSIONS_CHANGED", function()
@@ -2635,11 +3057,186 @@ RegisterEvents = function()
     On("TRADE_SKILL_LIST_UPDATE", function() LearnSoon(false) end)
     On("NEW_RECIPE_LEARNED", function()
         -- "Bereits bekannt" steht im Tooltip: Rezept-facts neu bauen.
+        learnEvents.NEW_RECIPE_LEARNED = (learnEvents.NEW_RECIPE_LEARNED or 0) + 1
         InvalidateAll(false)
         LearnSoon(true)
     end)
+    -- Ein Zauber gelernt (19.12.2026, G9-3): „Bereits bekannt“ stammt aus dem gemerkten Tooltip – ein eben gelerntes Buch
+    -- oder Grimoire bliebe bis /reload farbig. Nur Ereignisse, die Blizzards Beschreibung des Builds führt
+    -- (SPELLS_CHANGED, LEARNED_SPELL_IN_SKILL_LINE, PET_BAR_UPDATE; UNIT_PET nur gezählt), entprellt, und nur das
+    -- gemerkte Wissen über Lernbares ohne Beruf, das noch nicht als bekannt gilt und dessen Tooltip jetzt „Bereits
+    -- bekannt“ trägt (K.RefreshLearnable) – SPELLS_CHANGED kommt oft, alles neu zu bauen oder „alles hat sich geändert“
+    -- zu melden wäre zu teuer. Im Kampf wartet der Blick bis danach (Core.AfterCombat, ein Aufruf je Kampf).
+    for _, event in ipairs(K.LEARN_EVENTS) do
+        On(event, function()
+            learnEvents[event] = (learnEvents[event] or 0) + 1
+            Debounce("learned", K.LEARN_DELAY, function()
+                local C = rawget(_G, "ezCore")
+                if type(C) == "table" and type(C.AfterCombat) == "function" then
+                    C.AfterCombat(K.RefreshLearnable, "ezCore.Knowledge.learned")
+                else
+                    K.RefreshLearnable()
+                end
+            end)
+        end)
+    end
+    if type(ns.OnUnit) == "function" then
+        ns.OnUnit("UNIT_PET", "player", function() learnEvents.UNIT_PET = (learnEvents.UNIT_PET or 0) + 1 end)
+    end
 end
 RegisterEvents()
+
+-- Spielprüfung „/ez debug pruefe bekannt“ (19.12.2026, G9-1 bis G9-3; Entwicklerwerkzeug, Ausgabe deutsch): Wo steht
+-- „Bereits bekannt“ im Tooltip eines Buchs, Grimoires oder Rezepts – vor oder nach „Benutzen:“ –, trägt die Zeile die
+-- Zeilenart, und was liest das Item-Wissen daraus? Für den Gegenstand unter der Maus (Tooltip offen); am offenen
+-- Händler dazu je lernbarer Ware eine Zeile. Am Ende die Lern-Ereignisse seit dem letzten Aufruf (einmal vor, einmal
+-- nach dem Benutzen eines Grimoires aufrufen). Liest nur, auch im Kampf.
+local checkSeen = {}
+-- Gelehrter Zauber, gemerkt ja/nein und Quelle des Merkens (19.12.2026, Paket petbuch, Punkt 4; Core.Learnable)
+local function LearnedText(item)
+    local LN = ezCore.Learnable
+    if not (LN and type(LN.Describe) == "function") then return "" end
+    return ", " .. LN.Describe(item)
+end
+local function KnownText(f)
+    if type(f) ~= "table" then return "kein Wissen" end
+    local r = f.recipe
+    local CD = ezCore.ClientData
+    local teaches = type(CD) == "table" and type(CD.Teaches) == "function" and CD.Teaches(f.itemID)
+    return ("Klasse %s/%s, Rezept %s, Beruf %s, recipe.known %s, known %s, nur für Klassen %s, lehrt laut Client-Tabellen %s, "
+        .. "wird nach dem Lernen neu gelesen %s"):format(tostring(f.classID),
+        tostring(f.subClassID), r and "ja" or "nein", r and tostring(r.profession) or "–", r and tostring(r.known == true) or "–",
+        tostring(f.known == true), tostring(f.classRestricted == true),
+        teaches == nil and "– (keine Tabelle)" or (teaches and "ja" or "nein (Rezepte und Bücher stehen nicht darin)"),
+        Learnable(f) and "ja" or "nein") .. LearnedText(f.itemID)
+end
+-- Zeilenzahl der Quelle (C_TooltipInfo.GetHyperlink, sonst GetItemByID) und Stelle der Zeile „Bereits bekannt“ –
+-- laut Zeilenart (KnownLine) oder Wortlaut – samt „vor/nach Benutzen:“ (19.12.2026, Paket wissen2, Punkt 2)
+local function KnownSpot(link)
+    local api = C_TooltipInfo
+    if not api then return "keine Tooltip-Daten" end
+    local ok, data = false, nil
+    if api.GetHyperlink then ok, data = pcall(api.GetHyperlink, link) end
+    if (not ok or type(data) ~= "table") and api.GetItemByID then ok, data = pcall(api.GetItemByID, ezCore.ItemID(link)) end
+    data = ok and S(data) or nil
+    local lines = type(data) == "table" and type(data.lines) == "table" and data.lines or nil
+    if not lines then return "keine Tooltip-Daten" end
+    local seenUse = false
+    for i = 1, #lines do
+        local line = S(lines[i])
+        if type(line) == "table" then
+            local left = LineTexts(line)
+            local typed = KnownLine(line)
+            if typed or (left and MatchP("known", left)) then
+                return ("Zeilen %d, „Bereits bekannt“ in Zeile %d (%s), %s"):format(#lines, i, typed and "Zeilenart" or "Wortlaut",
+                    seenUse and "nach „Benutzen:“" or "vor „Benutzen:“")
+            end
+            if left and MatchP("use", left) then seenUse = true end
+        end
+    end
+    return ("Zeilen %d, „Bereits bekannt“ fehlt"):format(#lines)
+end
+
+-- Händlerplatz unter der Maus: Blizzards GameTooltip:GetItem liefert bei Rezept-Tooltips das Produkt (Spielwert vom
+-- 19.12.2026); der Platz (Besitzer des Tooltips, Blizzards MerchantItemButton_OnEnter: ID = Warennummer, .link aus
+-- GetMerchantItemLink) nennt das Rezept. Nur lesen.
+local function MerchantLinkUnderMouse(tip)
+    local frame = rawget(_G, "MerchantFrame")
+    if not (type(frame) == "table" and type(tip.GetOwner) == "function") then return nil end
+    local okShown, shown = pcall(function() return frame:IsShown() end)
+    if not (okShown and S(shown)) or S(frame.selectedTab) ~= 1 then return nil end
+    local ok, owner = pcall(tip.GetOwner, tip)
+    owner = ok and S(owner) or nil
+    if type(owner) ~= "table" or not S(owner.hasItem) or type(owner.GetID) ~= "function" then return nil end
+    local okID, index = pcall(owner.GetID, owner)
+    index = okID and Num(S(index)) or nil
+    if not index or index < 1 then return nil end
+    -- Nur echte Warenplätze: Blizzards Taschenknöpfe haben auch hasItem und GetID (dort der Platz in der Tasche), aber
+    -- kein .link. Blizzard (MerchantFrame_UpdateMerchantInfo) und ezMerchant setzen .link = GetMerchantItemLink(ID).
+    local l = Str(S(owner.link))
+    if not l then return nil end
+    local getLink = rawget(_G, "GetMerchantItemLink")
+    if type(getLink) ~= "function" then return nil end
+    local okLink, ml = pcall(getLink, index)
+    if not (okLink and Str(S(ml)) == l) then return nil end
+    return l, index
+end
+
+function K.KnownCheck(out)
+    Setup()
+    local link, tipLink, slot
+    local tip = rawget(_G, "GameTooltip")
+    if type(tip) == "table" and tip.GetItem and (not tip.IsShown or tip:IsShown()) then
+        local ok, _, l = pcall(tip.GetItem, tip)
+        tipLink = ok and Str(S(l)) or nil
+        link, slot = MerchantLinkUnderMouse(tip)
+        link = link or tipLink
+    end
+    local api = C_TooltipInfo
+    if type(link) == "string" and api then
+        local id = ezCore.ItemID(link)
+        out("Gegenstand unter der Maus", ("%s (%s)"):format(link, tostring(id)))
+        if slot then
+            out("Gelesen", ("Händlerplatz %d über GetMerchantItemLink – Rezept statt Produkt (GameTooltip:GetItem: %s)")
+                :format(slot, tostring(tipLink or "–")))
+        else
+            out("Gelesen", "GameTooltip:GetItem – bei Rezept-Tooltips ist das das Produkt, nicht das Rezept")
+        end
+        for _, source in ipairs({ { "GetHyperlink", link }, { "GetItemByID", id } }) do
+            local fn = api[source[1] ]
+            local ok, data = false, nil
+            if fn then ok, data = pcall(fn, source[2]) end
+            data = ok and S(data) or nil
+            local lines = type(data) == "table" and type(data.lines) == "table" and data.lines or nil
+            out("Zeilen laut " .. source[1], lines and #lines or "keine")
+            for i = 1, lines and math.min(#lines, 30) or 0 do
+                local line = S(lines[i])
+                if type(line) == "table" then
+                    local left, right = LineTexts(line)
+                    out(("  %d"):format(i), ("%s%s | Art %s, Bedingung %s%s"):format(tostring(left or ""),
+                        right and (" / " .. right) or "", tostring(LineField(line, "type") or "–"),
+                        tostring(LineField(line, "requirementType") or "–"), KnownLine(line) and " » Bereits bekannt" or ""))
+                end
+            end
+        end
+        K.ForgetLearnable()
+        out("Item-Wissen", KnownText(K.Get(link)))
+    else
+        out("Gegenstand unter der Maus", "keiner – Maus über ein Buch, Grimoire oder Rezept halten (Händler, Tasche)")
+    end
+    local count = rawget(_G, "GetMerchantNumItems")
+    local getLink = rawget(_G, "GetMerchantItemLink")
+    local n = type(count) == "function" and Num(S(count())) or 0
+    local shown = 0
+    for index = 1, (type(getLink) == "function" and n) or 0 do
+        local ok, l = pcall(getLink, index)
+        l = ok and S(l) or nil
+        local f = type(l) == "string" and K.Get(l) or nil
+        local LN = ezCore.Learnable
+        local taught = f and LN and type(LN.Taught) == "function" and LN.Taught(f.itemID) or nil
+        if f and (f.recipe or f.known or taught) and shown < 25 then
+            shown = shown + 1
+            out(("Ware %d"):format(index), ("%s – %s – %s"):format(l, KnownSpot(l), KnownText(f)))
+        end
+    end
+    if n > 0 then out("Händler: lernbare Waren gezeigt", ("%d von %d Waren"):format(shown, n)) end
+    local now, parts = K.LearnEvents(), {}
+    for _, event in ipairs({ "SPELLS_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "PET_BAR_UPDATE", "UNIT_PET", "NEW_RECIPE_LEARNED" }) do
+        parts[#parts + 1] = ("%s %d×"):format(event, (now[event] or 0) - (checkSeen[event] or 0))
+    end
+    checkSeen = now
+    out("Ereignisse seit dem letzten Aufruf", table.concat(parts, ", "))
+end
+
+ns.On("PLAYER_LOGIN", function()
+    local debug = ezCore.Debug
+    if not (debug and debug.AddCheck) then return end
+    debug.AddCheck("bekannt", {
+        owner = ezCore.name, combat = true,
+        title = "Bereits bekannt: Tooltip-Zeilen, Zeilenart und was das Item-Wissen daraus liest",
+        run = K.KnownCheck,
+    })
+end)
 
 -- Entwurf 1.6: knowledge.charProfs einmal nach chars[charKey].profs übernehmen, sobald die Charaktere geladen sind
 if ezCore.Listen then

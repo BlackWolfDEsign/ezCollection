@@ -4,7 +4,9 @@ local L = ns.L
 -- Kurzüberblick und Rundgang (ezCore/Tests/einfuehrung_funktionen_test.lua): je Zeile von L.INTRO_FEATURES der
 -- Schritt (oder die Schritte) des Rundgangs, der sie zeigt; false = kein eigenes Ziel (Automatik, Tooltip, Daten oder
 -- ein Fenster ohne Rundgang). Eine neue Zeile im Kurzüberblick braucht hier ihren Eintrag.
-ns.FEATURE_STEPS = { "arrow", "level", "compare", "sets", "groupCheck" }
+-- Ausrüstungsziele (15.12.2026): keine eigene Blase – der Rundgang hat schon sechs (Grenze); der Symbol-Reiter am
+-- Charakterfenster erklärt sich über seinen Tooltip
+ns.FEATURE_STEPS = { "arrow", "level", "compare", "sets", "groupCheck", false }
 local Core = ezCore
 
 --[[

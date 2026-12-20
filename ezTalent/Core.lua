@@ -45,10 +45,15 @@ ns.DEFAULTS = {
     effectsTab = true,      -- Seitenreiter „Auswirkungen“ an beiden Fenstern
     rosterTab = true,       -- Seitenreiter „Twinks“ am Talentfenster (TL-12)
     adviceTab = true,       -- Seitenreiter „Empfehlung“ am Talentfenster (Fragebogen und Bewerten, Spieltest 20.11.2026)
+    adviceCharacter = true, -- Empfehlung nach deinem Charakter: Vorschlag aus Stufe, Waffe, Begleiter …, Rechnung mit
+                            -- Lernstufe und Werten (Talentvorschläge je Charakter, 15.12.2026; Advice.ForMe, Advice.Suggest)
     makeRoom = true,        -- Talentfenster rücken bzw. verkleinern, wenn das Seitenteil rechts nicht passt (TL-13)
     nextPoint = true,       -- beim Stufenaufstieg „Nächster Talentpunkt“ aus der Reihenfolge der Vorlage melden (TL-01)
 }
 ns.REMOVED_SETTINGS = { "templatesTab", "legacyTab", "effectsTooltip", "computedPresets" }
+-- Neu seit der letzten Veröffentlichung und ab Werk an: ezCores Blase „Neu seit dem Update“ nennt es einmal
+-- (Talentvorschläge je Charakter, 15.12.2026; tools/Tests/agree_test.lua)
+ns.NEWS = { { "adviceCharacter", needs = "adviceTab" } }
 
 -- Einmal beim Laden (Gerüst: opts.onLoad, nach dem Ergänzen der Standardwerte): die Schlüssel der fest eingebauten
 -- Schalter aus dem Speicher nehmen (ezCores Core.MigrateOnce, Merker settings1911). Ihr alter Wert wird nicht gelesen.
@@ -140,7 +145,8 @@ Core.NewModule(ADDON, ns, {
     -- 1.15.0: Bausteine aus dem Gesamtreview vom 18.11.2026, u. a. Core.CombatNotice, Core.CombatText, Core.SettingsPathText
     -- (Liste je Modul in docs/roadmap/uebergreifend.md, P7)
     core = "1.15.0",
-    needs = { "scaffold", "scaffoldHelpers", "sideTabStack", "tourOwner", "AddCompanion", "DockRoom", "TipAnchor",
+    -- v1.5.0: Datum als Text (Core.IsoDayText, seit ezCore 1.23.0)
+    needs = { "IsoDayText", "scaffold", "scaffoldHelpers", "sideTabStack", "tourOwner", "AddCompanion", "DockRoom", "TipAnchor",
         "Style.Color", "Style.ColorText", "QualityHex", "QualityRGB",
         -- Einstellungs-Prüfung 19.11.2026: gespeicherte Werte einmal umstellen (Core.MigrateOnce)
         "MigrateOnce",
@@ -168,6 +174,9 @@ Core.NewModule(ADDON, ns, {
         "CombatText", "Word", "CmdText",
         -- Talentbaum des Charakters und Rotation zu Talentvorlage, n:m (24.11.2026; ohne neue Nummer)
         "Talents.MainTree", "RotationBuilds.Rotations",
+        -- Talentvorschläge je Charakter (15.12.2026; ohne neue Nummer): Waffen in den Händen (Vorschlag der Klassenfrage)
+        -- und die Gegnerstufe je Zweck (Trefferobergrenze), mit zwei Waffen dieselben Zahlen wie ezGear
+        "ItemWeaponKind", "Content.EnemyLevel", "WeaponSkill.DUAL_MISS", "WeaponSkill.WHITE_SHARE",
         -- Talente öffnen, ohne das Zauberbuch umzuschalten (24.11.2026; ohne neue Nummer)
         "Panels.SelfOpen", "Panels.SelfWay" },
     db = "ezTalentDB",
@@ -260,9 +269,11 @@ Core.Listen("CHAR_FORGOTTEN", function(key)
     if ns.db and key and type(ns.db.chars) == "table" then ns.db.chars[key] = nil end
 end, ADDON)
 
--- Untertabelle des eigenen Charakters: ezTalentDB.chars[<Charakter>][field] (Vorschau „plan“, Empfehlung „advice“).
--- create = true legt fehlende Tabellen an. → Tabelle oder nil
-function ns.CharData(field, create)
+-- Datensatz des eigenen Charakters: ezTalentDB.chars[<Charakter>] – die eine Stelle, die ihn holt bzw. anlegt (Prüfung
+-- aller Module vom 05.12.2026, P3-ezTalent-07; vorher je eine Kopie in Roster.lua, UI.lua und Templates.NoteApplied).
+-- Für Felder, die als Ganzes ersetzt werden (Vormerkung „queued“) oder viele Felder auf einmal (Roster.Save).
+-- create = true legt ihn an, wenn er fehlt. → Tabelle oder nil
+function ns.CharRecord(create)
     local key = ns.charKey or Core.charKey
     if not (ns.db and key and type(ns.db.chars) == "table") then return nil end
     local c = ns.db.chars[key]
@@ -271,6 +282,15 @@ function ns.CharData(field, create)
         c = {}
         ns.db.chars[key] = c
     end
+    return c
+end
+
+-- Untertabelle des eigenen Charakters: ezTalentDB.chars[<Charakter>][field] (Vorschau „plan“, Empfehlung „advice“,
+-- übernommene Vorlage „applied“ und ihre Konfiguration „appliedConfig“). create = true legt fehlende Tabellen an.
+-- → Tabelle oder nil
+function ns.CharData(field, create)
+    local c = ns.CharRecord(create)
+    if not c then return nil end
     if type(c[field]) ~= "table" then
         if not create then return nil end
         c[field] = {}
@@ -286,7 +306,9 @@ local function OnOff(key) return ns.Enabled(key) and L.ON or L.OFF end
 
 function ns.StatusLines()
     local lines = {}
-    for _, key in ipairs({ "effectsTab", "rosterTab", "makeRoom", "nextPoint" }) do
+    -- alle Schalter der Einstellungsseite, die Reiter in der Reihenfolge am Talentfenster (adviceTab seit der Prüfung
+    -- vom 05.12.2026, P3-ezTalent-08)
+    for _, key in ipairs({ "adviceTab", "adviceCharacter", "effectsTab", "rosterTab", "makeRoom", "nextPoint" }) do
         lines[#lines + 1] = L["OPT_" .. key] .. ": " .. OnOff(key)
     end
     lines[#lines + 1] = L.STATUS_TRAITS:format(ns.Traits.Available() and L.ON or L.STATUS_MISSING)

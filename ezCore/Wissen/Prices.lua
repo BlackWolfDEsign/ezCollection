@@ -23,6 +23,18 @@ local Core = ezCore
       Prices.SourceText(info)   → „laut deinen Erfassungen (Komplett-Scan, vor 2 Std.)“ oder nil
       Prices.Value(item, anzahl) → Marktwert × Anzahl oder nil (unverändert: Taschenwert, Materialkosten und der
                                   Wert der Anhänge rechnen weiter mit dem Marktwert)
+      Prices.VendorBuy(item)    → { each, price, stack, npc, name, zone, seen, limited, from, seenPrice } oder nil –
+                                  günstigster passende Händler (Npcs.Fits; Preis für dich, from: "mine", "base" oder
+                                  "seen", Prices.VendorPriceForMe), bei dem der Gegenstand gesehen wurde (Händlerwissen der Entdecker-Datenbank,
+                                  Knowledge.VendorSources; ohne Beiträge anderer Spieler), each = Preis je Stück; nicht
+                                  mehr geführte Ware (Vendors.Selling: gone) und Ware nur gegen Währung (Preis 0) fehlen,
+                                  limited = begrenzter Vorrat. Leser: ezCrafts Materialkosten (kleinerer von Händler- und
+                                  Auktionspreis, Prüfung vom 05.12.2026, P3-ezCraft-03)
+      Prices.VendorPriceForMe(id, npc, gesehen, stück) → Kupfer, Herkunft ("mine" | "base" | "seen"), Grundpreis
+      Prices.VendorFromText(v)  → Zusatz zur Herkunft („(laut Client, ohne Ruf-Rabatt)“), Art ("base" | "seen") oder
+                                  nil, wenn der Preis deiner ist – für jeden, der einen Händlerpreis zeigt
+      Prices.VendorRebate(npc)  → eigener Rabatt-Faktor bei diesem Händler, gelernt am, oder nil (P4-ezCore-06)
+      Prices.NoteVendorRebate() → lernt ihn beim Besuch (MERCHANT_SHOW, MERCHANT_UPDATE)
       Prices.History(item, tage) → { { time, day, min, market, high, quantity, kinds } … } älteste zuerst (mit tage
                                   nur die letzten tage Kalendertage, ohne Angabe alle gemerkten, bis 30); time =
                                   Beginn des Tages (Sekunden, Serverzeit), high = höchster Tagespreis, quantity =
@@ -74,7 +86,8 @@ local Core = ezCore
                                   Link oder itemKey – mit Abwandlung („des Bären“) bekommt die ihren eigenen Preis
       Prices.VariantOf(item)    → Schlüssel der Abwandlung oder nil in der alten Form („1200“, „b1,2“) – gebildet aus
                                   Keys.Variant (eine Form für Link und itemKey); gespeichert wird unter Keys.Variant
-      Prices.Prune(maxAge)      → Anzahl entfernter Einträge; läuft beim Anmelden mit Prices.MAX_AGE (30 Tage)
+      Prices.Prune(maxAge, dry) → Anzahl entfernter Einträge; läuft beim Anmelden mit Prices.MAX_AGE (30 Tage); dry:
+                                  nur zählen (Rückfrage vor „Preise: lange nicht Gesehenes“)
       Prices.Count()            → Gegenstände mit Preis in diesem Auktionshaus
       Nachrichten: PRICES_CHANGED (itemID; nil = mehrere, aus der Übersicht gesammelt einmal je CHANGED_DELAY),
                    PRICES_SCAN_PROGRESS (gelesen, gesamt), PRICES_SCAN_DONE (Anzahl, Grund – nil, "timeout" oder "other"),
@@ -108,6 +121,11 @@ local Core = ezCore
                                   (AH-06): bei offenem Haus rechnet Blizzard die Anzahlung, sonst die gemerkten Verhältnisse
                                   (stand[teil] = { now = true } bzw. { at = Zeitpunkt }); unbekannt bleibt nil, nie
                                   geraten. erloes = brutto − anteil (die Anzahlung kommt beim Verkauf zurück)
+      Prices.Deposit(itemID, ort, ware, dauer, menge, opts) → Kupfer | nil, Grund: Blizzards Anzahlung, die eine Stelle für
+                                  Calculate*Deposit (Waren mit der itemID, sonst mit dem Ort); ohne opts nur bei offenem
+                                  Haus und als Zahl ≥ 0, opts.always auch bei geschlossenem, opts.raw die Antwort des
+                                  Clients unverändert (wie Blizzards GetDepositAmount, ezAuctions Verkaufsbereich). Grund
+                                  "closed" | "noapi" | "missing" | "secret" | "error"; gesperrte Angaben gehen nie an den Client
       Prices.Fee()              → Anteil des Hauses (0–1), stand; nil, solange keine eigene Verkaufsabrechnung ihn gemessen
                                   hat – kein Modul nimmt dann eine Zahl an (Entscheidung des Nutzers vom 24.11.2026,
                                   „Brutto mit Hinweis (Recommended)“)
@@ -446,6 +464,19 @@ local function TrimVariantDays(d, today)
     while #d >= NCOL and ((Core.Num(d[1]) or 0) < keep or #d / NCOL > Prices.HISTORY_DAYS) do DropFirstDay(d) end
 end
 
+-- Günstigste Abwandlung eines Satzes, die in den letzten 24 Stunden gesehen wurde → Satz der Abwandlung | nil, Menge
+-- aller Abwandlungen dieses Tages. Eine Stelle für RememberVariant und LearnVariants.
+local function CheapestVariant(entry, now)
+    local best, total = nil, 0
+    for _, v in pairs(type(entry.var) == "table" and entry.var or {}) do
+        if now - (v.t or 0) < 86400 then
+            total = total + (v.qty or 0)
+            if not best or v.lo < best.lo then best = v end
+        end
+    end
+    return best, total
+end
+
 local function RememberVariant(store, itemID, item, min, market, qty, now, kind, top, n, onlyVariant)
     local key, parts = Core.DB.Keys.Variant(item)
     local entry = Market().Ensure(store, itemID, n)
@@ -463,13 +494,7 @@ local function RememberVariant(store, itemID, item, min, market, qty, now, kind,
     end
     if count > Prices.MAX_VARIANTS and oldestKey then entry.var[oldestKey] = nil end
     if onlyVariant then return end
-    local best, total = nil, 0
-    for _, v in pairs(entry.var) do
-        if now - (v.t or 0) < 86400 then
-            total = total + (v.qty or 0)
-            if not best or v.lo < best.lo then best = v end
-        end
-    end
+    local best, total = CheapestVariant(entry, now)
     best = best or entry.var[key]
     Remember(store, itemID, best.lo, best.mv, total, now, true, kind, best == entry.var[key] and top or nil, n)
 end
@@ -493,6 +518,57 @@ function Prices.Learn(item, list, quiet, kind)
     LogCapture(store, kind, 1, now)
     if not quiet then Core.Fire("PRICES_CHANGED", itemID) end
     return true
+end
+
+-- Einzelsuche mit Links (19.12.2026, F.1-1): Auf Forever steht das Zufallssuffix als Bonus-ID im Link, der itemKey der
+-- Suche trägt es nicht (bisher nur itemSuffix 0 gesehen). Der Komplett-Scan legte Abwandlungen darum unter „x<Bonus-IDs>“
+-- ab, die Einzelsuche über den itemKey unter „s<Suffix>“ oder gar nicht – der Tooltip (fragt mit Link) sah den Preis
+-- einer Suche nie. Jetzt ein Schlüssel für beide: der des Links. variants = { [Schlüssel] = { link, list = { { preis,
+-- menge } … } } } (Keys.Variant je Einzelergebnis), list = alle Angebote. Dieselbe Reihenfolge wie FinishScan: erst jede
+-- Abwandlung für sich (nur entry.var), danach der allgemeine Satz aus allen Angeboten – so bleibt Prices.Get(itemID)
+-- der Tiefstpreis über alle. Nennt der itemKey der Suche selbst eine Abwandlung (itemSuffix ≠ 0; auf Forever bisher nicht
+-- gesehen, Prüfschritt „abwandlung“), enthält die Liste nur deren Angebote: Dann gilt für den allgemeinen Satz wie in
+-- RememberVariant die günstigste Abwandlung, die am selben Tag gesehen wurde, wenn sie billiger ist als diese Suche
+-- (Gegenprüfung vom 19.12.2026). Sätze unter „s…“ von früher bleiben lesbar (Prices.Get mit itemKey samt itemSuffix)
+-- und laufen über das Aufräumen aus. → true | false
+function Prices.LearnVariants(item, variants, list, quiet, kind)
+    local itemID = ItemID(item)
+    local store, n
+    if itemID then store, n = Store(true) end
+    if not store then return false end
+    local min, market, qty, top = Prices.MarketValue(list)
+    if not min then return false end
+    kind = ScanBit(kind) and kind or "search"
+    local now = Now()
+    for _, v in pairs(type(variants) == "table" and variants or {}) do
+        local vmin, vmarket, vqty, vtop = Prices.MarketValue(v.list)
+        if vmin and Core.DB.Keys.Variant(v.link) then
+            RememberVariant(store, itemID, v.link, vmin, vmarket, vqty, now, kind, vtop, n, true)
+        end
+    end
+    local best, total
+    if Core.DB.Keys.Variant(item) then best, total = CheapestVariant(Market().Ensure(store, itemID, n), now) end
+    if best and best.lo < min then
+        Remember(store, itemID, best.lo, best.mv, math.max(total or 0, qty or 0), now, true, kind, nil, n)
+    else
+        Remember(store, itemID, min, market, qty, now, true, kind, top, n)
+    end
+    LogCapture(store, kind, 1, now)
+    if not quiet then Core.Fire("PRICES_CHANGED", itemID) end
+    return true
+end
+
+-- Schlüssel der gespeicherten Abwandlungen eines Gegenstands im eigenen Bereich → { Schlüssel … } aufsteigend (leer:
+-- keine). Für den Prüfschritt „abwandlung“ und Prüfungen.
+function Prices.VariantKeys(item)
+    local itemID = ItemID(item)
+    local store, n
+    if itemID then store, n = Store(false) end
+    local entry = store and Market().Entry(store, itemID, n)
+    local keys = {}
+    for key in pairs(entry and type(entry.var) == "table" and entry.var or {}) do keys[#keys + 1] = tostring(key) end
+    table.sort(keys)
+    return keys
 end
 
 -- V-032: Aufräumen. Entfernt Sätze (und Abwandlungen), die länger als maxAge Sekunden nicht gesehen wurden – in allen
@@ -547,7 +623,16 @@ local function PruneLog(log, newForm)
     while #log > 0 and (type(log[1]) ~= "table" or (Core.Num(log[1][field]) or 0) < first) do table.remove(log, 1) end
 end
 
-function Prices.Prune(maxAge)
+-- dry (P4-ezMarket-01): nur zählen, was entfiele – für die Rückfrage vor „Preise: lange nicht Gesehenes“
+local function CountOld(items, limit)
+    local n = 0
+    for _, entry in pairs(items) do
+        if type(entry) ~= "table" or (Core.Num(entry.t) or 0) < limit then n = n + 1 end
+    end
+    return n
+end
+
+function Prices.Prune(maxAge, dry)
     maxAge = Core.Num(maxAge) or Prices.MAX_AGE
     local limit, removed = Now() - maxAge, 0
     local M = Market()
@@ -559,19 +644,27 @@ function Prices.Prune(maxAge)
         if type(r) == "table" and type(r.area) == "table" and not M.Readonly(r) then
             for _, area in pairs(r.area) do
                 if type(area) == "table" and type(area.items) == "table" then
-                    removed = removed + PruneItems(area.items, limit, true)
-                    PruneLog(area.log, true)
+                    if dry then
+                        removed = removed + CountOld(area.items, limit)
+                    else
+                        removed = removed + PruneItems(area.items, limit, true)
+                        PruneLog(area.log, true)
+                    end
                 end
             end
         end
     end
     for _, store in pairs(type(db) == "table" and type(db.prices) == "table" and db.prices or {}) do
         if type(store) == "table" and type(store.items) == "table" then
-            removed = removed + PruneItems(store.items, limit, false)
-            PruneLog(store.log, false)
+            if dry then
+                removed = removed + CountOld(store.items, limit)
+            else
+                removed = removed + PruneItems(store.items, limit, false)
+                PruneLog(store.log, false)
+            end
         end
     end
-    if removed > 0 then Core.Fire("PRICES_CHANGED", nil) end
+    if removed > 0 and not dry then Core.Fire("PRICES_CHANGED", nil) end
     return removed
 end
 
@@ -665,7 +758,13 @@ ns.On("PLAYER_LOGIN", function()
     local M = Market()
     if M then Core.Try(nil, "Prices.Prepare", M.Prepare) end
     Prices.Prune()
+    -- Warnschwelle der Preise (P4-ezMarket-01): nach dem Aufräumen beim Anmelden und nach jedem Komplett-Scan
+    if M and M.CheckLimit then Core.Try(nil, "Market.CheckLimit", M.CheckLimit) end
 end)
+Core.Listen("PRICES_SCAN_DONE", function()
+    local M = Market()
+    if M and M.CheckLimit then Core.Try(nil, "Market.CheckLimit", M.CheckLimit) end
+end, "ezCore.Prices")
 
 -- Median einer Zahlenliste (sortiert die Liste), nil ohne Werte – eine Fassung für alle: Core.Median (Util.lua, Welle 15)
 local Median = Core.Median
@@ -734,12 +833,55 @@ local function InfoOf(entry, kind)
         kind = kind or Market().KIND[Core.Num(entry.scan) or 0], marketFrom = from, fullKind = fullKind, fullSeen = fullSeen }
 end
 
+-- Gespeicherte Abwandlung zu item (19.12.2026, Paket wissen2, Punkt 3) → Satz, Schlüssel | nil. Unter dem
+-- Schlüssel von item selbst und unter dem gleichwertigen der anderen Form, der neuere gilt: Blizzards itemKey nennt den Wurf als
+-- „s<itemSuffix>“ (Einzelsuche ohne Links, Sätze von früher), der Link als „x<Bonusliste>“ (Komplett-Scan, Einzelsuche mit
+-- Links). Die Zuordnung kommt aus den Client-Tabellen (ClientData.SuffixOfList, ListOfSuffix); ohne sie bleibt es beim
+-- eigenen Schlüssel. So findet der Tooltip eines Taschen-Teils (Link) auch einen Preis, der nur über den itemKey kam.
+-- Gibt es beide Formen, gilt der neuere Satz (größeres t); bei Gleichstand der eigene Schlüssel.
+local function Newer(best, bestKey, w, k)
+    if type(w) ~= "table" then return best, bestKey end
+    if not best or (tonumber(w.t) or 0) > (tonumber(best.t) or 0) then return w, k end
+    return best, bestKey
+end
+local function StoredVariant(entry, item)
+    if type(entry) ~= "table" or type(entry.var) ~= "table" then return nil end
+    local key, parts = Core.DB.Keys.Variant(item)
+    if not key then return nil end
+    local own = entry.var[key]
+    local best, bestKey = Newer(nil, nil, own, key)
+    local CD, itemID = Core.ClientData, ItemID(item)
+    if not (type(CD) == "table" and itemID and type(parts) == "table") then return best, bestKey end
+    if parts.sfx and type(CD.ListOfSuffix) == "function" then
+        local list = CD.ListOfSuffix(itemID, parts.sfx)
+        if not list then return best, bestKey end
+        for k, w in pairs(entry.var) do
+            local ids = type(w) == "table" and type(k) == "string" and k ~= key and k:match("^x([%d,]+)$")
+            if ids then
+                for b in ids:gmatch("%d+") do
+                    if tonumber(b) == list then best, bestKey = Newer(best, bestKey, w, k) end
+                end
+            end
+        end
+    elseif parts.bon and type(CD.SuffixOfList) == "function" then
+        for _, b in ipairs(parts.bon) do
+            local sfx = CD.SuffixOfList(b)
+            local k = sfx and "s" .. sfx
+            if k and k ~= key then best, bestKey = Newer(best, bestKey, entry.var[k], k) end
+        end
+    end
+    return best, bestKey
+end
+function Prices.StoredVariantKey(item)
+    local _, key = StoredVariant(EntryOf(item), item)
+    return key
+end
+
 function Prices.Get(item)
     local entry = EntryOf(item)
     if not entry then return nil end
     -- Abwandlung gefragt und bekannt: ihr eigener Preis (Feld variant nennt den Schlüssel in der alten Form)
-    local key = type(entry.var) == "table" and Core.DB.Keys.Variant(item)
-    local v = key and entry.var[key]
+    local v = StoredVariant(entry, item)
     local kind = Market().KIND[Core.Num(entry.scan) or 0]
     if type(v) == "table" then
         return { min = v.lo, market = v.mv, quantity = v.qty, seen = v.t, variant = Prices.VariantOf(item), source = "own",
@@ -810,6 +952,178 @@ function Prices.Value(item, count)
     return info.market * (tonumber(count) or 1)
 end
 
+---------------------------------------------------------------------------
+-- Händlerpreis für den eigenen Charakter (Prüfung vom 15.12.2026, P4-ezCore-06; Entscheidung des Nutzers vom 15.12.2026
+-- „Eigener Ruf-Rabatt (Empfohlen)“). Die Entdecker-Datenbank merkt je Händler kontoweit den zuletzt gesehenen Preis – mit
+-- dem Ruf-Rabatt des Charakters, der zuletzt dort war. Jetzt: Grundpreis laut Client-Tabellen (ClientData.VendorBase,
+-- ItemSparse.BuyPrice) × eigener Rabatt bei diesem Händler. Den Rabatt lernt jeder Charakter bei seinem eigenen Besuch
+-- (Verhältnis gesehener Preis zu Grundpreis, Median über die Waren; gespeichert je Charakter in me.vendorRebate[npc] =
+-- { f, t }). Ohne eigenen Besuch gilt der Grundpreis („ohne Ruf-Rabatt“), ohne Grundpreis der gesehene Preis
+-- („gesehen“). Passt ein gesehener Preis gar nicht zum Grundpreis (Verhältnis außerhalb von REBATE_MIN … REBATE_MAX, etwa
+-- ein auf Forever geänderter Preis), gilt der gesehene.
+---------------------------------------------------------------------------
+Prices.REBATE_MIN, Prices.REBATE_MAX = 0.5, 1.05
+Prices.REBATE_MAX_NPCS = 500     -- gemerkte Händler je Charakter (der älteste Eintrag weicht)
+
+local function Base(itemID)
+    local CD = Core.ClientData
+    if not (CD and type(CD.VendorBase) == "function") then return nil end
+    local ok, buy, stack = pcall(CD.VendorBase, itemID)
+    if not ok or not Core.Num(buy) then return nil end
+    return buy, max(1, Core.Num(stack) or 1)
+end
+
+local function RebateStore(create)
+    local me = Core.me
+    if type(me) ~= "table" then return nil end
+    if type(me.vendorRebate) ~= "table" then
+        if not create then return nil end
+        me.vendorRebate = {}
+    end
+    return me.vendorRebate
+end
+
+-- → eigener Rabatt-Faktor bei diesem Händler (0.8 = 20 % günstiger) und wann gelernt, oder nil (nie selbst dort)
+function Prices.VendorRebate(npc)
+    npc = Core.Num(npc)
+    local store = npc and RebateStore(false)
+    local e = store and store[npc]
+    if type(e) ~= "table" or not Core.Num(e.f) then return nil end
+    return e.f, Core.Num(e.t)
+end
+
+-- Verhältnis gesehener Stückpreis zu Grundpreis je Stück, nil ohne Grundpreis oder wenn es nicht passt
+local function Ratio(itemID, price, per)
+    local buy, stack = Base(itemID)
+    price, per = Core.Num(price), max(1, Core.Num(per) or 1)
+    if not (buy and price and price > 0) then return nil end
+    local ratio = (price / per) / (buy / stack)
+    if ratio < Prices.REBATE_MIN or ratio > Prices.REBATE_MAX then return nil end
+    return ratio
+end
+Prices.VendorRatio = Ratio
+
+-- Beim eigenen Besuch (MERCHANT_SHOW, MERCHANT_UPDATE): Rabatt aus den Waren mit Grundpreis lernen – Waren ab
+-- REBATE_PRECISE Kupfer zuerst (bei kleinen Preisen verfälscht das Runden), sonst alle. Waren mit Sonderwährung zählen
+-- nicht. → Faktor oder nil
+Prices.REBATE_PRECISE = 100
+function Prices.NoteVendorRebate()
+    local Keys = Core.DB and Core.DB.Keys
+    local npc = Keys and Keys.Npc and Keys.Npc("npc")
+    local num = npc and Core.Num(Core.Call(rawget(_G, "GetMerchantNumItems"))) or 0
+    if num <= 0 then return nil end
+    local precise, all = {}, {}
+    local MF = rawget(_G, "C_MerchantFrame")
+    for i = 1, num do
+        local itemID = Core.Num(Core.Call(rawget(_G, "GetMerchantItemID"), i))
+        local price, stack, extended
+        -- nur C_MerchantFrame.GetItemInfo (das alte GetMerchantItemInfo kennt der Forever-Client nicht)
+        if type(MF) == "table" and type(MF.GetItemInfo) == "function" then
+            local ok, info = pcall(MF.GetItemInfo, i)
+            if ok and type(info) == "table" and not Core.IsSecret(info) then
+                price, stack, extended = Core.Num(info.price), Core.Num(info.stackCount), info.hasExtendedCost == true
+            end
+        end
+        local ratio = itemID and not extended and Ratio(itemID, price, stack)
+        if ratio then
+            all[#all + 1] = ratio
+            if price >= Prices.REBATE_PRECISE then precise[#precise + 1] = ratio end
+        end
+    end
+    local list = #precise > 0 and precise or all
+    if #list == 0 then return nil end
+    local f = floor(Median(list) * 100 + 0.5) / 100
+    local store = RebateStore(true)
+    if not store then return f end
+    local fresh = store[npc] == nil
+    store[npc] = { f = f, t = Now() }
+    if fresh then
+        local n, oldest, oldestT = 0, nil, nil
+        for id, e in pairs(store) do
+            n = n + 1
+            local t = type(e) == "table" and Core.Num(e.t) or 0
+            if not oldestT or t < oldestT then oldest, oldestT = id, t end
+        end
+        if n > Prices.REBATE_MAX_NPCS and oldest then store[oldest] = nil end
+    end
+    return f
+end
+
+-- Preis eines Kaufs (per Stück) bei diesem Händler für den eigenen Charakter → Kupfer, Herkunft ("mine" mit eigenem
+-- Rabatt, "base" Grundpreis ohne Rabatt, "seen" gesehener Preis), Grundpreis je Kauf (oder nil)
+function Prices.VendorPriceForMe(itemID, npc, seen, per)
+    seen, per = Core.Num(seen), max(1, Core.Num(per) or 1)
+    local buy, stack = Base(itemID)
+    if not buy then return seen, "seen", nil end
+    local base = buy * per / stack
+    if seen and seen > 0 and not Ratio(itemID, seen, per) then return seen, "seen", nil end
+    local f = Prices.VendorRebate(npc)
+    if f then return floor(base * f + 0.5), "mine", base end
+    return floor(base + 0.5), "base", base
+end
+
+-- Eintrag einer Händlerliste (Knowledge.VendorSources) für den eigenen Charakter: seenPrice = gesehen, price = für dich,
+-- from = Herkunft (oben), fits = false, wenn der Händler nicht zu dir passt (andere Fraktion, laut Npcs.Fits)
+function Prices.VendorEntryForMe(entry, itemID, npcEntry)
+    if type(entry) ~= "table" then return entry end
+    entry.seenPrice = entry.price
+    entry.price, entry.from = Prices.VendorPriceForMe(itemID, entry.npc, entry.price, entry.stack)
+    local N = Core.Npcs
+    if type(npcEntry) == "table" and N and type(N.Fits) == "function" and not N.Fits(npcEntry) then entry.fits = false end
+    return entry
+end
+
+-- Zusatz zur Herkunft eines Händlerpreises, wo er nicht dein eigener ist (Leitlinie 11; eine Stelle für ezCores
+-- Tooltip „Händler“ und ezCrafts Materialkosten): v = Eintrag von Knowledge.VendorSources oder Prices.VendorBuy
+-- (Felder from, npc). → Text, Art ("base" | "seen") oder nil – "base" heißt Grundpreis laut Client ohne Ruf-Rabatt,
+-- "seen" gesehener Preis, den du bei diesem Händler nicht selbst gelernt hast (er kann den Rabatt eines Twinks
+-- enthalten). "mine" (dein Rabatt) und ältere Einträge ohne from bekommen keinen Zusatz.
+function Prices.VendorFromText(v)
+    if type(v) ~= "table" then return nil end
+    local L = Core.L
+    if v.from == "base" then return L.GATHER_VENDOR_BASE, "base" end
+    if v.from == "seen" and not Prices.VendorRebate(v.npc) then return L.GATHER_VENDOR_SEEN, "seen" end
+    return nil
+end
+
+local function NoteRebate() Core.Try(nil, "Prices.NoteVendorRebate", Prices.NoteVendorRebate) end
+ns.On("MERCHANT_SHOW", NoteRebate)
+ns.On("MERCHANT_UPDATE", Core.Throttle(NoteRebate, 1, "ezCore"))
+
+-- Händlerpreis (Kopf oben): das vorhandene Händlerwissen (SSOT) – Knowledge.VendorSources liefert die Händler, die du
+-- besucht hast (günstigster Stückpreis zuerst), Vendors.Selling sagt, welche Ware ein Händler beim letzten Besuch nicht
+-- mehr führte. Keine eigene Ablage, nichts aus Beiträgen (fremde Zahlen gehen in keine Rechnung ein). Seit dem 15.12.2026
+-- (P4-ezCore-06) mit dem Preis für dich (Prices.VendorEntryForMe) und nur Händlern, die zu dir passen.
+function Prices.VendorBuy(item)
+    local itemID = ItemID(item)
+    local K = Core.Knowledge
+    if not (itemID and K and type(K.VendorSources) == "function") then return nil end
+    local ok, list = pcall(K.VendorSources, itemID)
+    if not ok or type(list) ~= "table" or #list == 0 then return nil end
+    local gone = {}
+    local V = Core.Vendors
+    if V and type(V.Selling) == "function" then
+        local okSelling, selling = pcall(V.Selling, itemID)
+        for _, v in ipairs(okSelling and type(selling) == "table" and selling or {}) do
+            local npc = Core.Num(v.npc) or v.npc
+            if v.gone and npc ~= nil then gone[npc] = true end
+        end
+    end
+    local best
+    for _, v in ipairs(list) do
+        local price, stack = Core.Num(v.price), max(1, Core.Num(v.stack) or 1)
+        local npc = Core.Num(v.npc) or v.npc
+        if price and price > 0 and v.fits ~= false and not (npc ~= nil and gone[npc]) then
+            local each = price / stack
+            if not best or each < best.each then
+                best = { each = each, price = price, stack = stack, npc = npc, name = v.name, zone = v.zone,
+                    seen = Core.Num(v.seen), limited = v.limited and true or nil, from = v.from, seenPrice = v.seenPrice }
+            end
+        end
+    end
+    return best
+end
+
 -- Wert einer Spalte der Reihe; -1 heißt „unbekannt“ (nil)
 local function Col(v)
     v = Core.Num(v)
@@ -824,8 +1138,7 @@ end
 -- → Zahlenreihe (oder nil), "variant" | "item". Eine Wahl für History und Stats (Gegenprüfung Welle 23b).
 local function DaysOf(entry, item)
     local d = type(entry) == "table" and type(entry.days) == "table" and entry.days or nil
-    local key = type(entry) == "table" and type(entry.var) == "table" and Core.DB.Keys.Variant(item)
-    local v = key and entry.var[key]
+    local v = StoredVariant(entry, item)
     if type(v) == "table" and type(v.d) == "table" and #v.d >= NCOL then return v.d, "variant" end
     return d, "item"
 end
@@ -1528,7 +1841,7 @@ end
 ---------------------------------------------------------------------------
 
 Prices.DEPOSIT_SAMPLES = 5      -- so viele Taschen-Gegenstände mit Händlerpreis misst ezCore bei offenem Haus
-Prices.DURATIONS = { 1, 2, 3 }  -- Blizzards drei Laufzeiten (12, 24, 48 Stunden)
+Prices.DURATIONS = { 1, 2, 3 }  -- Blizzards drei Laufzeiten, Stufen 1–3 (Forever: 2, 8, 24 Std. laut AUCTION_DURATION_ONE … _THREE, GlobalStrings 71309)
 
 local function Rules(create)
     local store = Store(create)
@@ -1604,18 +1917,44 @@ local function BagLocation(bag, slot)
     return { bagID = bag, slotIndex = slot }
 end
 
--- Blizzards Anzahlung für eine Menge eines Gegenstands und eine Dauer – nur bei offenem Haus. → Kupfer oder nil
-local function BlizzardDeposit(itemID, location, commodity, duration, qty)
+-- Blizzards Anzahlung (Kaution) für eine Menge eines Gegenstands und eine Dauer – die eine Stelle der ezCollection, die
+-- C_AuctionHouse.CalculateCommodityDeposit bzw. CalculateItemDeposit fragt (Prices.Net, Prices.MeasureDeposits, ezAuctions
+-- Verkaufsbereich). Waren mit der itemID, sonst mit dem Ort – wie Blizzards GetDepositAmount (Forever-Quelle,
+-- Blizzard_AuctionHouseUI/Shared: CommoditiesSellFrame.lua Zeile 78–88, ItemSellFrame.lua Zeile 426–436). commodity
+-- wahr: die Waren-Rechnung; fehlt sie dem Client, die mit dem Ort, wenn einer da ist.
+-- Gesperrte Angaben gehen nie an den Client (Leitlinie 6; laut Blizzards API-Doku nimmt die Rechnung gesperrte Argumente
+-- nur aus Blizzards eigenem Code an), fehlende ebenso wenig. Zwei Lesarten:
+--   ohne opts     Wissen: nur bei offenem Haus; das Ergebnis ist eine Zahl ≥ 0 (gesperrt, keine Zahl oder negativ → nil)
+--   opts.always   auch ohne offenes Haus fragen (Blizzards Verkaufsbereich fragt den Client ohne diese Prüfung)
+--   opts.raw      die Antwort des Clients unverändert – nil (der Client rechnet nicht) ebenso wie ein gesperrter Wert
+-- → Kupfer | nil, Grund: "closed" (Haus zu), "noapi" (dem Client fehlt die Rechnung), "missing" (Gegenstand, Ort, Dauer
+--   oder Menge fehlt), "secret" (gesperrte Angabe; ohne raw auch ein gesperrtes Ergebnis), "error" (der Client warf);
+--   ohne Grund, wenn der Client geantwortet hat.
+local NO_OPTS = {}
+function Prices.Deposit(itemID, location, commodity, duration, qty, opts)
+    opts = type(opts) == "table" and opts or NO_OPTS
+    if not opts.always and not isOpen then return nil, "closed" end
     local AH = rawget(_G, "C_AuctionHouse")
-    if not (isOpen and type(AH) == "table") then return nil end
-    local ok, v
+    if type(AH) ~= "table" then return nil, "noapi" end
+    local hasLocation = Core.IsSecret(location) or location ~= nil
+    local fn, first
     if commodity and type(AH.CalculateCommodityDeposit) == "function" then
-        ok, v = pcall(AH.CalculateCommodityDeposit, itemID, duration, qty)
-    elseif location and type(AH.CalculateItemDeposit) == "function" then
-        ok, v = pcall(AH.CalculateItemDeposit, location, duration, qty)
+        fn, first = AH.CalculateCommodityDeposit, itemID
+    elseif hasLocation then
+        if type(AH.CalculateItemDeposit) == "function" then fn, first = AH.CalculateItemDeposit, location end
+    elseif not commodity then
+        return nil, "missing"   -- weder Ware noch Ort
     end
-    v = ok and Core.Num(v) or nil
-    return v and v >= 0 and v or nil
+    if not fn then return nil, "noapi" end
+    if Core.IsSecret(first) or Core.IsSecret(duration) or Core.IsSecret(qty) then return nil, "secret" end
+    if first == nil or duration == nil or qty == nil then return nil, "missing" end
+    local ok, v = pcall(fn, first, duration, qty)
+    if not ok then return nil, "error" end
+    if opts.raw then return v end
+    if Core.IsSecret(v) then return nil, "secret" end
+    v = Core.Num(v)
+    if v and v >= 0 then return v end
+    return nil
 end
 
 -- Taschenplatz eines Gegenstands (für CalculateItemDeposit) und ob er eine Ware ist
@@ -1658,7 +1997,7 @@ function Prices.MeasureDeposits()
     for _, duration in ipairs(Prices.DURATIONS) do
         local sum, n = 0, 0
         for _, sample in ipairs(samples) do
-            local dep = BlizzardDeposit(sample.id, sample.loc, sample.commodity, duration, 1)
+            local dep = Prices.Deposit(sample.id, sample.loc, sample.commodity, duration, 1)
             if dep then sum, n = sum + dep / sample.sell, n + 1 end
         end
         if n > 0 then
@@ -1736,7 +2075,7 @@ function Prices.Net(item, price, duration, qty)
     end
     if itemID and isOpen then
         local loc, commodity = FindInBags(itemID)
-        local dep = BlizzardDeposit(itemID, loc, commodity ~= false and (commodity or not loc), duration, qty)
+        local dep = Prices.Deposit(itemID, loc, commodity ~= false and (commodity or not loc), duration, qty)
         if dep then out.anzahlung, out.bekannt.anzahlung, out.stand.anzahlung = dep, true, Stand(nil, true) end
     end
     if not out.bekannt.anzahlung and itemID then
@@ -2292,6 +2631,11 @@ end
 -- Mitlernen bei Suche und Übersicht
 ---------------------------------------------------------------------------
 
+-- letzte Einzelsuche (F.1-1, Prüfschritt „abwandlung“) → { itemID, suffix, level, results, links, keyVariant, variants =
+-- { [Schlüssel] = Angebote } } | nil
+local lastItemSearch
+function Prices.LastItemSearch() return lastItemSearch end
+
 ns.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, itemID)
     local AH = C_AuctionHouse
     itemID = Core.Num(itemID)
@@ -2312,16 +2656,44 @@ ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(_, itemKey)
     local AH = C_AuctionHouse
     local itemID = ItemID(itemKey)
     if not (itemID and AH and AH.GetNumItemSearchResults and AH.GetItemSearchResultInfo) then return end
-    local list = {}
+    -- F.1-1 (19.12.2026): die Einzelergebnisse nach der Abwandlung ihres Links teilen (result.itemLink, laut Blizzards
+    -- Beschreibung nicht immer da) – derselbe Schlüssel wie im Komplett-Scan
+    local list, variants, links, withKey = {}, {}, 0, 0
     for index = 1, Core.Num(AH.GetNumItemSearchResults(itemKey)) or 0 do
         local result = AH.GetItemSearchResultInfo(itemKey, index)
         local buyout = type(result) == "table" and Core.Num(result.buyoutAmount)
         if buyout then
             local qty = Core.Num(result.quantity) or 1
-            list[#list + 1] = { buyout / max(qty, 1), qty }
+            local offer = { buyout / max(qty, 1), qty }
+            list[#list + 1] = offer
+            local link = Core.Plain(result.itemLink)
+            if type(link) == "string" and ItemID(link) == itemID then
+                links = links + 1
+                local key = Core.DB.Keys.Variant(link)
+                if key then
+                    local v = variants[key]
+                    if not v then
+                        v = { link = link, list = {} }
+                        variants[key] = v
+                        withKey = withKey + 1
+                    end
+                    v.list[#v.list + 1] = offer
+                end
+            end
         end
     end
-    Prices.Learn(itemKey, list, nil, "search")   -- mit itemKey: eine Abwandlung (itemSuffix) bekommt ihren eigenen Preis (V-032)
+    -- für den Prüfschritt „abwandlung“: was die letzte Einzelsuche lieferte (nur Zahlen und Schlüssel)
+    local keyVariant = Core.DB.Keys.Variant(itemKey)
+    lastItemSearch = { itemID = itemID, suffix = Core.Num(Core.Plain(type(itemKey) == "table" and itemKey.itemSuffix or nil)),
+        level = Core.Num(Core.Plain(type(itemKey) == "table" and itemKey.itemLevel or nil)), results = #list, links = links,
+        keyVariant = keyVariant, variants = {} }
+    for key, v in pairs(variants) do lastItemSearch.variants[key] = #v.list end
+    if withKey > 0 then
+        Prices.LearnVariants(itemKey, variants, list, nil, "search")
+    else
+        -- ohne Links wie bisher über den itemKey: eine Abwandlung (itemSuffix) bekommt ihren eigenen Preis (V-032)
+        Prices.Learn(itemKey, list, nil, "search")
+    end
     Deliver(itemKey, "search")
 end)
 
@@ -2743,16 +3115,70 @@ Prices.AddWorthMark()
 ns.On("MERCHANT_SHOW", function() merchantOpen = true Prices.AddWorthMark() end)
 ns.On("MERCHANT_CLOSED", function() merchantOpen = false Prices.AddWorthMark() end)
 
+-- Quelle eines Auktionswerts (Leitlinie 11) als Text: „laut deinen Erfassungen, an 3 Tagen gesehen, zuletzt vor 2 Std.“
+-- w: Ergebnis von Prices.AuctionWorth. Eine Stelle für die Tooltip-Zeile und für Module, die den Wert nennen (ezGears
+-- Gold-Symbol an der Questbelohnung, P3-uebergreifend-06).
+function Prices.WorthSource(w)
+    if type(w) ~= "table" then return nil end
+    local L = Core.L
+    local seen = Core.Num(w.seen)
+    return L.WORTH_SOURCE:format(Core.Plural(Core.Num(w.days) or 0, L.PRICES_DAYS_ONE, L.PRICES_DAYS_MANY),
+        L.AGO:format(seen and Core.Duration and Core.Duration(math.max(0, Now() - seen)) or "?"))
+end
+
 function Prices.WorthLines(item)
     local w = WorthAnywhere() and Prices.AuctionWorth(item)
     if not w then return {} end
     local L = Core.L
     local lines = { L.WORTH_LINE:format(Core.CoinText(w.value), Core.CoinText(w.vendor),
         math.floor((w.ratio - 1) * 100 + 0.5)) }
-    lines[#lines + 1] = L.WORTH_SOURCE:format(Core.Plural(w.days, L.PRICES_DAYS_ONE, L.PRICES_DAYS_MANY),
-        L.AGO:format(Core.Duration and Core.Duration(math.max(0, Now() - w.seen)) or "?"))
+    lines[#lines + 1] = Prices.WorthSource(w)
     if w.gross then lines[#lines + 1] = L.WORTH_FEE_UNKNOWN end
     return lines
+end
+
+--[[
+    Wert eines frisch erhaltenen Gegenstands (Questbelohnung; Prüfung aller Module vom 05.12.2026, P3-uebergreifend-06,
+    Entscheidung des Nutzers vom 14.12.2026: „Ja, nur sicherer Preis (Empfohlen)“). Vorher wählten ezGears Gold-Symbol
+    und ezQuests „Belohnung automatisch wählen“ nur nach dem Händlerpreis, während dieselbe Belohnung im Tooltip „Im
+    Auktionshaus mehr wert“ zeigen konnte.
+    Prices.TRADEABLE_BINDS – Bindungsarten (Enum.ItemBind), mit denen ein neues, noch ungebundenes Exemplar handelbar
+        ist: None 0, OnEquip 2, OnUse 3 (wow-ui-source, Zweig forever, Tag b71427,
+        Blizzard_APIDocumentationGenerated/ItemConstantsDocumentation.lua, ItemBind). Nicht handelbar: OnAcquire 1,
+        Quest 4, ToWoWAccount 7, ToBnetAccount 8, ToBnetAccountUntilEquipped 9 – und eine unbekannte Bindungsart (Daten
+        noch nicht geladen). Anders als Prices.WorthMark ohne Platz: Ein Exemplar in der Tasche kann schon gebunden
+        sein, dort zählt darum nur „bindet nie“; eine Questbelohnung ist neu, „beim Anlegen“ und „beim Benutzen“ sind
+        noch frei.
+    Prices.TradeableFresh(item) → true | false – ein neues Exemplar ließe sich handeln
+    Prices.ItemWorth(item, anzahl) → wert (Kupfer, × Anzahl), quelle ("auction" | "vendor"), w (AuctionWorth) | nil
+        Der Auktionswert zählt nur, wenn er gesichert ist (Prices.AuctionWorth: Median der Tagestiefstpreise nach
+        Gebühr, an mindestens WORTH_MIN_DAYS Tagen gesehen, höchstens WORTH_DAYS Tage alt, um WorthPercent() über dem
+        Händlerpreis – dieselbe Regel wie die Tooltip-Zeile) und das Exemplar handelbar ist; sonst der Händlerpreis.
+        nil ohne Händlerpreis (Daten fehlen). Unabhängig von den Schaltern der Münze (die betreffen nur die Anzeige).
+]]
+local ItemBind = type(Enum) == "table" and type(Enum.ItemBind) == "table" and Enum.ItemBind or {}
+Prices.TRADEABLE_BINDS = {
+    [Core.Num(ItemBind.None) or 0] = true,
+    [Core.Num(ItemBind.OnEquip) or 2] = true,
+    [Core.Num(ItemBind.OnUse) or 3] = true,
+}
+
+function Prices.TradeableFresh(item)
+    if Core.IsSecret(item) or item == nil then return false end
+    local bind = BindType(item)
+    return bind ~= nil and Prices.TRADEABLE_BINDS[bind] == true
+end
+
+function Prices.ItemWorth(item, count)
+    if Core.IsSecret(item) or item == nil then return nil end
+    local vendor = Core.Num(Core.Call(Core.VendorPrice, item))
+    if vendor == nil then return nil end
+    count = math.max(1, math.floor(Core.Num(count) or 1))
+    if Prices.TradeableFresh(item) then
+        local w = Prices.AuctionWorth(item)
+        if w and Core.Num(w.value) then return w.value * count, "auction", w end
+    end
+    return vendor * count, "vendor", nil
 end
 
 -- Zeigt der Tooltip ein gebundenes Exemplar? Gelesen aus den Zeilen der Tooltip-Daten (data.lines[i].leftText) gegen
@@ -2778,6 +3204,13 @@ function Prices.TooltipBound(data, names)
     return false
 end
 
+-- Wonach der Wert gefragt wird: der Link des Exemplars, wenn er zu itemID gehört (dann zählt der Preis der Abwandlung),
+-- sonst die itemID – dieselbe Regel wie ezAuctions Preiszeile (F.1-2a4)
+function Prices.WorthItem(itemID, link)
+    if type(link) == "string" and not Core.IsSecret(link) and ItemID(link) == itemID then return link end
+    return itemID
+end
+
 -- Abstand (Spielbefund 18.11.2026 „auch hier fehlender abstand“, S-1811-Tooltipabstand): eine Leerzeile davor über
 -- ezCores Trenner, Gruppe Prices.TOOLTIP_GROUP – direkt unter ezAuctions Preiszeile (Platz price) keine, beide gehören
 -- zum Auktionshaus.
@@ -2785,10 +3218,16 @@ Prices.TOOLTIP_GROUP = "price"
 if Core.Tooltip and Core.Tooltip.AddItemSection then
     Core.Tooltip.AddItemSection("ezCore.auctionWorth", 41, function(tooltip, itemID, data)
         if Prices.TooltipBound(data) then return end
-        local lines = Prices.WorthLines(itemID)
+        -- F.1-2a4 (19.12.2026): mit dem Link des Exemplars fragen, wenn er zu itemID gehört – wie die Münze am
+        -- Taschenplatz (Prices.WorthMark). Sonst nannte die Zeile bei einem Teil „des Bären“ den Wert der günstigsten
+        -- Abwandlung oder fehlte, während die Münze da war.
+        local link = Core.Tooltip.ItemLink and Core.Tooltip.ItemLink(tooltip, data) or nil
+        link = Core.Plain(link)
+        local lines = Prices.WorthLines(Prices.WorthItem(itemID, link))
         if #lines > 0 and Core.Tooltip.Gap then Core.Tooltip.Gap(tooltip, Prices.TOOLTIP_GROUP) end
         for i, line in ipairs(lines) do
-            if i == 1 then Core.TipLine(tooltip, line, "normal") else Core.TipLine(tooltip, line, "hint", true) end
+            -- die erste Zeile über Core.Tooltip.Line: lang (englisch, viele Münzen) bricht sie um (Spielbefund 03.12.2026)
+            if i == 1 then Core.Tooltip.Line(tooltip, line, "normal") else Core.TipLine(tooltip, line, "hint", true) end
         end
     end, "ezCore")
 end
@@ -2866,6 +3305,84 @@ function Prices.ScanDebugLine()
     return L.PRICES_SCAN_DEBUG:format(st.rows, st.avg, st.slices, st.max, L["PRICES_LINKS_" .. st.linkMode] or st.linkMode,
         st.variants, st.retried, st.skipped)
 end
+
+-- Spielprüfung „/ez debug pruefe abwandlung“ (19.12.2026, F.1-1; Entwicklerwerkzeug, Ausgabe deutsch): Wie nennt
+-- Forever ein Zufallssuffix – im itemKey (itemSuffix) oder nur als Bonus-ID im Link – und unter welchem Schlüssel liegt
+-- sein Preis? Für den Gegenstand unter der Maus (Tooltip offen) und die letzte Einzelsuche im Auktionshaus. Liest nur,
+-- auch im Kampf. Seit dem 19.12.2026 (Paket wissen2, Punkt 3) dazu die Zuordnung itemSuffix ↔ Bonusliste laut
+-- Client-Tabellen (ClientData.SuffixOfList, ListOfSuffix) und unter welchem Schlüssel Prices.Get den Preis fand.
+-- Zuordnung eines Schlüssels zur anderen Form laut Client-Tabellen, als Text
+local function PartnerText(itemID, parts)
+    local CD = Core.ClientData
+    if type(CD) ~= "table" or type(CD.SuffixOfList) ~= "function" then return "– (ezCore ohne Zuordnung)" end
+    if CD.SuffixOfList(0) == nil then return "– (Client-Tabelle suffixNames nicht ausgeliefert)" end
+    if parts.sfx then
+        local list = CD.ListOfSuffix(itemID, parts.sfx)
+        return list and ("s%d » x%d"):format(parts.sfx, list) or ("s%d » keine eindeutige Bonusliste"):format(parts.sfx)
+    end
+    local out = {}
+    for _, b in ipairs(parts.bon or {}) do
+        local sfx = CD.SuffixOfList(b)
+        if sfx then out[#out + 1] = ("x%d » s%d"):format(b, sfx) end
+    end
+    return #out > 0 and table.concat(out, ", ") or "keine Bonusliste mit Namenszusatz"
+end
+
+function Prices.VariantCheck(out)
+    local Keys = Core.DB.Keys
+    local link
+    local tip = rawget(_G, "GameTooltip")
+    if type(tip) == "table" and tip.GetItem and (not tip.IsShown or tip:IsShown()) then
+        local ok, _, l = pcall(tip.GetItem, tip)
+        link = ok and Core.Plain(l) or nil
+    end
+    if type(link) == "string" then
+        local itemID = ItemID(link)
+        local key, parts = Keys.Variant(link)
+        parts = parts or {}
+        out("Gegenstand unter der Maus", ("%s (%s)"):format(link, tostring(itemID)))
+        out("Suffix-Feld im Link (Feld 7)", parts.sfx or "leer")
+        out("Bonus-IDs im Link", parts.bon and table.concat(parts.bon, ", ") or "keine")
+        out("Schlüssel der Abwandlung", key or "keiner (keine Abwandlung)")
+        local stored = Prices.VariantKeys(itemID)
+        out("gespeicherte Abwandlungen", #stored > 0 and table.concat(stored, " ") or "keine")
+        if key then out("Zuordnung laut Client-Tabellen", PartnerText(itemID, parts)) end
+        out("Preis gefunden unter", Prices.StoredVariantKey(link) or "– (kein eigener Satz der Abwandlung)")
+        local info = Prices.Get(link)
+        out("Preis dieser Abwandlung", info and info.variant and Core.CoinText(info.min) or (info and "nur der allgemeine Preis "
+            .. Core.CoinText(info.min) or "keiner"))
+    else
+        out("Gegenstand unter der Maus", "keiner – Maus über ein Teil mit Zufallssuffix halten (Tasche, Auktionshaus)")
+    end
+    local last = Prices.LastItemSearch()
+    if not last then
+        return out("Letzte Einzelsuche", "keine in dieser Sitzung – im Auktionshaus ein Teil „des …“ suchen und die Zeile anklicken")
+    end
+    out("Letzte Einzelsuche: Gegenstand", last.itemID)
+    out("itemKey.itemSuffix", last.suffix or "fehlt")
+    out("itemKey.itemLevel", last.level or "fehlt")
+    out("Schlüssel aus dem itemKey", last.keyVariant or "keiner")
+    if last.suffix and last.suffix ~= 0 then
+        out("Zuordnung laut Client-Tabellen", PartnerText(last.itemID, { sfx = last.suffix }))
+    end
+    out("Ergebnisse / davon mit Link", ("%d / %d"):format(last.results or 0, last.links or 0))
+    local parts = {}
+    for key, n in pairs(last.variants or {}) do parts[#parts + 1] = ("%s (%d)"):format(key, n) end
+    table.sort(parts)
+    out("Abwandlungen laut Link (Angebote)", #parts > 0 and table.concat(parts, " ") or "keine")
+    local stored = Prices.VariantKeys(last.itemID)
+    out("gespeicherte Abwandlungen", #stored > 0 and table.concat(stored, " ") or "keine")
+end
+
+ns.On("PLAYER_LOGIN", function()
+    local debug = Core.Debug
+    if not (debug and debug.AddCheck) then return end
+    debug.AddCheck("abwandlung", {
+        owner = Core.name, combat = true,
+        title = "Zufallssuffix: itemKey, Bonus-ID im Link und gespeicherter Preis-Schlüssel",
+        run = Prices.VariantCheck,
+    })
+end)
 
 -- Der Bericht von /ez debug (Diagnose.lua) bekommt die Zeile „Scan: …“ – als Hülle um Debug.Lines, weil der
 -- Mitschnitt nur Zuhörer misst und das Lesen des Scans in C_Timer-Scheiben läuft.

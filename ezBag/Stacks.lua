@@ -36,8 +36,9 @@ local L = ns.L
     zum Stapel unter dem Knopf. ezBag schließt es darum gleich wieder (StackSplitFrame:Hide() – Ausnahme 3 von
     Leitlinie 5, CLAUDE.md: Blizzards eigenes Schließen setzt dabei hasStackSplit an Blizzards Taschenknopf; nur, wenn
     Blizzard es bei genau diesem Klick geöffnet hat, mitgehört mit hooksecurefunc an StackSplitFrame:OpenStackSplitFrame,
-    und nicht mit Gamepad-Oberfläche) und fragt in seinem eigenen Anzahl-Feld – so groß und an derselben Stelle wie
-    Blizzards Teil-Fenster (Abschnitt „Das Anzahl-Feld“ unten)
+    nicht mit Gamepad-Oberfläche und nicht, solange Blizzards Fenster noch eine gedrückte, belegte Taste führt – sein
+    Schließen ließe sie sonst aus Addon-Code los) und fragt in seinem eigenen Anzahl-Feld – so groß und an derselben
+    Stelle wie Blizzards Teil-Fenster (Abschnitt „Das Anzahl-Feld“ unten)
     nach einer Anzahl bis zur Gesamtzahl aller Stapel des Platzes – die Zahl lässt sich tippen. Öffnet Blizzard kein
     Fenster (zusammengefasste Einzelstücke), öffnet Umschalt+Klick das Feld direkt – außer der Klick geht schon
     anderswohin: ein Link in ein Eingabefeld (ezCore.LinkInput) oder der Name in die Suche des Auktionshauses.
@@ -102,10 +103,10 @@ function Stacks.Target()
     return nil
 end
 
--- Lässt sich dieser Stapel beim Händler verkaufen? (hat einen Wert, kein Schloss „nie verkaufen“)
+-- Lässt sich dieser Stapel beim Händler verkaufen? (hat einen Wert, kein Schloss „nie verkaufen“) – die eine Regel
+-- steht seit P4-ezBag-02 in Marks.lua (ns.VendorSellable), auch für „Auswählen“ → „Verkaufen“.
 local function Sellable(info, itemID)
-    if not info or info.hasNoValue then return false end
-    return not (ns.NeverSell and ns.NeverSell(itemID, info.quality))
+    return (ns.VendorSellable(info, itemID)) == true
 end
 
 -- Bindung des angeklickten Stapels (true/false) und seine Größe; nil, wenn er nicht mehr dort liegt.
@@ -375,6 +376,17 @@ ns.On("PLAYER_LOGIN", Stacks.HookSplit)
 -- (Review 21.11.2026). → Fenster und Sekunden seit dem Öffnen, oder nil und Grund
 Stacks.SPLIT_WINDOW = 0.5
 Stacks.lastSplit = nil   -- Diagnose (/ez debug): Ergebnis der letzten Übernahme
+-- Dazu die letzten Umschalt+Klicks, neueste zuerst, für den Prüfschritt „teilen“ (Nachbesserung vom 17.12.2026): Ein
+-- Spieltest prüft mehrere Klicks hintereinander und darf dazwischen nichts in den Chat tippen – Enter in Blizzards
+-- offenem Anzahl-Fenster bestätigt es (StackSplitMixin:OnKeyDown).
+Stacks.SPLIT_LOG = 8
+Stacks.splitLog = {}
+local function NoteSplit(why)
+    Stacks.lastSplit = why
+    table.insert(Stacks.splitLog, 1, { t = GetTime(), why = why })
+    for i = #Stacks.splitLog, Stacks.SPLIT_LOG + 1, -1 do Stacks.splitLog[i] = nil end
+end
+
 local function SplitOpenedFor(button)
     local split = rawget(_G, "StackSplitFrame")
     if not (split ~= nil and split:IsShown()) then return nil, "Blizzards Fenster nicht offen" end
@@ -387,9 +399,61 @@ local function SplitOpenedFor(button)
     return split, age
 end
 
+-- Führt Blizzards Anzahl-Fenster noch eine gedrückte, belegte Taste (Fremdbefund #6 vom 17.12.2026)? Blizzard trägt
+-- jede Taste, die bei offenem Fenster gedrückt wird, in sein Feld down ein (StackSplitMixin:OnKeyDown) und streicht
+-- sie erst, wenn das Fenster ihr Loslassen bekommt (OnKeyUp) oder zugeht; beim Schließen lässt es jede mit Belegung los
+-- (OnHide: RunBinding(GetBindingAction(taste), "up")). Schlösse ezBag das Fenster dann, liefe dieses Loslassen – etwa
+-- „Vorwärts laufen“ beenden – aus Addon-Code und könnte blockiert werden. Darum bleibt Blizzards Fenster dann stehen.
+-- Es zählt, was Blizzard in down führt, nicht ob die Taste wirklich noch gedrückt ist: Kam ihr Loslassen woanders an
+-- (Nachbesserung vom 17.12.2026: etwa wenn ihre Belegung ein Eingabefeld öffnet oder das Spiel den Fokus verliert),
+-- bleibt Blizzards Fenster bei jedem weiteren Umschalt+Klick stehen, bis der Spieler es schließt (Abbrechen) – die
+-- sichere Richtung. Tasten ohne Belegung zählen nicht: Blizzard führt auch Umschalt (LSHIFT), sobald es bei offenem
+-- Fenster gedrückt wird – sonst übernähme ezBag nach einem stehen gebliebenen Fenster nie mehr. Ebenso nicht die
+-- Belegungen in Stacks.SPLIT_KEYS_FREE. Unbekannte, gesperrte oder nicht lesbare Belegung zählt als belegt (sichere
+-- Richtung). Nur gelesen (Leitlinie 5); rawget, weil down auf Blizzards Rahmen fehlen darf.
+--
+-- Stacks.SPLIT_KEYS_FREE (Nachbesserung vom 17.12.2026): Belegungen, deren Loslassen nichts tut – in Blizzards
+-- Bindings_Camelot.xml (Build 1.60.1.71427) ohne runOnUp; so verlässt sich auch Blizzards OnKeyUp darauf, das für jede
+-- losgelassene Taste „up“ ruft. Mit Enter (OPENCHAT) und Esc (TOGGLEGAMEMENU) bestätigt bzw. schließt Blizzards Fenster
+-- sich selbst, eine Taschentaste schließt es mit der Tasche (ContainerFrameItemButtonMixin:OnHide); OnKeyDown trägt die
+-- Taste aber erst danach in down ein, ihr Loslassen erreicht das zugegangene Fenster nie. Zählten sie, käme nach einem
+-- mit Enter bestätigten Blizzard-Fenster (etwa im Kampf) bis zum nächsten Schließen per Maus kein ezBag-Feld mehr. „/“
+-- (OPENCHATSLASH) öffnet den Chat, dessen Eingabefeld das Loslassen bekommen kann.
+Stacks.SPLIT_KEYS_FREE = {
+    OPENCHAT = true, OPENCHATSLASH = true, TOGGLEGAMEMENU = true,
+    OPENALLBAGS = true, TOGGLEBACKPACK = true, TOGGLEREAGENTBAG1 = true,
+    TOGGLEBAG1 = true, TOGGLEBAG2 = true, TOGGLEBAG3 = true, TOGGLEBAG4 = true,
+}
+
+-- Eine Taste aus down: hält sie ezBag auf? → hält?, Beschriftung für die Diagnose („W » MOVEFORWARD“)
+local function SplitKeyHolds(key)
+    local name = ezCore.IsSecret(key) and "gesperrt" or tostring(key)
+    local binding = rawget(_G, "GetBindingAction")
+    if type(binding) ~= "function" then return true, name .. " » ? (keine Abfrage)" end
+    local ok, action = ezCore.PCall(binding, key)
+    if not ok then return true, name .. " » nicht lesbar" end
+    if ezCore.IsSecret(action) then return true, name .. " » gesperrt" end
+    if action == nil or action == "" then return false, name .. " » ohne Belegung" end
+    if type(action) ~= "string" then return true, name .. " » " .. tostring(action) end
+    if Stacks.SPLIT_KEYS_FREE[action] then return false, name .. " » " .. action .. " (Loslassen tut nichts)" end
+    return true, name .. " » " .. action
+end
+
+-- → Beschriftung der ersten Taste, die ezBag aufhält, oder nil
+local function SplitKeyHeld(split)
+    local down = rawget(split, "down")
+    if type(down) ~= "table" then return nil end
+    for key in next, down do
+        local holds, label = SplitKeyHolds(key)
+        if holds then return label end
+    end
+    return nil
+end
+
 -- Gamepad-Oberfläche: Blizzards Fenster meldet sich dort beim Steuerungs-Verwalter ab; das soll nicht aus ezBag laufen
+-- (die eine Fassung steht seit P4-ezBag-04 in Core.lua, ns.GamepadUI)
 local function GamepadUI()
-    return InputUtil ~= nil and type(InputUtil.IsGamepadUIEnabled) == "function" and InputUtil.IsGamepadUIEnabled() == true
+    return ns.GamepadUI()
 end
 
 -- Für Layout.lua und Bank.lua: Klick auf Blizzards Platz-Knopf einer Ansicht (nach Blizzards OnClick).
@@ -434,7 +498,7 @@ local function LootClick(entry)
 end
 
 local function SplitSkipped(why)
-    if SplitKey() then Stacks.lastSplit = why end
+    if SplitKey() then NoteSplit(why) end
     return false
 end
 
@@ -511,7 +575,7 @@ function Stacks.Building() return buildJob ~= nil end
 
 local function BuildFinish(job, why)
     if buildJob == job then buildJob = nil end
-    if job.ticker then job.ticker:Cancel() end
+    if job.ticker then job.ticker:Stop() end
     if why == true then return job.done(job.built) end
     if why then ns.Print(why) end
 end
@@ -642,7 +706,8 @@ local function StartBuild(list, targets, target, itemID, inBag, done)
         itemID = itemID, done = done }
     buildJob = job
     Stacks.BuildStep()
-    if buildJob == job then job.ticker = C_Timer.NewTicker(Stacks.SPLIT_STEP, Stacks.BuildStep) end
+    -- über ezCores Takt (ns.Ticker, P4-uebergreifend-02): ein Fehler steht mit Ort „Stacks.Build“ in ezBags Fehlerliste
+    if buildJob == job then job.ticker = ns.Ticker(Stacks.SPLIT_STEP, Stacks.BuildStep, nil, "Stacks.Build") end
 end
 
 -- Die fertigen Stapel weitergeben wie Blizzards Rechtsklick (bzw. an der Post über ezMail oder ezCores Schlange).
@@ -931,7 +996,8 @@ function Stacks.ShowFieldPrompt()
 end
 
 -- Das Feld mit der Gesamtzahl als Vorschlag. before: läuft gleich vor dem Öffnen (schließt dort Blizzards
--- Anzahl-Fenster); needMore: nur bei mehr als einem Stück (Feld ohne Blizzards Fenster). → true, wenn gefragt
+-- Anzahl-Fenster), nach den Prüfungen auf Ziel, Kampf und Mauszeiger; gibt es false zurück, bleibt das Feld zu.
+-- needMore: nur bei mehr als einem Stück (Feld ohne Blizzards Fenster). → true, wenn gefragt
 function Stacks.AskAmount(entry, viewKey, before, needMore)
     local target = Stacks.SplitTarget(viewKey)
     if not target then return false end
@@ -942,7 +1008,7 @@ function Stacks.AskAmount(entry, viewKey, before, needMore)
     if CursorHasItem() then return false end
     local _, total = Askable(entry, target)
     if not total or (needMore and total < 2) then return false end
-    if before then before() end
+    if before and before() == false then return false end
     local name = entry.link or entry.name or ""
     Stacks.OpenField(L["STACKS_ASK_" .. target]:format(name, total), total, total, function(n)
         Stacks.PassAmount(entry, viewKey, n, target)
@@ -981,18 +1047,33 @@ end
 -- → true, wenn übernommen
 function Stacks.TakeOverSplit(entry, button, viewKey, mouse)
     if GamepadUI() then
-        Stacks.lastSplit = "Gamepad-Oberfläche"
+        NoteSplit("Gamepad-Oberfläche")
         return false
     end
     local split, why = SplitOpenedFor(button)   -- why: Grund, oder Sekunden seit dem Öffnen
     if split then
-        local taken = Stacks.AskAmount(entry, viewKey, function() split:Hide() end)
-        Stacks.lastSplit = taken and ("übernommen (" .. math.floor(why * 1000 + 0.5) .. " ms nach dem Öffnen)")
-            or ("kein Feld (Ziel " .. tostring(Stacks.SplitTarget(viewKey)) .. ")")
+        -- Führt Blizzards Fenster noch eine gedrückte, belegte Taste, bleibt es (sein Schließen ließe sie aus Addon-Code
+        -- los). Geprüft erst gleich vor dem Schließen: Kampf (samt Hinweis), Ziel und Mauszeiger kommen zuerst
+        -- (Nachbesserung vom 17.12.2026)
+        local held
+        local taken = Stacks.AskAmount(entry, viewKey, function()
+            held = SplitKeyHeld(split)
+            if held then return false end
+            split:Hide()
+        end)
+        if held then
+            NoteSplit("Taste gehalten (" .. held .. "; Blizzards Fenster bleibt)")
+        elseif taken then
+            NoteSplit("übernommen (" .. math.floor(why * 1000 + 0.5) .. " ms nach dem Öffnen)")
+        elseif ns.InCombat() then
+            NoteSplit("im Kampf (Blizzards Fenster bleibt)")
+        else
+            NoteSplit("kein Feld (Ziel " .. tostring(Stacks.SplitTarget(viewKey)) .. ")")
+        end
         return taken
     end
     if SplitShown() then   -- Blizzards Fenster gehört einem anderen Klick oder Knopf: es bleibt
-        Stacks.lastSplit = why
+        NoteSplit(why)
         return false
     end
     local elsewhere = ShiftClickTaken(entry)
@@ -1000,11 +1081,11 @@ function Stacks.TakeOverSplit(entry, button, viewKey, mouse)
         elsewhere = "Plündern (Blizzards Rechtsklick auf Beute)"
     end
     if elsewhere then
-        Stacks.lastSplit = elsewhere
+        NoteSplit(elsewhere)
         return false
     end
     local taken = Stacks.AskAmount(entry, viewKey, nil, true)
-    Stacks.lastSplit = taken and "direkt (Blizzard öffnete kein Fenster)" or ("kein Feld, " .. tostring(why))
+    NoteSplit(taken and "direkt (Blizzard öffnete kein Fenster)" or ("kein Feld, " .. tostring(why)))
     return taken
 end
 
@@ -1013,6 +1094,38 @@ if ezCore.Debug and type(ezCore.Debug.AddLine) == "function" then
         return "ezBag Teilen-Feld: Hook " .. (splitHooked and "ja" or "nein") .. ", letzter Umschalt+Klick: "
             .. tostring(Stacks.lastSplit or "keiner")
     end, "ezBag")
+end
+
+-- Spielprüfung „teilen“ (17.12.2026, Nachbesserung zu Fremdbefund #6): Hook, ob Blizzards Anzahl-Fenster offen ist,
+-- die Tasten in Blizzards Merker down samt Belegung und ob sie ezBag aufhalten, dazu die letzten Umschalt+Klicks mit
+-- Grund (neueste zuerst). Rein lesend, auch im Kampf. out(beschriftung, wert, erwartet) wie bei ezCore.Debug.AddCheck
+function Stacks.CheckSplit(out)
+    out("Hook an Blizzards Anzahl-Fenster", splitHooked, true)
+    local split = rawget(_G, "StackSplitFrame")
+    out("Blizzards Anzahl-Fenster", split == nil and "fehlt" or (split:IsShown() and "offen" or "zu"))
+    local keys = {}
+    local down = split ~= nil and rawget(split, "down") or nil
+    if type(down) == "table" then
+        for key in next, down do
+            local holds, label = SplitKeyHolds(key)
+            keys[#keys + 1] = label .. (holds and " – hält ezBag auf" or " – zählt nicht")
+        end
+    end
+    table.sort(keys)
+    out("Tasten in Blizzards Merker (down)", #keys > 0 and table.concat(keys, ", ") or "keine")
+    local log, now = Stacks.splitLog, GetTime()
+    if #log == 0 then return out("Umschalt+Klicks seit dem Laden", "keiner") end
+    for i, e in ipairs(log) do
+        out(("Umschalt+Klick %d (vor %s)"):format(i, ezCore.Seconds(math.floor(now - e.t + 0.5))), e.why)
+    end
+end
+
+if ezCore.Debug and ezCore.Debug.AddCheck then
+    ezCore.Debug.AddCheck("teilen", {
+        owner = "ezBag", combat = true,
+        title = "Teilen-Klick: Blizzards Anzahl-Fenster, gehaltene Tasten und die letzten Umschalt+Klicks mit Grund",
+        run = function(out) Stacks.CheckSplit(out) end,
+    })
 end
 
 ---------------------------------------------------------------------------
@@ -1060,9 +1173,9 @@ function Stacks.Section(tooltip)
     local split = Stacks.SplitTipText(entry, SlotView(view.viewKey))
     if not (all or split) then return end
     ezCore.Tooltip.Gap(tooltip)
-    local r, g, b = ns.TipRGB("hint")
-    if all then tooltip:AddLine(all, r, g, b, true) end
-    if split then tooltip:AddLine(split, r, g, b, true) end
+    -- Breite (Spielbefund vom 03.12.2026): ezCores Helfer brechen nur um, was länger ist als die Grenze
+    if all then ezCore.Tooltip.Line(tooltip, all, "hint") end
+    if split then ezCore.Tooltip.Line(tooltip, split, "hint") end
 end
 
 if ezCore.Tooltip and ezCore.Tooltip.AddItemSection then

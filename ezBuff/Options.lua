@@ -83,6 +83,19 @@ local function Register()
     end
     page:Checkbox("groupBuffs")
     page:Checkbox("otherBuffs")
+    -- situative Buffs (Buffs.SITUATIONAL, P3-ezBuff-01): Dornen (Auswahl), Schattenschutz (Kästchen) unter beiden
+    -- Schaltern der Gruppe – für die Klasse, die sie gibt, immer; für jede andere, sobald „Buffs der anderen Klassen“
+    -- an ist, denn dort gilt die Einstellung beim Hinweis „Buff einer anderen Klasse fehlt“ für dich
+    -- (Buffs.SituationalShown; Gegenprüfung P2-ezBuff-R1-3, Leitlinie 3)
+    local thorns = {}
+    for _, value in ipairs(ns.CHOICES.thorns) do thorns[#thorns + 1] = { value, L["THORNS_" .. value] } end
+    page:Dropdown("thorns", thorns, nil, { shown = function() return ns.Buffs.SituationalShown("thorns", ns.playerClass) end })
+    page:Checkbox("shadowProt", nil, { shown = function() return ns.Buffs.SituationalShown("shadowProt", ns.playerClass) end })
+    -- bannbare Schwächungen an dir und der Gruppe (Checks.lua, CheckDispels): je Klasse eines der beiden Kästchen –
+    -- mit Bann-Zauber „dispels“ (ab Werk an), ohne „dispelsWatch“ (ab Werk aus; nur „wer bannen kann“)
+    for _, key in ipairs({ "dispels", "dispelsWatch" }) do
+        page:Checkbox(key, nil, { shown = function() return ns.Check.DispelSetting() == key end })
+    end
     page:Checkbox("missingGlow")
     page:Slider("minLeft", ns.LIMITS.minLeft[1], ns.LIMITS.minLeft[2], 1, Minutes)
     for _, id in ipairs(ns.Check.CHOICE_KINDS) do PreferDropdown(id) end
@@ -90,6 +103,8 @@ local function Register()
     page:Header(L.OPT_HEADER_GROUP, L.OPT_HEADER_GROUP_TIP)
     page:Checkbox("groupFrames")
     page:Checkbox("groupSigns")
+    -- deine Buffs auf Mitspielern gezählt weiter (Core.OwnCasts, V-5 vom 20.12.2026)
+    page:Checkbox("countedBuffs")
     -- Nur der Regler, ganz links „Aus“ (Einstellungs-Prüfung 19.11.2026, Nr. 75)
     page:Slider("groupMin", ns.LIMITS.groupMin[1], ns.LIMITS.groupMin[2], 1,
         function(value) return value <= ns.GROUP_MIN_OFF and L.GROUP_MIN_OFF or L.UNIT_MEMBERS:format(value) end)

@@ -107,6 +107,8 @@ local function MessageLine(convo, msg, mark)
         note = " " .. ezCore.Grey(L.VIA_COMMUNITY)
     end
     if msg.a then note = note .. " " .. ezCore.Grey(L.AUTO_REPLY_MARK) end
+    -- von Blizzard zensiert, Link aus einer früheren Sitzung entfernt (Conv.DropDeadCensorLinks, P3-ezChat-10)
+    if msg.cl then note = note .. " " .. ezCore.Grey(L.CENSORED_LOST) end
     if msg.s == "q" then
         r, g, b = ns.RGB("grey")   -- wartend gedämpft in ezCores Grau, fehlgeschlagen dunkler (Rollen, Welle 23, A5)
         -- angehalten nach zu vielen Versuchen (Risiko 9 der Prüfung vom 17.11.2026): wartet sichtbar weiter
@@ -187,8 +189,10 @@ local function FillFiltered(view)
             lastDay = day
         end
         local reason = L["SPAM_REASON_" .. tostring(entry.r)] or ""
-        view:AddMessage(("%s %s: %s %s"):format(ezCore.Grey(ns.TimeText(entry.t)), ns.Short(entry.n or "?"),
-            ns.PlainText(entry.m or ""), ns.ColorText("gray", "(" .. reason .. ")")), r, g, b)
+        -- von Blizzard zensiert, Link aus einer früheren Sitzung entfernt (Conv.DropDeadCensorLinks, P3-ezChat-10)
+        local lost = entry.cl and (" " .. ezCore.Grey(L.CENSORED_LOST)) or ""
+        view:AddMessage(("%s %s: %s %s%s"):format(ezCore.Grey(ns.TimeText(entry.t)), ns.Short(entry.n or "?"),
+            ns.PlainText(entry.m or ""), ns.ColorText("gray", "(" .. reason .. ")"), lost), r, g, b)
     end
     GrayLine(view, L.SPAM_VIEW_HINT)
     view:ScrollToBottom()
@@ -223,6 +227,34 @@ local function LinkEnter(view, link)
     end
 end
 
+-- Ein Klick auf diese Linkarten öffnet in Blizzards Handlern Blizzards Chat-Eingabe (Forever-Quelle
+-- Blizzard_UIPanels_Game/Mainline/ItemRefHandlers.lua: Spieler → ChatFrameUtil.SendTell bei jedem Klick außer
+-- rechts; Shared/ItemRefHandlersShared.lua: Battle.net → SendBNetTell, Kanal-Kürzel wie [Gilde] → OpenChat). Aus ezChats
+-- Ansicht heraus liefe das aus Addon-Code und befleckte ACTIVE_CHAT_EDIT_BOX bis /reload (taint.log vom 21.11.2026).
+-- Darum öffnet ein Spieler-Link ezChats eigenes Gespräch, Battle.net- und Kanal-Links tun nichts (P3-ezChat-01).
+-- Rechtsklick (Blizzards Spieler- bzw. Kanal-Menü) und Umschalt-Klick (Name einfügen, /who) öffnen keine Eingabe und
+-- gehen weiter an Blizzard, ebenso alle anderen Linkarten. Ausnahme playerGM: Dort zeigt Blizzard auch beim
+-- Rechtsklick kein Menü, sondern flüstert (ItemRefHandlers.lua: Menü nur bei „linkData.type ~= LinkTypes.PlayerGM“);
+-- rechts wie links öffnet ein solcher Link darum ezChats Gespräch.
+local CHAT_INPUT_LINKS = { player = "open", playerGM = "open", playerCommunity = "open",
+    BNplayer = "ignore", BNplayerCommunity = "ignore", channel = "ignore" }
+
+-- Was tut ein Klick in ezChats Verlaufsansicht? → "open", voller Name | "ignore" | nil (an Blizzards SetItemRef)
+function ns.LinkClickAction(link, button)
+    if ns.IsSecret(link) or type(link) ~= "string" then return nil end
+    local kind, options = link:match("^(%a+):(.*)$")
+    if button == "RightButton" and kind ~= "playerGM" then return nil end   -- Blizzards Spieler- bzw. Kanal-Menü
+    local modified = rawget(_G, "IsModifiedClick")
+    if type(modified) == "function" and modified("CHATLINK") then return nil end
+    local action = kind and CHAT_INPUT_LINKS[kind]
+    if action ~= "open" then return action or nil end
+    -- Name wie in Blizzards Handler (erste Angabe); ns.FullName macht aus der Link-Form den vollen Namen
+    local full = ns.FullName((options:match("^([^:]*)")))
+    -- der eigene Name (eigene Gilden- und Gruppenzeilen im Verlauf): kein Gespräch mit sich selbst, wie überall (ns.IsSelf)
+    if not full or ns.IsSelf(full) then return "ignore" end
+    return "open", full
+end
+
 -- Nur den eigenen Tooltip schließen (auch wenn der Schalter inzwischen aus ist), nie einen fremden.
 local function LinkLeave(view)
     local tip = rawget(_G, "GameTooltip")
@@ -242,6 +274,9 @@ function ns.CreateMessageView(parent)
     if view.SetIndentedWordWrap then view:SetIndentedWordWrap(true) end
     view:SetScript("OnHyperlinkClick", function(_, link, text, button)
         if ns.Format and ns.Format.HandleLink(link, text) then return end   -- Internetadresse: zum Kopieren
+        local action, full = ns.LinkClickAction(link, button)
+        if action == "open" then return Window.OpenFor(full, false) end   -- Gespräch mit ezChats eigener Eingabe
+        if action then return end
         if type(SetItemRef) == "function" then pcall(SetItemRef, link, text, button, nil) end
     end)
     view:SetScript("OnHyperlinkEnter", function(self, link) LinkEnter(self, link) end)
@@ -401,12 +436,32 @@ local function HintFor(key, hint)
 end
 Window.HintFor = HintFor
 
+-- Haken „Alarm“ und „Stumm“ im Kopf während der Chat-Sperre grau (ns.CHAT_LOCK_ALARMS bzw. ns.CHAT_LOCK_HIGHLIGHT;
+-- Entscheidungen des Nutzers vom 15.12.2026 „Ja, nur während der Sperre (Empfohlen)“ und „Ja, während der Sperre
+-- (Empfohlen)“): gesperrt, Beschriftung grau, ihr Tooltip (ns.ChatLockTip) nennt dann den Grund – Blizzard reicht
+-- Flüstern während der Sperre nicht an Addons weiter, ein stummes Gespräch stünde trotzdem im Chat. Beginnt oder endet
+-- die Sperre bei offenem Fenster, zieht ns.OnChatLockChanged (unten) es nach.
+local function LockCheck(check, locked)
+    if not check then return end
+    SetEnabled(check, not locked)
+    local label = check.label
+    if not (label and label.SetFontObject) then return end
+    if locked then label:SetFontObject(GameFontDisableSmall) else label:SetFontObject(GameFontNormalSmall) end
+end
+
+local function UpdateAlarmLock()
+    local locked = ns.ChatBlocked()
+    LockCheck(alarmCheck, locked)
+    LockCheck(muteCheck, locked)
+end
+
 local function UpdateHeader()
     local convo = Selected()
     SetEnabled(editBox, convo ~= nil)
     if sendButton then SetEnabled(sendButton, convo ~= nil) end
     UpdatePlaceholder()
     alarmCheck:SetShown(convo ~= nil and not convo.bn)   -- Battle.net-Freunde schreiben nicht in Kanälen
+    UpdateAlarmLock()
     muteCheck:SetShown(convo ~= nil)
     if moreButton then moreButton:SetShown(convo ~= nil or selected == FILTERED_KEY) end
     if nameButton then nameButton:SetShown(convo ~= nil) end
@@ -436,6 +491,12 @@ end
 function Window.RefreshHint(key)
     if frame and frame:IsShown() and key == selected and Selected() then UpdateHeader() end
 end
+
+-- Beginn oder Ende der Chat-Sperre (ns.OnChatLockChanged, Core.lua): die Haken „Alarm“ und „Stumm“ im offenen Fenster
+-- nachziehen.
+ns.OnChatLockChanged(function()
+    if frame and frame:IsShown() and alarmCheck then UpdateAlarmLock() end
+end)
 
 ---------------------------------------------------------------------------
 -- Liste der Gespräche (Reiter)
@@ -559,7 +620,9 @@ local function RowMenu(row)
     ConvoMenu(row, row.key)
 end
 
--- Einträge „Alarm“ und „Stumm“ für ein Gespräch (Menüs im Gesprächsfenster und in der Gesprächsauswahl).
+-- Einträge „Alarm“ und „Stumm“ für ein Gespräch (Menüs im Gesprächsfenster und in der Gesprächsauswahl). Beide sind
+-- während der Chat-Sperre grau mit dem Hinweis wie im Menü „Alarme“ (Alarms.LockAware; ns.CHAT_LOCK_ALARMS, „Stumm“ seit
+-- der Entscheidung des Nutzers vom 15.12.2026 „Ja, während der Sperre (Empfohlen)“, ns.CHAT_LOCK_HIGHLIGHT).
 function ns.FlagEntries(menu, key)
     local convo = key and ns.C and ns.C.convos[key]
     if not convo then return end
@@ -567,10 +630,10 @@ function ns.FlagEntries(menu, key)
     local function Entry(text, flag)
         local function Get() return convo[flag] == true end
         local function Set() Conv.SetFlag(key, flag, not convo[flag]) end
-        ezCore.Menu.Toggle(menu, text, Get, Set)
+        return ezCore.Menu.Toggle(menu, text, Get, Set)
     end
-    if not convo.bn then Entry(L.PARTNER_ALARM, "alarm") end
-    Entry(L.PARTNER_MUTE, "muted")
+    if not convo.bn then ns.Alarms.LockAware(Entry(L.PARTNER_ALARM, "alarm"), L.PARTNER_ALARM, true) end
+    ns.Alarms.LockAware(Entry(L.PARTNER_MUTE, "muted"), L.PARTNER_MUTE, true)
 end
 
 -- Aufbau wie Blizzards CommunitiesListEntryTemplate (Hintergrund, Auswahl, Hervorhebung).
@@ -959,7 +1022,8 @@ local function CreateChat()
     hintText:SetWordWrap(false)
 end
 
--- Häkchen mit Text im Blizzard-Stil (UICheckButtonTemplate) für das gewählte Gespräch.
+-- Häkchen mit Text im Blizzard-Stil (UICheckButtonTemplate) für das gewählte Gespräch. tip: Text oder Funktion → Text,
+-- beim Zeigen ausgewertet (ns.ChatLockTip); der Tooltip kommt auch am gesperrten Häkchen (Toolbar.ShowTipWhileDisabled).
 local function FlagCheck(label, flag, tip)
     local check = ezCore.CreateCheck(frame, 22)
     local text = check.Text or check.text
@@ -973,8 +1037,9 @@ local function FlagCheck(label, flag, tip)
     check:SetScript("OnClick", function(self)
         if selected and not Special(selected) then Conv.SetFlag(selected, flag, self:GetChecked() and true or false) end
     end)
-    check:SetScript("OnEnter", ezCore.TipScript(label, tip))
+    check:SetScript("OnEnter", function(self) ezCore.ShowTip(self, label, type(tip) == "function" and tip() or tip) end)
     check:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ezCore.Toolbar.ShowTipWhileDisabled(check)
     check:Hide()
     return check
 end
@@ -1004,8 +1069,8 @@ end
 Window.LabelWidth = LabelWidth
 
 local function CreateHeader()
-    muteCheck = FlagCheck(L.PARTNER_MUTE, "muted", L.PARTNER_MUTE_TIP)
-    alarmCheck = FlagCheck(L.PARTNER_ALARM, "alarm", L.PARTNER_ALARM_TIP)
+    muteCheck = FlagCheck(L.PARTNER_MUTE, "muted", ns.ChatLockTip(L.PARTNER_MUTE_TIP, true))
+    alarmCheck = FlagCheck(L.PARTNER_ALARM, "alarm", ns.ChatLockTip(L.PARTNER_ALARM_TIP, true))
     local muteX, alarmGap, nameX = Window.HeaderLayout(LabelWidth(muteCheck), LabelWidth(alarmCheck))
     muteCheck:SetPoint("BOTTOMRIGHT", chatInset, "TOPRIGHT", muteX, 1)
     alarmCheck:SetPoint("RIGHT", muteCheck, "LEFT", alarmGap, 0)
@@ -1045,7 +1110,12 @@ local function CreateEditBox()
     editBox:SetPoint("BOTTOMRIGHT", chatInset, "BOTTOMRIGHT", -(14 + SEND_W + 14), -56)
     editBox:SetFontObject(ChatFontNormal)   -- wie Blizzards Eingabezeile (ChatFrameEditBox.xml)
     editBox:SetAutoFocus(false)
-    editBox:SetMaxLetters(255)
+    -- Grenzen wie Blizzards Chat-Eingabe (Blizzard_ChatFrameBase/Mainline/ChatFrameEditBox.xml: bytes="1280",
+    -- visibleBytes="255"): 255 Bytes sichtbarer Text, die unsichtbaren Teile von Links zählen nur zur Gesamtgrenze –
+    -- vorher 255 Zeichen, mit Umlauten also bis zu doppelt so viele Bytes (P3-ezChat-09). Gekürzt wird vor dem Senden
+    -- nichts (Links blieben sonst zerschnitten).
+    if editBox.SetMaxBytes then editBox:SetMaxBytes(1280) end
+    if editBox.SetVisibleTextByteLimit then editBox:SetVisibleTextByteLimit(255) end
     editBox:SetHistoryLines(20)
 
     -- Rahmen wie Blizzards Eingabezeile (Blizzard_ChatFrameBase/Mainline/ChatFrameEditBox.xml: Left/Right 32 × 32)

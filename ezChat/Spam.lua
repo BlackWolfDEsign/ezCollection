@@ -13,7 +13,7 @@ local Conv = ns.Conv
 --              Punkten gilt die Nachricht als Spam (ein „gold“ allein filtert nichts)
 --   spamLevel  Stufe des Absenders höchstens so hoch (0 = aus) – nur, wenn die Stufe offen lesbar ist (Absender
 --              in Reichweite, Leitlinie 6: zuerst ezCore.IsSecret); sonst greift die Regel nicht
---   spamBusy   in Dungeon, Schlachtzug und Kampf nur Freunde, Gilde und Gruppe
+--   spamBusy   im Kampf und in einer Instanz (Dungeon, Schlachtzug, Schlachtfeld) nur Freunde, Gilde und Gruppe
 -- Ausgeblendet wird über Blizzards Nachrichtenfilter (ezCore.AddMessageEventFilter) – keine Werte in Blizzards
 -- Tabellen. Läuft WIM, übernimmt es das Filtern (ns.HANDLED_BY.spamFilter): ezChat filtert dann nicht.
 
@@ -64,14 +64,13 @@ function Spam.Score(text)
     return points
 end
 
--- Steht der Absender in der eigenen Gruppe?
+-- Steht der Absender in der eigenen Gruppe? Die Einheiten kommen aus ezCores einer Schleife (Core.GroupUnits,
+-- P4-uebergreifend-01; vorher eine eigene, die in der Gruppe bis party<Anzahl> zählte – eine Einheit zu viel).
 local function InGroup(full)
     if not ezCore.InGroup() then return false end
-    local raid = ezCore.Bool(ezCore.Call(rawget(_G, "IsInRaid")), false)
-    local count = ezCore.Num(ezCore.Call(rawget(_G, "GetNumGroupMembers"))) or 0
     local lower = full:lower()
-    for i = 1, math.min(count, 40) do
-        local name = ezCore.UnitFullName((raid and "raid" or "party") .. i)
+    for _, unit in ipairs(ezCore.GroupUnits()) do
+        local name = ezCore.UnitFullName(unit)
         if name and name:lower() == lower then return true end
     end
     return false
@@ -94,7 +93,7 @@ function Spam.Known(full)
 end
 
 -- Gerade beschäftigt (Kampf, Dungeon, Schlachtzug, Szenario, Schlachtfeld, Arena)? Dieselbe Antwort wie die Lagen
--- „Kampf“ und „Dungeon/Schlachtzug“ (Situation.Current, eine Liste der Instanzarten).
+-- „Kampf“ und „Instanz“ (Situation.Current, eine Liste der Instanzarten).
 function Spam.Busy()
     local sit = ns.Situation.Current()
     return sit == "combat" or sit == "instance"
@@ -143,10 +142,14 @@ local function List()
 end
 Spam.List = List
 
--- Gefilterte Nachricht ablegen (still: kein Ton, nicht ungelesen). entry = { t, n = voller Name, m, r = Grund }
-function Spam.Keep(full, text, reason)
+-- Gefilterte Nachricht ablegen (still: kein Ton, nicht ungelesen). entry = { t, n = voller Name, m, r = Grund,
+-- cl = toter Link einer zensierten Zeile entfernt }. lineID: Argument 11 des Flüsterns – von Blizzard zensiert, merkt
+-- ezChat sich die Zeile wie im Gespräch und trägt nach Blizzards Aufheben den Text nach (Conv.NoteCensored, P3-ezChat-10).
+function Spam.Keep(full, text, reason, lineID)
     local list = List()
-    list[#list + 1] = { t = time(), n = full, m = text, r = reason }
+    local entry = { t = time(), n = full, m = text, r = reason }
+    list[#list + 1] = entry
+    Conv.NoteCensored(lineID, text, entry)
     while #list > MAX_KEPT do table.remove(list, 1) end
     ns.C.filteredNew = (ns.C.filteredNew or 0) + 1
     Conv.Changed(Spam.KEY)
@@ -189,7 +192,10 @@ function Spam.Release(full)
     ns.C.spamAllow = ns.C.spamAllow or {}
     local key = Conv.KeyOf(full)
     ns.C.spamAllow[key] = true
-    for _, entry in ipairs(moved) do Conv.Add(full, false, { m = entry.m, t = entry.t }) end
+    for _, entry in ipairs(moved) do
+        local _, _, msg = Conv.Add(full, false, { m = entry.m, t = entry.t, cl = entry.cl })
+        Conv.MoveCensored(entry, msg)   -- zensiert und noch nicht aufgehoben: der Link im Gespräch trägt ihn nach
+    end
     Conv.Changed(Spam.KEY)
     return key, #moved
 end

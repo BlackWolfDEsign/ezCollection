@@ -433,55 +433,135 @@ local function ShiftDown()
     return type(IsShiftKeyDown) == "function" and IsShiftKeyDown() == true
 end
 
+-- Wonach der Preis gefragt wird: der Link des Exemplars, wenn er zu itemID gehört (dann kennt ezCores Prices.Get die
+-- Abwandlung – Zufallssuffix oder Bonus-IDs), sonst die itemID (P3-ezAuction-05).
+function Scan.PriceItem(itemID, link)
+    if type(link) == "string" and not Core.IsSecret(link) and Core.ItemID(link) == itemID then return link end
+    return itemID
+end
+
+-- Wann die Zahl der Zeile „Auktion“ erfasst wurde (G.10-2, 19.12.2026): Die Zeile zeigt den Marktwert, und der stammt
+-- aus der letzten vollständigen Liste (Komplett-Scan, Einzelsuche), solange danach nur Übersichten kamen und sie keinen
+-- Tag alt ist (ezCores Prices.Get: marketFrom "full", fullSeen) – info.seen ist dann nur die letzte Übersicht, die den
+-- Tiefstpreis erneuert hat. Vorher stand „89 S (erfasst vor 8 Min.)“ an einem Marktwert von vor Stunden. Sonst (Marktwert
+-- aus den Tages-Tiefstpreisen oder nur ein Tiefstpreis) gilt info.seen. Auch dann, wenn der Marktwert nicht über dem
+-- Tiefstpreis liegt: ezCores LearnMin hebt den Marktwert der Liste auf einen höheren neuen Tiefstpreis an und lässt die
+-- Zeit der Liste stehen – die Zahl stammt dann aus der letzten Erfassung, nicht aus der Liste. → Zeitstempel | nil
+function Scan.PriceSeen(info)
+    if type(info) ~= "table" then return nil end
+    local seen = Core.Num(info.seen)
+    if info.market == nil or info.marketFrom ~= "full" then return seen end
+    local market, min = Core.Num(info.market), Core.Num(info.min)
+    if market and min and market <= min then return seen end
+    return Core.Num(info.fullSeen) or seen
+end
+
+-- Gilt der Preis nicht für genau dieses Exemplar? (F.1-2a2, 19.12.2026) Gefragt wurde mit dem Link einer Abwandlung
+-- („des Bären“: ezCores Prices.VariantOf nennt sie), das Preis-Wissen kennt sie aber nicht und antwortet mit dem Satz
+-- des Gegenstands (ohne Feld variant) – dem Tiefstpreis über alle Abwandlungen. Leitlinie 11: die Zeile sagt es.
+function Scan.OtherVariant(item, info)
+    if type(item) ~= "string" or type(info) ~= "table" or info.variant ~= nil then return false end
+    local P = Core.Prices
+    if not (type(P) == "table" and type(P.VariantOf) == "function") then return false end
+    return Core.Call(P.VariantOf, item) ~= nil
+end
+
+-- „12 S (erfasst vor 2 Std.)“: Betrag, dahinter grau das Alter (Design-System 2.5 und 2.7: Quellen in ezCores Grau)
+local function WithAge(amount, seen)
+    local text = ns.Money(amount)
+    if seen then text = text .. " " .. Core.Grey("(" .. L.TIP_SEEN:format(Core.Ago(seen)) .. ")") end
+    return text
+end
+
 -- Zeile „Auktion“, bei Taschenstapeln „Auktion (20 Stück)“. Mit gehaltener Umschalt-Taste dazu der Preis eines
 -- vollen Stapels – auch außerhalb der Tasche (AH-11; seit der Einstellungs-Prüfung vom 19.11.2026 ohne Schalter, es
 -- wirkt nur, solange man die Taste hält); ohne Umschalt-Taste seit dem 01.12.2026 ezCores eine Hinweiszeile „Umschalt:
 -- Einzelheiten“ (Core.Tooltip.More; Leitlinie 3: die Funktion ist sichtbar; Schalter tooltipStackHint). Ohne ezCores
 -- Umschalter (ältere Fassung) wie früher die eigene graue Zeile „Umschalt: Stapelpreis“.
+-- Prüfung vom 05.12.2026 (P3-ezAuction-05): ein gebundenes Exemplar (Seelen-, Account-, Questgebunden … – ezCores
+-- Prices.TooltipBound mit der Standardliste BOUND_TEXTS, wie ezCores Zeile „Im Auktionshaus mehr wert“) lässt sich nicht
+-- einstellen und bekommt keine Zeile; eine Abwandlung („des Bären“) zeigt ihren eigenen Preis über den Link des Tooltips
+-- (Scan.PriceItem), wie das Seitenteil „Markt“ – nicht den der günstigsten Abwandlung.
+-- Prüfung vom 19.12.2026: das Alter gehört zur gezeigten Zahl (G.10-2, Scan.PriceSeen); kennt das Preis-Wissen die
+-- Abwandlung nicht, sagt es eine graue Zeile darunter (F.1-2a2); mit Umschalt steht unter dem Marktwert auch der zuletzt
+-- gesehene Tiefstpreis mit seinem eigenen Alter (G.10-1).
+-- Antwort des Nutzers vom 19.12.2026 („Ja, Tiefstpreis“): Hauptzahl ist der zuletzt gesehene Tiefstpreis mit seinem Alter
+-- (info.min, info.seen), der Marktwert steht unter Umschalt als „Auktion (Marktwert)“ mit dem Alter seiner Zahl
+-- (Scan.PriceSeen). Ohne Tiefstpreis bleibt der Marktwert die Hauptzahl, und eine graue Zeile sagt es (Leitlinie 11).
+-- → Betrag, Zeitstempel, ist es der Marktwert? (nil ohne Preis)
+function Scan.TooltipPrice(info)
+    if type(info) ~= "table" then return nil end
+    local min, market = Core.Num(info.min), Core.Num(info.market)
+    if min and min > 0 then return min, Core.Num(info.seen), false end
+    if market and market > 0 then return market, Scan.PriceSeen(info), true end
+    return nil
+end
+
 function Scan.TooltipLines(tooltip, itemID, data)
     if not ns.Enabled("tooltipPrice") or Scan.HoldBack() then return end
-    local info = ns.PriceInfo(itemID)
-    local price = info and (info.market or info.min)
-    if not price or price <= 0 then return end
-    local right = ns.Money(price)
+    local P = Core.Prices
+    if type(P) == "table" and type(P.TooltipBound) == "function" and P.TooltipBound(data) then return end
+    local T = Core.Tooltip
+    local link = type(T) == "table" and type(T.ItemLink) == "function" and T.ItemLink(tooltip, data) or nil
+    local item = Scan.PriceItem(itemID, link)
+    local info = ns.PriceInfo(item)
+    local price, seen, isMarket = Scan.TooltipPrice(info)
+    if not price then return end
     -- Quelle grau in Klammern hinter dem Wert (Design-System 2.5 und 2.7: Quellen in ezCores Grau; bis Welle 22 808080)
-    if info.seen then right = right .. " " .. Core.Grey("(" .. L.TIP_SEEN:format(Core.Ago(info.seen)) .. ")") end
+    local right = WithAge(price, seen)
     -- Abstand (Spielbefund 18.11.2026 „auch hier fehlender abstand“): ezCores einer Trenner (Core.Tooltip.Gap), Gruppe
     -- wie ezCores Zeile „Im Auktionshaus mehr wert“ (Core.Prices.TOOLTIP_GROUP) – die schließt ohne Leerzeile an
     if Core.Tooltip and Core.Tooltip.Gap then
         Core.Tooltip.Gap(tooltip, Core.Prices and Core.Prices.TOOLTIP_GROUP or "price")
     end
-    Core.TipDoubleLine(tooltip, L.TIP_AUCTION, right, "normal", "highlight")
+    -- Tooltip-Breite (Spielbefund vom 03.12.2026): über Core.Tooltip.Pair – sind beide Teile zusammen länger als
+    -- Core.TIP_LINE_CHARS (Preis mit „(erfasst vor …)“), EINE umbrochene Zeile „Auktion · Preis (erfasst …)“; kürzere
+    -- bleiben Doppelzeilen wie vorher
+    local Pair = Core.Tooltip.Pair
+    Pair(tooltip, L.TIP_AUCTION, right, "normal", "highlight")
+    if isMarket then Core.Tooltip.Line(tooltip, L.TIP_NO_LOWEST, "hint") end
+    if Scan.OtherVariant(item, info) then Core.Tooltip.Line(tooltip, L.TIP_ANY_VARIANT, "hint") end
     local count = StackCount(data)
-    if count and count > 1 then
-        Core.TipDoubleLine(tooltip, L.TIP_AUCTION_STACK:format(count), ns.Money(price * count), "normal", "highlight")
-    end
     local full = Scan.MaxStack(itemID)
-    if not full or full <= 1 or full == count then return end
+    if full and (full <= 1 or full == count) then full = nil end
+    -- G.10-1: der Marktwert neben dem Tiefstpreis – nur wenn die Zeile oben den Tiefstpreis zeigt; den Hinweis löst er
+    -- nur aus, wenn er etwas anderes sagt als sie (anderer Betrag oder anderes Alter)
+    local market = not isMarket and Core.Num(info.market) or nil
+    if market and market <= 0 then market = nil end
+    local marketSeen = market and Scan.PriceSeen(info)
+    local marketNews = market ~= nil and (market ~= price or marketSeen ~= seen)
     -- Seit dem 01.12.2026 über ezCores Umschalter (Core.Tooltip.Detail: Umschalt oder „Tooltip immer ausführlich“) und
     -- seine eine Hinweiszeile „Umschalt: Einzelheiten“ statt der eigenen (Entscheidung des Nutzers „Hinweiszeile +
-    -- Schalter“; der Schalter tooltipStackHint sagt weiter, ob ezAuction den Hinweis auslöst)
+    -- Schalter“; der Schalter tooltipStackHint sagt weiter, ob ezAuction den Hinweis auslöst). Gefragt wird der
+    -- Umschalter nur, wenn es etwas Zurückgehaltenes gibt (er merkt sich den Tooltip fürs Neuzeichnen).
     local T = Core.Tooltip
-    if type(T) == "table" and type(T.Detail) == "function" then
-        if T.Detail(tooltip) then
-            Core.TipDoubleLine(tooltip, L.TIP_AUCTION_FULL_STACK:format(full), ns.Money(price * full), "normal", "highlight")
-        elseif ns.Enabled("tooltipStackHint") then
-            T.More(tooltip)
-        end
-        return
+    local shared = type(T) == "table" and type(T.Detail) == "function"
+    local detail = false
+    if full or market then
+        if shared then detail = T.Detail(tooltip) == true else detail = ShiftDown() end
     end
-    if ShiftDown() then
-        Core.TipDoubleLine(tooltip, L.TIP_AUCTION_FULL_STACK:format(full), ns.Money(price * full), "normal", "highlight")
-    elseif ns.Enabled("tooltipStackHint") and type(tooltip.AddLine) == "function" then
-        Core.TipLine(tooltip, L.TIP_STACK_HINT, "hint")
+    -- Reihenfolge: erst die Preise je Stück (Tiefstpreis, Marktwert), dann die Stapel (mit der Hauptzahl)
+    if detail and market then Pair(tooltip, L.TIP_AUCTION_MARKET, WithAge(market, marketSeen), "normal", "highlight") end
+    if count and count > 1 then
+        Pair(tooltip, L.TIP_AUCTION_STACK:format(count), ns.Money(price * count), "normal", "highlight")
+    end
+    if not (full or market) then return end
+    if detail then
+        if full then Pair(tooltip, L.TIP_AUCTION_FULL_STACK:format(full), ns.Money(price * full), "normal", "highlight") end
+    elseif shared then
+        if (full or marketNews) and ns.Enabled("tooltipStackHint") then T.More(tooltip) end
+    elseif full and ns.Enabled("tooltipStackHint") and type(tooltip.AddLine) == "function" then
+        Core.Tooltip.Line(tooltip, L.TIP_STACK_HINT, "hint")
     end
 end
 
 -- Zeigt die Tooltip-Zeile gerade einen Preis zu diesem Gegenstand? (Tooltip.ClaimLine „price“: dann lässt ein
--- anderes Modul, z. B. ezCraft, seine eigene Preiszeile weg – eine Aussage je Zeile, FP-06.)
-function Scan.ShowsPrice(itemID)
+-- anderes Modul, z. B. ezCraft, seine eigene Preiszeile weg – eine Aussage je Zeile, FP-06.) Mit dem Link aus
+-- Core.Tooltip.Shows fragt sie wie die Zeile nach der Abwandlung (P3-ezAuction-05). Die Bindung kann sie nicht prüfen:
+-- Core.Tooltip.Shows gibt keine Tooltip-Daten weiter – bei einem gebundenen Exemplar gilt die Zeile hier als gezeigt.
+function Scan.ShowsPrice(itemID, link)
     if not ns.Enabled("tooltipPrice") or Scan.HoldBack() then return false end
-    local info = ns.PriceInfo(itemID)
+    local info = ns.PriceInfo(Scan.PriceItem(itemID, link))
     local price = info and (info.market or info.min)
     return price ~= nil and price > 0
 end
@@ -490,7 +570,7 @@ if Core.Tooltip and Core.Tooltip.AddItemSection then
     Core.Tooltip.AddItemSection("ezAuction.price", 40, Scan.TooltipLines, ADDON)
 end
 if Core.Tooltip and type(Core.Tooltip.ClaimLine) == "function" then
-    Core.Tooltip.ClaimLine("price", ADDON, function(itemID) return Scan.ShowsPrice(itemID) end)
+    Core.Tooltip.ClaimLine("price", ADDON, function(itemID, link) return Scan.ShowsPrice(itemID, link) end)
 end
 
 ---------------------------------------------------------------------------
@@ -500,16 +580,17 @@ ns.Listen("AH_MODE", Scan.Update)
 ns.Listen("AH_SHOW", function()
     Scan.Update()
     Scan.UpdateCoverage()
-    if ticker then ticker:Cancel() end
+    if ticker then ticker:Stop() end
     -- Jede Sekunde: Restzeit am Knopf – und nachsehen, ob ein fremdes Addon seine Ansicht auf einem Weg gezeigt
-    -- hat, den keiner der Zuhörer in Core.lua bemerkt (ns.CheckMode meldet dann AH_MODE "other").
-    ticker = C_Timer.NewTicker(1, function()
+    -- hat, den keiner der Zuhörer in Core.lua bemerkt (ns.CheckMode meldet dann AH_MODE "other"). Über ezCores Takt
+    -- (ns.Ticker, P4-uebergreifend-02): ein Fehler steht mit Ort „Scan.Tick“ in ezAuctions Fehlerliste.
+    ticker = ns.Ticker(1, function()
         ns.CheckMode()
         Scan.Update()
-    end)
+    end, nil, "Scan.Tick")
 end)
 ns.Listen("AH_HIDE", function()
-    if ticker then ticker:Cancel() end
+    if ticker then ticker:Stop() end
     ticker = nil
 end)
 Core.Listen("PRICES_SCAN_PROGRESS", function() Scan.Update() end, ADDON)
@@ -547,12 +628,25 @@ ns.OnSettingChanged(function(key) if key == "scanCoverage" then Scan.UpdateCover
 -- (Prices.AddWatchProvider). Der Spiegel der Favoriten (AH-23) kommt in Welle 14 dazu.
 ---------------------------------------------------------------------------
 
+-- Eine Liste, die früher „+ Fehlende Bücher“ füllte (P3-ezAuction-04, ns.Lists.WasBooks): Ihre Bibliotheksbücher sind
+-- laut Client beim Aufheben gebunden (ItemSparse 71309, Bonding 1) und stehen nie im Auktionshaus – beobachtet bekämen
+-- sie nie einen Preis, „Fehlend“ würde nie leer, und jede Auffrischung von „Meine Preise“ fragte den Server nach ihnen.
+-- Welche Gegenstände Bücher sind, sagt ezCore aus den Client-Tabellen (Collections.BOOK_ITEMS); fehlt die Tabelle, zählt
+-- die ganze Liste als Bücher. Was der Spieler selbst dazu eingetragen hat, bleibt beobachtet. → true: nicht beobachten
+local function FormerBook(list, id)
+    if not (ns.Lists and ns.Lists.WasBooks and ns.Lists.WasBooks(list)) then return false end
+    local C = Core.Collections
+    local books = C and C.BOOK_ITEMS
+    if type(books) ~= "table" or next(books) == nil then return true end
+    return books[id] ~= nil
+end
+
 function Scan.WatchedListItems()
     local out, seen = {}, {}
     for _, list in ipairs(ns.db and ns.Lists and ns.Lists.All() or {}) do
         for _, entry in ipairs(type(list) == "table" and type(list.items) == "table" and list.items or {}) do
             local id = type(entry) == "table" and Core.Num(entry.itemID)
-            if id and not seen[id] then
+            if id and not seen[id] and not FormerBook(list, id) then
                 seen[id] = true
                 out[#out + 1] = id
             end

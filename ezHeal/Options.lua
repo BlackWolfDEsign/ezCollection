@@ -7,8 +7,8 @@ local L = ns.L
 -- (Vorlage, Tasten wählen, Vorschau im Chat, Übernehmen, Zurück, Belegung vor dem ersten Übernehmen, Menü und Ziel
 -- zurückholen, Blizzards Selbstwirken) → Makros
 -- (Heil-Makros für die Klasse anlegen, Vorschau im Chat, eigene Makros entfernen) → Profile
--- (speichern, laden/teilen/löschen, einfügen) → Anzeige (eigene HoTs am Rahmen, Klick-Legende im Rahmen-Tooltip,
--- Blizzards Raidrahmen-Optionen) →
+-- (speichern, laden/teilen/löschen, einfügen) → Anzeige (eigene HoTs am Rahmen, was du bannen kannst, Klick-Legende im
+-- Rahmen-Tooltip, Blizzards Raidrahmen-Optionen) →
 -- Erweitert (Status, Erklärung erneut zeigen, Einstellungen zurücksetzen, ergänzende Addons).
 local page
 
@@ -36,22 +36,30 @@ local function Register()
     })
     page:Button(L.OPT_KEYS, L.OPT_KEYS_BUTTON, function() ns.Preview.Open() end, L.OPT_KEYS_TIP)
     page:Button(L.OPT_PREVIEW, L.OPT_PREVIEW_BUTTON, function() ns.PrintPreview() end, L.OPT_PREVIEW_TIP)
-    page:Button(L.OPT_APPLY, L.OPT_APPLY_BUTTON, function() ns.AskApply() end, L.OPT_APPLY_TIP)
-    page:Button(L.OPT_RESTORE, L.OPT_RESTORE_BUTTON, function() ns.AskRestore() end, L.OPT_RESTORE_TIP)
+    -- Im Kampf grau, der Tooltip nennt den Grund (ezCores opts.protected, Runde 5 vom 16.12.2026; der Nutzer: „Ja, auch
+    -- grau (Empfohlen)“); combatWhat ist derselbe Satz wie die Meldung von ns.AskApply, ns.AskRestore und ns.AskMacros
+    page:Button(L.OPT_APPLY, L.OPT_APPLY_BUTTON, function() ns.AskApply() end, L.OPT_APPLY_TIP,
+        { protected = true, combatWhat = L.APPLY_COMBAT_WHAT })
+    page:Button(L.OPT_RESTORE, L.OPT_RESTORE_BUTTON, function() ns.AskRestore() end, L.OPT_RESTORE_TIP,
+        { protected = true, combatWhat = L.APPLY_COMBAT_WHAT })
     page:Button(L.OPT_RESTORE_FIRST, L.OPT_RESTORE_FIRST_BUTTON, function() ns.AskRestore("first") end,
-        L.OPT_RESTORE_FIRST_TIP)
+        L.OPT_RESTORE_FIRST_TIP, { protected = true, combatWhat = L.APPLY_COMBAT_WHAT })
     -- Rechtsklick öffnet kein Menü, Linksklick wählt kein Ziel (MenuClick.lua, Spieltest 24.11.2026)
     page:Button(L.OPT_MENUCLICK, L.OPT_MENUCLICK_BUTTON, function() ns.MenuClick.Ask() end, L.OPT_MENUCLICK_TIP)
     page:Checkbox("keepMenu", nil, { feature = "clickCast" })   -- der einfache Rechtsklick bleibt „Menü“ (MenuClick.lua)
+    -- Haken „Mouseover“ an jeder Zeile von Blizzards Fenster „Klick-Zauber“ (Mouseover.lua, 05.12.2026)
+    page:Checkbox("mouseoverRows", nil, { feature = "clickCast" })
     -- Blizzards „Selbstwirken“ (Fehler vom 23.11.2026): Taste und „Automatisch“ lenken Klicks auf dich um (Core.lua)
     page:Checkbox("noAutoSelfCast")   -- „Selbstwirken: Automatisch“ einmal aus, aus = alter Wert zurück (Core.lua)
     page:Button(L.OPT_SELFCAST, L.OPT_SELFCAST_BUTTON, function() ns.OpenSelfCastOptions() end, L.OPT_SELFCAST_TIP)
 
     -- Heil-Makros je Klasse in Blizzards Makrofenster (Macros.lua)
     page:Header(L.OPT_HEADER_MACROS)
-    page:Button(L.OPT_MACROS, L.OPT_MACROS_BUTTON, function() ns.AskMacros() end, L.OPT_MACROS_TIP)
+    page:Button(L.OPT_MACROS, L.OPT_MACROS_BUTTON, function() ns.AskMacros() end, L.OPT_MACROS_TIP,
+        { protected = true, combatWhat = L.MACRO_COMBAT_WHAT })
     page:Button(L.OPT_MACROS_PREVIEW, L.OPT_MACROS_PREVIEW_BUTTON, function() ns.PrintMacros() end, L.OPT_MACROS_PREVIEW_TIP)
-    page:Button(L.OPT_MACROS_REMOVE, L.OPT_MACROS_REMOVE_BUTTON, function() ns.AskRemoveMacros() end, L.OPT_MACROS_REMOVE_TIP)
+    page:Button(L.OPT_MACROS_REMOVE, L.OPT_MACROS_REMOVE_BUTTON, function() ns.AskRemoveMacros() end, L.OPT_MACROS_REMOVE_TIP,
+        { protected = true, combatWhat = L.MACRO_COMBAT_WHAT })
 
     -- benannte Profile der Klick-Belegung (Profiles.lua, HL-08)
     page:Header(L.OPT_HEADER_PROFILES)
@@ -62,6 +70,11 @@ local function Register()
 
     page:Header(L.OPT_HEADER_DISPLAY)
     page:Checkbox("hots")
+    -- gezählte HoTs am Rahmen, auch im Kampf (Counted.lua, 20.12.2026)
+    page:Checkbox("hotsCounted")
+    -- Bann-Zeichen „das kannst du bannen“ in derselben Reihe (Dispel.lua); der Tooltip nennt deine Bann-Zauber
+    -- als Funktion: nennt auch einen Bann-Zauber, der erst nach dem Aufbau der Seite gelernt wurde
+    page:Checkbox("dispelFrames", ns.Dispel and ns.Dispel.OptionTip or nil)
     -- Klick-Legende im Tooltip der Rahmen (Legend.lua, HL-01); der Tooltip nennt ein Addon, das sie schon zeigt
     page:Checkbox("clickLegend", ns.Legend and ns.Legend.OptionTip() or nil)
     -- was Blizzards Rahmen schon zeigen, steht in Blizzards Optionen der Raidrahmen (HL-09, kein Nachbau)

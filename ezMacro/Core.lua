@@ -16,7 +16,6 @@ ns.DEFAULTS = {
     autoThank = false,
     autoSpit = false,
     autoStyle = "emote",       -- emote | text
-    spitAnimation = false,     -- Spucken mit Ziel: erst Blizzards Spucken ohne Ziel (Animation), dann der Satz (Emote.lua)
     thankCooldown = 10,        -- Minuten pro Spieler
     spitCooldown = 5,          -- Minuten pro Spieler
     globalCooldown = 60,       -- Sekunden zwischen zwei automatischen Emotes
@@ -55,11 +54,24 @@ ns.DEFAULTS = {
 -- der ab Werk aus ist und kein Ablauf ohne Klick (die stehen in Intro.CONSENT). "on": mit der Zustimmung gesetzt;
 -- "risk": bleibt aus, riskiert Blizzards Regeln oder Schutz; "choice": Geschmack, Filter, Leitlinie 9 oder 11.
 -- tools/Tests/agree_test.lua prüft, dass jeder neue Schalter mit false hier oder in Intro.CONSENT steht.
--- risk hier: „Animation + Text“ sendet beim automatischen Spucken (autoSpit) ein zweites Emote ohne Klick
 ns.AGREE = {
-    spitAnimation = "risk", announce = "on", fishingKey = "choice", hideUnknown = "choice", profileBindings = "choice",
+    announce = "on", fishingKey = "choice", hideUnknown = "choice", profileBindings = "choice",
     profileClearEmpty = "choice",
 }
+
+-- Entfernte Einstellungen (Leitlinie 8: nur nach Entscheidung des Nutzers): Ihr gespeicherter Wert gilt nicht mehr und
+-- fliegt bei jedem Laden aus ezMacroDB.settings (onLoad unten; ezCores Sicherungstexte übernehmen ohnehin nur
+-- Schlüssel aus ns.DEFAULTS).
+--   spitAnimation  „Spucken mit Ziel: Animation + Text“ (bis 15.12.2026, P4-ezMacro-02): Blizzards Spucken hat laut
+--                  Client keine Animation (Emote.lua, Kopf), der Schalter fügte nur Blizzards Zeile „… spuckt auf den
+--                  Boden.“ vor den Satz – entfernt nach der Entscheidung des Nutzers vom 15.12.2026
+ns.REMOVED_SETTINGS = { "spitAnimation" }
+
+function ns.DropRemovedSettings(db)
+    local settings = type(db) == "table" and db.settings
+    if type(settings) ~= "table" then return end
+    for _, key in ipairs(ns.REMOVED_SETTINGS) do settings[key] = nil end
+end
 
 -- Neu seit v1.0.0-beta3 und ab Werk an; Einträge bleiben stehen (ezCore, Werkzeuge/ConsentNews.lua: Intro.NewsOnRows;
 -- Nutzer am 24.11.2026): Die Blase „Neu seit dem Update“ nennt sie einmal mit gesetztem Häkchen. tools/Tests/agree_test.lua
@@ -157,6 +169,8 @@ ns.CORE_NEEDS = { "scaffold", "unitEvents", "tourOwner", "AfterCombat", "OpenPan
     "Style.SetStrata", "Style.ColorText", "Style.IconSize", "Style.AllText", "Menu.AllToggle", "CreateCheck",
     -- Welle 17: Helfer und Texte, die ezCore ohne neue Versionsnummer bekam (tools/texte.lua, Regel 4)
     "More",
+    -- Einhänder für die Waffenhand nach ezCores einer Regel (15.12.2026, P4-uebergreifend-03; ohne neue Nummer)
+    "EquipSlots.IsMainHandWeapon", "EquipSlots.Key",
     -- Welle 23 (Reste vor der Doku-Welle; ezCore aus kern/reste-23a, ohne neue Nummer): Spieler-Menüs, Zauber-Teil
     -- der Makro-Logik, Emote-Index (alle Schreibweisen, Befehl zu Emote), Wahrheitswert mit nil als „nein“
     "Menu.PlayerMenus", "Menu.ModifyUnits", "Spells.MacroCast", "EmoteCommands", "EmoteToken", "Flag",
@@ -191,7 +205,9 @@ ns.CORE_NEEDS = { "scaffold", "unitEvents", "tourOwner", "AfterCombat", "OpenPan
     -- Architektur-Review 22.11.2026 (Paket ezcore/leisten-profile, ohne neue Nummer): Leisten-Profile als Dienst in
     -- ezCore, Plan für viele Makros und Bereinigen von Name und Text aus ezCore
     "BarProfiles.Load", "BarProfiles.SetMacroHelper", "Macro.Plan", "Macro.PlanText", "Macro.CleanName",
-    "Macro.ScriptCommands" }
+    "Macro.ScriptCommands",
+    -- Prüfung vom 15.12.2026 (P4-ezMacro-07): Suche im Makro-Browser über ezCores Wortvergleich (klein, Umlaute gefaltet)
+    "SlashWord" }
 Core.NewModule(ADDON, ns, {
     core = ns.CORE_VERSION, needs = ns.CORE_NEEDS,
     db = "ezMacroDB",
@@ -199,6 +215,8 @@ Core.NewModule(ADDON, ns, {
     -- ein vorhandenes ezMacroDB.profiles bleibt als Altbestand liegen (ezCore übernimmt es einmal).
     tables = { "hints", "edits", "window", "custom", "backups", "long", "rankKeep", "oneClick", "oneKey", "macroKind",
         "mouseover" },
+    -- entfernte Einstellungen aus dem Speicher nehmen (ns.REMOVED_SETTINGS)
+    onLoad = function(db) ns.DropRemovedSettings(db) end,
     -- main: ohne Wort die Makroverwaltung wie der Linksklick im Addon-Fach (Entscheidung 5); reset: „/ezmacro
     -- zuruecksetzen“ fragt wie der Knopf (Core.SlashReset über page:AskReset); die Hilfe baut ezCore aus CMD_HELP_OWN
     -- (Gesamtreview T18-3, T18-20, T9-4)

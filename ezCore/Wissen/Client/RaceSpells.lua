@@ -1,11 +1,11 @@
--- Völker-Passiva und ihre Wirkungen – laut wago.tools, Produkt wowf, Build 1.60.1.71139 (Client-Tabellen ChrRaces, SkillRaceClassInfo, SkillLine, SkillLineAbility, SpellMisc, SpellEffect).
--- Erzeugt am 2026-12-01 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Völker-Passiva und ihre Wirkungen – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen ChrRaces, SkillRaceClassInfo, SkillLine, SkillLineAbility, SpellMisc, SpellEffect).
+-- Erzeugt am 2026-12-19 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: races[Volk-ID] = { Zauber … }; spells[Zauber] = { classMask (Bit = Klassen-ID minus 1, 0 = alle), effects = { { key, percent, value, power } } (dauerhafte Wirkungen; Schlüssel wie ezCore.EffectText bzw. power, healthRegen, combatRegen, haste, spellHaste, speed), other = { { aura, value, misc } } (nicht als Wert lesbar) } – Leser ezCore.RaceEffects
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.raceSpells = {build="1.60.1.71139",data={races={
+ns.ClientTables.raceSpells = {build="1.60.1.71427",data={races={
 [1]={20597,20598},
 [2]={20573,20575,20576,21563},
 [3]={1259719,1259721},
@@ -39,6 +39,6 @@ ns.ClientTables.raceSpells = {build="1.60.1.71139",data={races={
 [1259802]={classMask=1,effects={{key="power",percent=true,power=1,value=5}},other={}},
 [1259803]={classMask=8,effects={{key="power",percent=true,power=3,value=5}},other={}},
 [1259918]={classMask=0,effects={},other={{aura=226,misc=0,value=2},{aura=4,misc=0,value=5},{aura=4,misc=0,value=60}}},
-[1260189]={classMask=11,effects={},other={{aura=4,misc=0,value=5}}},
-[1260201]={classMask=400,effects={},other={{aura=4,misc=0,value=5}}},
-}},date="2026-12-01"}
+[1260189]={classMask=11,effects={},other={{aura=4,misc=0,value=4}}},
+[1260201]={classMask=400,effects={},other={{aura=4,misc=0,value=4}}},
+}},date="2026-12-19"}

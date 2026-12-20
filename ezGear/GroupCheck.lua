@@ -9,8 +9,9 @@ local Core = ezCore
 
     Daten (Leitlinie 11): vom Client über „Betrachten“ (NotifyInspect, Antwort INSPECT_READY) – der Durchschnitt über
     ezCores eine Regel (Core.SlotText.AverageLevel, wie beim Betrachten und im Spieler-Tooltip), Verzauberungen über
-    die eine Regel des Charakterfensters (Character.EnchantMissingFor, Liste ENCHANTABLE), leere Plätze über ezCores
-    Platzliste (Core.EquipSlots.LIST). Keine Addon-Nachrichten. Die eigene Zeile liest ezGear direkt, ohne Betrachten.
+    die eine Regel des Charakterfensters (Character.EnchantMissingFor: Client-Tabelle PermanentEnchants, die Liste
+    ENCHANTABLE nur als Rückfall), leere Plätze über ezCores Platzliste (Core.EquipSlots.LIST). Keine
+    Addon-Nachrichten. Die eigene Zeile liest ezGear direkt, ohne Betrachten.
     Abruf: ezCores Betrachten-Dienst (Core.Inspect.NewQueue) – nur auf Klick, nie im Kampf (Abbruch beim
     Kampfbeginn), ein Mitglied je STEP Sekunden, höchstens 40, Abbruch beim Schließen des Reiters und bei offenem
     Betrachten-Fenster; wer nicht in Reichweite ist, steht als „nicht in Reichweite“ in der Liste (docs/blizzard-

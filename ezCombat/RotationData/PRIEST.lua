@@ -28,11 +28,20 @@ local T = ns.RotationData.T
 --   Client die Aufladungen nicht als Stapel, meldet er nie (statt dauernd) – [V].
 -- Schattengestalt wird als Aura auf dem Spieler geprüft (wie im Bestand), nicht über die Gestaltleiste: Ob sie dort
 --   steht, ist offen; die Aura trägt in jedem Fall.
--- Bedarf: Aura-ID des Talent-Procs „Searing Light“ (Heilig) – erst damit kann Heilige Nova als Proc-Schritt
---   vorgeschlagen werden; bis dahin steht sie nur in der Liste.
+-- Sengendes Licht (Heilig, P4-ezCombat-24): Der Proc des Talents 14909 steht in den Client-Tabellen – SpellEffect
+--   14909, Wirkung 1: Aura 42 löst 1284536 „Holy Purpose“ aus („Your next Holy Nova costs no Mana“, SpellAuraOptions
+--   ProcCharges 1; Build 1.60.1.71427). Heilige Nova steht darum bei Heilig als Flächenschritt nur mit diesem Proc
+--   (when = "proc"), bei Disziplin zusätzlich zum Eintrag in der Liste – dort nur, wenn das Talent gewählt ist.
 -- Nicht abbildbar (nur Text): Gegnerzahl und Lebenszeit der Ziele (Fläche), eigenes Leben im Kampf (Schattenwort:
 --   Tod), ob jemand Heilung braucht (Sühne in der Gruppe), Bedrohung (Verblassen als Reaktion), Schild auf den Tank.
 
+-- Hotfix vom 15.12.2026 (Blizzards Sammelthread https://us.forums.blizzard.com/en/wow/t/2403040, gelesen am 19.12.2026), neu bewertet (Leitlinie 12):
+--   Seele der Macht 10060 wirkt jetzt immer auch auf den Priester selbst, zusätzlich zum Ziel; Machtwort: Schild
+--   profitiert davon. Der Schritt bleibt „von Hand“ (ezCombat sieht keine Schadensphase), der Text nennt die neue
+--   Wirkung: Das Ziel bleibt ein Schadensverursacher, den eigenen Anteil gibt es dazu – „auf dich selbst“ als Wahl
+--   entfällt. Die Tabellen von Build 1.60.1.71427 führen das noch nicht (Ziel 21 = ein Verbündeter). Seelenwehr (60 %
+--   statt 15 % weniger Mana für Machtwort: Schild) und Sühne (Grundheilung +100 %) nennt kein Text mit Zahl; kein
+--   Schritt hängt an Kosten oder Heilwert.
 ns.RotationData.Add("PRIEST", {
     -----------------------------------------------------------------------------------------------------------------
     -- Disziplin
@@ -79,11 +88,13 @@ ns.RotationData.Add("PRIEST", {
         { id = 5019, kind = "filler", when = "autorepeat",
           text = T("Danach der Zauberstab, bis der Gegner fällt – spart Mana.", "Then your wand until the enemy dies – saves mana.") },    -- Schießen / Shoot [V]
         -- Mehrere Gegner (nur Liste) -----------------------------------------------------------------------------------
+        { id = 15237, key = "aoe:15237:proc", kind = "aoe", when = "proc", aura = 1284536,
+          text = T("Nur mit {1284536} aus dem Talent {14909}: dann kostenlos.", "Only with {1284536} from the {14909} talent: then it is free.") },    -- Heilige Nova / Holy Nova
         { id = 15237, kind = "aoe", when = "aoe",
           text = T("Teuer; laut Quelle für diesen Baum kaum lohnend.", "Costly; per the source hardly worth it for this tree.") },    -- Heilige Nova / Holy Nova
         -- Situativ ---------------------------------------------------------------------------------------------------
         { id = 10060, kind = "situational", when = "manual",
-          text = T("Auf einen Schadensverursacher in der Schadensphase oder zum Heilen.", "On a damage dealer in a damage phase, or for healing.") },    -- Seele der Macht / Power Infusion [V]
+          text = T("Auf einen Schadensverursacher in der Schadensphase; wirkt immer auch auf dich.", "On a damage dealer in a damage phase; it always affects you too.") },    -- Seele der Macht / Power Infusion [V]
         { id = 14751, kind = "situational", when = "manual",
           text = T("Vor einer teuren Gruppenheilung, wenn es eng wird.", "Before a costly group heal when things get tight.") },    -- Innerer Fokus / Inner Focus [V]
       } },
@@ -96,8 +107,8 @@ ns.RotationData.Add("PRIEST", {
       sources = { "https://www.icy-veins.com/wow-forever/holy-priest-healer-pve-rotation-cooldowns-abilities" },
       how = T("Heilen ist keine Rotation – das entscheidest du nach Lage. Für Solo-Schaden gilt eine feste Folge je Gegner: Buffs und Schild vorab, {14914} als Pull, dann {585}, {8092} und {589} je einmal. Danach der Zauberstab, bis der Gegner fällt – so reicht das Mana.",
               "Healing is not a rotation – you decide that as the fight demands. For solo damage there is a fixed sequence per enemy: buffs and shield first, {14914} as the pull, then {585}, {8092} and {589} once each. After that your wand until the enemy dies – that makes your mana last."),
-      note = T("Die Rotationsseite nennt dieselbe Folge ohne {14914}, die Leveling-Seite mit. {15237} lohnt laut Quelle nur, wenn ihr Talent-Proc auslöst – dessen Aura kennt ezCombat noch nicht, deshalb steht der Zauber nur in der Liste. In Gruppen bei knappem Mana nur der Zauberstab.",
-               "The rotation page lists the same sequence without {14914}, the levelling page with it. Per the source {15237} only pays off when its talent proc fires – ezCombat doesn't know that aura yet, so the spell is list only. In groups with little mana, wand only."),
+      note = T("Die Rotationsseite nennt dieselbe Folge ohne {14914}, die Leveling-Seite mit. {15237} lohnt laut Quelle nur, wenn ihr Talent-Proc auslöst ({1284536} aus {14909}, laut Client): im Flächenmodus nur dann. In Gruppen bei knappem Mana nur der Zauberstab.",
+               "The rotation page lists the same sequence without {14914}, the levelling page with it. Per the source {15237} only pays off when its talent proc fires ({1284536} from {14909}, per the client): in AoE mode only then. In groups with little mana, wand only."),
       steps = {
         -- Vor dem Kampf ------------------------------------------------------------------------------------------------
         { id = 1243, kind = "longbuff", buff = "fort", when = "buff",
@@ -127,9 +138,9 @@ ns.RotationData.Add("PRIEST", {
         -- Im Kampf ---------------------------------------------------------------------------------------------------
         { id = 5019, kind = "filler", when = "autorepeat",
           text = T("Danach der Zauberstab, bis der Gegner fällt – spart Mana.", "Then your wand until the enemy dies – saves mana.") },    -- Schießen / Shoot [V]
-        -- Mehrere Gegner (nur Liste) -----------------------------------------------------------------------------------
-        { id = 15237, kind = "aoe", when = "aoe",
-          text = T("Nur wenn ihr Talent auslöst und niemand in Gefahr ist.", "Only when its talent triggers and nobody is in danger.") },    -- Heilige Nova / Holy Nova
+        -- Mehrere Gegner (Flächenmodus) -------------------------------------------------------------------------------
+        { id = 15237, kind = "aoe", when = "proc", aura = 1284536,
+          text = T("Nur mit {1284536} aus {14909} – kostenlos – und wenn niemand in Gefahr ist.", "Only with {1284536} from {14909} – free – and when nobody is in danger.") },    -- Heilige Nova / Holy Nova
         -- Situativ ---------------------------------------------------------------------------------------------------
         { id = 14751, kind = "situational", when = "manual",
           text = T("Vor einer teuren Gruppenheilung, wenn es eng wird.", "Before a costly group heal when things get tight.") },    -- Innerer Fokus / Inner Focus [V]

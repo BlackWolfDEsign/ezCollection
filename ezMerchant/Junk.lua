@@ -158,6 +158,39 @@ ns.On("MERCHANT_SHOW", function()
     C_Timer.After(J.AUTO_DELAY, function() ns.Try("AutoSellJunk", J.Auto) end)
 end)
 
+-- Reihenfolge beim Öffnen des Händlers (P3-ezMerchant-05): erst Plunder verkaufen, dann reparieren, dann auffüllen.
+-- Vorher liefen Reparatur (0,2 s) und Auffüllen (0,5 s) neben dem Verkauf: mit wenig Gold scheiterte die Reparatur
+-- („zu wenig Gold“), und das Auffüllen kaufte weniger, obwohl der Erlös gleich danach da war.
+
+-- Steht beim Öffnen des Händlers ein automatischer Plunder-Verkauf an? Die Antwort gibt ezCore für ezMerchant und ezPanel
+-- an einer Stelle (Core.Junk.AutoComing: mit ezBag dessen Schalter, ohne ezBag ezMerchants Automatik; Shift, Kampf,
+-- nichts Verkäufliches in den Taschen → nein). Folgepunkt (3) der Fix-Runde vom 05.12.2026 – vorher stand die Regel hier.
+-- Ein ezCore ohne die Auskunft oder ohne Core.Junk.AfterSale: nein (dann wie früher nach der festen Wartezeit).
+-- Nur im Moment von MERCHANT_SHOW fragen (Shift). → true/false
+function J.AutoComing()
+    local S = Core.Junk
+    if not (type(S) == "table" and type(S.AutoComing) == "function" and type(S.AfterSale) == "function") then
+        return false
+    end
+    local ok, coming = pcall(S.AutoComing)
+    if not ok then ns.Error(coming, "Core.Junk.AutoComing") end
+    return ok and coming == true
+end
+
+-- Automatik beim Öffnen, die Gold braucht (Reparatur, Vorrat auffüllen): steht ein automatischer Verkauf an, gap
+-- Sekunden nach dessen Ende (ezCore: Core.Junk.AfterSale – dann ist der Erlös gebucht; schließt der Händler vorher,
+-- nie), sonst wie bisher delay Sekunden nach dem Öffnen. Nur aus MERCHANT_SHOW rufen. → "sale" oder "timer"
+function J.AfterAutoSale(delay, gap, fn)
+    local S = Core.Junk
+    if J.AutoComing() and S.AfterSale(function()
+        if (gap or 0) > 0 then C_Timer.After(gap, fn) else fn() end
+    end, nil, ADDON) then
+        return "sale"
+    end
+    C_Timer.After(delay, fn)
+    return "timer"
+end
+
 -- Hinweis am Händler (ezCores Hinweis-Helfer, einmal je Account; Antwort des Nutzers vom 17.11.2026: was ohne Klick
 -- verkauft, ist ab Werk aus und bekommt einen Hinweis mit Knopf „Einschalten“). autoSellJunk war schon aus. Mit ezBag
 -- schaltet ezMerchants Schalter ezBags autoSell – dann gilt ezBags Hinweis, dieser nur ohne ezBag; verkauft schon ein

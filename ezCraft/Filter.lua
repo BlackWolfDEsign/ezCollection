@@ -118,6 +118,26 @@ function Skill.SourceText(c)
     return nil
 end
 
+--[[
+    Rücksicht auf SkillUp Forever und ForeverArtisan (Leitlinie 9; Prüfung vom 05.12.2026, P3-ezCraft-01, entschieden am
+    14.12.2026 „Ja, mit Hinweis“): Läuft eines der beiden (ezCores Erkennung, Merkmal skillStages), zeigt ezCraft seine
+    Chance auf einen Fertigkeitspunkt nicht – keine Prozentzahl in der Rezeptliste (Rows.Draw), im Tooltip der Rezeptzeile
+    statt der Chance ein Hinweis auf das Addon (Skill.OnRecipeEnter); der Schalter chanceNumber ist dann grau und sein
+    Tooltip nennt es. Es bleiben: der Farbfilter „Farbe (ezCraft)“, die Stufe, ezGears Pfeil und „Gelb ab / grau ab“ im
+    Reiter „Was kommt wann“.
+    Skill.Other() → Name des Addons oder nil
+]]
+function Skill.Other()
+    local label = ns.OtherFor("skillStages")
+    return type(label) == "string" and label ~= "" and label or nil
+end
+
+-- Zeile statt der Chance, wenn SkillUp Forever oder ForeverArtisan sie zeigt (Skill.Other) – sonst nil
+function Skill.OtherText()
+    local other = Skill.Other()
+    return other and L.CHANCE_OTHER:format(other) or nil
+end
+
 -- Kleine Zahl neben dem Namen: „100“, „40“, „0“; ohne Zahl nichts
 function Skill.ShortText(c)
     if type(c) ~= "table" or c.chance == nil then return nil end
@@ -279,7 +299,11 @@ function Skill.OnRecipeEnter(_, button, data)
     if type(info) ~= "table" then return end
     local c = Skill.Chance(info, ns.Where.Rank())
     local text = Skill.ChanceText(c)
+    -- SkillUp Forever oder ForeverArtisan zeigt die Chance (P3-ezCraft-01): statt ezCrafts Zahl nur der Hinweis darauf
+    local otherText = text and Skill.OtherText() or nil
+    if otherText then text = nil end
     local lines = ns.Rows.TipLines(info)      -- Stufe und ezGears Stand des hergestellten Gegenstands
+    if otherText then lines[#lines + 1] = { text = otherText, role = "hint" } end
     if not text and #lines == 0 then return end
     if not GameTooltip:IsShown() then
         -- wie Blizzards Tooltip an gekürzten Namen: der volle Name als Überschrift
@@ -391,4 +415,12 @@ ns.On("TRADE_SKILL_SHOW", function()
 end)
 ns.OnSettingChanged(function(key)
     if key == "chanceNumber" then Skill.ApplyAll() end
+end)
+-- SkillUp Forever oder ForeverArtisan meldet sich später an bzw. ab: die Zahlen in den Zeilen neu zeichnen
+Core.Listen("OTHER_ADDONS_CHANGED", function() Skill.ApplyAll() end, ADDON)
+
+-- Status (/ezcraft status): ezCraft hält sich mit der Chance zurück
+ns.AddStatusLine(function()
+    local other = Skill.Other()
+    return other and L.STATUS_CHANCE_OTHER:format(other) or nil
 end)

@@ -34,7 +34,6 @@ ns.Buffs = Buffs
 local MIN_DURATION = 5      -- Sekunden: kürzere Auren sind Procs, nichts zum Erneuern
 local GONE_HOLD = 60        -- Sekunden: so lange leuchtet ein ausgelaufener Buff nach
 local NATURAL_END = 0.5     -- Sekunden: verschwindet ein Buff so kurz vor seinem Ende, ist er ausgelaufen
-local SHORT_SHARE = 0.3     -- kurze Buffs: frühestens ab diesem Anteil Restdauer warnen
 local TICK = 0.25
 
 local tracked = {}          -- [Name] = Aura (Felder wie ezCore.Auras.Scan), zuletzt offen gesehen; stale = gesperrt
@@ -54,13 +53,12 @@ end
 -- Lesen
 ---------------------------------------------------------------------------
 
--- Ab welcher Restzeit warnen: Einstellung plus Zauberzeit (neu wirken dauert so lange), bei kurzen Buffs
--- (Zerhäckseln, Erneuerung auf dir) frühestens ab 30 % Restdauer – sonst leuchtete es fast ständig.
+-- Ab welcher Restzeit warnen: dieselbe Regel wie für DoTs (Auras.WarnRule, Spieltest vom 15.12.2026 – „Siegel des
+-- Furors“): die eine feste Warnzeit (Einstellung dotWarn) plus Zauberzeit, bei kurzen Buffs (Zerhäckseln, Erneuerung
+-- auf dir) höchstens 30 % der Dauer; ein Pandemie-Fenster nur, wenn das Spiel offen einen Übertrag über 0 meldet.
+-- Bis dahin galt eine eigene Warnzeit für Buffs (buffWarn, ab Werk 10 s).
 function Buffs.WarnAt(aura)
-    local warn = ns.S.buffWarn + ns.CastTime(aura.spellId or aura.name)
-    local cap = aura.duration and aura.duration * SHORT_SHARE
-    if cap and cap < warn then return cap end
-    return warn
+    return (ns.Auras.WarnRule(aura, "player"))
 end
 
 -- Zauber auf allen Aktionsleisten (auch verborgenen): { [Name] = true }
@@ -237,17 +235,35 @@ function Buffs.Check()
         end
         if next(expiring) or next(gone) then
             local bar = Buffs.BarSpells()
+            -- Blizzards Cooldown-Manager meldet den Buff selbst – „läuft aus“ mit dem Hinweis „Pandemie“, „ist weg“
+            -- mit „Aura entfernt“: dann schweigt ezCombat dafür, wie bei „wieder bereit“ (Prüfung vom 15.12.2026,
+            -- P4-ezCombat-19). Gelesen wird nur, solange es Kandidaten gibt.
+            local Ready = ns.Ready
+            local function Manager(event)
+                if not (Ready and Ready.ManagerNames) then return {} end
+                return Ready.ManagerNames(event)
+            end
+            local pandemic = next(expiring) and Manager("PandemicTime") or {}
+            local removed = next(gone) and Manager("OnAuraRemoved") or {}
             for name, aura in pairs(expiring) do
                 if bar[name] and not ns.OnCooldown(name) then
-                    names[name] = true
-                    Announce(name, aura.icon, aura.expires, false)
-                    if not first or aura.expires < first.expires then first = aura end
+                    if pandemic[name] then
+                        Ready.NoteManagerSkip(name, "PandemicTime")
+                    else
+                        names[name] = true
+                        Announce(name, aura.icon, aura.expires, false)
+                        if not first or aura.expires < first.expires then first = aura end
+                    end
                 end
             end
             for name, info in pairs(gone) do
                 if bar[name] and not ns.OnCooldown(name) then
-                    names[name] = true
-                    Announce(name, info.icon, info.expires, true, info.counted)
+                    if removed[name] then
+                        Ready.NoteManagerSkip(name, "OnAuraRemoved")
+                    else
+                        names[name] = true
+                        Announce(name, info.icon, info.expires, true, info.counted)
+                    end
                 end
             end
         end
@@ -318,7 +334,7 @@ ns.On("PLAYER_ENTERING_WORLD", updateSoon)
 ns.On("ACTIONBAR_SLOT_CHANGED", updateSoon)
 ns.OnReady(updateSoon)
 ns.OnSettingChanged(function(key)
-    if key == "buffs" or key == "buffWarn" or key == "showExpiring" or key == "rotationEstimate" then updateSoon() end
+    if key == "buffs" or key == "dotWarn" or key == "showExpiring" or key == "rotationEstimate" then updateSoon() end
 end)
 
 -- Restzeiten laufen ohne Ereignis ab: ein leiser Takt, nur solange ein Buff beobachtet wird. Takt mit Griff, der ganze

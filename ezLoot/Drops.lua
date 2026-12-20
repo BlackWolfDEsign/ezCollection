@@ -42,6 +42,8 @@ local Core = ezCore
       Drops.PossibleLines(b, long, rareFirst, opts) → Zeilen „Mögliche Beute laut <Quelle>“ (früherer Name SourceLines;
                                               opts.head = eigener Kopf, opts.view = false ohne Weg zur Ansicht)
       Drops.SourceHint() / ActiveSources()    → Satz ohne Quelle / Namen der laufenden Quellen
+      Drops.SourceReason() / SharedSource()   → Grund ohne Vorsilbe | nil / Name „Beiträge anderer Spieler“, wenn
+                                                ezCore Beute an Gegnern ausgeliefert hat | nil
       Drops.Listed(b)                         → true: die Quelle nennt Gegenstände ohne Chance (QuestieDB)
       Drops.AtlasLabel() / OpenAtlas(npc)     → AtlasLoot läuft: Name / nur sein Fenster öffnen (DG-49; AtlasLoot
                                                 kennt keinen Befehl für einen bestimmten Boss)
@@ -63,7 +65,7 @@ ns.Drops = D
 D.SHORT_ITEMS = 2           -- Gegenstände ohne Shift
 D.LONG_ITEMS = 5            -- mit Shift (höchstens fünf)
 D.CACHE_TIME = 60           -- Sekunden; danach neu rechnen (Sicherheitsnetz; Änderungen meldet ezCore, siehe unten)
-D.QUEST_CLASS = 12          -- Enum.ItemClass.Questitem
+D.QUEST_CLASS = Core.ITEM_CLASS.Questitem   -- Gegenstandsklasse Quest (ezCore, aus Enum.ItemClass)
 D.QUEST_BIND = 4            -- bindType: Questgegenstand
 D.RARE_FIRST = { worldboss = true, elite = true, rareelite = true }   -- Schlüssel von Core.UnitRank
 
@@ -229,10 +231,13 @@ local function RoleColor(role)
 end
 local GOLD, GREY, WHITE = RoleColor("normal"), RoleColor("gray"), RoleColor("highlight")
 D.GREY, D.GOLD, D.WHITE = GREY, GOLD, WHITE
+-- Rolle zu jeder dieser Farben: Zeilen tragen sie mit (role, rechts rrole), damit der Gegenstands-Tooltip sie über
+-- Core.Tooltip.Line/Pair nach Rolle zeichnet (Contents.lua, Tooltip-Breite 03.12.2026)
+local ROLE = { [GOLD] = "normal", [GREY] = "gray", [WHITE] = "highlight" }
 
 local function Line(left, right, color)
     color = color or WHITE
-    return { left = left, right = right, r = color[1], g = color[2], b = color[3] }
+    return { left = left, right = right, r = color[1], g = color[2], b = color[3], role = ROLE[color] }
 end
 D.Line = Line
 
@@ -561,7 +566,7 @@ function D.PossibleLines(b, long, rareFirst, opts)
         local item = items[i]
         local right, rgb = D.ChanceRight(item)
         local line = Line("  " .. D.TipItemText(item), right)
-        if right and rgb then line.rr, line.rg, line.rb = rgb[1], rgb[2], rgb[3] end
+        if right and rgb then line.rr, line.rg, line.rb, line.rrole = rgb[1], rgb[2], rgb[3], ROLE[rgb] end
         lines[#lines + 1] = line
     end
     if #items > limit then
@@ -574,15 +579,21 @@ end
 -- Früherer Name (Welle 2, damals für Core.Sources.NpcLoot); bleibt als Weg zu PossibleLines.
 function D.SourceLines(b, long, rareFirst) return D.PossibleLines(b, long, rareFirst) end
 
+-- Grund ohne Vorsilbe, warum keine Quelle mögliche Beute nennt („Questie nicht installiert“, aus Core.Sources.Hint),
+-- oder nil, wenn ezCore keinen nennt. Eine Stelle für SourceHint (Tooltip) und /ezl status.
+function D.SourceReason()
+    if not (D.SourcesAvailable() and type(Core.Sources.Hint) == "function") then return nil end
+    local ok, text = pcall(Core.Sources.Hint, "lootOf")
+    local hint = ok and Plain(text) or nil
+    if type(hint) == "string" and hint ~= "" then return hint end
+    return nil
+end
+
 -- Kurzer Satz, warum keine Quelle mögliche Beute nennt (Leitlinie 11: kein leerer Tooltip ohne Erklärung).
 function D.SourceHint()
     if not D.SourcesAvailable() then return L.DROPS_HINT_NO_CORE end
-    local hint
-    if type(Core.Sources.Hint) == "function" then
-        local ok, text = pcall(Core.Sources.Hint, "lootOf")
-        hint = ok and Plain(text) or nil
-    end
-    if type(hint) == "string" and hint ~= "" then return L.DROPS_HINT:format(hint) end
+    local hint = D.SourceReason()
+    if hint then return L.DROPS_HINT:format(hint) end
     return L.DROPS_HINT_UNKNOWN
 end
 
@@ -594,13 +605,33 @@ function D.ActiveSources()
     if not ok or type(list) ~= "table" then return names end
     for _, entry in ipairs(list) do
         -- die eigene Entdecker-Datenbank ist keine angebundene Quelle (eigene Statuszeile „Beute bei dir“), Beiträge
-        -- anderer Spieler auch nicht (eigene Zeile in /ez status)
+        -- anderer Spieler auch nicht (D.SharedSource, eigene Zeile in /ez status)
         if type(entry) == "table" and entry.status == "ok" and type(entry.label) == "string" and entry.key ~= "own"
             and entry.key ~= "ship" then
             names[#names + 1] = entry.label
         end
     end
     return names
+end
+
+-- Beiträge anderer Spieler als Quelle möglicher Beute am Gegner (Prüfung vom 05.12.2026, P3-ezLoot-04): Anzeigename
+-- der Quelle „ship“ (ezCore, Sources.List), wenn sie antwortet UND ezCore Beute an Gegnern ausgeliefert hat
+-- (DB.ShippedKeys("drops", "loot"), die Lage, die Core.Ship.LootOf liest) – ihr ready() ist schon mit Händler-Daten
+-- wahr. Sonst nil. Für /ezl status (ns.SourcesStatusLine), damit die Zeile dem Tooltip nicht widerspricht.
+function D.SharedSource()
+    if not (D.SourcesAvailable() and type(Core.Sources.List) == "function") then return nil end
+    local DB = Core.DB
+    if not (type(DB) == "table" and type(DB.ShippedKeys) == "function") then return nil end
+    local okKeys, keys = pcall(DB.ShippedKeys, "drops", "loot")
+    if not okKeys or type(keys) ~= "table" or #keys == 0 then return nil end
+    local ok, list = pcall(Core.Sources.List, "lootOf")
+    if not ok or type(list) ~= "table" then return nil end
+    for _, entry in ipairs(list) do
+        if type(entry) == "table" and entry.key == "ship" and entry.status == "ok" and type(entry.label) == "string" then
+            return entry.label
+        end
+    end
+    return nil
 end
 
 -- AtlasLoot (DG-49): Bossbeute neuer Forever-Instanzen reicht keine Quelle durch – solange AtlasLoot läuft, öffnet

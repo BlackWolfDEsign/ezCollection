@@ -839,6 +839,9 @@ local function Shape()
     local ok, shape = pcall(fn)
     return ok and type(shape) == "string" and shape or "ROUND"
 end
+-- Ebenso die Form: MapPins.Shape() → GetMinimapShape() ("ROUND", "SQUARE", "CORNER-…" …; Rückfall "ROUND"), je Viertel
+-- über MapPins.MinimapRound – ezMaps Pfeil steht auf der eckigen Minikarte an der Quadratkante
+MapPins.Shape = Shape
 
 local function MiniCell(x, y)
     local n = MapPins.MINI_CELLS

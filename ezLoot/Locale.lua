@@ -108,6 +108,9 @@ local de = {
     STATUS_WORTH_OLD = "Wert je Tötung: Diese ezCore-Fassung rechnet ihn noch nicht – die Zeile fehlt, bis ezCore aktualisiert ist.",
     STATUS_SOURCES_ON = "Mögliche Beute: laut %s (über ezCore); jede Zeile nennt ihre Quelle.",
     STATUS_SOURCES_NONE = "Mögliche Beute: keine Quelle – %s. Der Tooltip zeigt, was bei dir gefallen ist.",
+    STATUS_SOURCES_EMPTY = "Mögliche Beute: keine Quelle angebunden. Der Tooltip zeigt, was bei dir gefallen ist.",
+    STATUS_SOURCES_SHIP = "Mögliche Beute: %s (über ezCore); jede Zeile nennt ihre Quelle.",   -- %s = Name der Quelle „ship“ in ezCore
+    STATUS_SOURCES_ON_SHIP = "Mögliche Beute: laut %s, dazu %s (über ezCore); jede Zeile nennt ihre Quelle.",
     STATUS_SOURCES_OFF = "Mögliche Beute: Diese ezCore-Fassung reicht noch keine Beutetabellen durch – der Tooltip zeigt, was bei dir gefallen ist.",
     STATUS_ATLASLOOT = "AtlasLoot ist geladen – Bossbeute daraus reicht ezCore noch nicht durch. Der Knopf „In AtlasLoot öffnen“ in der Ansicht „Mögliche Beute“ öffnet sein Fenster.",
     STATUS_ATLAS = "Atlas ist geladen, enthält aber keine Beute-Daten (dafür bräuchte es AtlasLoot).",
@@ -141,7 +144,7 @@ local de = {
     OPT_AUTOLOOT = "Automatisch plündern (Spiel)",
     OPT_AUTOLOOT_TIP = "Blizzards eigene Einstellung „Automatisch plündern“ (sonst in Blizzards Optionen unter Steuerung) – das Kästchen zeigt, wie sie im Spiel gerade steht, und schaltet sie um. Schneller plündern wirkt nur, wenn das Spiel automatisch plündert.",
     OPT_fastLoot = "Schneller plündern",
-    OPT_fastLoot_TIP = "Das bringt dir: Beim automatischen Plündern ist alles sofort in der Tasche, ohne Blizzards Pause zwischen den Gegenständen. Ausgewürfelte und gesperrte Gegenstände bleiben liegen. Läuft „Faster auto loot“ von Leatrix Plus, hält sich ezLoot zurück. Der Knopf oben links im Plündernfenster schaltet es auch.",
+    OPT_fastLoot_TIP = "Das bringt dir: Beim automatischen Plündern ist alles sofort in der Tasche, ohne Blizzards Pause zwischen den Gegenständen. Ausgewürfelte und gesperrte Gegenstände bleiben liegen, als Plündermeister auch alle ab der Plünder-Schwelle (die teilt Blizzards Menü per Klick zu). Läuft „Faster auto loot“ von Leatrix Plus, hält sich ezLoot zurück. Der Knopf oben links im Plündernfenster schaltet es auch.",
 
     OPT_HEADER_FRAMES = "Plündern- und Würfelfenster",
     OPT_itemLevel = "Itemlevel auf Ausrüstung",
@@ -281,6 +284,9 @@ local en = {
     STATUS_WORTH_OLD = "Worth per kill: this ezCore version does not calculate it yet – the line is missing until ezCore is updated.",
     STATUS_SOURCES_ON = "Possible loot: according to %s (through ezCore); every line names its source.",
     STATUS_SOURCES_NONE = "Possible loot: no source – %s. The tooltip shows what dropped for you.",
+    STATUS_SOURCES_EMPTY = "Possible loot: no source connected. The tooltip shows what dropped for you.",
+    STATUS_SOURCES_SHIP = "Possible loot: %s (through ezCore); every line names its source.",
+    STATUS_SOURCES_ON_SHIP = "Possible loot: according to %s, plus %s (through ezCore); every line names its source.",
     STATUS_SOURCES_OFF = "Possible loot: this ezCore version does not pass on loot tables yet – the tooltip shows what dropped for you.",
 
     HISTORY_TITLE = "Loot history",
@@ -361,7 +367,7 @@ local en = {
     OPT_AUTOLOOT = "Auto loot (game)",
     OPT_AUTOLOOT_TIP = "Blizzard's own \"Auto Loot\" setting (otherwise in Blizzard's options under Controls) – the box shows how it stands in the game right now and switches it. Faster looting only works while the game auto loots.",
     OPT_fastLoot = "Faster looting",
-    OPT_fastLoot_TIP = "What you get: with auto loot everything is in your bags at once, without Blizzard's pause between items. Items being rolled for or locked stay. If Leatrix Plus \"Faster auto loot\" is running, ezLoot holds back. The button at the top left of the loot window switches it too.",
+    OPT_fastLoot_TIP = "What you get: with auto loot everything is in your bags at once, without Blizzard's pause between items. Items being rolled for or locked stay, and as master looter so does everything at or above the loot threshold (Blizzard's menu assigns it on click). If Leatrix Plus \"Faster auto loot\" is running, ezLoot holds back. The button at the top left of the loot window switches it too.",
 
     OPT_HEADER_FRAMES = "Loot and roll windows",
     OPT_itemLevel = "Item level on equipment",

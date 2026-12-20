@@ -35,7 +35,8 @@ local Core = ezCore
 -- Werte eines Profils von vor der Einstellungs-Prüfung vom 19.11.2026 (alter Export, alte Sicherung) wie beim Laden
 -- umstellen – auf einer Kopie, das übergebene Profil bleibt, wie es ist (Gegenprüfung 19.11.2026). Danach die
 -- Combo-Punkte (Entscheidung 23.11.2026): ein Text ohne comboTarget stammt von vorher, sein comboScale meint nur das Ziel
--- (ns.AdoptCombo2311). Beide Schritte ändern einen neuen Text nicht.
+-- (ns.AdoptCombo2311). Beide Schritte ändern einen neuen Text nicht. Ein Text ohne manaPotionBelow (vor dem 05.12.2026)
+-- bekommt den Standard 15 % wie jeder fehlende Wert – nicht seine Grenze „fast tot“.
 local function Adopt(settings)
     if type(settings) ~= "table" then return {} end
     local copy = {}

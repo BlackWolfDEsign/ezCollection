@@ -13,13 +13,16 @@ local Core = ezCore
 --
 -- Platz am Rahmen (Platzplan „Mittelband teilen“, Entscheidung des Nutzers vom 14.11.2026): Die Lage kommt aus
 -- Core.GroupFrames.SLOTS, nicht von hier.
---   • Seit dem Spielbefund des Nutzers vom 18.11.2026 („buffs und co nicht in einem popup sondern über und an dem
---     rahmen, den abstand zu den rahmen untereinander beibehalten“; auf dem Bildschirmfoto hingen die Zeilen in der
---     Lücke zum nächsten Gruppenrahmen und „Platz n · x/s“ rechts daneben) liegt alles IM Rahmen, auch klassisch:
---     zwei Linien auf Blizzards Manabalken ohne Hintergrund (Platz "topLines", Dicke nach dem Regler „Höhe der
---     Balken“, 1–3 px), die Zahl in der kurzen Schreibweise auf dem Lebensbalken links neben ezHeals HoTs (Platz
---     "center", klassisch auch im Kampf) – dieselbe Darstellung wie im Raidstil. Die klassische Zeile mit Symbol,
---     Stern und Zahl am Zeilenende (unten) baut ezCombat nur noch, wenn ein Platz below nennt; das tut seitdem keiner.
+--   • Vom 18. bis zum 20.11.2026 (Spielbefund des Nutzers vom 18.11.2026: „buffs und co nicht in einem popup sondern
+--     über und an dem rahmen, den abstand zu den rahmen untereinander beibehalten“; auf dem Bildschirmfoto hingen die
+--     Zeilen in der Lücke zum nächsten Gruppenrahmen und „Platz n · x/s“ rechts daneben) lag alles IM Rahmen, auch
+--     klassisch: zwei Linien auf Blizzards Manabalken ohne Hintergrund (Platz "topLines", Dicke nach dem Regler „Höhe
+--     der Balken“, 1–3 px), die Zahl in der kurzen Schreibweise auf dem Lebensbalken links neben ezHeals HoTs (Platz
+--     "center", klassisch auch im Kampf) – dieselbe Darstellung wie im Raidstil. Abgelöst durch den letzten Punkt
+--     unten: Seit dem 20.11.2026 nennen die Plätze party.topLines und player.topLines wieder below (die Balken hängen
+--     unter Blizzards Rahmenbild, halb so hoch wie der Manabalken, mit Hintergrund; ab Werk nur die Art der eigenen
+--     Rolle, meterFramesOwnRole). Die Zeile mit Symbol, Stern und Zahl am Zeilenende (classic) bleibt nur die Vorlage
+--     der Prüfungen (MF.Classic); die Zahl steht am Platz beside.
 --   • Bis zum 18.11.2026 – klassische Rahmen (Gruppe, Spieler; Spieltest des Nutzers vom 15.11.2026: „die balken sollten direkt unter dem
 --     rahmen sein“, „woher soll der user wissen was ein balken bedeutet und wer wie gut ist? die höhe der balken ist
 --     auch zu klein“; Befund vom 16.11.2026: „der "details" balken muss direkt unterkante zum eigenen rahmen sein
@@ -78,7 +81,8 @@ local Core = ezCore
 -- entsprechenden rahmen an? oder gar einfach die ersten 3 ränge von demage, heal, aggro und co?“, Antwort auf
 -- „Top-3-Ansicht und weitere Arten an die Rahmen bauen?“: „Ja, beides“): Darstellung wählbar (meterFramesView:
 -- "rows" Zeilen wie bisher, "top3" nur Marken für Platz 1–3, "both"); weitere Arten aus Blizzards Schadensanzeige
--- (Unterbrechungen, Bannungen, Tode – MF.EXTRA_TYPES, je ein Schalter) und Aggro aus Blizzards Bedrohungs-Abfrage.
+-- (Unterbrechungen, Bannungen, Tode, erlittener und vermeidbarer Schaden – MF.EXTRA_TYPES, je ein Schalter) und Aggro
+-- aus Blizzards Bedrohungs-Abfrage.
 -- Die Marken baut MeterTop.lua; hier stehen die Arten, die Wahl der Darstellung und die Tooltip-Zeilen.
 local MF = {}
 ns.MeterFrames = MF
@@ -144,6 +148,19 @@ MF.EXTRA_TYPES = {
     { key = "deaths", setting = "meterFramesDeaths", enumKey = "Deaths", color = "GRAY_FONT_COLOR",
         fallback = { 0.5, 0.5, 0.5 }, counts = true, noRank = true,
         icon = { atlas = { "poi-graveyard-neutral" }, file = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" } },
+    -- Erlittener und vermeidbarer erlittener Schaden (Prüfung aller Module vom 05.12.2026, P3-ezCombat-13; Entscheidung
+    -- vom 15.12.2026: ja, ab Werk aus): Enum.DamageMeterType 7 DamageTaken und 8 AvoidableDamageTaken, Kategorie Schaden
+    -- in Blizzards Fenster (Forever-Quelle Blizzard_DamageMeter/DamageMeterSessionWindow.lua, Build 71427). Beträge,
+    -- keine Zähler (amount: kurze Zahl wie Blizzards Liste, kein Wert pro Sekunde) und ohne Platz (noRank): Mehr
+    -- erlittener Schaden ist kein Verdienst. Bleibt „vermeidbar“ leer, nennt der Tooltip Blizzards eigenen Text
+    -- (notActive, wie Blizzards Fenster bei leerer Liste). Symbole: Blizzards Verteidigen bzw. Feuer („Raus aus dem
+    -- Feuer“), Farben aus Blizzards Farbobjekten.
+    { key = "taken", setting = "meterFramesTaken", enumKey = "DamageTaken", color = "DULL_RED_FONT_COLOR",
+        fallback = { 0.75, 0.3, 0.3 }, amount = true, noRank = true,
+        icon = { file = "Interface\\Icons\\Ability_Defend" } },
+    { key = "avoidable", setting = "meterFramesAvoidable", enumKey = "AvoidableDamageTaken", color = "WARNING_FONT_COLOR",
+        fallback = { 1, 0.6, 0 }, amount = true, noRank = true, notActive = "DAMAGE_METER_AVOIDABLE_DAMAGE_NOT_ACTIVE",
+        icon = { file = "Interface\\Icons\\Spell_Fire_Fire" } },
 }
 -- Aggro: nicht aus der Schadensanzeige, sondern aus Blizzards Bedrohungs-Abfrage (MeterTop.lua). Symbol: Blizzards
 -- Rollensymbol Tank (wer die Aggro hält), Farbe Rot wie Blizzards Aggro-Markierung.
@@ -151,7 +168,8 @@ MF.THREAT = { key = "threat", setting = "meterFramesThreat", color = "RED_FONT_C
     icon = { atlas = { "roleicon-tiny-tank", "UI-LFG-RoleIcon-Tank" },
         file = "Interface\\LFGFrame\\UI-LFG-ICON-ROLES", role = "TANK" } }
 -- Schalter der weiteren Arten in fester Reihenfolge (Einstellungen und Zahnrad-Menü)
-MF.MORE_KEYS = { "meterFramesInterrupts", "meterFramesDispels", "meterFramesDeaths", "meterFramesThreat" }
+MF.MORE_KEYS = { "meterFramesInterrupts", "meterFramesDispels", "meterFramesDeaths", "meterFramesTaken",
+    "meterFramesAvoidable", "meterFramesThreat" }
 
 -- Darstellung an den Rahmen: "rows" Zeilen an jedem Rahmen (Bestand), "top3" nur Marken für Platz 1–3, "both".
 MF.VIEW_KEY = "meterFramesView"
@@ -1239,7 +1257,8 @@ end
 ---------------------------------------------------------------------------
 
 function MF.OtherMeter() return (ns.OtherFor("damageMeter")) end
-function MF.OtherFrames() return (ns.OtherFor("healFrames")) end
+-- nur Tooltip und Status (P3-ezCore-43): Auskunft ohne Zählen
+function MF.OtherFrames() return (ns.OtherInfo("healFrames")) end
 
 -- Tooltip eines Kästchens mit Hinweisen auf fremde Addons.
 function MF.Tooltip(key)
@@ -1271,9 +1290,22 @@ end
 -- offenen Werten), im Kampf mit offenen Werten nur die Summe; gesperrte Werte werden nie verglichen oder gezeigt
 -- (eine Zeile sagt dann, dass das Spiel sie geheim hält). Zuletzt die Quelle mit dem gewählten Abschnitt.
 -- Weitere Arten (Zähler, MF.EXTRA_TYPES): Platz von wie vielen und die Zahl, ohne Wert pro Sekunde; Tode nur die Zahl.
+-- Beträge (amount: erlittener, vermeidbarer Schaden) als kurze Zahl ohne Platz.
+function MF.AmountText(entry, value)
+    if entry.amount then return Core.ShortNumber(value) end
+    return Core.FormatNumber(value)
+end
 local function CountText(entry, label, found, ranking)
-    if entry.noRank then return L.METER_FRAMES_TIP_COUNT:format(label, Core.FormatNumber(found.total)) end
+    if entry.noRank then return L.METER_FRAMES_TIP_COUNT:format(label, MF.AmountText(entry, found.total)) end
     return L.METER_FRAMES_TIP_RANK_COUNT:format(label, found.rank, ranking.count, Core.FormatNumber(found.total))
+end
+
+-- Leere Liste einer Art mit eigenem Text bei Blizzard (vermeidbarer Schaden: Blizzards Fenster sagt dann, dass die
+-- Erfassung in diesem Kampf nicht läuft) → Zeile oder nil
+local function NotActiveText(entry, label, ranking)
+    local text = entry.notActive and ranking and ranking.count == 0 and rawget(_G, entry.notActive) or nil
+    if Core.IsSecret(text) or type(text) ~= "string" or text == "" then return nil end
+    return L.METER_FRAMES_TIP_NOT_ACTIVE:format(label, text)
 end
 
 function MF.TooltipLines(unit)
@@ -1290,8 +1322,10 @@ function MF.TooltipLines(unit)
         if ranking then
             local found = guid and ranking.byGUID[guid] or nil
             if not found and unit == "player" then found = ranking.mine end
-            if found and entry.counts then
+            if found and (entry.counts or entry.amount) then
                 text = CountText(entry, label, found, ranking)
+            elseif not found and NotActiveText(entry, label, ranking) then
+                text = NotActiveText(entry, label, ranking)
             elseif found then
                 local rate = Core.Num(found.rate)
                 if rate and rate > 0 then
@@ -1307,8 +1341,8 @@ function MF.TooltipLines(unit)
             local amount = guid and MF.LiveAmount(meterType, guid, sel) or nil
             if Core.IsSecret(amount) then
                 secret = true
-            elseif type(amount) == "number" and entry.counts then
-                text = L.METER_FRAMES_TIP_COUNT:format(label, Core.FormatNumber(amount))
+            elseif type(amount) == "number" and (entry.counts or entry.amount) then
+                text = L.METER_FRAMES_TIP_COUNT:format(label, MF.AmountText(entry, amount))
             elseif type(amount) == "number" then
                 text = L.METER_FRAMES_TIP_TOTAL:format(label, Core.ShortNumber(amount))
             end

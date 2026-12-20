@@ -60,6 +60,13 @@ local Advice = ns.Advice
 local UI = {}
 ns.UI = UI
 UI.hosts = {}
+
+-- Ein Seitenteil zeichnen – als Zeichenlauf (Advice.Pass, 20.12.2026): Gelesenes am Baum gilt bis zum Ende des Laufs,
+-- Suchen laufen danach in Scheiben über mehrere Bilder („wird berechnet …“), statt das Zeitlimit zu reißen.
+local function RenderPanel(panel)
+    Advice.Pass(ns.Try, "UI", panel.Render, panel)
+end
+UI.RenderPanel = RenderPanel
 UI.PANEL_WIDTH = Core.PANEL_SIZE.width   -- Wunschbreite aller Seitenteile – Vorlagen, Empfehlung, Auswirkungen, Twinks gleich (Spieltest
                            -- 21.11.2026: „fenster und design … vereinheitlichen … etwas breiter aber schmaler als
                            -- auswirkungen“, Wahl „Alle 460“: ab 460 stehen in „Auswirkungen“ Wert und Unterschied in einer
@@ -767,7 +774,7 @@ local function NewPanel(host, title)
         -- neue Breite bei einer Liste mit Spalten: neu zeichnen, die Spalten rechnen mit der Breite (Review 20.11.2026)
         local changed = self.laidOut ~= nil and self.laidOut ~= width
         self.laidOut = width
-        if changed and self.scroll.hasCols and self.Render and self:IsShown() then ns.Try("UI", self.Render, self) end
+        if changed and self.scroll.hasCols and self.Render and self:IsShown() then RenderPanel(self) end
     end
     UI.Place(host, panel)
     panel:Hide()
@@ -895,8 +902,51 @@ end
 -- host.selected (Name einer eigenen Vorlage) führt: Der Plan einer eigenen Vorlage gehört immer zu ihr; eine
 -- Vorauswahl oder ein neuer Plan gilt nur, solange keine eigene Vorlage gewählt ist. Ist nichts gewählt, wird je Baum
 -- einmal der gemerkte Plan geholt („liegt die Vorlage direkt immer vor, wenn ich das Fenster öffne“).
+-- Klassentalente je Talentgruppe (seit 15.12.2026, Plan.Group): Zeigt das Fenster den Baum einer anderen Gruppe als
+-- zuletzt (Spezialisierung gewechselt, Reiter der anderen Spezialisierung), gehören Vorschau, Auswahl und Planen der
+-- vorigen Gruppe – dort bleiben sie gemerkt (Plan.Remember, samt ungespeicherten Rängen); hier gilt die gemerkte
+-- Vorschau dieser Gruppe. host.group: die Gruppe, der der Zustand des Fensters gehört (UI.HoldPlan).
+-- Herkunft „aus der Empfehlung“ (plan.advice) über das Wiederholen hinweg: Plan.Record merkt eine feste Feldliste
+-- ohne sie; nach /reload, Login und jedem Wechsel der Talentgruppe gälte die wiedergeholte Vorschau sonst als selbst
+-- gewählt, und eine Antwort im Seitenteil „Empfehlung“ lüde nichts mehr (Gegenprüfung 19.12.2026). Gemerkt wird je
+-- Baum und Talentgruppe, WELCHE Vorschau aus der Empfehlung kam (Art, Vorauswahl bzw. Herkunft, „Für dich gerechnet“):
+-- ezTalentDB.chars[<Charakter>].adviceMark["<Gruppe>|<Baum>"]. Die Marke gilt nur für genau diese Vorschau – eine
+-- andere wiedergeholte bleibt selbst gewählt. → Kennung oder nil (eigene Vorlage, „Anpassen“ ohne Herkunft)
+local function AdviceSign(plan)
+    if type(plan) ~= "table" or plan.kind == "own" then return nil end
+    local key = plan.kind == "preset" and plan.key or plan.from
+    if key == nil then return nil end
+    return tostring(plan.kind) .. ":" .. tostring(key) .. (plan.own and ":own" or "")
+end
+
+local function AdviceSlot(ctx)
+    return tostring(Plan.Group(ctx) or 0) .. "|" .. tostring(ctx.scope)
+end
+
+-- Die Herkunft dieser Vorschau merken (plan.advice) bzw. die gemerkte wegnehmen. Für jede Stelle, die eine Vorschau
+-- setzt und merkt (Pick, eingelöste Vormerkung).
+function UI.MarkAdvice(ctx, plan)
+    if not (type(ctx) == "table" and ctx.scope) then return end
+    local sign = type(plan) == "table" and plan.advice == true and AdviceSign(plan) or nil
+    local marks = ns.CharData("adviceMark", sign ~= nil)
+    if marks then marks[AdviceSlot(ctx)] = sign end
+end
+
+-- Kam genau diese Vorschau aus der Empfehlung? (für die wiedergeholte Vorschau, UI.ActivePlan)
+function UI.AdviceMarked(ctx, plan)
+    if not (type(ctx) == "table" and ctx.scope) then return false end
+    local sign = AdviceSign(plan)
+    local marks = sign and ns.CharData("adviceMark", false)
+    return (marks and marks[AdviceSlot(ctx)] == sign) or false
+end
+
 function UI.ActivePlan(host, ctx)
     if not (ctx and ctx.scope) then return nil end
+    local group = Plan.Group(ctx)
+    if group and host.group and host.group ~= group then
+        host.plan, host.selected, host.recalled, host.editing = nil, nil, nil, false
+    end
+    host.group = group
     local plan = host.plan
     if plan and plan.scope ~= ctx.scope then plan, host.plan = nil, nil end
     local name = Selected(host, ctx)
@@ -911,10 +961,18 @@ function UI.ActivePlan(host, ctx)
     if not plan and not name and host.recalled ~= ctx.scope then
         host.recalled = ctx.scope
         plan = Plan.Recall(ctx)
+        if plan and UI.AdviceMarked(ctx, plan) then plan.advice = true end
         host.plan = plan
         if plan and plan.kind == "own" then host.selected = plan.key end
     end
     return plan
+end
+
+-- Der Zustand des Fensters (Vorschau, Auswahl, „schon geholt“) gehört ab jetzt zu diesem Baum und – bei den
+-- Klassentalenten – dieser Talentgruppe. Für jede Stelle, die host.plan bzw. host.selected selbst setzt (sonst nähme
+-- UI.ActivePlan eine eben gewählte Vorschau als die einer anderen Gruppe wieder weg).
+function UI.HoldPlan(host, ctx)
+    host.recalled, host.group = ctx.scope, Plan.Group(ctx)
 end
 
 -- Vor dem Wechsel der Auswahl: ungespeicherte Änderungen der Vorschau nur nach Rückfrage verwerfen.
@@ -928,10 +986,17 @@ local function LeavePlan(host, fn, onCancel)
     end
 end
 
-local function Pick(host, ctx, selected, plan)
-    host.selected, host.plan, host.recalled = selected, plan, ctx.scope
+-- advice: die Vorschau stammt aus der Empfehlung (Zeile unter „Passt zu dir“, „Für dich gerechnet“ oder automatisch
+-- nach einer Antwort) – plan.advice; jede andere Wahl nimmt die Marke weg (UI.AdviceFollows, 19.12.2026). Die Marke
+-- wird je Baum und Talentgruppe gemerkt (UI.MarkAdvice), damit sie /reload und den Gruppenwechsel übersteht.
+local function Pick(host, ctx, selected, plan, advice)
+    if type(plan) == "table" then plan.advice = advice and true or nil end
+    host.selected, host.plan = selected, plan
+    UI.HoldPlan(host, ctx)
     if not (selected or plan) then host.editing = false end
-    Plan.Remember(ctx.scope, UI.ActivePlan(host, ctx))
+    local active = UI.ActivePlan(host, ctx)
+    UI.MarkAdvice(ctx, active)
+    Plan.Remember(ctx, active)
     UI.Refresh()
 end
 
@@ -962,13 +1027,16 @@ end
 
 -- Klick auf eine Vorauswahl: als Vorschau laden – nichts wird kopiert oder gesetzt (Spieltest 14.11.2026: der Klick
 -- kopierte sofort, zweimal geklickt gab „… (2)“). Teilweise zugeordnet zeigt die Vorschau, was zugeordnet ist.
-function UI.SelectPreset(host, preset, onCancel)
+-- advice: aus der Empfehlung geladen (Pick)
+-- quiet: ohne Chatzeile (automatisch nach einer Antwort geladen, UI.AutoLoadAdvice – sonst je Antwort eine Zeile;
+-- Tooltip und Kopf des Seitenteils nennen weiter, was nicht zugeordnet ist)
+function UI.SelectPreset(host, preset, onCancel, advice, quiet)
     local ctx = UI.Context(host)
     if not (ctx and ctx.scope) then return end
     LeavePlan(host, function()
         local plan = Plan.FromPreset(preset, ctx)
-        Pick(host, ctx, nil, plan)
-        local line = UI.PresetLoadLine(plan)
+        Pick(host, ctx, nil, plan, advice)
+        local line = not quiet and UI.PresetLoadLine(plan)
         if line then ns.Print(line) end
     end, onCancel)
 end
@@ -992,16 +1060,23 @@ function UI.SelectCurrent(host)
 end
 
 -- „Anpassen“: Planen an/aus. Ohne geladene Vorschau beginnt ein neuer Plan mit der aktuellen Verteilung; wird er
--- nicht geändert, verschwindet er beim Ausschalten wieder.
+-- nicht geändert, verschwindet er beim Ausschalten wieder. Beim Betrachten eines anderen Spielers gesperrt
+-- (P3-ezTalent-04): ein Plan aus dessen Baum bliebe sonst nach dem Betrachten unter deiner Klasse geladen.
 function UI.ToggleEdit(host)
     local ctx = UI.Context(host)
     if not (ctx and ctx.scope) then return end
+    if ctx.inspecting then ns.Print(L.INSPECT_BLOCKED) return end
     if not Plan.CanShow(host.source()) then ns.Print(L.PLAN_NO_TREE) return end
     if host.editing then
         UI.StopEditing(host)
     else
+        -- erst den Plan dieser Talentgruppe holen: UI.ActivePlan setzt nach einem Gruppenwechsel auch host.editing zurück
+        local plan = UI.ActivePlan(host, ctx)
         host.editing = true
-        if not UI.ActivePlan(host, ctx) then host.plan, host.recalled = Plan.FromCurrent(ctx), ctx.scope end
+        if not plan then
+            host.plan = Plan.FromCurrent(ctx)
+            UI.HoldPlan(host, ctx)
+        end
     end
     UI.Refresh()
 end
@@ -1019,7 +1094,7 @@ function UI.AdjustPlan(host, nodeID, delta)
     local node = plan and Traits.Node(ctx.configID, nodeID)
     if not node then return end
     if Plan.Adjust(plan, node, delta) then
-        Plan.Remember(ctx.scope, plan)
+        Plan.Remember(ctx, plan)
         -- vorgemerkte Vorschau weiter angepasst: die Vormerkung bekommt die neuen Ränge (Nr. 29)
         if UI.IsQueuedHere(host, ctx) then UI.SetQueued(UI.QueueRecord(ctx, plan)) end
         UI.Refresh()
@@ -1074,16 +1149,32 @@ function UI.Rate(host)
     end
 end
 
+-- „Speichern“ beim Betrachten eines anderen Spielers (P3-ezTalent-04; Entscheidung des Nutzers vom 14.12.2026: „Gleiche
+-- Klasse: übernehmen (Empfohlen)“): nur ein Baum deiner Klasse – er landet unter deiner Klasse (ctx.scope); ein Baum
+-- einer anderen Klasse passt zu keiner Vorlage, die du übernehmen kannst. Gleiche Klasse heißt: derselbe Talentbaum wie
+-- deine aktive Konfiguration (laut Client-Tabellen hat jede Klasse genau einen traitTree). → nil (erlaubt) | Grund
+function UI.InspectSaveBlocker(ctx)
+    if not (ctx and ctx.inspecting) then return nil end
+    local own = Traits.TreeOfConfig(Traits.ClassConfigID())
+    if own ~= nil and ctx.treeID == own then return nil end
+    return L.BTN_SAVE_INSPECT_OTHER
+end
+
 function UI.Save(host)
     local ctx = UI.Context(host)
     if not (ctx and ctx.configID and ctx.treeID and ctx.scope) then ns.Print(L.APPLY_FAIL_noconfig) return end
-    local plan = UI.ActivePlan(host, ctx)
+    local blocked = UI.InspectSaveBlocker(ctx)
+    if blocked then ns.Print(blocked) return end
+    -- beim Betrachten wird der gezeigte Baum gespeichert, nie deine eigene Vorschau (sonst stünde sie unter dem Namen
+    -- des fremden Baums)
+    local plan = not ctx.inspecting and UI.ActivePlan(host, ctx) or nil
     -- Unveränderte Vorauswahl: als eigene Vorlage kopieren (unvollständig zugeordnet nur nach Rückfrage, T1)
     if plan and plan.kind == "preset" and not plan.edited and plan.preset then
         UI.CopyPreset(host, ctx, plan.preset)
         return
     end
-    local default = host.selected or Templates.UniqueName(ctx.scope, plan and plan.name or L.TEMPLATE_DEFAULT_NAME)
+    local default = (not ctx.inspecting and host.selected)
+        or Templates.UniqueName(ctx.scope, plan and plan.name or L.TEMPLATE_DEFAULT_NAME)
     Core.AskText(L.ASK_NAME, default, function(text)
         local name = Templates.CleanName(text)
         if name == "" then return end
@@ -1102,8 +1193,13 @@ function UI.Save(host)
             end
             local saved = Templates.Save(ctx.scope, name, snap, meta)
             if saved then
-                host.selected, host.plan, host.recalled = saved, nil, ctx.scope
-                Plan.Remember(ctx.scope, UI.ActivePlan(host, ctx))
+                -- beim Betrachten bleibt deine Auswahl, wie sie war: die neue Vorlage gälte sonst als Vorschau gegen
+                -- den fremden Baum und bliebe danach gemerkt
+                if not ctx.inspecting then
+                    host.selected, host.plan = saved, nil
+                    UI.HoldPlan(host, ctx)
+                    Plan.Remember(ctx, UI.ActivePlan(host, ctx))
+                end
                 ns.Print(L.SAVED:format(saved, Traits.Points(snap)))
             end
             UI.Refresh()
@@ -1210,17 +1306,8 @@ end
 -- nur, wenn es ihre Vorlage bzw. Vorauswahl nicht mehr gibt; ungespeicherte Änderungen werden nur nach Rückfrage verworfen.
 ---------------------------------------------------------------------------
 
-local function QueueStore(create)
-    local key = ns.charKey or Core.charKey
-    if not (ns.db and key and type(ns.db.chars) == "table") then return nil end
-    local c = ns.db.chars[key]
-    if type(c) ~= "table" then
-        if not create then return nil end
-        c = {}
-        ns.db.chars[key] = c
-    end
-    return c
-end
+-- Datensatz dieses Charakters über ns.CharRecord (Core.lua, eine Stelle): „queued“ wird als Ganzes ersetzt
+local function QueueStore(create) return ns.CharRecord(create) end
 
 -- Die Vormerkung dieses Charakters ({ config, name, kind, plan = Plan.Record(…) }) oder nil.
 function UI.Queued()
@@ -1340,12 +1427,16 @@ function UI.RunQueued(host)
         UI.SetQueued(nil)
         host.queueAsked, host.queueYes = nil, nil
         host.selected = plan.kind == "own" and plan.key or nil
-        host.plan, host.recalled = plan, now.scope
-        Plan.Remember(now.scope, plan)
+        host.plan = plan
+        UI.HoldPlan(host, now)
+        UI.MarkAdvice(now, plan)        -- eine eingelöste Vormerkung ist selbst gewählt (keine Herkunft aus der Empfehlung)
+        Plan.Remember(now, plan)
         ns.Print(L.QUEUE_RUN:format(q.name))
         UI.Apply(host)
     end
-    local current = host.plan
+    -- die Vorschau dieser Talentgruppe (seit 15.12.2026 je Gruppe, UI.ActivePlan): Ungespeicherte Änderungen der
+    -- anderen Gruppe bleiben dort gemerkt, das Setzen der Vormerkung verwirft sie nicht – keine Rückfrage
+    local current = UI.ActivePlan(host, ctx)
     if host.queueYes ~= q and current and current.scope == ctx.scope and current.edited and not SamePlan(current, plan) then
         -- je Frage ein eigenes Zeichen: stellt ezTalent dieselbe Frage neu (Fenster ohne Esc geschlossen, Dialog blieb
         -- stehen, wieder geöffnet), meldet ezCore der alten „replaced“ – das darf die neue, offene Frage nicht als
@@ -1407,12 +1498,11 @@ function UI.ResetApply(host)
     end, { alert = true })
 end
 
--- Datum aus den Daten (JJJJ-MM-TT) in der Schreibweise des Clients.
+-- Datum aus den Daten (JJJJ-MM-TT) in der Schreibweise des Clients: ezCores Kalendertag (Core.IsoDayText, eine Stelle
+-- für alle Module, Leitlinie 2; Folgepunkt der Fix-Runde vom 05.12.2026). Die Funktion bleibt als Weiterleitung
+-- (Leitlinie 8), ezTalent ruft sie an rund 20 Stellen.
 function UI.Date(iso)
-    local y, m, d = tostring(iso or ""):match("^(%d%d%d%d)%-(%d%d)%-(%d%d)")
-    if not y then return tostring(iso or "?") end
-    if Core.IsGerman() then return d .. "." .. m .. "." .. y end
-    return y .. "-" .. m .. "-" .. d
+    return Core.IsoDayText(iso)
 end
 
 local GRADE_TONE = { checked = "good", single = "gold", unchecked = "bad" }   -- ns.TONES (Design-System 2.5, Welle 22)
@@ -1583,6 +1673,34 @@ function UI.SourceLines(preset)
     return lines
 end
 
+-- Punkte einer Vorauswahl, die nicht aus ihren Quellen stammen, sondern aus ezTalents Rechenmodell (preset.model,
+-- Presets.lua; Leitlinie 11: jede Angabe nennt ihre Quelle) – „Gleichgewicht – Raid“ nach dem Talent-Hotfix vom
+-- 25.11.2026. Namen wie im Client (Templates.ClientTalentName; entfallene Talente über ihre Zauber-ID, sonst englisch).
+-- → Zeile ohne Farbe oder nil
+function UI.ModelLine(preset)
+    local model = type(preset) == "table" and preset.model
+    if type(model) ~= "table" then return nil end
+    local chosen, points = {}, 0
+    for _, en in ipairs(model.talents or {}) do
+        for _, t in ipairs(preset.talents or {}) do
+            if t[3] == en then
+                local ranks = tonumber(t[2]) or 0
+                chosen[#chosen + 1] = L.PRESET_MODEL_ITEM:format(Templates.ClientTalentName(t), ranks)
+                points = points + ranks
+                break
+            end
+        end
+    end
+    if #chosen == 0 then return nil end
+    local instead = {}
+    for _, old in ipairs(model.instead or {}) do
+        local name = type(old[3]) == "number" and Core.SpellName(old[3]) or nil
+        if type(name) ~= "string" or name == "" then name = tostring(old[1] or "?") end
+        instead[#instead + 1] = L.PRESET_MODEL_ITEM:format(name, tonumber(old[2]) or 0)
+    end
+    return L.PRESET_MODEL:format(points, table.concat(chosen, ", "), table.concat(instead, ", "), UI.Date(model.hotfix))
+end
+
 -- Quellen mit voller Adresse als Text zum Kopieren (ezCores Textfenster) – die Adressen stehen nicht mehr im Tooltip.
 function UI.ShowSources(preset)
     local lines = { L.PRESET_SOURCES:format(UI.Date(preset.read)), "" }
@@ -1591,6 +1709,8 @@ function UI.ShowSources(preset)
         lines[#lines + 1] = Templates.SourceURL(src) or "?"
         lines[#lines + 1] = ""
     end
+    local model = UI.ModelLine(preset)
+    if model then lines[#lines + 1] = model end
     local text = table.concat(lines, "\n")
     if Core.TextDialog then
         Core.TextDialog({ title = L.SOURCES_TITLE:format(Templates.PresetName(preset)), hint = L.SOURCES_HINT, text = text,
@@ -1604,7 +1724,8 @@ end
 -- Die Quellen mit Stand und Art stehen in der Liste unter der geladenen Vorauswahl, die Adressen zeigt „Quellen mit
 -- Adressen zeigen »“ (UI.ShowSources) – vorher standen alle Adressen im Tooltip und zogen ihn bis zum Bildschirmrand.
 -- how (freiwillig): { spell, pos, name } aus Templates.ResolvePreset – wie viele Talente über welchen Weg.
-function UI.PresetTip(preset, found, total, missing, how, rotations)
+-- inspecting (freiwillig): Baum eines betrachteten Spielers – die letzte Zeile nennt dann den Grund der Sperre.
+function UI.PresetTip(preset, found, total, missing, how, rotations, inspecting)
     local lines = {}
     local grade = preset.grade or "unchecked"
     local category, why, raid = UI.PresetCategory(preset), UI.PresetWhy(preset), false
@@ -1616,6 +1737,9 @@ function UI.PresetTip(preset, found, total, missing, how, rotations)
     end
     if preset.split then lines[#lines + 1] = L.PRESET_SPLIT:format(preset.split) end
     lines[#lines + 1] = ns.Tone(GRADE_TONE[grade], L["PRESET_GRADE_" .. grade .. "_TIP"] or "")
+    -- Punkte nach dem Rechenmodell statt aus den Quellen: direkt unter der Einstufung, die sonst „punktgenau“ sagt
+    local model = UI.ModelLine(preset)
+    if model then lines[#lines + 1] = ns.Tone("orange", model) end
     if raid then lines[#lines + 1] = L.PRESET_RAID_THEORY end
     for _, line in ipairs(UI.ComputedLines(preset)) do lines[#lines + 1] = line end
     lines[#lines + 1] = UI.RotationTip(preset, rotations)
@@ -1642,8 +1766,15 @@ function UI.PresetTip(preset, found, total, missing, how, rotations)
         for _, fix in ipairs(fixes) do items[#items + 1] = L.PRESET_HOTFIX_ITEM:format(fix.name, UI.Date(fix.date)) end
         lines[#lines + 1] = ns.Tone("orange", L.PRESET_HOTFIX_LIST:format(table.concat(items, ", ")))
     end
-    -- Erklärung und Quelle des Vermerks (vorher im Tooltip der eigenen Zeile unter dem Baum)
-    if #fixes > 0 then lines[#lines + 1] = ns.Tone("hint", L.PRESET_HOTFIX_TIP:format(UI.Date(ns.PRESET_HOTFIX_READ))) end
+    -- Erklärung und Quelle des Vermerks (vorher im Tooltip der eigenen Zeile unter dem Baum). Berechnete Verteilungen
+    -- (seit dem 15.12.2026 mit eigenen Vermerken) haben keine älteren Quellen: Sie sind aus den Client-Tabellen
+    -- berechnet, Werte mit build also eingerechnet – sofern die Verteilung auf demselben Build steht.
+    local computed = Templates.IsComputed(preset)
+    local computedBuild = computed and ns.COMPUTED_META and ns.COMPUTED_META.build
+    if #fixes > 0 then
+        lines[#lines + 1] = ns.Tone("hint", (computed and L.PRESET_HOTFIX_TIP_COMPUTED or L.PRESET_HOTFIX_TIP)
+            :format(UI.Date(ns.PRESET_HOTFIX_READ)))
+    end
     -- zweite Quelle: die Client-Tabellen des Builds (Leitlinie 12) – je Build die Talente, deren Werte dort stehen
     local byBuild, builds = {}, {}
     for _, fix in ipairs(fixes) do
@@ -1653,13 +1784,16 @@ function UI.PresetTip(preset, found, total, missing, how, rotations)
         end
     end
     for _, build in ipairs(builds) do
-        lines[#lines + 1] = ns.Tone("hint", L.PRESET_HOTFIX_CLIENT:format(UI.JoinNames(byBuild[build], UI.TIP_NAMES), build))
+        local text = (computedBuild == build) and L.PRESET_HOTFIX_CLIENT_COMPUTED or L.PRESET_HOTFIX_CLIENT
+        lines[#lines + 1] = ns.Tone("hint", text:format(UI.JoinNames(byBuild[build], UI.TIP_NAMES), build))
     end
     local sites = UI.SourceSites(preset)
     if #sites > 0 then
         lines[#lines + 1] = L.PRESET_SOURCES_SHORT:format(table.concat(sites, ", "), UI.Date(preset.read))
     end
-    lines[#lines + 1] = L.PRESET_TIP
+    -- beim Betrachten eines anderen Spielers lädt der Klick nichts (UI.ClickPreset): der Grund statt „Klick lädt …“,
+    -- wie am gesperrten Knopf „Anpassen“ (P3-ezTalent-04)
+    lines[#lines + 1] = inspecting and ns.Tone("bad", L.INSPECT_BLOCKED) or L.PRESET_TIP
     return table.concat(lines, "\n")
 end
 
@@ -1698,8 +1832,9 @@ function UI.CopyPreset(host, ctx, preset, partial)
         end
         return
     end
-    host.selected, host.plan, host.recalled = name, nil, ctx.scope
-    Plan.Remember(ctx.scope, UI.ActivePlan(host, ctx))
+    host.selected, host.plan = name, nil
+    UI.HoldPlan(host, ctx)
+    Plan.Remember(ctx, UI.ActivePlan(host, ctx))
     if total then
         -- EINE Zeile wie beim Laden (UI.PresetLoadLine), die fehlenden Talente gekürzt auf fünf Namen
         local text = L.PRESET_COPIED:format(Templates.PresetName(preset), name, found or 0, total)
@@ -1729,8 +1864,9 @@ function UI.Import(host)
                 ns.Print(L["IMPORT_FAIL_" .. tostring(why)] or L.IMPORT_FAIL_format)
                 return false
             end
-            host.selected, host.plan, host.recalled = name, nil, ctx.scope
-            Plan.Remember(ctx.scope, UI.ActivePlan(host, ctx))
+            host.selected, host.plan = name, nil
+            UI.HoldPlan(host, ctx)
+            Plan.Remember(ctx, UI.ActivePlan(host, ctx))
             ns.Print(L.IMPORTED:format(name))
             UI.Refresh()
         end })
@@ -1749,7 +1885,9 @@ function UI.Rename(host)
                 host.plan.key, host.plan.name = host.selected, host.selected
             end
             UI.RenameQueued(name, host.selected)
-            Plan.Remember(ctx.scope, UI.ActivePlan(host, ctx))
+            -- gemerkte Vorschau der anderen Talentgruppe, die die Vorlage nennt (seit 15.12.2026 je Gruppe)
+            Plan.RenameRemembered(ctx.scope, name, host.selected)
+            Plan.Remember(ctx, UI.ActivePlan(host, ctx))
         else
             ns.Print(L["RENAME_FAIL_" .. tostring(why)] or "")
         end
@@ -1764,7 +1902,7 @@ function UI.Delete(host)
     Core.Confirm(L.ASK_DELETE:format(name), function()
         Templates.Delete(ctx.scope, name)
         host.selected, host.plan = nil, nil
-        Plan.Remember(ctx.scope, nil)
+        Plan.Remember(ctx, nil)
         UI.Refresh()
     end, { alert = true })
 end
@@ -1786,7 +1924,7 @@ local LINK_TEXT = {
         useTip = "LINK_BARS_USE_TIP", gone = "LINK_BARS_GONE", group = "LINK_BARS_NOCLASS", groupTip = "LINK_BARS_GROUP_TIP",
         entryTip = "LINK_BARS_ENTRY_TIP", source = "LINK_BARS_SOURCE", manage = "LINK_BARS_MANAGE",
         manageTip = "LINK_BARS_MANAGE_TIP", title = "LINK_BARS_TITLE", emptyTip = "LINK_BARS_EMPTY_TIP",
-        openFail = "LINK_BARS_OPEN_FAIL" },
+        openFail = "LINK_BARS_OPEN_FAIL", noModule = "LINK_BARS_NO_MODULE" },
 }
 
 --[[
@@ -1805,10 +1943,12 @@ local LINK_TEXT = {
     liefert ezMacro es über seine Schnittstelle, entfällt die Kopie (docs/roadmap/ezTalent.md, „Wartet auf ezGear und
     ezMacro“).
     „keins“ nimmt ezCores Symbol „nichts“ (Core.Menu.ICON_ALL_OFF) zur Laufzeit – keine Kopie hier (Leitlinie 2).
+    Leisten-Layout aus der Rotation (15.12.2026): Blizzards Taschenuhr, wie ezCombats Reiter „Rotation“ im Zauberbuch.
 ]]
 UI.LINK_ICON = {
     gear = { file = { "Interface\\Icons\\INV_Chest_Chain" }, crop = true },
     bars = { file = { "Interface\\Icons\\INV_Misc_Book_09", "Interface\\Icons\\INV_Misc_Book_11" }, crop = true },
+    layout = { file = { "Interface\\Icons\\INV_Misc_PocketWatch_01" }, crop = true },
     gone = { atlas = "services-icon-warning", file = "Interface\\DialogFrame\\UI-Dialog-Icon-AlertNew" },
     info = { file = "Interface\\Common\\help-i" },
 }
@@ -1890,8 +2030,96 @@ function UI.OfferLinks(ctx, plan)
     for _, field in ipairs(Templates.LINKS) do
         if tpl[field] and Templates.LinkKnown(field, tpl[field]) then parts[#parts + 1] = L[LINK_TEXT[field].named]:format(tpl[field]) end
     end
+    -- Leisten-Layout aus der Rotation der Vorlage (15.12.2026): nur, wenn ezBars und eine passende Rotation da sind
+    if tpl.barsLayout then
+        local rotation = Templates.LayoutRotation(ctx.scope, plan.key, ctx)
+        if rotation then parts[#parts + 1] = L.LINK_LAYOUT_NAMED:format(rotation.name or tostring(rotation.key)) end
+    end
     if #parts > 0 then ns.Print(L.APPLY_LINKS:format(table.concat(parts, ", "))) end
     return #parts
+end
+
+--[[
+    „Leisten zur Vorlage“ – Leistenprofil oder Leisten-Layout aus der Rotation der Vorlage (15.12.2026; ezBars T6,
+    Sammelfrage nach Runde 3, Punkt e). Das Menü zur Wahl bekommt einen Abschnitt „Leisten-Layout (ezBars)“ mit dem
+    Eintrag „Aus der Rotation der Vorlage“; fehlt ezBars oder ezCombat oder passt keine Rotation, steht er grau mit
+    Grund (Leitlinie 11). Unter der Vorlage steht dann „Leisten-Layout aus „…“ ablegen“: ezBars fragt nach, sichert
+    und legt nur außerhalb des Kampfes ab (Templates.UseLayout). ezTalent fasst keine Aktionsplätze an.
+    UI.LINK_LAYOUT: Wert des Eintrags im Menü (ein „|“ kommt in keinem Profilnamen vor, Templates.CleanLink).
+]]
+UI.LINK_LAYOUT = "|layout"
+
+-- Stand der Wahl „Leisten-Layout aus der Rotation“ für die gewählte eigene Vorlage → { on (gewählt), rotation, how
+-- ("chosen" | "first"), why (Grund ohne Rotation: "bars" | "combat" | "rotation" | "missing") } | nil (keine Vorlage)
+function UI.LayoutState(host, ctx)
+    ctx = ctx or UI.Context(host)
+    local name = ctx and Selected(host, ctx)
+    local tpl = name and Templates.Get(ctx.scope, name)
+    if not tpl then return nil end
+    local rotation, how = Templates.LayoutRotation(ctx.scope, name, ctx)
+    if rotation then return { on = tpl.barsLayout == true, rotation = rotation, how = how } end
+    return { on = tpl.barsLayout == true, why = how or "rotation" }
+end
+
+-- Name der Rotation für die Anzeige
+local function LayoutName(rotation) return rotation and (rotation.name or tostring(rotation.key)) or nil end
+
+-- Wert der Zeile „Leisten zur Vorlage: … »“ bzw. der Titelzeile des Menüs
+function UI.BarsValue(tpl, state)
+    if type(tpl) ~= "table" then return L.LINK_NONE end
+    if tpl.bars then return tpl.bars end
+    if tpl.barsLayout then
+        local name = LayoutName(state and state.rotation)
+        return name and L.LINK_LAYOUT_VALUE:format(name) or L.LINK_LAYOUT_VALUE_ANY
+    end
+    return L.LINK_NONE
+end
+
+-- Leisten-Layout wählen und neu zeichnen.
+function UI.SetBarsLayout(host)
+    local ctx = UI.Context(host)
+    local name = ctx and Selected(host, ctx)
+    if not name then return false end
+    local ok = Templates.SetBarsLayout(ctx.scope, name, true)
+    UI.Refresh()
+    return ok
+end
+
+-- Leisten-Layout ablegen (Klick auf die Zeile): ezBars fragt nach. → true, wenn ezBars gefragt hat
+function UI.UseLayout(host)
+    local state = UI.LayoutState(host)
+    if not (state and state.on) then return false end
+    if not state.rotation then
+        ns.Print(L["LINK_LAYOUT_WHY_" .. tostring(state.why) .. "_TIP"] or L.LINK_LAYOUT_FAILED)
+        return false
+    end
+    local ok, why = Templates.UseLayout(state.rotation.key)
+    if not ok and why == "bars" then ns.Print(L.LINK_LAYOUT_WHY_bars_TIP) end
+    if not ok and why == "failed" then ns.Print(L.LINK_LAYOUT_FAILED) end
+    return ok
+end
+
+-- Abschnitt „Leisten-Layout (ezBars)“ im Menü zur Wahl der Leisten: ein Eintrag, grau mit Grund, wo es nicht geht.
+-- Ausgrauen über Blizzards SetEnabled am Menüeintrag (wie ezMap); kennt er es nicht, bleibt er klickbar und die
+-- Erklärung steht im Tooltip.
+local function LayoutMenu(root, host, state, Get)
+    local Menu = Core.Menu
+    local source = L.SOURCES_ACCORDING:format(L.LINK_LAYOUT_SOURCE)
+    local section = Menu.Section(root, L.LINK_LAYOUT_GROUP, { icon = UI.LINK_ICON.layout, tip = L.LINK_LAYOUT_GROUP_TIP,
+        source = source })
+    local name = LayoutName(state and state.rotation)
+    local text = name and L.LINK_LAYOUT_ENTRY_NAMED:format(name) or L.LINK_LAYOUT_ENTRY
+    local radio = Menu.Radio(section, text, Get, function() UI.SetBarsLayout(host) end, UI.LINK_LAYOUT)
+    Menu.Icon(radio, UI.LINK_ICON.layout)
+    if name then
+        Menu.Tip(radio, text, L.LINK_LAYOUT_ENTRY_TIP .. "\n" .. L["LINK_LAYOUT_HOW_" .. tostring(state.how)], source)
+        return radio
+    end
+    local why = state and state.why or "rotation"
+    Menu.Tip(radio, L.LINK_LAYOUT_BLOCKED:format(L["LINK_LAYOUT_WHY_" .. why] or why),
+        L["LINK_LAYOUT_WHY_" .. why .. "_TIP"] or L.LINK_LAYOUT_ENTRY_TIP, source)
+    if type(radio) == "table" and type(radio.SetEnabled) == "function" then pcall(radio.SetEnabled, radio, false) end
+    return radio
 end
 
 -- Wahl setzen (nil: keins) und neu zeichnen.
@@ -1908,13 +2136,22 @@ end
 -- ein gemerkter Name, den es nicht mehr gibt (Warnsymbol), dann die Abschnitte aus UI.LinkGroups mit Überschrift
 -- (Core.Menu.Section) – je Eintrag ein Symbol (UI.LinkIcon) und ein Tooltip nach Design-System 2.7 (Titel,
 -- Beschreibung, Quelle grau). Zuletzt „Verwalten“ im Modul, wo es eine Schnittstelle gibt. Die Wahl landet über
--- UI.SetLink in der Vorlage (ezTalentDB, bleibt nach /reload). entries: Templates.LinkEntries(feld).
-function UI.BuildLinkMenu(root, host, field, current, entries)
+-- UI.SetLink in der Vorlage (ezTalentDB, bleibt nach /reload). entries: Templates.LinkEntries(feld); nil ohne das Modul
+-- (Leisten ohne ezMacro: nur „keins“, ein gemerktes Profil mit dem Grund „ezMacro fehlt“ und das Leisten-Layout). Für
+-- die Leisten seit 15.12.2026 nach „keins“ der Abschnitt „Leisten-Layout (ezBars)“ (LayoutMenu); state: UI.LayoutState,
+-- ohne Angabe neu bestimmt.
+function UI.BuildLinkMenu(root, host, field, current, entries, state)
     local Menu = Core.Menu
     local texts = LINK_TEXT[field]
     local source = L.SOURCES_ACCORDING:format(L[texts.source])
     local mine = Core.PlayerClass()
-    local function Get() return current or false end
+    if field == "bars" then state = state or UI.LayoutState(host) end
+    local layoutOn = field == "bars" and state and state.on and not current
+    local function Get() return (layoutOn and UI.LINK_LAYOUT) or current or false end
+    local function Value()
+        if layoutOn then return UI.BarsValue({ barsLayout = true }, state) end
+        return current or L.LINK_NONE
+    end
     local function Entry(parent, entry)
         local radio = Menu.Radio(parent, entry.name, Get, function() UI.SetLink(host, field, entry.name) end, entry.name)
         Menu.Icon(radio, UI.LinkIcon(field, entry))
@@ -1924,17 +2161,25 @@ function UI.BuildLinkMenu(root, host, field, current, entries)
         Menu.Tip(radio, entry.name, tip, source)
         return radio
     end
-    Menu.Icon(Menu.Title(root, L[texts.title]:format(current or L.LINK_NONE)), UI.LinkIcon(field))
+    Menu.Icon(Menu.Title(root, L[texts.title]:format(Value())), UI.LinkIcon(field))
     local none = Menu.Radio(root, L.LINK_NONE, Get, function() UI.SetLink(host, field, nil) end, false)
     Menu.Icon(none, Menu.ICON_ALL_OFF)     -- „nichts“: ezCores Symbol (SSOT), zur Laufzeit gelesen
     Menu.Tip(none, L.LINK_NONE, L.LINK_NONE_TIP)
     local known = false
-    for _, entry in ipairs(entries) do if entry.name == current then known = true end end
+    for _, entry in ipairs(entries or {}) do if entry.name == current then known = true end end
+    -- ohne das Modul (Leisten mit ezBars, aber ohne ezMacro) steht ein gemerkter Name auch hier – gewählt, mit Grund,
+    -- damit er sich mit „keins“ sichtbar lösen lässt
     if current and not known then
         local gone = Menu.Radio(root, L.LINK_GONE_ENTRY:format(current), Get, function() UI.SetLink(host, field, current) end, current)
         Menu.Icon(gone, UI.LINK_ICON.gone)
-        Menu.Tip(gone, L[texts.gone]:format(current), L.LINK_GONE_ENTRY_TIP, source)
+        if entries or not texts.noModule then
+            Menu.Tip(gone, L[texts.gone]:format(current), L.LINK_GONE_ENTRY_TIP, source)
+        else
+            Menu.Tip(gone, L[texts.noModule]:format(current), L[texts.noModule .. "_ENTRY_TIP"])
+        end
     end
+    if field == "bars" and state then LayoutMenu(root, host, state, Get) end
+    if not entries then return end         -- ohne das Modul (ezMacro): keine Profile, kein „Verwalten“
     for _, group in ipairs(UI.LinkGroups(field, entries)) do
         local section = Menu.Section(root, group.title, { icon = group.icon, tip = group.tip, source = source })
         for _, entry in ipairs(group.entries or {}) do Entry(section, entry) end
@@ -1961,20 +2206,32 @@ end
 
 -- Auswahl über Blizzards Menü (Core.Menu, Inhalt: UI.BuildLinkMenu): „keins“ und alle Sets bzw. Profile. Ohne Menü
 -- wechselt jeder Klick zum nächsten Eintrag (keins » erstes » zweites … » keins).
+-- Leisten (seit 15.12.2026): auch ohne ezMacro, wenn ezBars da ist (dann nur „keins“ und das Leisten-Layout); ohne
+-- Menü kommt das Leisten-Layout nach den Profilen dran, wenn es geht.
 function UI.PickLink(host, owner, field)
     local ctx = UI.Context(host)
     local name = ctx and Selected(host, ctx)
-    local choices = name and Templates.LinkChoices(field)
-    if not choices then return false end
-    local current = Templates.Get(ctx.scope, name)[field]
+    local tpl = name and Templates.Get(ctx.scope, name)
+    if not tpl then return false end
+    local choices = Templates.LinkChoices(field)
+    -- wie UI.LinkLines: mit ezBars, oder eine schon getroffene Wahl (dann zum Lösen mit „keins“)
+    local layout = field == "bars" and (Templates.LayoutAPI() ~= nil or tpl.barsLayout == true)
+    if not (choices or layout) then return false end
+    local current = tpl[field]
+    local state = field == "bars" and UI.LayoutState(host, ctx) or nil
     local Menu = Core.Menu
     local opened = Menu and Menu.Open and Menu.Open(owner, function(root)
-        UI.BuildLinkMenu(root, host, field, current, Templates.LinkEntries(field) or {})
+        UI.BuildLinkMenu(root, host, field, current, choices and (Templates.LinkEntries(field) or {}) or nil, state)
     end)
     if opened then return true end
-    local nextValue, at = choices[1], nil
-    for i, choice in ipairs(choices) do if choice == current then at = i end end
-    if at then nextValue = choices[at + 1] end
+    local cycle = {}
+    for i, choice in ipairs(choices or {}) do cycle[i] = choice end
+    if state and state.rotation then cycle[#cycle + 1] = UI.LINK_LAYOUT end
+    local now = (field == "bars" and tpl.barsLayout and not current) and UI.LINK_LAYOUT or current
+    local nextValue, at = cycle[1], nil
+    for i, choice in ipairs(cycle) do if choice == now then at = i end end
+    if at then nextValue = cycle[at + 1] end
+    if nextValue == UI.LINK_LAYOUT then return UI.SetBarsLayout(host) end
     return UI.SetLink(host, field, nextValue)
 end
 
@@ -1993,25 +2250,70 @@ function UI.UseLink(host, field)
     return ok
 end
 
+-- Zeile zum Leisten-Layout aus der Rotation unter der gewählten Vorlage (15.12.2026): „… ablegen“, sonst grau mit Grund
+-- (ezBars, ezCombat, keine passende Rotation, schon so belegt, nichts abzulegen).
+function UI.LayoutLine(host, state, Add)
+    if not state.rotation then
+        local why = state.why or "rotation"
+        local text = L.LINK_LAYOUT_BLOCKED:format(L["LINK_LAYOUT_WHY_" .. why] or why)
+        Add({ text = ns.Tone("hint", text), indent = UI.ENTRY_INDENT, tipTitle = text,
+            tip = L["LINK_LAYOUT_WHY_" .. why .. "_TIP"] or L.LINK_LAYOUT_ENTRY_TIP })
+        return
+    end
+    local name = LayoutName(state.rotation)
+    local plan, why = Templates.LayoutPlan(state.rotation.key)
+    local how = L["LINK_LAYOUT_HOW_" .. tostring(state.how)] or ""
+    if not plan then
+        local text = L.LINK_LAYOUT_PLAN_FAIL:format(name)
+        local reason = (type(why) == "string" and why ~= "failed" and why ~= "bars") and why or L.LINK_LAYOUT_PLAN_FAIL_TIP
+        Add({ text = ns.Tone("hint", text), indent = UI.ENTRY_INDENT, tipTitle = text, tip = reason })
+        return
+    end
+    if plan.same or (tonumber(plan.count) or 0) == 0 then
+        local text = (plan.same and L.LINK_LAYOUT_SAME or L.LINK_LAYOUT_EMPTY):format(name)
+        Add({ text = ns.Tone("hint", text), indent = UI.ENTRY_INDENT, tipTitle = text,
+            tip = (plan.same and L.LINK_LAYOUT_SAME_TIP or L.LINK_LAYOUT_EMPTY_TIP) .. "\n" .. how })
+        return
+    end
+    local text = L.LINK_LAYOUT_USE:format(name)
+    local pages = type(plan.pages) == "table" and #plan.pages or 0
+    Add({ text = text, indent = UI.ENTRY_INDENT, tipTitle = text,
+        tip = L.LINK_LAYOUT_USE_TIP .. "\n\n" .. L.LINK_LAYOUT_PLAN:format(tonumber(plan.count) or 0, pages,
+            tonumber(plan.new) or 0, tonumber(plan.moved) or 0) .. "\n" .. how,
+        onClick = function() UI.UseLayout(host) end })
+end
+
 -- Zeilen unter der gewählten eigenen Vorlage: wählen (»), anlegen bzw. laden – je nur mit dem Modul (ohne keine Felder).
--- Gibt es den gemerkten Namen nicht mehr, steht statt „anlegen“ bzw. „laden“ grau, dass er fehlt.
+-- Gibt es den gemerkten Namen nicht mehr, steht statt „anlegen“ bzw. „laden“ grau, dass er fehlt. Leisten seit
+-- 15.12.2026 auch mit ezBars allein (Leisten-Layout aus der Rotation, UI.LayoutLine).
 function UI.LinkLines(host, ctx, Add)
     if ctx.kind ~= "class" then return end
     local name = Selected(host, ctx)
     local tpl = name and Templates.Get(ctx.scope, name)
     if not tpl then return end
     for _, field in ipairs(Templates.LINKS) do
-        if Templates.LinkChoices(field) then
+        local module = Templates.LinkChoices(field) ~= nil
+        -- Leisten-Layout: mit ezBars, und eine schon getroffene Wahl auch ohne – dann grau mit Grund
+        local layout = field == "bars" and (Templates.LayoutAPI() ~= nil or tpl.barsLayout == true)
+        if module or layout then
             local texts = LINK_TEXT[field]
-            if tpl[field] and Templates.LinkKnown(field, tpl[field]) then
+            local state = field == "bars" and UI.LayoutState(host, ctx) or nil
+            if tpl[field] and module and Templates.LinkKnown(field, tpl[field]) then
                 Add({ text = L[texts.use]:format(tpl[field]), indent = UI.ENTRY_INDENT, tipTitle = L[texts.use]:format(tpl[field]),
                     tip = L[texts.useTip], onClick = function() UI.UseLink(host, field) end })
-            elseif tpl[field] then
+            elseif tpl[field] and module then
                 Add({ text = ns.Tone("hint", L[texts.gone]:format(tpl[field])), indent = UI.ENTRY_INDENT,
                     tipTitle = L[texts.gone]:format(tpl[field]), tip = L.LINK_GONE_TIP })
+            elseif tpl[field] and texts.noModule then
+                -- gemerktes Leistenprofil, ezMacro fehlt (ezBars da): grau mit Grund statt nur des Namens (Leitlinie 11)
+                local text = L[texts.noModule]:format(tpl[field])
+                Add({ text = ns.Tone("hint", text), indent = UI.ENTRY_INDENT, tipTitle = text, tip = L[texts.noModule .. "_TIP"] })
+            elseif field == "bars" and tpl.barsLayout and state then
+                UI.LayoutLine(host, state, Add)
             end
-            Add({ text = ns.Tone("hint", L[texts.pick]:format(tpl[field] or L.LINK_NONE)), indent = UI.ENTRY_INDENT,
-                tipTitle = L[texts.pick]:format(tpl[field] or L.LINK_NONE), tip = L[texts.tip],
+            local value = field == "bars" and UI.BarsValue(tpl, state) or (tpl[field] or L.LINK_NONE)
+            Add({ text = ns.Tone("hint", L[texts.pick]:format(value)), indent = UI.ENTRY_INDENT,
+                tipTitle = L[texts.pick]:format(value), tip = L[texts.tip],
                 onClick = function(row) UI.PickLink(host, row, field) end })
         end
     end
@@ -2110,6 +2412,8 @@ function UI.TemplateLines(host, ctx)
         for _, field in ipairs(Templates.LINKS) do
             if tpl[field] then tip = tip .. "\n" .. L[LINK_TEXT[field].named]:format(tpl[field]) end
         end
+        -- Leisten-Layout aus der Rotation (15.12.2026): die Rotation wird erst unter der gewählten Vorlage bestimmt
+        if tpl.barsLayout then tip = tip .. "\n" .. L.LINK_LAYOUT_VALUE_ANY end
         Add({ text = name, sub = table.concat(parts, " · "), font = entry, indent = UI.ENTRY_INDENT, selected = name == selected,
             tipTitle = name, tip = tip, tipWide = true, gap = UI.ENTRY_GAP, onClick = function() UI.SelectOwn(host, name) end })
     end
@@ -2148,7 +2452,7 @@ function UI.TemplateLines(host, ctx)
                 _, found, total, missing, how = Templates.ResolvePreset(preset, ctx.configID, ctx.treeID, index)
             end
             local loaded = UI.PresetLoaded(plan, preset)
-            local tip = UI.PresetTip(preset, found, total, missing, how, rotations)
+            local tip = UI.PresetTip(preset, found, total, missing, how, rotations, ctx.inspecting)
             -- Haken „Auf meine Punkte rechnen“: was ein Klick lädt, wie in „Empfehlung“ (UI.AdviceTip)
             if ownPoints and Templates.IsComputed(preset) then tip = tip .. "\n" .. ns.Tone("gold", L.ADVICE_TIP_LOAD_OWN) end
             Add({ text = Templates.PresetName(preset), sub = UI.PresetRowSub(preset, found, total), font = entry,
@@ -2178,13 +2482,20 @@ function UI.TemplateLines(host, ctx)
     return lines
 end
 
+-- Satz zu einem gesperrten Baum: betrachteter Spieler (HEAD_INSPECT, P3-ezTalent-04) oder nicht aktive Spezialisierung.
+-- ctx.locked bleibt für die Sperren unverändert (Betrachten ist auch gesperrt).
+function UI.LockedText(ctx)
+    return ctx and ctx.inspecting and L.HEAD_INSPECT or L.HEAD_LOCKED
+end
+
 -- Kopfzeile: Punkte und Vorschau-Hinweis.
 function UI.HeadText(ctx)
     local parts = {}
     if ctx.kind == "class" then
         local groups = Traits.Groups(ctx.configID, ctx.treeID)
         if #groups > 0 then parts[#parts + 1] = L.HEAD_TREES:format(Traits.GroupText(groups)) end
-        if ctx.locked then parts[#parts + 1] = L.HEAD_LOCKED end
+        -- betrachteter Spieler: ein eigener Satz statt „Diese Spezialisierung ist nicht aktiv“ (P3-ezTalent-04)
+        if ctx.locked then parts[#parts + 1] = UI.LockedText(ctx) end
     else
         local free, _, total = Traits.Currency(ctx.configID, ctx.treeID)
         if free then parts[#parts + 1] = L.HEAD_FREE:format(free, total) end
@@ -2287,10 +2598,10 @@ UI.HEAD_MAX_LINES = 4      -- Zeilen unter der gold Kopfzeile: Fortschritt, Satz
 -- progress (freiwillig): Plan.Progress, falls schon gerechnet.
 function UI.ApplyText(host, ctx, plan, progress)
     if host.editing then return ns.Tone("good", L.PLAN_EDITING) end
-    if not plan then return ctx.locked and L.HEAD_LOCKED or L.ACT_PICK end
+    if not plan then return ctx.locked and UI.LockedText(ctx) or L.ACT_PICK end
     if UI.EmptyReason(plan) then return L.ACT_EMPTY end
     if ctx.inactive then return UI.IsQueuedHere(host, ctx) and L.HEAD_QUEUED:format(plan.name or "?") or L.HEAD_LOCKED_QUEUE end
-    if ctx.locked then return L.HEAD_LOCKED end
+    if ctx.locked then return UI.LockedText(ctx) end
     if ctx.committing then return L.COMMIT_BUSY end
     if ctx.kind == "legacy" and ns.Enabled("legacyReset") and not UI.LegacyResetBlocked(ctx) then return L.ACT_LEGACY end
     progress = progress or Plan.Progress(plan, ctx)
@@ -2497,9 +2808,16 @@ local function BuildTemplatesPanel(host)
     }
     local b = panel.buttons
     -- Grund am gesperrten Knopf (T9-7): Teilen, Umbenennen, Löschen nur bei eigener Vorlage; Planen nur, wenn Blizzards
-    -- Fenster den Plan zeigen kann; Speichern nur mit Talentbaum
+    -- Fenster den Plan zeigen kann; Speichern nur mit Talentbaum. Beim Betrachten eines anderen Spielers (P3-ezTalent-04):
+    -- Planen gesperrt, Speichern nur bei einem Baum deiner Klasse (UI.InspectSaveBlocker)
     b.share.whyDisabled, b.rename.whyDisabled, b.delete.whyDisabled = L.BTN_OWN_ONLY, L.BTN_OWN_ONLY, L.BTN_OWN_ONLY
-    b.edit.whyDisabled, b.save.whyDisabled = L.BTN_EDIT_BLOCKED, L.APPLY_FAIL_noconfig
+    b.edit.whyDisabled = function()
+        local ctx = UI.Context(host)
+        return ctx and ctx.inspecting and L.INSPECT_BLOCKED or L.BTN_EDIT_BLOCKED
+    end
+    b.save.whyDisabled = function()
+        return UI.InspectSaveBlocker(UI.Context(host)) or L.APPLY_FAIL_noconfig
+    end
     b.rate.whyDisabled = L.RATE_BLOCKED
     b.resetApply:SetShown(host.kind == "class")    -- Vermächtnis setzt beim Anwenden ohnehin zurück (legacyReset)
     -- Vermächtnis: „Vor dem Übernehmen zurücksetzen“ als Kästchen direkt bei „Übernehmen“ (Einstellungs-Prüfung
@@ -2529,10 +2847,11 @@ local function BuildTemplatesPanel(host)
     -- „Speichern“ sagt im Tooltip, was es gerade ablegt: die geladene Vorschau oder den Baum, wie er steht
     b.save:SetScript("OnEnter", function(self)
         local ctx = UI.Context(host)
-        local plan = ctx and UI.ActivePlan(host, ctx)
+        local plan = ctx and not ctx.inspecting and UI.ActivePlan(host, ctx)
         local why = DisabledReason(self)
-        UI.ShowRowTip(self, L.BTN_SAVE, L.BTN_SAVE_TIP .. "\n\n" .. (why and ns.Tone("bad", why)
-            or ns.Tone("gold", plan and L.BTN_SAVE_NOW_PLAN:format(plan.name or "?") or L.BTN_SAVE_NOW_CURRENT)))
+        local now = ctx and ctx.inspecting and L.BTN_SAVE_NOW_INSPECT
+            or plan and L.BTN_SAVE_NOW_PLAN:format(plan.name or "?") or L.BTN_SAVE_NOW_CURRENT
+        UI.ShowRowTip(self, L.BTN_SAVE, L.BTN_SAVE_TIP .. "\n\n" .. (why and ns.Tone("bad", why) or ns.Tone("gold", now)))
     end)
     -- Wird das Seitenteil zugeklappt, endet das Planen: sonst nähmen die Talente weiter Klicks für den Plan an, ohne
     -- dass man sähe, warum (der Schalter steht im Seitenteil)
@@ -2571,12 +2890,12 @@ local function BuildTemplatesPanel(host)
         local queue = UI.CanQueue(host, ctx)
         b.apply:SetText(queue and (UI.IsQueuedHere(host, ctx) and L.BTN_QUEUE_OFF or L.BTN_QUEUE) or L.BTN_APPLY)
         b.apply:SetEnabled(queue or UI.ApplyBlocker(host, ctx) == nil)
-        b.edit:SetEnabled(Plan.CanShow(host.source()))
+        b.edit:SetEnabled(Plan.CanShow(host.source()) and not ctx.inspecting)
         b.edit:SetText(host.editing and L.BTN_EDIT_ON or L.BTN_EDIT)
         b.share:SetEnabled(own)
         b.rename:SetEnabled(own)
         b.delete:SetEnabled(own)
-        b.save:SetEnabled(ctx.configID ~= nil)
+        b.save:SetEnabled(ctx.configID ~= nil and UI.InspectSaveBlocker(ctx) == nil)
         b.rate:SetEnabled(ctx.configID ~= nil and ctx.kind == "class" and not ctx.inspecting)
         if ctx.kind == "class" then b.resetApply:SetEnabled(UI.ResetBlocker(host, ctx) == nil) end
         if self.legacyReset then self.legacyReset.check:SetChecked(ns.Enabled("legacyReset")) end
@@ -2896,18 +3215,20 @@ function UI.AdviceContext(host)
 end
 
 -- Einen Plan als Vorschau laden wie ein Klick in „Vorlagen“ (ungespeicherte Änderungen nur nach Rückfrage).
-function UI.LoadPlan(host, plan, onCancel)
+-- advice: aus der Empfehlung geladen (Pick)
+function UI.LoadPlan(host, plan, onCancel, advice)
     local ctx = UI.Context(host)
     if not (ctx and ctx.scope and type(plan) == "table") then return end
-    LeavePlan(host, function() Pick(host, ctx, nil, plan) end, onCancel)
+    LeavePlan(host, function() Pick(host, ctx, nil, plan, advice) end, onCancel)
 end
 
 -- Bezug fürs Bewerten: die Zielverteilung (Plan.Target – deine Vorschau, gemerkt, übernommen, sonst die Empfehlung),
 -- ohne eigene Werte die berechnete, der sie am nächsten kommt; ohne Zielverteilung wählt Advice.Rate selbst. Bis
 -- 02.12.2026 war es immer die erste Empfehlung (Spieltest: „kein ssot...“).
+-- Zweiter Wert true: im Zeichenlauf fehlt für den Bezug noch eine Suche (Advice.Pass, „wird berechnet …“).
 function UI.AdvicePrefer(ctx)
     local target = Plan.Target(ctx, { ref = Plan.Rateable })
-    return target and target.ref and target.ref.key or nil
+    return target and target.ref and target.ref.key or nil, (target and target.pending) == true
 end
 
 -- Schlüssel der Verteilung, deren Werte ezGear nimmt (Marke „gilt für ezGear“ in „Passt zu dir“): die Vorauswahl der
@@ -2925,36 +3246,48 @@ end
 -- Empfehlung Nummer i als Vorschau laden. Standard die volle Verteilung; mit dem Haken „Auf meine Punkte rechnen“
 -- (Entscheidung des Nutzers vom 20.11.2026) das Beste mit deinen Punkten – nur bei berechneten (sie haben Werte je Talent).
 -- i: Nummer in der Empfehlung, alt: Nummer unter den Alternativen anderer Spielweisen (Advice.Recommend).
-function UI.LoadAdvice(host, i, alt)
+-- Herkunft „aus der Empfehlung“ (Pick, UI.AdviceFollows) bekommt nur die oberste Empfehlung: Wer eine andere Zeile oder
+-- eine Alternative anklickt, hat selbst gewählt – die nächste Antwort ersetzt das nicht (Gegenprüfung 19.12.2026 zur
+-- Entscheidung „Nein, behalten (Empfohlen)“; vorher sprang die Vorschau von der geklickten zweiten Zeile zurück).
+-- quiet: ohne Chatzeile (UI.AutoLoadAdvice)
+function UI.LoadAdvice(host, i, alt, quiet)
     local ctx, why = UI.AdviceContext(host)
     if not ctx then ns.Print(why) return end
     local list = Advice.Recommend(ctx, Core.PlayerClass())
     local cand
     if alt then cand = list.alternatives and list.alternatives[alt] else cand = list[i or 1] end
     if not cand then ns.Print(L.ADVICE_RESULT_NONE) return end
-    UI.LoadAdvicePreset(host, ctx, cand.preset)
+    UI.LoadAdvicePreset(host, ctx, cand.preset, nil, not alt and (i or 1) == 1, quiet)
 end
 
 -- Eine Vorauswahl so laden, wie der Haken „Auf meine Punkte rechnen“ steht (LoadAdvice, ToggleOwnPoints, Klick in
 -- „Vorlagen“ – UI.ClickPreset). Mit Haken baut „Bestes mit n Punkten“ auf den schon vergebenen Punkten auf und hält die
 -- Reihen-Sperre (Spieltest 23.11.2026, Advice.BestPlan mit keep).
 -- onCancel: bei „Nein“ auf die Rückfrage wegen ungespeicherter Änderungen.
-function UI.LoadAdvicePreset(host, ctx, preset, onCancel)
+-- advice: die Vorschau stammt aus der Empfehlung (Pick) – aus „Vorlagen“ nicht.
+-- quiet: ohne Chatzeilen (automatisch nach einer Antwort, UI.AutoLoadAdvice): Der Grund, warum trotz Haken die volle
+-- Verteilung lädt, käme sonst mit jeder Antwort neu in den Chat; der Klick auf die Zeile nennt ihn weiter.
+function UI.LoadAdvicePreset(host, ctx, preset, onCancel, advice, quiet)
     if Advice.Answers().ownPoints then
         local plan, why = Advice.BestPlan(ctx, preset, Advice.OwnPoints(ctx), true)
-        if plan then UI.LoadPlan(host, plan, onCancel) return end
+        if plan then UI.LoadPlan(host, plan, onCancel, advice) return end
         -- volle Verteilung, mit dem Grund: recherchiert (keine Werte), keine Punkte, noch nichts mit Wert
-        local name = Templates.PresetName(preset)
-        if not Templates.IsComputed(preset) then ns.Print(L.ADVICE_OWN_NONE:format(name))
-        else ns.Print(L["ADVICE_OWN_FAIL_" .. (why or "none")]:format(name)) end
+        if not quiet then
+            local name = Templates.PresetName(preset)
+            if not Templates.IsComputed(preset) then ns.Print(L.ADVICE_OWN_NONE:format(name))
+            else ns.Print(L["ADVICE_OWN_FAIL_" .. (why or "none")]:format(name)) end
+        end
     end
-    UI.SelectPreset(host, preset, onCancel)
+    UI.SelectPreset(host, preset, onCancel, advice, quiet)
 end
 
 -- Klick auf eine Vorauswahl in „Vorlagen“: im eigenen Klassen-Talentbaum wie in „Empfehlung“ nach dem Haken „Auf meine
--- Punkte rechnen“ (Spieltest 23.11.2026: „bei vorlagen fehlt zudem die möglicheit "auf meine punkte rechnen"“), sonst
--- (Betrachten, Vermächtnis) die volle Vorauswahl.
+-- Punkte rechnen“ (Spieltest 23.11.2026: „bei vorlagen fehlt zudem die möglicheit "auf meine punkte rechnen"“), am
+-- Vermächtnis die volle Vorauswahl. Beim Betrachten eines anderen Spielers nichts (P3-ezTalent-04): die Vorschau zeigt
+-- ezTalent dort ohnehin nicht (UI.SyncPlan), ein Plan gegen den fremden Baum bliebe aber unter deiner Klasse gemerkt.
 function UI.ClickPreset(host, preset)
+    local here = UI.Context(host)
+    if here and here.inspecting then ns.Print(L.INSPECT_BLOCKED) return end
     local ctx = UI.AdviceContext(host)
     if ctx then UI.LoadAdvicePreset(host, ctx, preset) else UI.SelectPreset(host, preset) end
 end
@@ -2987,6 +3320,8 @@ end
 -- ohne Vorschau die Empfehlung. Eine eigene Vorlage oder ein „Anpassen“ ohne Herkunft bleibt, wie sie ist (es gibt
 -- nichts umzurechnen). „Nein“ auf die Rückfrage wegen ungespeicherter Änderungen nimmt den Haken zurück.
 -- quiet (Haken in „Vorlagen“, Spieltest 23.11.2026): ohne Vorschau nichts laden – die Empfehlung käme dort überraschend.
+-- Die Herkunft bleibt beim Umrechnen: Eine Vorschau aus der Empfehlung (plan.advice) ist es danach noch, eine selbst
+-- gewählte wird keine.
 function UI.ToggleOwnPoints(host, on, quiet)
     local was = Advice.Answers().ownPoints
     Advice.Set("ownPoints", on or nil)
@@ -2998,13 +3333,16 @@ function UI.ToggleOwnPoints(host, on, quiet)
         if not quiet and #Advice.Recommend(ctx, Core.PlayerClass()) > 0 then UI.LoadAdvice(host, 1) end
         return
     end
+    local function Undo()
+        Advice.Set("ownPoints", was)
+        UI.Refresh()
+    end
+    -- „Für dich gerechnet“ (Teil 5) rechnet neu, statt die Grundlage zu laden
+    if plan.kind == "new" and plan.own then UI.LoadOwnBuild(host, Undo) return end
     local key = (plan.kind == "preset" and plan.key) or (plan.kind == "new" and plan.from) or nil
     local preset = Templates.PresetByKey(key)
     if not preset then return end
-    UI.LoadAdvicePreset(host, ctx, preset, function()
-        Advice.Set("ownPoints", was)
-        UI.Refresh()
-    end)
+    UI.LoadAdvicePreset(host, ctx, preset, Undo, plan.advice)
 end
 
 -- Das Beste des Bezugs mit den Punkten deines Baums als Vorschau (Bewerten): Blizzards Baum zeigt dann an jedem
@@ -3012,16 +3350,68 @@ end
 function UI.LoadBest(host)
     local ctx, why = UI.AdviceContext(host)
     if not ctx then ns.Print(why) return end
-    local rating = Advice.Rate(ctx, nil, UI.AdvicePrefer(ctx))
+    local rating = Advice.Rate(ctx, nil, (UI.AdvicePrefer(ctx)))
     local plan, why = nil, "points"
     if rating then plan, why = Advice.BestPlan(ctx, rating.ref.preset, rating.points) end
     if plan then UI.LoadPlan(host, plan) return end
     ns.Print(why == "flat" and L.ADVICE_RATE_FLAT or (why == "points" and L.RATE_EMPTY or L.RATE_NONE))
 end
 
+-- „Neu fragen »“ und „alle Fragen wieder offen“ nehmen eine Vorschau aus der Empfehlung wieder weg – zurück zu
+-- „Aktuelle Verteilung“ (Entscheidung des Nutzers vom 19.12.2026: „Ja, wegnehmen (Empfohlen)“). Nur wenn sie aus der
+-- Empfehlung stammt und unverändert ist (UI.AdviceFollows, Marke aus UI.MarkAdvice); eine selbst gewählte oder
+-- geänderte Vorschau bleibt, ebenso jede mit „Anpassen“ an. Derselbe Weg wie „Aktuelle Verteilung“ in „Vorlagen“
+-- (Pick ohne Vorschau: nimmt Marke und gemerkte Vorschau weg, zeichnet neu) – ohne Rückfrage, im Kampf wie dort.
+-- → true, wenn eine Vorschau weggenommen wurde (zeichnet selbst neu)
+function UI.DropAdvicePreview(host)
+    if type(host) ~= "table" then return false end
+    local ctx = UI.AdviceContext(host)
+    if not ctx then return false end
+    local plan = UI.ActivePlan(host, ctx)
+    if plan == nil or not UI.AdviceFollows(host, plan) then return false end
+    Pick(host, ctx, nil, nil)
+    return true
+end
+
 function UI.ResetAdvice(host)
     Advice.Reset()
-    UI.Refresh()
+    if not UI.DropAdvicePreview(host) then UI.Refresh() end
+end
+
+-- Darf eine neue Antwort diese Vorschau ersetzen? (Entscheidung des Nutzers vom 19.12.2026: „Nein, behalten
+-- (Empfohlen)“ – automatisch geladen wird nur ohne Vorschau oder wenn die Vorschau selbst aus der Empfehlung stammt und
+-- unverändert ist.) Aus der Empfehlung: plan.advice (Pick) – die oberste Empfehlung (automatisch oder per Klick auf
+-- „Empfohlen:“) und „Für dich gerechnet“; die Marke übersteht /reload und den Gruppenwechsel (UI.MarkAdvice). Alles
+-- selbst Gewählte bleibt – eine eigene Vorlage, eine Vorauswahl aus „Vorlagen“, eine andere Zeile oder Alternative
+-- unter „Passt zu dir“, „Bestes mit n Punkten“ aus der Bewertung, geänderte Ränge, „Anpassen“ an.
+function UI.AdviceFollows(host, plan)
+    if host.editing then return false end
+    if plan == nil then return true end
+    return type(plan) == "table" and plan.advice == true and plan.kind ~= "own" and not plan.edited
+end
+
+-- Nach einer Antwort (Menü einer Frage, Klassenfrage, „Aus deinem Charakter übernehmen“) die oberste Empfehlung sofort
+-- als Vorschau laden (Entscheidung des Nutzers vom 19.12.2026: „Laden, zwei Knöpfe weg (Empfohlen)“) – derselbe Weg wie
+-- der Klick auf die Zeile „Empfohlen:“ (UI.LoadAdvice, achtet auf den Haken „Auf meine Punkte rechnen“); liegt „Für dich
+-- gerechnet“ in der Vorschau, rechnet es neu. Ohne Empfehlung (alle Fragen offen) und bei einer selbst gewählten oder
+-- geänderten Vorschau (UI.AdviceFollows) lädt nichts – ohne Rückfrage; dann lädt der Klick auf eine Zeile. Ohne
+-- Chatzeilen (quiet): Die Meldungen des Ladens gehören zum Klick, nicht zu jeder Antwort.
+-- → true, wenn geladen wurde (das Laden zeichnet selbst neu)
+function UI.AutoLoadAdvice(host)
+    local ctx = UI.AdviceContext(host)
+    if not ctx then return false end
+    local plan = UI.ActivePlan(host, ctx)
+    if not UI.AdviceFollows(host, plan) then return false end
+    -- alle Fragen wieder offen: wie „Neu fragen »“ – die Vorschau aus der Empfehlung geht mit weg
+    if not Advice.Answered(Advice.Answers()) then return UI.DropAdvicePreview(host) end
+    local class = Core.PlayerClass()
+    if plan and plan.own and Advice.Now(Advice.OwnBuild, ctx, class) then
+        UI.LoadOwnBuild(host)
+        return true
+    end
+    if #Advice.Recommend(ctx, class) == 0 then return false end
+    UI.LoadAdvice(host, 1, nil, true)
+    return true
 end
 
 -- Menü einer Frage (Klick auf ihre Zeile): offen lassen oder eine Antwort. Wechselt die Rolle und passt die gewählte
@@ -3033,18 +3423,25 @@ function UI.AdviceMenu(host, owner, key)
     local function Get()
         local v = Advice.Answers()[key]
         if v == nil then return "open" end
+        -- „Hauptbaum“: die Antwort der Klassenfrage („2|base“, „2|pet|…“) gehört zu ihrem Baum (Teil 2)
+        if key == "tree" and Advice.TreeOf(v) then return tostring(Advice.TreeOf(v)) end
         return v
     end
     local function Set(value)
+        -- derselbe Baum noch einmal: die Antwort der Klassenfrage bleibt
+        if key == "tree" and tonumber(value) and Advice.TreeOf(Advice.Answers().tree) == tonumber(value) then
+            UI.Refresh()
+            return
+        end
         Advice.Set(key, value ~= "open" and value or nil)
         if key == "role" then
             local tree, fits = Advice.Answers().tree, false
             for _, o in ipairs(Advice.Options("tree", ctx, class, Advice.Answers())) do
-                if o.value == tree then fits = true end
+                if o.value == tree or (Advice.TreeOf(tree) and o.value == tostring(Advice.TreeOf(tree))) then fits = true end
             end
             if tree ~= nil and not fits then Advice.Set("tree", nil) end
         end
-        UI.Refresh()
+        if not UI.AutoLoadAdvice(host) then UI.Refresh() end
     end
     local ok = Core.Menu.Open(owner, function(root)
         Core.Menu.Radio(root, L.ADVICE_OPEN, Get, Set, "open")
@@ -3054,6 +3451,80 @@ function UI.AdviceMenu(host, owner, key)
         end
     end)
     if not ok then ns.Print(L.BTN_COMPARE_NOMENU) end
+end
+
+-- Klassenfrage unter „Hauptbaum“ (Teil 2 vom 15.12.2026, Advice.ClassQuestion): Menü mit „offen“ (alle Verteilungen des
+-- Baums) und den Antworten aus den Daten, je mit Beschreibung (style.label) im Tooltip.
+function UI.ClassMenu(host, owner)
+    local ctx = UI.AdviceContext(host)
+    if not ctx then return end
+    local question = Advice.ClassQuestion(ctx, Core.PlayerClass(), Advice.Answers())
+    if not (question and question.options) then return end
+    local open = tostring(question.tree)
+    local function Get()
+        local v = Advice.Answers().tree
+        return Advice.ClassAnswerText(question, v) and v or "open"
+    end
+    local function Set(value)
+        Advice.Set("tree", value ~= "open" and value or open)
+        if not UI.AutoLoadAdvice(host) then UI.Refresh() end
+    end
+    local ok = Core.Menu.Open(owner, function(root)
+        Core.Menu.Radio(root, L.ADVICE_OPEN, Get, Set, "open")
+        for _, o in ipairs(question.options) do
+            local entry = Core.Menu.Radio(root, o.text, Get, Set, o.value)
+            if o.tip and Core.Menu.Tip then Core.Menu.Tip(entry, o.text, o.tip) end
+        end
+    end)
+    if not ok then ns.Print(L.BTN_COMPARE_NOMENU) end
+end
+
+-- Zeilen der Klassenfrage: die Frage (nur wo die Antwort den Baum ändert) und je Verteilung, der ein Spielstil gleicht,
+-- ein grauer Satz statt einer Frage.
+function UI.ClassQuestionLines(host, ctx, class, answers, Add, suggest)
+    local question = Advice.ClassQuestion(ctx, class, answers)
+    if not question then return end
+    if question.options then
+        local text = Advice.ClassAnswerText(question, answers.tree)
+        local mine = suggest and suggest.class
+        Add({ text = question.title .. " »", sub = text and ns.Tone("gold", text) or UI.OpenText(mine),
+            indent = UI.ENTRY_INDENT, font = "GameFontHighlight", tipTitle = question.title, tip = L.ADVICE_Q_CLASS_TIP,
+            onClick = function(row) UI.ClassMenu(host, row) end })
+    end
+    for _, sentence in ipairs(question.same or {}) do
+        Add({ text = ns.Tone("hint", sentence), indent = UI.ENTRY_INDENT })
+    end
+end
+
+-- „offen“, mit Vorschlag aus dem Charakter grau dahinter (Teil 1)
+function UI.OpenText(suggestion)
+    if suggestion and suggestion.text then
+        return ns.Tone("hint", L.ADVICE_OPEN .. "  " .. L.ADVICE_SUGGESTED:format(suggestion.text))
+    end
+    return ns.Tone("hint", L.ADVICE_OPEN)
+end
+
+-- Zeile „Aus deinem Charakter übernehmen“ (Teil 1, Leitlinie 3: sichtbar, ein Klick): die Vorschläge für die offenen
+-- Fragen, im Tooltip je Antwort die Quelle. Mit host lädt das Übernehmen wie jede Antwort (UI.AutoLoadAdvice).
+function UI.SuggestLine(suggest, Add, host)
+    local parts, tips = {}, {}
+    for _, key in ipairs(Advice.SUGGEST_KEYS) do
+        local x = suggest[key]
+        if x then
+            parts[#parts + 1] = x.text
+            local question = key == "class" and x.title or L["ADVICE_Q_" .. key]
+            tips[#tips + 1] = L.ADVICE_SUGGEST_LINE:format(question, x.text, x.why)
+        end
+    end
+    if #parts == 0 then return end
+    tips[#tips + 1] = ""
+    tips[#tips + 1] = L.ADVICE_SUGGEST_TIP:format(ns.PathText("OPT_HEADER_ADVICE", "OPT_adviceCharacter"))
+    Add({ text = L.ADVICE_SUGGEST .. " »", sub = ns.Tone("gold", table.concat(parts, " · ")), indent = UI.ENTRY_INDENT,
+        font = "GameFontHighlight", tipTitle = L.ADVICE_SUGGEST, tip = table.concat(tips, "\n"),
+        onClick = function()
+            Advice.ApplySuggestions(suggest)
+            if not (host and UI.AutoLoadAdvice(host)) then UI.Refresh() end
+        end })
 end
 
 -- Hinweis unter der Bewertung, wenn „Wofür“ PvP ist, es zum Hauptbaum des Bezugs aber keine PvP-Verteilung gibt
@@ -3147,12 +3618,41 @@ local function AdviceDetails(host, rating, Add)
         tipTitle = L.ADVICE_AS_TEXT, tip = L.BTN_RATE_TIP })
 end
 
+-- Zeile „Für dich angepasst“ unter einer Bewertung mit points Punkten (dieselben Gewichte wie Advice.Rate): Kurzform
+-- (Advice.NotesShort), jede Anpassung mit Grund im Tooltip; ohne Anpassung keine Zeile. Abschalten: Einstellung
+-- „Empfehlung nach deinem Charakter“ (adviceCharacter).
+function UI.AdjustLine(ctx, preset, Add, points)
+    local _, notes = Advice.WeightsFor(ctx, preset, nil, points)
+    local short = Advice.NotesShort(notes)
+    if not short then return end
+    local tip = {}
+    for _, note in ipairs(notes) do tip[#tip + 1] = note.text end
+    tip[#tip + 1] = ns.Tone("hint", L.ADVICE_ADJ_TIP:format(ns.PathText("OPT_HEADER_ADVICE", "OPT_adviceCharacter")))
+    Add({ text = ns.Tone("orange", short), indent = UI.DETAIL_INDENT, font = "GameFontHighlightSmall",
+        tipTitle = L.ADVICE_ADJ_TITLE, tip = table.concat(tip, "\n"), tipWide = true })
+end
+
+-- Umschalter „Einzelheiten ein/aus“ – hängt nicht an der Bewertung, steht darum auch unter „wird berechnet …“
+local function DetailsToggle(host, Add)
+    Add({ text = ns.Tone("gold", host.adviceDetails and L.ADVICE_DETAILS_OFF or L.ADVICE_DETAILS_ON), indent = UI.ENTRY_INDENT,
+        onClick = function() host.adviceDetails = not host.adviceDetails UI.Refresh() end })
+end
+
 -- Abschnitt „Bewerten“. → nichts (fügt über Add an)
 local function AdviceRating(host, ctx, Add)
     Add({ text = L.ADVICE_RATE, font = "GameFontNormal", before = 8 })
     -- die anderen Bäume nur mit aufgeklappten Einzelheiten (jede Suche kostet; Advice.Rate)
-    local rating, why = Advice.Rate(ctx, nil, UI.AdvicePrefer(ctx), nil, host.adviceDetails == true)
+    local prefer, waiting = UI.AdvicePrefer(ctx)
+    local rating, why = Advice.Rate(ctx, nil, prefer, nil, host.adviceDetails == true)
+    -- eine Suche fehlt noch (Advice.Pass): Wartezeile, nach der Suche zeichnet ezTalent neu (20.12.2026)
+    if waiting then rating, why = nil, "pending" end
     host.adviceRating = rating
+    if why == "pending" then
+        Add({ text = ns.Tone("hint", L.ADVICE_PENDING), indent = UI.ENTRY_INDENT, tipTitle = L.ADVICE_RATE,
+            tip = L.ADVICE_PENDING_TIP })
+        DetailsToggle(host, Add)
+        return
+    end
     if not rating then
         Add({ text = ns.Tone("hint", why == "empty" and L.RATE_EMPTY or L.RATE_NONE), indent = UI.ENTRY_INDENT })
         return
@@ -3163,7 +3663,16 @@ local function AdviceRating(host, ctx, Add)
     Add({ text = UI.AdviceLight(tone) .. " " .. ns.Tone(tone, L.ADVICE_RATE_LINE:format(Core.Percent(pct), rating.points)),
         sub = L.ADVICE_RATE_REF:format(Templates.PresetName(r.preset)), indent = UI.ENTRY_INDENT, font = "GameFontHighlight",
         tipTitle = L.ADVICE_RATE, tip = L.ADVICE_RATE_TIP })
+    -- „Bestes mit n Punkten in die Vorschau »“ gleich unter der Bewertung: seit dem 19.12.2026 der einzige Einstieg (der
+    -- Knopf „Bestes laden“ unten entfiel) – so früh wie möglich in der Liste. Ohne Rollen sichtbar ist sie damit nicht
+    -- sicher (davor stehen Fragen und „Passt zu dir“); das klärt der Spieltest
+    if not r.flat then
+        Add({ text = ns.Tone("gold", L.ADVICE_LOAD_BEST:format(rating.points)), indent = UI.ENTRY_INDENT, onClick = function() UI.LoadBest(host) end,
+            tipTitle = L.BTN_ADVICE_BEST, tip = L.BTN_ADVICE_BEST_TIP })
+    end
     if r.flat then Add({ text = ns.Tone("hint", L.ADVICE_RATE_FLAT), indent = UI.DETAIL_INDENT }) end
+    -- Für dich angepasst (Talentvorschläge je Charakter, Teile 3 und 4): sichtbar, was die Rechnung am Charakter ändert
+    UI.AdjustLine(ctx, r.preset, Add, rating.points)
     -- PvP gewählt: sagen, wofür die Bewertung gilt, wenn es zum Hauptbaum keine PvP-Verteilung gibt (UI.PvPNote)
     if Advice.Answers().content == "pvp" then
         local text, tone = UI.PvPNote(ctx, r.preset, Core.PlayerClass())
@@ -3171,11 +3680,16 @@ local function AdviceRating(host, ctx, Add)
     end
     -- die geladene Vorschau gegen denselben Bezug
     local plan = UI.ActivePlan(host, ctx)
-    local previewRating = plan and Advice.Rate(ctx, plan, r.preset.key)
+    local previewRating, previewWhy
+    if plan then previewRating, previewWhy = Advice.Rate(ctx, plan, r.preset.key) end
     if previewRating then
         local p = previewRating.ref
         Add({ text = UI.AdviceLight(p.flat and "hint" or Advice.Tone(p.pct)) .. " " .. L.ADVICE_RATE_PREVIEW:format(plan.name or "?",
             Core.Percent(math.min(100, math.floor(p.pct + 0.5))), previewRating.points), indent = UI.ENTRY_INDENT, font = "GameFontHighlightSmall" })
+    elseif previewWhy == "pending" then
+        -- die Suche für die Vorschau fehlt noch (Advice.Pass): nicht leer ohne Erklärung (Leitlinie 11)
+        Add({ text = ns.Tone("hint", L.ADVICE_RATE_PREVIEW_PENDING:format(plan.name or "?") .. " " .. L.ADVICE_PENDING),
+            indent = UI.ENTRY_INDENT, font = "GameFontHighlightSmall", tipTitle = L.ADVICE_RATE, tip = L.ADVICE_PENDING_TIP })
     end
     if #rating.changes > 0 then
         Add({ text = L.ADVICE_CHANGES, indent = UI.ENTRY_INDENT, font = "GameFontNormalSmall", before = 4 })
@@ -3189,12 +3703,7 @@ local function AdviceRating(host, ctx, Add)
     elseif not r.flat then
         Add({ text = ns.Tone("good", L.ADVICE_NO_CHANGES), indent = UI.ENTRY_INDENT })
     end
-    if not r.flat then
-        Add({ text = ns.Tone("gold", L.ADVICE_LOAD_BEST:format(rating.points)), indent = UI.ENTRY_INDENT, onClick = function() UI.LoadBest(host) end,
-            tipTitle = L.BTN_ADVICE_BEST, tip = L.BTN_ADVICE_BEST_TIP })
-    end
-    Add({ text = ns.Tone("gold", host.adviceDetails and L.ADVICE_DETAILS_OFF or L.ADVICE_DETAILS_ON), indent = UI.ENTRY_INDENT,
-        onClick = function() host.adviceDetails = not host.adviceDetails UI.Refresh() end })
+    DetailsToggle(host, Add)
     if host.adviceDetails then AdviceDetails(host, rating, Add) end
     -- Grundlage (Leitlinie 11): Modell und Annahmen der Verteilung im Tooltip
     local c = r.preset.computed or {}
@@ -3208,19 +3717,76 @@ end
 -- Zeilen unter „Passt zu dir“: so viele Empfehlungen und Alternativen anderer Spielweisen
 UI.ADVICE_SHOWN, UI.ADVICE_ALTS = 3, 2
 
+-- Den eigenen Baum (Advice.OwnBuild, Teil 5) als Vorschau laden; ohne Ergebnis den Grund in den Chat.
+function UI.LoadOwnBuild(host, onCancel)
+    local ctx, why = UI.AdviceContext(host)
+    if not ctx then ns.Print(why) return end
+    local own, reason = Advice.Now(Advice.OwnBuild, ctx, Core.PlayerClass())     -- per Klick: sofort rechnen
+    if own then UI.LoadPlan(host, own.plan, onCancel, true) return end
+    ns.Print(L.ADVICE_OWN_BUILD .. " " .. (L["ADVICE_OWN_BUILD_" .. tostring(reason or "none")] or L.ADVICE_OWN_BUILD_none))
+end
+
+-- Zeile „Für dich gerechnet“ (Teil 5): Grundlage, Mischung, Punkte und – mit Teil 3 und 4 – was für dich angepasst ist;
+-- ein Klick lädt den Baum. Ohne Ergebnis eine graue Zeile mit dem Grund (Leitlinie 11: nie leer ohne Erklärung).
+-- → Ergebnis von Advice.OwnBuild oder nil
+function UI.OwnBuildLine(host, ctx, class, answers, plan, Add)
+    local own, why = Advice.OwnBuild(ctx, class, answers)
+    if not own then
+        if why == "pending" then
+            Add({ text = ns.Tone("hint", L.ADVICE_OWN_BUILD .. " " .. L.ADVICE_PENDING), indent = UI.ENTRY_INDENT,
+                font = "GameFontHighlightSmall", tipTitle = L.ADVICE_OWN_BUILD, tip = L.ADVICE_PENDING_TIP })
+        elseif why ~= "answers" and why ~= "tree" then
+            Add({ text = ns.Tone("hint", L.ADVICE_OWN_BUILD .. " " .. (L["ADVICE_OWN_BUILD_" .. tostring(why)] or L.ADVICE_OWN_BUILD_none)),
+                indent = UI.ENTRY_INDENT, font = "GameFontHighlightSmall" })
+        end
+        return nil
+    end
+    local base = Templates.PresetName(own.preset)
+    local mix = L.ADVICE_OWN_MIX:format(math.floor((1 - own.a) * 100 + 0.5), math.floor(own.a * 100 + 0.5))
+    local sub = L.ADVICE_OWN_BUILD_SUB:format(base, mix, own.points)
+    local tip = { L.ADVICE_OWN_BUILD_TIP, L.ADVICE_OWN_BUILD_FROM:format(base, mix) }
+    local short = Advice.NotesShort(own.notes)
+    if short then sub = sub .. " · " .. short end
+    for _, note in ipairs(own.notes or {}) do tip[#tip + 1] = ns.Tone("orange", note.text) end
+    tip[#tip + 1] = ns.Tone("gold", own.plan.keep and L.ADVICE_TIP_LOAD_OWN or L.ADVICE_OWN_BUILD_LOAD)
+    Add({ text = ns.Tone("good", L.ADVICE_OWN_BUILD) .. " " .. base .. ns.Tone("hint", " · " .. table.concat(own.split, "/")),
+        sub = sub, indent = UI.ENTRY_INDENT, font = "GameFontHighlight",
+        selected = type(plan) == "table" and plan.own == true and plan.from == own.preset.key,
+        onClick = function() UI.LoadOwnBuild(host) end, tipTitle = L.ADVICE_OWN_BUILD_NAME:format(base),
+        tip = table.concat(tip, "\n"), tipWide = true })
+    return own
+end
+
 -- Zeilen des Seitenteils „Empfehlung“.
 function UI.AdviceLines(host, ctx)
     local lines = {}
     local function Add(line) lines[#lines + 1] = line end
     local class = Core.PlayerClass()
     local answers = Advice.Answers()
-    Add({ text = L.ADVICE_QUESTIONS, font = "GameFontNormal" })
+    -- Antworten je Talentgruppe (15.12.2026): mit zwei Gruppen sagt die Überschrift, für welche sie gelten
+    local group = Advice.GroupLabel()
+    Add({ text = group and L.ADVICE_QUESTIONS_GROUP:format(group) or L.ADVICE_QUESTIONS, font = "GameFontNormal",
+        tipTitle = group and L.ADVICE_QUESTIONS or nil, tip = group and L.ADVICE_QUESTIONS_GROUP_TIP or nil })
+    -- „Neu fragen »“ (bis 19.12.2026 ein Knopf unten; Entscheidung des Nutzers: eine Zeile oben unter „Wie willst du
+    -- spielen?“): immer da, damit die Fragen darunter nicht springen – ohne Antwort grau und ohne Klick. Der Tooltip
+    -- sagt in beiden Zuständen, was die Zeile tut; der frühere Zusatz ADVICE_RESULT_NONE („Beantworte oben eine Frage –
+    -- dann steht hier die passende Verteilung“) passte nur zum Knopf unten: Die Fragen stehen jetzt darunter
+    -- (Gegenprüfung 19.12.2026). Grau steht darunter der Grund (ADVICE_RESET_NONE).
+    local answered = Advice.Answered(answers)
+    Add({ text = ns.Tone(answered and "gold" or "hint", L.BTN_ADVICE_RESET .. " »"), indent = UI.ENTRY_INDENT,
+        tipTitle = L.BTN_ADVICE_RESET,
+        tip = answered and L.BTN_ADVICE_RESET_TIP or (L.BTN_ADVICE_RESET_TIP .. "\n\n" .. ns.Tone("bad", L.ADVICE_RESET_NONE)),
+        onClick = answered and function() UI.ResetAdvice(host) end or nil })
+    -- Vorschlag aus dem Charakter (Teil 1): eine Zeile zum Übernehmen, offene Fragen zeigen ihn grau
+    local suggest = Advice.Suggestions(ctx, class, answers)
+    UI.SuggestLine(suggest, Add, host)
     for _, q in ipairs(Advice.QUESTIONS) do
         local text = Advice.AnswerText(q.key, answers[q.key], ctx, class)
         -- Frage oben, Antwort darunter (Spielbefund 20.11.2026: „Spielweis…“ abgeschnitten, als beides in einer Zeile stand)
-        Add({ text = L["ADVICE_Q_" .. q.key] .. " »", sub = text and ns.Tone("gold", text) or ns.Tone("hint", L.ADVICE_OPEN),
-            indent = UI.ENTRY_INDENT, font = "GameFontHighlight", tipTitle = L["ADVICE_Q_" .. q.key], tip = L["ADVICE_Q_" .. q.key .. "_TIP"],
+        Add({ text = L["ADVICE_Q_" .. q.key] .. " »", sub = text and ns.Tone("gold", text) or UI.OpenText(suggest[q.key]),
+            indent = UI.ENTRY_INDENT, font = "GameFontHighlight", tipTitle = L["ADVICE_Q_" .. q.key], tip = Advice.QuestionTip(q.key),
             onClick = function(row) UI.AdviceMenu(host, row, q.key) end })
+        if q.key == "tree" then UI.ClassQuestionLines(host, ctx, class, answers, Add, suggest) end
     end
     Add({ text = L.ADVICE_RESULT, font = "GameFontNormal", before = 8 })
     local list = Advice.Recommend(ctx, class, answers)
@@ -3254,16 +3820,24 @@ function UI.AdviceLines(host, ctx)
             if gearKey == nil or p.key ~= gearKey then return tip end
             return tip .. "\n" .. ns.Tone("hint", L.ADVICE_FOR_GEAR_TIP)
         end
+        -- Eigener Baum aus den Antworten (Teil 5): eine Zeile „Für dich gerechnet“ über den fertigen Verteilungen; diese
+        -- bleiben als Vergleich mit Ampel (ihr Wert mit denselben Gewichten, Advice.OwnShare)
+        local own = UI.OwnBuildLine(host, ctx, class, answers, plan, Add)
         for i = 1, math.min(UI.ADVICE_SHOWN, #list) do
             local cand = list[i]
             local p = cand.preset
             local split = type(p.split) == "string" and p.split or ""
-            Add({ text = (i == 1 and (ns.Tone("good", L.ADVICE_FIRST) .. " ") or "") .. Templates.PresetName(p)
+            local share = own and Advice.OwnShare(ctx, own, p)
+            local light = share and (UI.AdviceLight(Advice.Tone(share)) .. " ") or ""
+            local tip = UI.AdviceTip(cand, answers)
+            if share then tip = tip .. "\n" .. ns.Tone("hint", L.ADVICE_OWN_SHARE:format(Core.Percent(math.min(100, math.floor(share + 0.5))))) end
+            Add({ text = light .. (i == 1 and (ns.Tone("good", L.ADVICE_FIRST) .. " ") or "") .. Templates.PresetName(p)
                     .. (split ~= "" and ns.Tone("hint", " · " .. split) or "") .. GearMark(p),
                 sub = #cand.reasons > 0 and table.concat(cand.reasons, " · ") or L.ADVICE_WHY_NONE,
-                indent = UI.ENTRY_INDENT, font = i == 1 and "GameFontHighlight" or "GameFontHighlightSmall", selected = UI.PresetLoaded(plan, p),
+                indent = UI.ENTRY_INDENT, font = i == 1 and "GameFontHighlight" or "GameFontHighlightSmall",
+                selected = UI.PresetLoaded(plan, p) and not (plan and plan.own),
                 onClick = function() UI.LoadAdvice(host, i) end, tipTitle = Templates.PresetName(p),
-                tip = GearTip(p, UI.AdviceTip(cand, answers)), tipWide = true })
+                tip = GearTip(p, tip), tipWide = true })
         end
         -- andere Spielweisen, die für den Zweck gedacht sind: nur darunter, als Alternative
         for j = 1, math.min(UI.ADVICE_ALTS, #(list.alternatives or {})) do
@@ -3272,7 +3846,7 @@ function UI.AdviceLines(host, ctx)
             Add({ text = ns.Tone("hint", L.ADVICE_ALTERNATIVE) .. " " .. Templates.PresetName(p)
                     .. (type(p.split) == "string" and ns.Tone("hint", " · " .. p.split) or "") .. GearMark(p),
                 sub = L.ADVICE_ALTERNATIVE_WHY:format(Advice.StyleLabel(ctx, p)), indent = UI.ENTRY_INDENT, font = "GameFontHighlightSmall",
-                before = j == 1 and 4 or nil, selected = UI.PresetLoaded(plan, p),
+                before = j == 1 and 4 or nil, selected = UI.PresetLoaded(plan, p) and not (plan and plan.own),
                 onClick = function() UI.LoadAdvice(host, nil, j) end,
                 tipTitle = Templates.PresetName(p), tip = GearTip(p, UI.AdviceTip(cand, answers)), tipWide = true })
         end
@@ -3287,18 +3861,15 @@ end
 
 local function BuildAdvicePanel(host)
     local panel = NewPanel(host, L.ADVICE_TITLE)
-    local w = 92
-    panel.buttons = {
-        load = Button(panel, L.BTN_ADVICE_LOAD, L.BTN_ADVICE_LOAD_TIP, function() UI.LoadAdvice(host, 1) end, w, true),
-        best = Button(panel, L.BTN_ADVICE_BEST, L.BTN_ADVICE_BEST_TIP, function() UI.LoadBest(host) end, w, true),
-        reset = Button(panel, L.BTN_ADVICE_RESET, L.BTN_ADVICE_RESET_TIP, function() UI.ResetAdvice(host) end, w, true),
-    }
-    local b = panel.buttons
-    b.load.whyDisabled, b.best.whyDisabled, b.reset.whyDisabled = L.ADVICE_RESULT_NONE, L.RATE_EMPTY, L.ADVICE_RESULT_NONE
+    -- Keine Knöpfe mehr unten (Entscheidung des Nutzers vom 19.12.2026: „Laden, zwei Knöpfe weg (Empfohlen)“): „Laden“
+    -- ist der Klick auf eine Zeile unter „Passt zu dir“ (und eine Antwort lädt sofort, UI.AutoLoadAdvice), „Bestes laden“
+    -- die goldene Zeile unter der Bewertung, „Neu fragen“ die Zeile unter „Wie willst du spielen?“ (UI.AdviceLines). Die
+    -- Funktionen bleiben (UI.LoadAdvice, UI.LoadBest, UI.ResetAdvice); der Platz der Knopfreihe gehört der Liste.
+    panel.buttons = {}
     -- Haken „Auf meine Punkte rechnen“ (Entscheidung des Nutzers vom 20.11.2026), je Charakter gemerkt
     panel.ownPoints = UI.OwnPointsBox(panel, host)
     function panel:LayoutButtons(width)
-        return UI.LayoutButtons(self, width, { b.load, b.best, b.reset }, self.ownPoints) + 8
+        return UI.LayoutButtons(self, width, {}, self.ownPoints) + 8
     end
     panel:Layout(panel.width or UI.PANEL_WIDTH)
     function panel:Render()
@@ -3306,17 +3877,11 @@ local function BuildAdvicePanel(host)
         if not ctx then
             SetHead(self, why or "")
             UI.Fill(self.scroll, {})
-            for _, button in pairs(b) do button:SetEnabled(false) end
             self.ownPoints:Sync()
             return
         end
         SetHead(self, UI.HeadText(ctx))
         UI.Fill(self.scroll, UI.AdviceLines(host, ctx))
-        local answered = Advice.Answered(Advice.Answers())
-        b.load:SetEnabled(answered and #Advice.Recommend(ctx, Core.PlayerClass()) > 0)
-        b.reset:SetEnabled(answered)
-        -- eben in UI.AdviceLines bewertet; ohne Wert im Modell wäre „das Beste“ leer
-        b.best:SetEnabled(host.adviceRating ~= nil and not host.adviceRating.ref.flat)
         self.ownPoints:Sync()
     end
     return panel
@@ -3442,7 +4007,7 @@ function UI.Toggle(host, key, quiet)
         host.open = key
         UI.Place(host, panel, true)
         panel:Show()
-        ns.Try("UI", panel.Render, panel)
+        RenderPanel(panel)
     end
     if not quiet then UI.RememberOpen(host) end
     UI.UpdateTabs(host)
@@ -3454,7 +4019,7 @@ function UI.Open(host, key)
     local panel = host and host.panels[key]
     if not (panel and TabEnabled(host, key)) then return false end
     if host.open == key and panel:IsShown() then
-        ns.Try("UI", panel.Render, panel)
+        RenderPanel(panel)
     else
         UI.Toggle(host, key)
     end
@@ -3611,16 +4176,21 @@ function UI.UpdateTabs(host)
     return Core.CheckSideTabs(host.tabs, panel and panel:IsShown() and host.open or nil)
 end
 
-function UI.Refresh()
-    -- Vormerkung für die (bisher) inaktive Spezialisierung zuerst (Nr. 29); sie ruft UI.Apply und damit UI.Refresh erneut
-    if UI.hosts.class then ns.Try("UI", UI.RunQueued, UI.hosts.class) end
+local function RefreshHosts()
     for _, host in pairs(UI.hosts) do
         ns.Try("UI", UI.UpdateTabs, host)
         local panel = host.open and host.panels[host.open]
-        if panel and panel:IsVisible() then ns.Try("UI", panel.Render, panel) end
+        if panel and panel:IsVisible() then RenderPanel(panel) end
         ns.Try("UI", UI.SyncPlan, host)
         ns.Try("UI", UI.UpdateTreeLabel, host)
     end
+end
+
+function UI.Refresh()
+    -- Vormerkung für die (bisher) inaktive Spezialisierung zuerst (Nr. 29); sie ruft UI.Apply und damit UI.Refresh erneut
+    if UI.hosts.class then ns.Try("UI", UI.RunQueued, UI.hosts.class) end
+    -- danach ein Zeichenlauf (Advice.Pass): es wird nur noch gelesen, Gelesenes gilt bis zum Ende, Suchen in Scheiben
+    Advice.Pass(RefreshHosts)      -- jeder Teil darin mit ns.Try
 end
 
 -- Die gewählte Vorlage oben im Talentfenster (Spieltest 21.11.2026 mit Bild, ein rotes Rechteck im leeren Streifen
@@ -3673,6 +4243,24 @@ function UI.UpdateTreeLabel(host)
 end
 
 local refreshSoon = ns.Throttle(function() UI.Refresh() end, 0.2)
+-- Suchen aus einem Zeichenlauf sind fertig (Advice.Pass): mit den Ergebnissen neu zeichnen
+Advice.whenDone = function() refreshSoon() end
+
+-- ezCombat hat eine andere Rotation gewählt oder ihre Schritte geändert (ezCores Nachricht EZCOMBAT_ROTATION_CHANGED;
+-- Folgepunkt von P4-ezCombat-26, 16.12.2026): „Passende Rotationen“ im Seitenteil „Vorlagen“ markieren die in ezCombat
+-- gewählte und hängen an ihren Schritten. Neu gezeichnet wird nur das offene Seitenteil „Vorlagen“ (nicht UI.Refresh:
+-- das holte auch eine Vormerkung für die andere Talentgruppe nach), gedrosselt und im Kampf einmal danach
+-- (Core.AfterCombat mit eigenem Schlüssel).
+UI.ROTATION_COMBAT_KEY = "ezTalent.rotations"
+function UI.RenderRotations()
+    for _, host in pairs(UI.hosts) do
+        local panel = host.open == "templates" and host.panels and host.panels.templates
+        if panel and panel:IsVisible() then RenderPanel(panel) end
+    end
+end
+UI.RotationsSoon = ns.Throttle(function()
+    Core.AfterCombat(function() UI.RenderRotations() end, UI.ROTATION_COMBAT_KEY, ADDON)
+end, 0.2)
 
 -- Offenes Seitenteil neu setzen (das Fenster kann seit dem letzten Mal woanders stehen oder anders skaliert sein);
 -- passt es nicht mehr, darf ezTalent wieder Platz machen (TL-13).
@@ -3771,8 +4359,9 @@ end
 ns.OnReady(function()
     ns.WhenAddOnLoaded("Blizzard_PlayerSpells", AttachClass)
     ns.WhenAddOnLoaded("Blizzard_LegacySystem", AttachLegacy)
+    -- ACTIVE_TALENT_GROUP_CHANGED (15.12.2026): nach dem Wechsel der Talentgruppe deren gemerkte Vorschau zeigen
     for _, event in ipairs({ "TRAIT_CONFIG_UPDATED", "TRAIT_NODE_CHANGED", "TRAIT_TREE_CURRENCY_INFO_UPDATED",
-        "TRAIT_TREE_CHANGED", "ACTIVE_COMBAT_CONFIG_CHANGED", "PLAYER_TALENT_UPDATE" }) do
+        "TRAIT_TREE_CHANGED", "ACTIVE_COMBAT_CONFIG_CHANGED", "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED" }) do
         ns.On(event, function() refreshSoon() end)
     end
     ns.Listen("TEMPLATES_CHANGED", function() refreshSoon() end)
@@ -3781,7 +4370,7 @@ ns.OnReady(function()
     local effectsSoon = ns.Throttle(function()
         for _, host in pairs(UI.hosts) do
             local panel = host.open == "effects" and host.panels.effects
-            if panel and panel:IsVisible() then ns.Try("UI", panel.Render, panel) end
+            if panel and panel:IsVisible() then RenderPanel(panel) end
         end
     end, 0.2)
     ns.On("PLAYER_EQUIPMENT_CHANGED", function(_, slot)
@@ -3790,6 +4379,8 @@ ns.OnReady(function()
     ns.On("UPDATE_SHAPESHIFT_FORM", function() effectsSoon() end)
     -- ezCore hat den Stand der Talente neu gelesen (auch nachträglich): „Passende Rotationen“ hängen daran
     Core.Listen("TALENTS_CHANGED", function() refreshSoon() end, ADDON)
+    -- ezCombat: andere Rotation gewählt oder Schritte geändert – „Passende Rotationen“ neu (UI.RenderRotations oben)
+    Core.Listen("EZCOMBAT_ROTATION_CHANGED", function() UI.RotationsSoon() end, ADDON)
     -- Blizzard (oder ezCores „Blizzard-Fenster verschieben“) hat Fenster neu gesetzt: offenes Seitenteil neu prüfen –
     -- ein gerücktes Fenster kann wieder an Blizzards Platz stehen (TL-13)
     Core.Listen("FRAME_MOVED", function()

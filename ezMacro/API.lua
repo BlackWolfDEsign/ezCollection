@@ -1,7 +1,7 @@
 local _, ns = ...
 
 -- Schnittstelle für andere Module: ezCore.API("ezMacro") liefert diese Tabelle (nil, wenn ezMacro nicht
--- geladen ist – also immer prüfen). Beschreibung im README-Abschnitt „Schnittstelle“.
+-- geladen ist – also immer prüfen). Beschreibung je Schlüssel unten.
 ns.API = {
     -- Emotes bietet die Schnittstelle nicht an: ezCore.EmoteCommand / ezCore.PerformEmote direkt aufrufen.
 
@@ -45,6 +45,19 @@ ns.API = {
         opts.slots = slots
         return ns.Profiles.Load(name, opts)
     end,
+    -- Leisten-Makros für ezBars' Leisten-Layout (BarGoods.lua, 19.12.2026): die Gebrauchsgüter, die auf Blizzards
+    -- Aktionsleiste 5 kommen – Essen, Trinken, Heiltrank, Verband, Ruhestein, Reittier und die Ein-Klick-Makros der
+    -- eigenen Klasse.
+    -- BarMacros() → { { key, name (Makroname, bei "ready" der heutige), state, why (Text zum Zustand | nil), exists,
+    --   class (Klassen-Gut), updates (false: ezMacro hält es nicht aktuell – Schalter aus) }, … } in
+    --   der Reihenfolge auf der Leiste; nur gelesen. state: "ready" (vorhanden), "create" (fehlt, ließe sich anlegen),
+    --   "taken" (eigenes Makro des Spielers unter dem Namen – ezBars legt es unverändert ab, ezMacro fasst es nicht an),
+    --   "nothing" (nichts Passendes in den Taschen …), "full"
+    --   (Makroplätze voll), "api"
+    BarMacros = function() return ns.BarGoods.List() end,
+    -- EnsureBarMacro(key) → Name, Index | nil, Grund, Text – findet das Leisten-Makro oder legt es an. Nur außerhalb
+    --   des Kampfes und ohne Rückfrage: nur nach einer eigenen Rückfrage des Aufrufers rufen (ezBars: „Ablegen“)
+    EnsureBarMacro = function(key) return ns.BarGoods.Ensure(key) end,
     -- CaptureSlots(slots) → { [slot] = { kind, id, name, body … }, order = { slots … } }: Inhalt ohne Speichern
     CaptureSlots = function(slots)
         local data = ns.Profiles.Capture(slots)
@@ -53,13 +66,5 @@ ns.API = {
             for index, slot in ipairs(slots) do data.order[index] = slot end
         end
         return data
-    end,
-    -- PlaceSlots(data, slots, clearEmpty, byOrder) → belegt, geleert, fehlend; ohne Rückfrage, nur außerhalb des
-    -- Kampfes. byOrder: den k-ten Platz aus data.order auf slots[k] legen
-    PlaceSlots = function(data, slots, clearEmpty, byOrder)
-        if byOrder and slots and type(data) == "table" and type(data.order) == "table" then
-            data = ns.Profiles.Remap(data, data.order, slots)
-        end
-        return ns.Profiles.Place(data, { slots = slots, clearEmpty = clearEmpty })
     end,
 }

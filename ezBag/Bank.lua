@@ -51,7 +51,7 @@ local function Fade(region)
 end
 
 -- Behälter der Bank (Grundfach und Taschenfächer) mit Namen und Symbol.
-local function BankTabs()
+local function TabList()
     local list = {}
     for i, data in ipairs(panel and panel.purchasedBankTabData or {}) do
         local id = data.ID
@@ -65,9 +65,65 @@ local function BankTabs()
     return list
 end
 
+--[[
+    Was Blizzards Bank gerade zeigt (P3-ezBag-06, Entscheidung des Nutzers vom 14.12.2026: „Ja, reicht (Empfohlen)“).
+    ezBag gruppiert nur Blizzards Plätze, und Blizzard baut nur die der gezeigten Seite: Mit Taschen in der Bank
+    (C_Bank.ShouldUsePlayerBagsInBank) stehen die Plätze aller Fächer fortlaufend auf Seiten zu höchstens
+    GetMaximumTotalSlotsPerPage() (88 auf Forever), sonst zeigt die Bank nur das gewählte Fach (Blizzard_UIPanels_Game,
+    Camelot/BankFrame.xml und BankFrame.lua, Mainline/BankFrameTemplates.lua GenerateItemSlotsForSelectedTab, Zweig
+    forever). Nur lesen – ezBag blättert und wechselt nie selbst; das bleiben Blizzards Reiter rechts an der Bank.
+    Bank.Pages(fächer) → seite, seiten, art ("page" | "tab"), plätzeJeSeite – oder nil, wenn alles auf einer Seite steht.
+]]
+function Bank.Pages(tabs)
+    if not panel then return nil end
+    tabs = tabs or TabList()
+    local api = rawget(_G, "C_Bank")
+    local byPage = type(api) == "table" and ezCore.Call(api.ShouldUsePlayerBagsInBank) or nil
+    if not ezCore.IsSecret(byPage) and byPage == true then
+        local ok, per = pcall(panel.GetMaximumTotalSlotsPerPage, panel)
+        per = ok and ezCore.Num(per) or nil
+        if not per or per <= 0 then return nil end
+        local total = 0
+        for _, tab in ipairs(tabs) do total = total + tab.total end
+        local pages = math.ceil(total / per)
+        if pages < 2 then return nil end
+        local page = math.max(1, math.min(ezCore.Num(panel.currentPage) or 1, pages))
+        return page, pages, "page", per
+    end
+    if #tabs < 2 then return nil end
+    local selected = ezCore.Num(panel.selectedTabID)
+    for i, tab in ipairs(tabs) do
+        if tab.id == selected then return i, #tabs, "tab" end
+    end
+    return nil
+end
+
+-- Fächer für „Tasche wählen“: wie TabList, dazu ein grauer Zusatz und ein Tooltip für Fächer, die Blizzards Bank
+-- gerade nicht zeigt (andere Seite bzw. anderes Fach).
+local function BankTabs()
+    local list = TabList()
+    local page, _, kind, per = Bank.Pages(list)
+    if not page then return list end
+    local offset = 0
+    for i, tab in ipairs(list) do
+        if kind == "page" then
+            local first = math.ceil((offset + 1) / per)
+            local last = math.ceil((offset + math.max(tab.total, 1)) / per)
+            offset = offset + tab.total
+            if page < first or page > last then
+                tab.note = L.BANK_ON_PAGE:format(first)
+                tab.tip = L.BANK_ON_PAGE_TIP
+            end
+        elseif i ~= page then
+            tab.note, tab.tip = L.BANK_NOT_SHOWN, L.BANK_NOT_SHOWN_TIP
+        end
+    end
+    return list
+end
+
 function Bank.ContainerIDs()
     local ids, seen = {}, {}
-    for _, tab in ipairs(BankTabs()) do
+    for _, tab in ipairs(TabList()) do
         ids[#ids + 1] = tab.id
         seen[tab.id] = true
     end
@@ -221,6 +277,53 @@ local function Shown(region)
 end
 
 --[[
+    Hinweis „Seite x/y“ bzw. „Fach x/y“ in der Suchzeile (P3-ezBag-06), nur wenn Blizzards Bank nicht alles auf einmal
+    zeigt (Bank.Pages): Tooltip sagt, dass ezBag die gezeigte Seite gruppiert und wo man blättert; ein Klick öffnet das
+    ezBag-Fenster mit der ganzen Bank auf einen Blick (gespeicherter Stand, auch an der offenen Bank). Ein eigener
+    kleiner Knopf auf Blizzards Bankfenster wie die Zahl der freien Plätze.
+]]
+local pageHint
+
+local function ShowPageTip(self)
+    local _, _, kind, per = Bank.Pages()
+    local body = kind == "page" and L.BANK_PAGE_TIP:format(per or 0) or L.BANK_TAB_PAGE_TIP
+    ezCore.ShowTip(self, L.BANK_PAGE_TITLE, body .. "\n\n" .. ezCore.ClickText("left", nil, L.BANK_PAGE_CLICK))
+end
+
+local function PageHint()
+    if pageHint then return pageHint end
+    pageHint = CreateFrame("Button", nil, bankFrame)
+    pageHint.text = pageHint:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    pageHint.text:SetPoint("LEFT", pageHint, "LEFT", 0, 0)
+    pageHint:SetScript("OnClick", function()
+        if ns.Window then ns.Window.Open(ns.charKey, "bank", true, true) end
+    end)
+    pageHint:SetScript("OnEnter", ShowPageTip)
+    pageHint:SetScript("OnLeave", GameTooltip_Hide)
+    return pageHint
+end
+
+-- Knopf für die Prüfungen (nil, solange es ihn nicht gibt)
+function Bank.PageHint() return pageHint end
+
+-- → neue x-Lage hinter dem Hinweis
+local function FitPageHint(x)
+    local page, pages, kind = Bank.Pages()
+    if not page then
+        if pageHint then pageHint:Hide() end
+        return x
+    end
+    local b = PageHint()
+    b.text:SetText((kind == "page" and L.BANK_PAGE or L.BANK_TAB_PAGE):format(page, pages))
+    local w = math.ceil(b.text:GetStringWidth() or 0)
+    b:SetSize(math.max(w, 1), 20)
+    b:ClearAllPoints()
+    b:SetPoint("LEFT", bankFrame, "TOPLEFT", x, -(SEARCH_Y + 10))
+    b:Show()
+    return x + w + 10
+end
+
+--[[
     Suchzeile wie in der Tasche: Name des Bankfachs links, dann das Suchfeld über
     die ganze Breite, Blizzards Sortierknopf und unsere Werkzeugleiste rechts.
 ]]
@@ -260,6 +363,7 @@ local function FitTopRow()
     elseif countText then
         countText:Hide()
     end
+    x = FitPageHint(x)
     -- ClassicUIs Überschrift "Gegenstandsplätze" läge mitten in der Suchzeile.
     local fcui = bankFrame.fcui
     if fcui and fcui.itemSlotsTitle then Fade(fcui.itemSlotsTitle) end
@@ -306,10 +410,13 @@ local function HideDividers(top)
     return top
 end
 
-local function BagSlotButtons()
+-- Taschenplätze der Bank nach Platznummer (frame: Bankfenster, Standard das eingerichtete; die Spielprüfung
+-- „bankplaetze“ unten fragt auch vor dem Einrichten)
+local function BagSlotButtons(frame)
+    frame = frame or bankFrame
     local list = {}
-    if not bankFrame.itemButtonBagPool then return list end
-    for button in bankFrame.itemButtonBagPool:EnumerateActive() do list[#list + 1] = button end
+    if not (frame and frame.itemButtonBagPool) then return list end
+    for button in frame.itemButtonBagPool:EnumerateActive() do list[#list + 1] = button end
     table.sort(list, function(a, b) return (tonumber(a.bagSlotID) or 0) < (tonumber(b.bagSlotID) or 0) end)
     return list
 end
@@ -574,6 +681,7 @@ local function Restore()
     RestoreSaved()
     if toolbar then toolbar.frame:Hide() end
     if countText then countText:Hide() end
+    if pageHint then pageHint:Hide() end
     lastSignature = nil
 end
 
@@ -587,15 +695,17 @@ end
 
 function Bank.Apply(fromBlizzard)
     if applying or not panel then return end
+    -- Im Kampf nichts an Bankfach oder Bankfenster bewegen oder in der Größe ändern, wenn sie geschützt oder
+    -- anchor-restricted sind – auch nicht beim Zurücksetzen (Restore); das OnUpdate des Halters holt es nach.
+    if ezCore.FrameLocked(panel) or ezCore.FrameLocked(bankFrame) then
+        dirty = true
+        return
+    end
     if Bank.Blocked() then
         if lastSignature or next(concealed) then Restore() end
         return
     end
     if not bankFrame:IsShown() then return end
-    if ns.InCombat() and panel:IsProtected() then
-        dirty = true
-        return
-    end
     applying = true
     local ok, err = pcall(DoLayout, fromBlizzard)
     applying = false
@@ -716,7 +826,9 @@ ns.OnSettingChanged(function(key)
         Bank.Refresh(true)
     elseif key == "bankGrouping" or key == "compressEmpty" then
         if key == "bankGrouping" and not ns.S.bankGrouping then
-            Restore()
+            -- im Kampf an einem gesperrten Fach oder Fenster nicht zurücksetzen: das OnUpdate des Halters holt es
+            -- nach dem Kampf über Bank.Apply (Blocked → Restore) nach
+            if ezCore.FrameLocked(panel) or ezCore.FrameLocked(bankFrame) then dirty = true else Restore() end
             -- Blizzard die Plätze beim nächsten Öffnen selbst wieder anordnen lassen.
             ns.Print(L.BANK_REOPEN)
         else
@@ -724,3 +836,88 @@ ns.OnSettingChanged(function(key)
         end
     end
 end)
+
+---------------------------------------------------------------------------
+-- Spielprüfung „bankplaetze“ (03.12.2026; Randfund der Prüfung der Anker geschützter Rahmen, docs/roadmap/ezBag.md
+-- „Schutz der Taschenplätze der Bank“ – dort standen vorher eine /dump- und eine /run-Zeile). CompactFoot hängt
+-- Taschenplatz 1 an die Beschriftung, einen Text; das ist nur erlaubt, solange der Platz nicht geschützt ist. Laut
+-- Blizzards Quelle (Zweig forever) ist er es nicht (BankItemButtonBagTemplate, ein ItemButton ohne sichere Vorlage).
+-- Der Prüfschritt liest nur (IsProtected, auch im Kampf erlaubt) und nennt dazu, ob die Bank gruppiert ist; das
+-- Bankfenster ohne Erwartung (geschützt wäre es auch über ein anderes geschütztes Kind). Entwicklerwerkzeug, Ausgabe
+-- nur deutsch (Leitlinie 7); die Anmeldung ist geschützt – ohne ezCores Spielprüfungen bleibt ezBag unberührt.
+---------------------------------------------------------------------------
+
+-- IsProtected eines Rahmens → Antwort des Clients oder ein Text, warum es keine gibt. Eine gesperrte Antwort geht
+-- unverändert an out: ezCore nennt sie „gesperrt“ und vergleicht sie nie (Leitlinie 6).
+local function ProtectedOf(frame)
+    if type(frame) ~= "table" or type(frame.IsProtected) ~= "function" then return "keine Abfrage" end
+    local ok, protected = pcall(frame.IsProtected, frame)
+    if not ok then return "Fehler: " .. tostring(protected) end
+    return protected
+end
+
+-- out(beschriftung, wert, erwartet) wie bei ezCore.Debug.AddCheck
+function Bank.CheckSlots(out)
+    local frame = bankFrame or rawget(_G, "BankFrame")
+    local shown = false
+    if type(frame) == "table" and type(frame.IsShown) == "function" then
+        local ok, value = pcall(frame.IsShown, frame)
+        shown = ok and not ezCore.IsSecret(value) and value == true
+    end
+    if not shown then return out("Hinweis", "Bank zuerst öffnen") end
+    out("Bank gruppiert (ezBag)", ns.S ~= nil and ns.S.bankGrouping == true, true)
+    out("BankFrame:IsProtected()", ProtectedOf(frame))
+    local ok, slots = pcall(BagSlotButtons, frame)
+    if not ok then return out("Taschenplätze", "Fehler: " .. tostring(slots)) end
+    out("Taschenplätze aktiv", #slots)
+    if #slots == 0 then return end
+    out("Taschenplatz 1: IsProtected()", ProtectedOf(slots[1]), false)
+end
+
+-- Spielprüfung „bankseiten“ (14.12.2026, P3-ezBag-06): Zeigt Forevers Bank je Seite oder je Fach? Rein lesend (auch im
+-- Kampf): Blizzards Antwort ShouldUsePlayerBagsInBank, Plätze je Seite, Seite bzw. gewähltes Fach, Fächer mit Plätzen,
+-- dazu ezBags Rechnung (Bank.Pages) und der Text des Hinweises. Eine gesperrte Antwort geht unverändert an out.
+function Bank.CheckPages(out)
+    local frame = bankFrame or rawget(_G, "BankFrame")
+    local shown = false
+    if type(frame) == "table" and type(frame.IsShown) == "function" then
+        local ok, value = pcall(frame.IsShown, frame)
+        shown = ok and not ezCore.IsSecret(value) and value == true
+    end
+    if not (shown and panel) then return out("Hinweis", "Bank zuerst öffnen") end
+    -- Antwort eines Aufrufs oder „Fehler: …“ (false und gesperrte Werte gehen unverändert weiter)
+    local function Answer(label, fn, ...)
+        if type(fn) ~= "function" then return out(label, "keine Abfrage") end
+        local ok, value = pcall(fn, ...)
+        if ok then return out(label, value) end
+        return out(label, "Fehler: " .. tostring(value))
+    end
+    local api = rawget(_G, "C_Bank")
+    Answer("C_Bank.ShouldUsePlayerBagsInBank()", type(api) == "table" and api.ShouldUsePlayerBagsInBank or nil)
+    Answer("Plätze je Seite (Blizzard)", panel.GetMaximumTotalSlotsPerPage, panel)
+    out("Blizzards Seite (currentPage)", panel.currentPage)
+    out("Gewähltes Fach (selectedTabID)", panel.selectedTabID)
+    local parts, total = {}, 0
+    for _, tab in ipairs(TabList()) do
+        parts[#parts + 1] = tab.id .. ": " .. tab.total
+        total = total + tab.total
+    end
+    out("Fächer (Behälter: Plätze)", #parts > 0 and table.concat(parts, ", ") or "keine")
+    out("Plätze gesamt", total)
+    local page, pages, kind = Bank.Pages()
+    local text = page and (kind == "page" and L.BANK_PAGE or L.BANK_TAB_PAGE):format(page, pages) or nil
+    out("ezBag: Hinweis", text or "keiner (alles auf einer Seite)")
+end
+
+if ezCore.Debug and ezCore.Debug.AddCheck then
+    ezCore.Debug.AddCheck("bankplaetze", {
+        owner = "ezBag", combat = true,
+        title = "Bank: Schutz von Bankfenster und Taschenplatz 1 (laut Blizzards Quelle ungeschützt)",
+        run = function(out) Bank.CheckSlots(out) end,
+    })
+    ezCore.Debug.AddCheck("bankseiten", {
+        owner = "ezBag", combat = true,
+        title = "Bank: zeigt Blizzards Bank je Seite oder je Fach? (Hinweis „Seite x/y“)",
+        run = function(out) Bank.CheckPages(out) end,
+    })
+end

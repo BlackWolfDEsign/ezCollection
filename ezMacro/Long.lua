@@ -135,3 +135,27 @@ function Long.ApplyAll()
 end
 
 ns.OnReady(Long.ApplyAll)
+
+-- Spielprüfung „langesmakro“ (Prüfung aller Module vom 05.12.2026, P3-uebergreifend-01: statt einer langen
+-- /dump-Zeile in docs/roadmap/ezMacro.md, Welle 2b Punkt 1): ezMacros sichere Knöpfe der langen Makros mit Besitzer
+-- und Art. Liest nur, auch im Kampf.
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("langesmakro", {
+        owner = "ezMacro", combat = true,
+        title = "Lange Makros: ezMacros sichere Knöpfe mit Besitzer und Art (erwartet ezMacro, macro)",
+        run = function(out)
+            local SB = Core.SecureButtons
+            if not (SB and SB.List and SB.Get) then return out("Sichere Knöpfe", "fehlen") end
+            local n = 0
+            for _, name in ipairs(SB.List()) do
+                if name:sub(1, #PREFIX) == PREFIX then
+                    local button = SB.Get(name)
+                    n = n + 1
+                    out(name, ("%s, %s"):format(tostring(button and button:Owner()), tostring(button and button:Get("type"))),
+                        "ezMacro, macro")
+                end
+            end
+            if n == 0 then out("lange Makros", "keines – erst eine Vorlage über 255 Zeichen übernehmen") end
+        end,
+    })
+end

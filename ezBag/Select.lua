@@ -6,7 +6,8 @@ local L = ns.L
     - Knopf „Auswählen“ in der Werkzeugleiste von Tasche, Bank und ezBag-Fenster schaltet die
       Auswahl ein: Ein Klick auf einen Platz markiert ihn (Häkchen), statt ihn zu benutzen.
     - Klick auf den Knopf, solange die Auswahl läuft (oder Rechtsklick): Menü mit „Alles markieren“, „Auswahl
-      beenden“ und den Aktionen für alle markierten Gegenstände – einer Gruppe zuweisen, beim Händler verkaufen,
+      beenden“ und den Aktionen für alle markierten Gegenstände – einer Gruppe zuweisen, beim Händler verkaufen
+      (nur mit Händlerwert und nie, was das Schloss „nie verkaufen“ trägt – die Rückfrage nennt, was liegen bleibt),
       an den offenen Brief anhängen (ezCores Versand-Warteschlange), an der Bank einlagern bzw. herausnehmen.
     - Gildenbank: „In die Tasche legen (n)“ entnimmt die markierten Plätze (Transfer.WithdrawSlots, Entnahme-Limit).
     - Die Markierung liegt in eigenen Knöpfen über den Plätzen (eigene Rahmen, darum taint-sicher:
@@ -112,7 +113,7 @@ local function Picker(view, i)
             elseif self.entry and self.entry.itemID then
                 GameTooltip:SetItemByID(self.entry.itemID)
             end
-            GameTooltip:AddLine(L.SELECT_CLICK, ns.TipRGB("hint"))
+            ezCore.Tooltip.Line(GameTooltip, L.SELECT_CLICK, "hint")   -- Breite: ezCores Helfer (03.12.2026)
             GameTooltip:Show()
         end)
         p:SetScript("OnLeave", GameTooltip_Hide)
@@ -206,14 +207,22 @@ end
 -- Aktionen
 ---------------------------------------------------------------------------
 
--- Jeden Gegenstand einmal einer Gruppe zuweisen (wie Alt+Rechtsklick).
+-- Jeden Gegenstand einmal einer Gruppe zuweisen (wie Alt+Rechtsklick). „Plunder“ bei einem Teil mit Zufallssuffix
+-- gilt wie dort nur für dieses Suffix (ns.SetAssign) – darum zählt dann jede Abwandlung einmal; jede andere Gruppe
+-- zählt je Gegenstand, hebt aber die Plunder-Markierung jeder gewählten Abwandlung auf.
 function Select.Assign(view, groupKey)
-    local seen, n = {}, 0
+    local seen, counted, n = {}, {}, 0
     for _, entry in ipairs(Select.Picked(view)) do
-        if entry.itemID and not seen[entry.itemID] then
-            seen[entry.itemID] = true
-            ns.db.assign[entry.itemID] = (groupKey ~= "auto") and groupKey or nil
-            n = n + 1
+        local vkey = entry.itemID and ns.VariantAssignKey(entry.itemID, entry.link)
+        local key = vkey or entry.itemID
+        if key and not seen[key] then
+            seen[key] = true
+            ns.SetAssign(entry.itemID, groupKey, entry.link)
+            local countKey = (groupKey == "junk" and key) or entry.itemID
+            if not counted[countKey] then
+                counted[countKey] = true
+                n = n + 1
+            end
         end
     end
     if n > 0 then
@@ -231,12 +240,40 @@ local function LiveSlots(view)
         if type(entry.bag) == "number" and entry.slot and entry.itemID then
             local info = C_Container.GetContainerItemInfo(entry.bag, entry.slot)
             if info and info.itemID == entry.itemID and not info.isLocked then
+                local sellable, why = ns.VendorSellable(info, entry.itemID)
                 list[#list + 1] = { bag = entry.bag, slot = entry.slot, itemID = entry.itemID, quality = info.quality,
-                    noValue = info.hasNoValue }
+                    noValue = info.hasNoValue, sellable = sellable, why = why }
             end
         end
     end
     return list
+end
+
+-- Was „Verkaufen“ aus der Auswahl wirklich verkauft (Prüfung vom 15.12.2026): dieselbe Regel wie der Rechtsklick auf
+-- zusammengefasste Stapel (ns.VendorSellable, Marks.lua) – nie, was das Schloss „nie verkaufen“ trägt (P4-ezBag-02),
+-- und die Zahl im Menü und in der Rückfrage kommt aus genau dieser Liste (P4-ezBag-07).
+-- → verkaufbare Plätze { bag, slot, itemID … }, Zahl mit Schloss, Zahl ohne Händlerwert
+local function SellList(view)
+    local list, locked, worthless = {}, 0, 0
+    for _, s in ipairs(LiveSlots(view)) do
+        if s.sellable then
+            list[#list + 1] = s
+        elseif s.why == "lock" then
+            locked = locked + 1
+        else
+            worthless = worthless + 1
+        end
+    end
+    return list, locked, worthless
+end
+Select.SellList = SellList
+
+-- Rückfrage vor dem Verkauf: die Zahl, die verkauft wird, darunter in Grau, was liegen bleibt.
+function Select.SellPrompt(n, locked, worthless)
+    local prompt = ns.CountText("SELECT_SELL_ASK", n)
+    if (locked or 0) > 0 then prompt = prompt .. "\n" .. ezCore.Grey(ns.CountText("SELECT_KEPT_LOCK", locked)) end
+    if (worthless or 0) > 0 then prompt = prompt .. "\n" .. ezCore.Grey(ns.CountText("SELECT_KEPT_VALUE", worthless)) end
+    return prompt
 end
 
 local function AtMerchant() return ns.AtMerchant() end
@@ -281,11 +318,13 @@ local function UseAll(slots, stillOk, combatText, append)
         end
         return
     end
-    if useTicker then useTicker:Cancel() end
+    if useTicker then useTicker:Stop() end
     local list, i, round, usedAt = slots, 0, 1, nil
     local gone = {}
     useList = list
-    useTicker = C_Timer.NewTicker(SELL_INTERVAL, function(t)
+    -- über ezCores Takt (ns.Ticker, P4-uebergreifend-02): ein Fehler steht mit Ort „Select.Use“ in ezBags Fehlerliste
+    local griff
+    griff = ns.Ticker(SELL_INTERVAL, function()
         local prev = list[i]
         if prev then
             local info = Unchanged(prev)
@@ -312,7 +351,7 @@ local function UseAll(slots, stillOk, combatText, append)
         end
         local fight = (s ~= nil or leftover) and ns.InCombat()
         if not s or fight or not stillOk() then
-            t:Cancel()
+            griff:Stop()
             if useList == list then useTicker, useList = nil, nil end
             if fight then ns.Print(combatText) end
             return
@@ -323,7 +362,8 @@ local function UseAll(slots, stillOk, combatText, append)
             C_Container.UseContainerItem(s.bag, s.slot)
             usedAt = GetTime()
         end
-    end)
+    end, nil, "Select.Use")
+    useTicker = griff
 end
 Select.UseAll = UseAll   -- auch für zusammengefasste Stapel per Rechtsklick (Stacks.lua)
 function Select.Busy() return useTicker ~= nil end   -- läuft ein Durchgang (Verkaufen, Umlegen)? Für das Nachrücken
@@ -334,11 +374,13 @@ function Select.Sell(view)
         ezCore.CombatNotice(ns, L.SELL_WHAT)   -- ein Satz zur Kampfsperre (T18-1)
         return 0
     end
-    local list = {}
-    for _, s in ipairs(LiveSlots(view)) do
-        if not s.noValue then list[#list + 1] = s end
+    local list, locked = SellList(view)
+    -- Liegen gebliebene Stapel mit Schloss nennen (wie der Plunder-Verkauf mit SOLD_PROTECTED), nie still weniger
+    if locked > 0 then ns.Print(ns.CountText("SELECT_KEPT_LOCK", locked)) end
+    if #list == 0 then
+        if locked == 0 then ns.Print(L.SELECT_SELL_NONE) end
+        return 0
     end
-    if #list == 0 then return 0 end
     ns.Print(L.SELECT_SELLING:format(ns.CountWord("STACK", #list)))
     UseAll(list, AtMerchant, ezCore.CombatText(L.SELL_WHAT))
     Select.Clear(view)
@@ -420,9 +462,17 @@ function Select.OpenMenu(owner, view)
             end
             local live = #LiveSlots(view)
             if live > 0 and AtMerchant() then
-                root:CreateButton(L.SELECT_SELL:format(live), function()
-                    ezCore.Confirm(ns.CountText("SELECT_SELL_ASK", live), function() Select.Sell(view) end)
+                -- Zahl aus der Liste, die Select.Sell verkauft (P4-ezBag-07); nichts verkaufbar: grau mit Grund
+                local sell, locked, worthless = SellList(view)
+                local n = #sell
+                local entry = root:CreateButton(L.SELECT_SELL:format(n), function()
+                    if n == 0 then return end
+                    ezCore.Confirm(Select.SellPrompt(n, locked, worthless), function() Select.Sell(view) end)
                 end)
+                if n == 0 and type(entry) == "table" then
+                    if type(entry.SetEnabled) == "function" then entry:SetEnabled(false) end
+                    ezCore.Menu.Tip(entry, L.SELECT_SELL:format(0), L.SELECT_SELL_NONE)
+                end
             end
             if live > 0 and AtMail() then
                 root:CreateButton(L.SELECT_MAIL:format(live), function() Select.Attach(view) end)

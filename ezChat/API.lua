@@ -3,7 +3,7 @@ local L = ns.L
 local Conv = ns.Conv
 
 -- Schnittstelle für andere Module: ezCore.API("ezChat") (nil, solange ezChat nicht geladen ist).
--- Die Funktionen stehen auch im README-Abschnitt von ezChat.
+-- Jede Funktion ist hier an ihrer Stelle beschrieben.
 -- Nutzer: ezSocial (Klick auf eine Gruppen-Nachricht; in der Freundesliste Ungelesen-Zahl und Knopf „Gespräch“),
 -- ezPanel (Baustein „Freunde und Gilde“: Totals, ToggleWindow).
 

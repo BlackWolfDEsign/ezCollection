@@ -20,7 +20,8 @@ local Core = ezCore
                                               (UnitTokenFromGUID); nil, wenn der Spieler nicht mehr zu finden ist.
       Core.Inspect.Pending()                → GUID der laufenden Anfrage oder nil
       Core.Inspect.OnReady(_, guid)         Zuhörer für INSPECT_READY (auch für Tests)
-      Core.Inspect.GroupUnits()             → { "player", "party1" … } bzw. { "raid1" … } (alle Mitglieder samt dir)
+      Core.Inspect.GroupUnits()             → { "player", "party1" … } bzw. { "raid1" … } (alle Mitglieder samt dir;
+                                              Weiterleitung an Core.GroupUnits)
       Core.Inspect.NewQueue(opts)           Reihe für viele Mitglieder (unten)
 
     Regeln (docs/blizzard-regeln.md, Abschnitt 5): nie im Kampf, nie bei offenem Betrachten-Fenster (Blizzards Fenster
@@ -152,17 +153,10 @@ if type(rawget(_G, "NotifyInspect")) == "function" and type(hooksecurefunc) == "
     hooksecurefunc("NotifyInspect", function() Inspect.NoteForeign() end)
 end
 
--- Alle Mitglieder der Gruppe bzw. des Schlachtzugs samt dir, in Blizzards Reihenfolge; allein nur "player".
+-- Alle Mitglieder der Gruppe bzw. des Schlachtzugs samt dir, in Blizzards Reihenfolge; allein nur "player". Leitet an
+-- ezCores eine Schleife weiter (Core.GroupUnits, P4-uebergreifend-01); der Name bleibt (Leitlinie 8, ezGear ruft ihn).
 function Inspect.GroupUnits()
-    local units = {}
-    local count = Core.Num(Plain(rawget(_G, "GetNumGroupMembers"))) or 0
-    if Plain(rawget(_G, "IsInRaid")) then
-        for i = 1, math.min(count, 40) do units[#units + 1] = "raid" .. i end
-        return units
-    end
-    units[1] = "player"
-    for i = 1, math.min(math.max(count - 1, 0), 4) do units[#units + 1] = "party" .. i end
-    return units
+    return Core.GroupUnits()
 end
 
 ---------------------------------------------------------------------------

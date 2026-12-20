@@ -54,14 +54,15 @@ function block:OnDisable()
     end
 end
 
+-- Ampeln aus ezCore (Core.TrafficColor; Prüfung vom 15.12.2026, P4-ezCore-08 – vorher hier von Hand). Bildrate: unter
+-- 20 rot, unter 30 gelb. Latenz: über 600 ms rot, über 300 ms gelb – GetNetStats liefert ganze Millisekunden, „über 600“
+-- ist also „ab 601“ (TrafficColor zählt die Grenze selbst schon zur schlechteren Farbe).
 local function FpsColor(v)
-    if v < 20 then return ns.RED elseif v < 30 then return ns.YELLOW end
-    return ns.GREEN
+    return ezCore.TrafficColor(v, 20, 30)
 end
 
 local function MsColor(v)
-    if v > 600 then return ns.RED elseif v > 300 then return ns.YELLOW end
-    return ns.GREEN
+    return ezCore.TrafficColor(v, 601, 301)
 end
 
 local addonCache, addonCacheTime = nil, 0

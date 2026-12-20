@@ -18,12 +18,15 @@ local Core = ezCore
     Andere Module legen Listen über ezCore.API("ezAuction").AddShoppingList an (z. B. ezCraft: Material eines Rezepts).
 
     Listen mit Quelle (list.source) speichern keinen eigenen Stand, sondern werden aus ihrer Quelle neu gebaut –
-    bei jeder Änderung der Quelle, beim Anmelden, beim Öffnen des Auktionshauses und vor jeder Suche:
-      books    „Bibliotheksbücher“: fehlende Bücher dieses Charakters (ezCore.Collections, BOOKS_CHANGED)
-    (Bis 21.11.2026 gab es die Quelle „ezCraft“ als Kopie von ezCrafts Einkaufsliste; sie ist jetzt eine gemeinsame
-    Liste mit Rezepten und wird beim Übernehmen übergangen.)
-    Angelegt wird eine solche Liste auf Wunsch (Knopf „+ Fehlende Bücher“),
-    gelöscht wie jede andere; umbenannt bleibt sie die Liste ihrer Quelle.
+    bei jeder Änderung der Quelle, beim Anmelden, beim Öffnen des Auktionshauses und vor jeder Suche (Lists.SOURCES).
+    Derzeit gibt es keine Quelle:
+      - Bis 21.11.2026 gab es die Quelle „ezCraft“ als Kopie von ezCrafts Einkaufsliste; sie ist jetzt eine gemeinsame
+        Liste mit Rezepten und wird beim Übernehmen übergangen.
+      - Bis 14.12.2026 gab es die Quelle „books“ („Bibliotheksbücher“, Knopf „+ Fehlende Bücher“); sie entfiel
+        (P3-ezAuction-04, Entscheidung „Entfallen (Empfohlen)“): die Bücher sind laut Client beim Aufheben gebunden
+        (ItemSparse 71309, Bonding 1) und stehen nie im Auktionshaus. Eine gespeicherte Liste mit dieser Kennung bleibt
+        als gewöhnliche Liste stehen (nichts wird stillschweigend gelöscht); der Editor sagt, warum sie nicht mehr folgt.
+    Eine Liste mit Quelle wird gelöscht wie jede andere; umbenannt bleibt sie die Liste ihrer Quelle.
 ]]
 
 local Lists = {}
@@ -473,7 +476,7 @@ end
 -- erreichbar (Lists.Reach: andere Fraktion, nicht erreichbarer Realm, angelegt, fremde Gildenbank), steht „erreichbar n“
 -- dabei, und „fehlt“ bzw. „genug da“ rechnen damit (T4-NR5).
 -- nil: Suchbegriff ohne Gegenstand, Eintrag ohne Menge und ohne Bestand (keine Zeile „0“ an jedem Eintrag),
--- und Listen mit Quelle – ezCrafts Menge ist schon „fehlt noch n“, die Bücher-Liste nennt nur, was fehlt.
+-- und Listen mit Quelle – ezCrafts Menge ist schon „fehlt noch n“, eine Quelle nennt nur, was fehlt.
 -- extra (Tooltip der Ergebniszeile, AH-11): { info = schon gezählter Bestand, place = Ort hinter „hast …“,
 -- warned = true (dann fehlt „genug da“, weil die Warnung vor Doppelkauf folgt) }.
 function Lists.StockText(entry, list, extra)
@@ -540,25 +543,16 @@ function Lists.AddReagents(list, itemID, times)
     return added
 end
 
--- Bibliotheksbücher aus dem Item-Wissen von ezCore (Core.Collections): die dieser Charakter noch nicht abgegeben
--- hat und nicht in der Tasche trägt, als Einträge { itemID, text, exact }; nil ohne Item-Wissen für Bücher.
-function Lists.MissingBooks()
-    local C = Core.Collections
-    if not (C and type(C.Books) == "function") then return nil end
-    local missing = {}
-    for _, book in ipairs(Core.Call(C.Books) or {}) do
-        local have = Core.Num(book.have) or 0
-        if book.item and not book.done and have == 0 then
-            missing[#missing + 1] = { itemID = book.item, text = book.name, exact = true }
-        end
-    end
-    return missing
-end
+-- Quellen in fester Reihenfolge: { key, name = function → Name der Liste, entries = function → Einträge (nil = Quelle
+-- fehlt gerade) }. Derzeit keine (Kopf der Datei).
+Lists.SOURCES = {}
 
--- Quellen in fester Reihenfolge: key, Name der Liste, Einträge (nil = Quelle fehlt gerade).
-Lists.SOURCES = {
-    { key = "books", name = function() return L.LIST_BOOKS end, entries = function() return Lists.MissingBooks() end },
-}
+-- Kennung der früheren Quelle „Bibliotheksbücher“ (bis 14.12.2026): eine gespeicherte Liste damit ist eine gewöhnliche
+-- Liste; der Editor nennt den Grund (Editor.Refresh). → true, wenn die Liste früher dieser Quelle folgte
+Lists.FORMER_BOOKS = "books"
+function Lists.WasBooks(list)
+    return type(list) == "table" and list.source == Lists.FORMER_BOOKS
+end
 
 function Lists.Source(key)
     for _, source in ipairs(Lists.SOURCES) do
@@ -613,11 +607,11 @@ function Lists.AdoptOld()
         local old = type(db.lists) == "table" and db.lists or {}
         if not db.ui.sourcesAdopted then
             local hasBooks = false
-            for _, list in ipairs(old) do if type(list) == "table" and list.source == "books" then hasBooks = true end end
+            for _, list in ipairs(old) do if type(list) == "table" and list.source == Lists.FORMER_BOOKS then hasBooks = true end end
             for _, list in ipairs(old) do
                 if not hasBooks and type(list) == "table" and list.source == nil and type(list.name) == "string"
                     and list.name:lower() == L.LIST_BOOKS:lower() then
-                    list.source, hasBooks = "books", true
+                    list.source, hasBooks = Lists.FORMER_BOOKS, true
                 end
             end
             db.ui.sourcesAdopted = true
@@ -668,12 +662,6 @@ function Lists.UpdateSources()
     for _, source in ipairs(Lists.SOURCES) do
         if Lists.OfSource(source.key) then Lists.UpdateSource(source.key, false) end
     end
-end
-
--- Liste „Bibliotheksbücher“ auffrischen (create = true legt sie an). Rückgabe: Liste, Anzahl fehlender Bücher.
--- Ohne fehlendes Buch wird keine leere Liste angelegt.
-function Lists.UpdateBooks(create)
-    return Lists.UpdateSource("books", create)
 end
 
 ---------------------------------------------------------------------------
@@ -835,9 +823,8 @@ function ns.API.ShoppingLists()
     return result
 end
 
--- Listen mit Quelle folgen ihr: Buch gefunden oder abgegeben, anderer Charakter, Auktionshaus geöffnet. ezCrafts
--- Listen sind seit dem 21.11.2026 dieselben (Core.Lists) – sie brauchen keine Kopie mehr.
-Core.Listen("BOOKS_CHANGED", function() Lists.UpdateSource("books", false) end, ADDON)
+-- Listen mit Quelle folgen ihr (beim Anmelden und beim Öffnen des Auktionshauses, unten). ezCrafts Listen sind seit dem
+-- 21.11.2026 dieselben (Core.Lists) – sie brauchen keine Kopie mehr.
 -- Jede Änderung einer gemeinsamen Liste (auch aus ezCraft): ezAuctions eigene Nachricht für Editor und Kategorien
 Core.Listen("LISTS_CHANGED", function()
     Lists.ForgetSearch()

@@ -31,6 +31,14 @@ for n = 1, ns.MAX_BARS do
     ns.DEFAULTS[prefix .. "Empty"] = true
     ns.DEFAULTS[prefix .. "Page"] = "auto"
 end
+-- Leisten-Layout (Layout.lua, 15.12.2026): Angebote nach einem Wechsel, bei von Blizzard abgelegten Zaubern, bei fast
+-- leeren Leisten und einmal für neue Twinks – jedes nur als Rückfrage mit Knopf, jedes einzeln abschaltbar
+ns.DEFAULTS.layoutOffer = true
+ns.DEFAULTS.layoutNewSpells = true
+ns.DEFAULTS.layoutEmpty = true
+ns.DEFAULTS.layoutTwink = true
+-- Leisten-Layout auch für Blizzards Aktionsleisten 3–5 (Layout345.lua, 19.12.2026): aus = nur Leiste 1–2 wie vorher
+ns.DEFAULTS.layoutBars345 = true
 
 local Core = ezCore
 
@@ -85,7 +93,8 @@ ns.MIGRATIONS = {
 
 -- Gerüst aus ezCore (Core.ModuleScaffold, seit Welle 1): Datenbank, Einloggen, Befehl /ezbars und Status.
 -- ezBarsDB: settings (alle Charaktere), chars[charKey] = { pages = { [n] = { Seite, … } }, spare = … } (Aktionsplätze
--- je Charakter), hints (einmalige Hinweise, fremde Leisten-Addons), tour (gesehene Erklärblasen).
+-- je Charakter; dazu die Felder des Leisten-Layouts, Kopf von Layout.lua), hints (einmalige Hinweise, fremde
+-- Leisten-Addons), tour (gesehene Erklärblasen).
 Core.NewModule(ADDON, ns, {
     title = "ezBars",
     -- 1.14.0 wegen Core.ApplySetting (Profiles.lua, nach 1.13.0 ohne eigene Nummer); seit 1.13.0: page:Profiles, opts.shown an page:Button, Mover.Open, Style.SetStrata und Style.ICON kamen alle nach dem
@@ -101,7 +110,9 @@ Core.NewModule(ADDON, ns, {
         "Style.SetStrata", "Style.ICON", "ApplySetting", "compartmentMain", "slashMain", "CombatNotice", "KeyBindPathText",
         "SettingsPathText", "TipTitle",   -- Style: Design-System (Welle 22); TipTitle: Rollen statt Farbzahlen (T9-6)
         -- Architektur-Review 22.11.2026 (Paket ezcore/leisten-profile, ohne neue Nummer): Leisten-Profile aus ezCore
-        "BarProfiles.Save", "BarProfiles.Load" },
+        "BarProfiles.Save", "BarProfiles.Load",
+        -- Leisten-Layout (15.12.2026, ohne neue Nummer): gesicherte Stände, Gegenstück der Volksfähigkeit, „… und n weitere“
+        "BarSteps.Push", "confirmCancel", "BarProfiles.SpellFor", "BarProfiles.SetCounterpart", "More" },
     db = "ezBarsDB", tables = { "chars", "hints", "tour" },
     schema = 1, migrations = ns.MIGRATIONS,   -- 1: Abstand als Pixel bei 100 % (ns.ScalePaddings oben)
     onLoad = function(db)
@@ -553,7 +564,70 @@ ns.API = {
     BarFrame = function(id) return ns.Bars and ns.Bars.ExtraFrame(id) or nil end,
     -- Unterseite der Leiste in den ezBars-Einstellungen öffnen → true | false
     OpenBarSettings = function(id) return ns.OpenExtraSettings ~= nil and ns.OpenExtraSettings(id) == true end,
+
+    -- Leisten-Layout (Layout.lua, 15.12.2026) zu einer Rotation von ezCombat (Schlüssel; ohne: die gewählte), z. B. für
+    -- ezTalents „Leisten zur Vorlage: aus der Rotation“. Nur Daten: { rotation, name, pages = { Seite … }, count, new,
+    -- moved, kept, dropped, fixed (bleibt liegen), noRoom, homeless, same } | nil, Grund (Text). pages und count samt
+    -- Leisten 3–5 und Überlauf (Schalter „Auch Leisten 3–5 belegen“); homeless = Fähigkeiten und Güter-Makros, die dort
+    -- auch im Überlauf keinen Platz haben; noRoom zählt alles ohne Platz (Leiste 1–2 und homeless)
+    LayoutPlan = function(key)
+        local layout, why = ns.Layout.Build(key)
+        if not layout then return nil, why end
+        local plan = ns.Layout.Plan(layout)
+        local pages = {}
+        for i, page in ipairs(plan.pages) do pages[i] = page end
+        local homeless = #(plan.homeless or {}) + #(layout.extra and layout.extra.noPlace or {})
+        return { rotation = layout.rotation.key, name = layout.rotation.name, pages = pages, count = plan.count,
+            new = plan.new, moved = plan.moved, kept = plan.kept, dropped = #plan.dropped, fixed = #plan.fixed,
+            noRoom = #plan.noRoom + homeless, homeless = homeless, same = plan.same }
+    end,
+    -- Ablegen nach ezBars' Rückfrage (nur außerhalb des Kampfes) → true, wenn gefragt wurde
+    ApplyLayout = function(key) return ns.Layout.Apply(key) == true end,
+    -- Den zuletzt gesicherten Stand zurücklegen, nach einer Rückfrage → true, wenn gefragt wurde
+    RestoreBars = function() return ns.Layout.Restore() == true end,
 }
+
+---------------------------------------------------------------------------
+-- Spielprüfung „schiefeleiste“ (P3-ezBars-05, 15.12.2026): eine Leiste eines Moduls mit unbrauchbarem Anker – statt der
+-- langen /run-Zeile der Prüfliste. Der erste Lauf meldet die Leiste „Schief“ mit dem Anker { "MIDDLE", "UIParent" } an
+-- (SetPoint kennt „MIDDLE“ nicht): Sie muss trotzdem erscheinen, frei in der Bildschirmmitte, ohne Fehlermeldung. Der
+-- nächste Lauf meldet sie wieder ab. Ihre Einstellungen (x_Schief_…) bleiben wie bei jeder abgemeldeten Leiste in den
+-- gespeicherten Daten, darum die Rückfrage. Ausgabe deutsch wie alle Diagnosen.
+---------------------------------------------------------------------------
+
+ns.SKEW_BAR_ID = "Schief"
+function ns.SkewBarCheck(out)
+    local id = ns.SKEW_BAR_ID
+    if extras[id] then
+        -- nur die eigene Probe-Leiste (ohne Besitzer) abmelden, nie die Leiste eines Moduls mit derselben Kennung
+        if extras[id].owner ~= nil then
+            out("Leiste „Schief“", "Kennung gehört " .. tostring(extras[id].owner) .. " – nichts geändert")
+            return
+        end
+        out("Leiste „Schief“", ns.UnregisterBar(id) and "abgemeldet – ihre Seite in den Einstellungen sagt bis zum "
+            .. "nächsten Laden „Leiste gerade nicht angemeldet“" or "nicht abgemeldet")
+        return
+    end
+    local ok, result, anchor = pcall(ns.RegisterBar, { id = id, name = "Schief", anchor = { "MIDDLE", "UIParent" },
+        -- ohne Symbol: die Leiste zeigt ihr Ersatzsymbol (CleanButtons)
+        buttons = { { tooltip = "Probe-Leiste mit unbrauchbarem Anker", onClick = function() end } } })
+    out("RegisterBar wirft nicht", ok, true)
+    out("angemeldet als", ok and result or nil, id)
+    out("Standardplatz (Anker geprüft)", ok and anchor or nil, "free")
+    local info = ns.ExtraInfo(id)
+    out("/ezbars status nennt sie", info and L["ANCHOR_" .. tostring(info.docked or info.anchor)] or nil, L.ANCHOR_free)
+    out("Hinweis", "die Leiste steht frei in der Bildschirmmitte, die übrigen Leisten bleiben, wo sie sind; erneut "
+        .. "„/ez debug pruefe schiefeleiste“ meldet sie wieder ab")
+end
+
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("schiefeleiste", {
+        owner = "ezBars",
+        title = "Leiste eines Moduls mit unbrauchbarem Anker („Schief“) anmelden – sie erscheint frei in der Bildschirmmitte; der nächste Lauf meldet sie ab",
+        ask = "Eine Probe-Leiste „Schief“ anmelden bzw. wieder abmelden? Ihre Einstellungen bleiben in den gespeicherten Daten von ezBars liegen.",
+        run = function(out) ns.SkewBarCheck(out) end,
+    })
+end
 
 ---------------------------------------------------------------------------
 -- Slash-Befehle und Addon-Knopf an der Minikarte
@@ -562,13 +636,15 @@ ns.API = {
 -- /ezbars baut das Gerüst (opts.slash: SLASH_EZBARS1, ns.HandleSlash, ns.PrintHelp mit L.CMD_HELP_OWN); es versteht
 -- ohne Wort bzw. „optionen/options/einstellungen/config“ (Einstellungen), „status“, „hilfe/help“ und „zuruecksetzen“.
 -- Hier nur die eigenen Wörter. Rückgabe true = erledigt.
-function ns.SlashExtra(cmd)
+function ns.SlashExtra(cmd, rest)
     if cmd == "tasten" or cmd == "keys" or cmd == "tastenbelegung" or cmd == "bind" then
         ns.OpenKeybindings()
     elseif cmd == "verschieben" or cmd == "move" then
         if not ns.OpenMover() then ns.PrintHelp() end
     elseif cmd == "plaetze" or cmd == "plätze" or cmd == "slots" then
         ns.PrintFreeSlots()
+    elseif cmd == "layout" or cmd == "leisten" then
+        ns.Layout.Slash(rest)
     else
         return false
     end

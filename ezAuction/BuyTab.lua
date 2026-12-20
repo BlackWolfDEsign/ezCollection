@@ -1,4 +1,4 @@
-local _, ns = ...
+local ADDON, ns = ...
 local L = ns.L
 local Core = ezCore
 
@@ -139,16 +139,11 @@ function Buy.ListCount(list)
     return nil
 end
 
--- „+ Fehlende Bücher“ steht da, solange diesem Charakter Bücher fehlen und es die Liste „Bibliotheksbücher“ noch nicht gibt.
-local function ShowBooksRow()
-    if ns.Lists.OfSource("books") ~= nil then return false end
-    local missing = ns.Lists.MissingBooks()
-    return missing ~= nil and #missing > 0
-end
-
--- Zeilen in Anzeigereihenfolge: Überschrift, Listen (aufgeklappt), ggf. „Weitere …“, „+ Neue Liste“,
--- ggf. „+ Fehlende Bücher“ (Schalter shoppingLists); darunter „Schnäppchen (n)“ und „Beobachtet (n)“ (Welle 14, je
--- mit eigenem Schalter – sie stehen auch, wenn die Einkaufslisten aus sind).
+-- Zeilen in Anzeigereihenfolge: Überschrift, Listen (aufgeklappt), ggf. „Weitere …“, „+ Neue Liste“ (Schalter
+-- shoppingLists); darunter „Schnäppchen (n)“ und „Beobachtet (n)“ (Welle 14, je mit eigenem Schalter – sie stehen auch,
+-- wenn die Einkaufslisten aus sind). „+ Fehlende Bücher“ entfiel am 14.12.2026 (P3-ezAuction-04, Entscheidung
+-- „Entfallen (Empfohlen)“): Bibliotheksbücher sind laut Client beim Aufheben gebunden (ItemSparse 71309, Bonding 1) und
+-- stehen nie im Auktionshaus.
 function Buy.Rows()
     local rows, tail = {}, {}
     if ns.Enabled("bargainList") then tail[#tail + 1] = { kind = "bargain" } end
@@ -164,14 +159,12 @@ function Buy.Rows()
     local categories = Categories()
     local height = categories and categories:GetHeight() or 400
     local room = math.max(4, math.floor(height * 0.45 / ROW_HEIGHT))
-    local books = ShowBooksRow()
-    local extra = (books and 2 or 1) + #tail
+    local extra = 1 + #tail
     local shown = #lists
     if 1 + #lists + extra > room then shown = room - 2 - extra end
     for index = 1, math.max(0, shown) do rows[#rows + 1] = { kind = "list", list = lists[index] } end
     if shown < #lists then rows[#rows + 1] = { kind = "more", from = shown + 1 } end
     rows[#rows + 1] = { kind = "new" }
-    if books then rows[#rows + 1] = { kind = "books" } end
     return Done()
 end
 
@@ -184,7 +177,9 @@ end
 function Buy.Refresh()
     if not holder then return end
     local rows = Buy.Rows()
-    if #rows == 0 then
+    -- solange Blizzards Liste nicht darunter gerückt ist (im Kampf wartet Buy.Apply), bleibt der Bereich zu – sonst
+    -- lägen die eigenen Zeilen über Blizzards Kategorien
+    if #rows == 0 or not Buy.attached then
         holder:Hide()
         return
     end
@@ -208,8 +203,6 @@ function Buy.Refresh()
             info = { type = "subCategory", name = row.list.name, selected = Buy.active == row.list }
         elseif row.kind == "more" then
             info = { type = "subCategory", name = L.LIST_MORE:format(#lists - row.from + 1), selected = false }
-        elseif row.kind == "books" then
-            info = { type = "subCategory", name = GREEN .. L.LIST_BOOKS_NEW .. "|r", selected = false }
         elseif row.kind == "bargain" or row.kind == "watch" then
             -- hervorgehoben, solange gewählt (Buy.Pick), wie eine Kategorie – nicht erst nach der Suche
             local count = row.kind == "bargain" and Buy.Bargain.Count() or ns.Watch.Count()
@@ -236,6 +229,8 @@ function Buy.Refresh()
         button:Show()
     end
     for index = #rows + 1, #buttons do buttons[index]:Hide() end
+    -- auch im Kampf: Blizzards Kategorien-ScrollBox hängt an der Unterkante des Bereichs und rückt um eine Zeile mit,
+    -- wenn eine dazukommt oder wegfällt (die ScrollBox ist nicht geschützt; nur Ein- und Aushängen wartet, Buy.Apply)
     holder:SetHeight(#rows * ROW_HEIGHT + 2)
 end
 
@@ -247,20 +242,8 @@ local function NewList()
     end)
 end
 
--- Fehlende Bücher als Liste „Bibliotheksbücher“ anlegen und gleich suchen.
-function Buy.StartBooks()
-    local list, count = ns.Lists.UpdateBooks(true)
-    if not list or count == 0 then
-        ns.Print(L.BOOKS_NONE)
-        return false
-    end
-    -- gewählt wie jede Liste; Blizzards „Suchen“ sucht sie (zweiter Spieltest vom 21.11.2026)
-    Buy.Select(list)
-    return true
-end
-
 function Buy.StartList(list)
-    -- Listen mit Quelle vor jeder Suche auffrischen (Buch abgegeben, Material inzwischen gekauft).
+    -- Listen mit Quelle vor jeder Suche auffrischen (Lists.SOURCES; derzeit keine).
     local source = ns.Lists.SourceOf(list)
     if source then ns.Lists.UpdateSource(source, false) end
     if Buy.active ~= list then Buy.Select(list) end
@@ -365,8 +348,6 @@ function Buy.OnClick(button, mouse)
         end
     elseif row.kind == "more" then
         MoreMenu(button, row.from)
-    elseif row.kind == "books" then
-        Buy.StartBooks()
     elseif row.kind == "bargain" or row.kind == "watch" then
         -- wie eine Kategorie (vierter Spieltest vom 21.11.2026: „unsere listenpunkte muss man genauso abwählen können
         -- wie die blizzard kategorien“): Klick wählt, noch ein Klick wählt ab; gesucht wird mit „Suchen“ bzw. Enter
@@ -408,14 +389,6 @@ function Buy.ShowTooltip(button)
         Buy.BargainTooltip()
     elseif row.kind == "watch" then
         Buy.WatchTooltip()
-    elseif row.kind == "books" then
-        Core.TipTitle(GameTooltip, L.LIST_BOOKS_NEW)
-        GameTooltip:AddLine(L.LIST_BOOKS_TIP, nil, nil, nil, true)
-        local C = Core.Collections
-        if C and C.BookProgress then
-            local done, total = Core.Call(C.BookProgress)
-            if done and total then Core.TipLine(GameTooltip, L.BOOKS_PROGRESS:format(done, total), "normal") end
-        end
     else
         Core.TipTitle(GameTooltip, L.LIST_NEW)
         GameTooltip:AddLine(L.LIST_NEW_TIP, nil, nil, nil, true)
@@ -433,7 +406,9 @@ Buy.noCategoryReset = false   -- nach einer Blockade durch Blizzard für die Sit
 
 -- Blizzards gewählte Kategorie zurücksetzen – derselbe Aufruf wie Blizzards eigener Favoriten-Knopf
 -- (AuctionHouseSearchBarMixin:StartFavoritesSearch → SetSelectedCategory(nil), Shared/Blizzard_AuctionHouseSearchBar.lua,
--- Zweig forever). Die einzige Ausnahme von Leitlinie 5 in ezAuction: nur außerhalb des Kampfes, geschützt aufgerufen.
+-- Zweig forever). Ausnahme (1) von Leitlinie 5 – samt Blizzards Ergebnisliste (ns.ShowBrowseResults, seit dem 14.12.2026)
+-- und „Zurücksetzen“ (Blizzards FilterButton:Reset); dazu Ausnahme (4), „Nur Verbesserungen“ (Upgrade.lua). Nur
+-- außerhalb des Kampfes, geschützt aufgerufen, bis /reload aus, sobald Blizzard ezAuction blockiert (ns.T1Blocked).
 -- → true, wenn zurückgesetzt
 function Buy.ResetBlizzardCategory()
     if Buy.noCategoryReset or (InCombatLockdown and InCombatLockdown()) then return false end
@@ -717,9 +692,28 @@ function Buy.WantsHolder()
     return ns.Enabled("shoppingLists") or ns.Enabled("bargainList") or ns.Enabled("watchList")
 end
 
-function Buy.Apply()
+local function ApplyNow()
     if not ns.ahReady then return end
     if Buy.WantsHolder() then Buy.Attach() else Buy.Detach() end
+end
+
+-- Blizzards Kategorienliste rückt nur außerhalb des Kampfes unter die eigenen Einträge bzw. zurück (Leitlinie 4:
+-- Blizzards Fenster weichen außerhalb des Kampfes, abschaltbar, Blizzards Lage als Ausgang; Fremdbefund #2d vom
+-- 17.12.2026). Im Kampf einmal nach dem Kampf, mit den Schaltern von dann (derselbe Schlüssel ersetzt den wartenden
+-- Aufruf). → true, wenn sofort gelaufen; false, wenn es auf das Kampfende wartet
+function Buy.Apply()
+    if not ns.ahReady then return false end
+    local ran = ns.AfterCombat(ApplyNow, "buyApply")
+    -- wartend: die eigenen Zeilen trotzdem gleich nach den Schaltern richten – sonst bliebe ein im Kampf abgeschalteter
+    -- Eintrag („Schnäppchen“, „Beobachtet“, die Einkaufslisten) bis zum nächsten Neuaufbau stehen und klickbar
+    -- (Review vom 17.12.2026). Ohne Zeilen oder noch nicht eingehängt blendet Buy.Refresh den Bereich nur aus.
+    if not ran then Buy.Refresh() end
+    return ran
+end
+
+-- Wartet das Einhängen bzw. Zurücksetzen auf das Kampfende? (Prüfschritt „kaufbereich“)
+function Buy.ApplyWaiting()
+    return type(Core.AfterCombatWaiting) == "function" and Core.AfterCombatWaiting(ADDON .. ":buyApply") == true
 end
 
 ---------------------------------------------------------------------------
@@ -851,6 +845,35 @@ function Buy.StockLine(data, entry, list)
     return line
 end
 
+-- Schon Bekanntes in Blizzards Ergebnisliste (19.12.2026, G9-5; Antwort „Ja, markieren“): ein Häkchen auf dem
+-- Gegenstandssymbol und eine Zeile im Tooltip – die Zeile bleibt sichtbar und klickbar. Quelle ist ezCores Item-Wissen
+-- (Core.Knowledge.Get): ein Rezept oder ein anderer lernbarer Gegenstand, dessen Tooltip „Bereits bekannt“ sagt
+-- (recipe.known, known), und Reittiere, Haustiere, Spielzeuge laut Blizzards Sammlung (collect; ein gesammeltes Aussehen
+-- zählt nicht – die Rüstung kann man trotzdem brauchen). Haustiere im Käfig (battlePetSpeciesID) fragt Blizzards
+-- Haustier-Journal nach der Art. Unvollständiges Wissen (Tooltip noch nicht geladen) gilt nicht; ezCore meldet es nach
+-- (Knowledge.OnReady), dann zeichnet die Liste neu. Schalter knownMark.
+-- → "recipe" | "learned" | "mount" | "pet" | "toy" | nil
+function Buy.KnownOf(itemKey)
+    if not ns.Enabled("knownMark") or type(itemKey) ~= "table" then return nil end
+    local species = Core.Num(itemKey.battlePetSpeciesID)
+    if species and species > 0 then
+        local journal = rawget(_G, "C_PetJournal")
+        local owned = type(journal) == "table" and Core.Call(journal.GetNumCollectedInfo, species)
+        if type(owned) == "number" and not Core.IsSecret(owned) and owned > 0 then return "pet" end
+        return nil
+    end
+    local itemID = Core.Num(itemKey.itemID)
+    local K = Core.Knowledge
+    if not (itemID and type(K) == "table" and type(K.Get) == "function") then return nil end
+    local f = K.Get(itemID)
+    if type(f) ~= "table" or (type(K.Incomplete) == "function" and K.Incomplete(f)) then return nil end
+    if type(f.recipe) == "table" and f.recipe.known == true then return "recipe" end
+    if f.known == true then return "learned" end
+    local c = type(f.collect) == "table" and f.collect or nil
+    if c and c.known == true and (c.kind == "mount" or c.kind == "pet" or c.kind == "toy") then return c.kind end
+    return nil
+end
+
 function Buy.MarkBrowseRow(row, data, overlay)
     local text, r, g, b, highlight, tip = Buy.BrowseLabel(data)
     local wanted, list, entry = Buy.Wanted(data)
@@ -913,8 +936,13 @@ function Buy.MarkBrowseRow(row, data, overlay)
         local stock = Buy.StockLine(data, stockEntry, stockList)
         if stock then tip = tip and (tip .. "\n" .. stock) or stock end
     end
+    -- Schon bekannt (G9-5): Häkchen auf dem Symbol, der Grund mit Quelle als erste Zeile der Erklärung – in eigener
+    -- Farbe (Gold), nicht in der Farbe der Marke (rot über dem Höchstpreis, grün bei Schnäppchen)
+    local known = Buy.KnownOf(type(data) == "table" and data.itemKey)
+    local head = known and L["KNOWN_MARK_TIP_" .. known] or nil
+    if overlay.SetKnown then overlay:SetKnown(known ~= nil) end
     overlay:SetLabel(text, r, g, b)
-    overlay:SetTip(tip, r, g, b)
+    overlay:SetTip(tip, r, g, b, head)
     if highlight then overlay:SetTint(0.2, 1, 0.2) else overlay:SetTint(nil) end
 end
 
@@ -1475,7 +1503,9 @@ end
 function Buy.DialogLine() return dialogLine end
 
 -- Günstigste fremde Auktion je Stück zu einem Gegenstand (Blizzards geladene Einzelstück-Angebote); nil ohne.
--- Gemerkt für einen Augenblick (die Liste fragt je Zeile).
+-- Gemerkt für einen Augenblick (die Liste fragt je Zeile). Fremd nach Blizzards Kaufsperre (ns.IsOwnRow mit always,
+-- P3-ezAuction-01): auch die Auktion eines anderen Charakters des Kontos kann man nicht kaufen – gleich, wie der
+-- Schalter accountOwn steht.
 local cheapest = {}
 function Buy.CheapestAuction(itemKey)
     local api = C_AuctionHouse
@@ -1486,7 +1516,7 @@ function Buy.CheapestAuction(itemKey)
     for index = 1, Core.Num(Core.Call(api.GetNumItemSearchResults, itemKey)) or 0 do
         local r = Core.Call(api.GetItemSearchResultInfo, itemKey, index)
         local buyout = type(r) == "table" and Core.Num(r.buyoutAmount)
-        if buyout and buyout > 0 and not r.containsOwnerItem and r.auctionID ~= nil then
+        if buyout and buyout > 0 and not ns.IsOwnRow(r, true) and r.auctionID ~= nil then
             local unit = buyout / math.max(1, Core.Num(r.quantity) or 1)
             if not bestUnit or unit < bestUnit then bestID, bestUnit = r.auctionID, unit end
         end
@@ -1572,6 +1602,50 @@ ns.OnAuctionHouse(function()
     Buy.redecorateItems = ns.DecorateList(items and items.ItemList, Buy.MarkItemRow)
 end)
 
+-- Häkchen „schon bekannt“: kommt ezCores Item-Wissen nach (Tooltip erst jetzt geladen, gerade gelernt), die sichtbaren
+-- Ergebniszeilen neu markieren – gebündelt, nur bei offenem Auktionshaus und nur, wenn die Meldung alles betrifft
+-- (itemID nil) oder einen Gegenstand der Ergebnisliste, der jetzt als bekannt gilt (Buy.KnownOf). ezCore meldet auch
+-- Gegenstände, deren Daten nur nachgeladen wurden – die übrigen Markierungen zeichnen ihre eigenen Anlässe neu.
+-- Die Meldungen sammeln sich bis zum gedrosselten Lauf (Buy.KnownFlush): Blizzards Ergebnisliste (GetBrowseResults
+-- baut jedes Mal eine neue Tabelle) wird je Bündel einmal gelesen, nicht je gemeldetem Gegenstand.
+local function KnownGate()
+    return ns.Enabled("knownMark") and Buy.redecorate ~= nil and ns.AuctionHouseShown()
+end
+local knownPending, knownAll = {}, false
+-- → true, wenn neu gezeichnet wurde
+function Buy.KnownFlush()
+    local pending, all = knownPending, knownAll
+    knownPending, knownAll = {}, false
+    if not KnownGate() then return false end
+    if not all then
+        if next(pending) == nil then return false end
+        local results = C_AuctionHouse and Core.Call(C_AuctionHouse.GetBrowseResults)
+        local hit = false
+        for _, data in ipairs(type(results) == "table" and results or {}) do
+            local key = type(data) == "table" and data.itemKey
+            local id = type(key) == "table" and Core.Num(key.itemID)
+            if id and pending[id] and Buy.KnownOf(key) then hit = true break end
+        end
+        if not hit then return false end
+    end
+    Buy.redecorate()
+    return true
+end
+Buy.KnownRedraw = ns.Throttle(function() Buy.KnownFlush() end, 0.2)
+-- → true, wenn die Meldung vorgemerkt wurde (Auktionshaus offen, Schalter an)
+function Buy.KnownChanged(itemID)
+    if not KnownGate() then return false end
+    local id = itemID ~= nil and Core.Num(itemID)
+    if itemID == nil then knownAll = true
+    elseif id then knownPending[id] = true
+    else return false end
+    Buy.KnownRedraw()
+    return true
+end
+if type(Core.Knowledge) == "table" and type(Core.Knowledge.OnReady) == "function" then
+    Core.Knowledge.OnReady(function(itemID) Buy.KnownChanged(itemID) end)
+end
+
 ns.Listen("LISTS_CHANGED", function()
     if Buy.active and not ns.Lists.IndexOf(Buy.active) then Buy.active = nil end
     Buy.Refresh()
@@ -1631,9 +1705,58 @@ ns.OnSettingChanged(function(key)
         if key == "bargainList" and ns.Enabled("bargainList") then Bargain.FromBrowse(true) end
     end
     if (key == "vendorMark" or key == "marketCompare" or key == "bargainPercent" or key == "marketHint"
-        or key == "watchList") and Buy.redecorate then
+        or key == "watchList" or key == "knownMark") and Buy.redecorate then
         Buy.redecorate()
     end
     if key == "buyNextMark" and Buy.redecorateItems then Buy.redecorateItems() end
     if key == "buyNeed" or key == "buySetQuantity" then Buy.UpdateNeed() end
 end)
+
+---------------------------------------------------------------------------
+-- Spielprüfungen (Fremdbefunde #2a und #2d vom 17.12.2026). Ausgabe deutsch wie alle Diagnosen.
+---------------------------------------------------------------------------
+
+-- Stand des Kaufbereichs: Tor T1, Schalter fürs Setzen, ob Blizzards Kategorienliste unter die eigenen Einträge gerückt
+-- ist oder auf das Kampfende wartet. Liest nur. out wie bei ezCore.Debug.AddCheck. → Tabelle der Werte (für Prüfungen)
+function Buy.StateCheck(out)
+    local v = {
+        buy = ns.T1.buy, sell = ns.T1.sell, maySet = ns.BuyMaySet(), canSetNeed = Buy.CanSetNeed(),
+        nextSelect = ns.Enabled("buyNextSelect") == true and ns.BuyMaySet(),
+        wants = Buy.WantsHolder() == true, attached = Buy.attached == true, waiting = Buy.ApplyWaiting(),
+        combat = ns.InCombat() == true, ready = ns.ahReady == true,
+    }
+    out("Tor T1 Kaufen", v.buy)
+    out("Tor T1 Verkaufen", v.sell)
+    out("Kaufbereich darf setzen (BuyMaySet)", v.maySet)
+    out("Klick auf „Bedarf: n“ trägt die Menge ein (Schalter und Tor)", v.canSetNeed)
+    out("Nach dem Kauf die nächste vorwählen (Schalter und Tor)", v.nextSelect)
+    out("Auktionshaus geladen", v.ready)
+    out("Im Kampf", v.combat)
+    out("Eigene Einträge über Blizzards Kategorien gewünscht", v.wants)
+    out("Blizzards Kategorienliste darunter gerückt", v.attached)
+    out("Einhängen bzw. Zurücksetzen wartet auf das Kampfende", v.waiting)
+    if v.ready then out("Lage passt zu den Schaltern (oder wartet)", v.waiting or v.wants == v.attached, true) end
+    return v
+end
+
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("kaufbereich", {
+        owner = "ezAuction", combat = true,
+        title = "Kaufen: Tor T1 im Kauf- und Verkaufsbereich, Setzen per Klick, Einhängen in Blizzards Kategorienliste",
+        run = function(out) Buy.StateCheck(out) end,
+    })
+    -- Stellt nach, was ezAuction tut, wenn Blizzard eine seiner Aktionen blockiert (ns.T1Blocked) – bis /reload
+    Core.Debug.AddCheck("blockadeprobe", {
+        owner = "ezAuction", reload = true,
+        ask = "Blockade durch Blizzard nachstellen? Bis /reload setzt ezAuction dann im Verkaufs- und Kaufbereich nichts "
+            .. "mehr selbst, wählt keine Kategorie ab, zeigt Blizzards Ergebnisliste nicht selbst und „Nur Verbesserungen“ "
+            .. "blendet nur noch ab.",
+        title = "Kaufen und Verkaufen: Blockade durch Blizzard nachstellen (bis /reload)",
+        run = function(out)
+            ns.T1Blocked(ADDON, "Prüfschritt blockadeprobe")
+            Buy.StateCheck(out)
+            out("Kaufbereich bis /reload gesperrt (Tooltip „Bedarf: n“ nennt die Blockade)",
+                ns.T1.buy == "blockiert" and not ns.BuyMaySet(), true)
+        end,
+    })
+end

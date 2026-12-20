@@ -96,7 +96,7 @@ end
 if Core.Junk and Core.Junk.SetRule then Core.Junk.SetRule(ADDON, Junk.Rule) end
 
 ---------------------------------------------------------------------------
--- Schnittstelle für andere Module (ezCore.API("ezBag"), siehe README): ezPanels Knopf „Grau verkaufen“
+-- Schnittstelle für andere Module (ezCore.API("ezBag"); je Funktion beschrieben): ezPanels Knopf „Grau verkaufen“
 -- und ezMerchants Schalter nutzen ezBags Regeln (Schlösser, Markierungen), wenn ezBag läuft.
 ---------------------------------------------------------------------------
 

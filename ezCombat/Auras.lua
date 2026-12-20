@@ -85,9 +85,11 @@ function Auras.Collect()
     -- Platz in ezCores Liste: Blizzards Reihenfolge der Instanz-IDs (Sortierung „Expiration“ des Clients, die zuerst
     -- auslaufende zuerst) – auch für gesperrte Auren, deren Restzeit ezCombat nicht lesen darf.
     local place = {}
+    local lasting = 0
     for index, aura in ipairs(auras) do
         if aura.secret then
-            list[#list + 1] = aura
+            -- gesperrt dieselbe Grenze wie offen (P4-ezCombat-09): dauerhafte und über 60 s lange Auren nicht
+            if Auras.Lasting(aura) then lasting = lasting + 1 else list[#list + 1] = aura end
         elseif aura.name and aura.expires and aura.duration and aura.duration > 0 and aura.duration <= MAX_DURATION then
             list[#list + 1] = aura
         end
@@ -110,8 +112,67 @@ function Auras.Collect()
         end
     end
     NoteRead({ list = list, ids = ids and #ids or nil, read = #auras, secret = secret, unread = ns.Num(unread) or 0,
-        listed = #list, withDuration = withDuration, named = named })
+        listed = #list, withDuration = withDuration, named = named, lasting = lasting })
     return list, secret > 0, (ns.Num(unread) or 0) > 0
+end
+
+-- Gesperrte Aura, die keine DoT/HoT-Warnung braucht (Prüfung vom 15.12.2026, P4-ezCombat-09)? Offen gilt nur, was
+-- höchstens 60 s dauert (MAX_DURATION); gesperrte kamen bis dahin ungefiltert in die Liste: Dauer-Buffs (Aspekt,
+-- Auren des Paladins) und lange Flüche (Mal des Jägers, Fluch der Schwäche: 120 s laut SpellMisc/SpellDuration,
+-- Build 1.60.1.71427) leuchteten am Ende als „läuft aus“. Entschieden wird nur mit offenen Werten:
+--   1. Blizzards Dauer-Objekt sagt offen „null“ (IsZero; Blizzard schaltet damit selbst die Dauer dauerhafter Auren
+--      ab, Blizzard_CustomAuraButton.lua) – ein gesperrtes Ergebnis zählt nicht (Leitlinie 6);
+--   2. die Gesamtdauer aus dem letzten offenen Lesen derselben Instanz (Auras.Remember, aura.total; 0 = dauerhaft);
+--   3. sonst die Dauer zur Zauber-ID: wie der Client sie für eine eigene Aura schon offen zeigte (Spells.AuraSeconds)
+--      bzw. laut Client-Tabelle der DoTs und HoTs (ezCore.Periodic), sonst laut Client-Tabelle der Aura-Dauern aller
+--      Klassenzauber (ezCore.ClientData.AuraDuration, seit 16.12.2026 – vorher blieben lange Flüche und Male ohne
+--      Schaden wie Fluch der Schwäche 702 und Mal des Jägers 1130, je 120 s, beim ersten Wirken im Kampf in der Liste).
+-- Unbekannt bleibt die Aura in der Liste (wie bisher); dann regelt am Symbolplatz die Kurve über die Gesamtdauer
+-- (ShortCurve) ihre Deckkraft. → true und Grund ("zero", "long"), sonst false
+-- Gesamtdauer einer gesperrten Aura, soweit offen bekannt (Punkte 2 und 3 oben): Sekunden (0 = dauerhaft) oder nil.
+-- Auch für die Warnzeit gesperrter Auren (Auras.SecretWarnAt).
+local function KnownSeconds(aura)
+    local seconds = ns.Num(aura.total)
+    if seconds == nil then
+        local id = ns.Plain(aura.spellId)
+        if type(id) == "number" then
+            seconds = ezCore.Spells.AuraSeconds(id)
+            local Periodic = ezCore.Periodic
+            if not seconds and Periodic and type(Periodic.Info) == "function" then
+                local info = Periodic.Info(id)
+                seconds = info and info.duration or nil
+            end
+            local CD = ezCore.ClientData
+            if seconds == nil and CD and type(CD.AuraDuration) == "function" then seconds = CD.AuraDuration(id) end
+        end
+    end
+    return ns.Num(seconds)
+end
+
+function Auras.Lasting(aura)
+    if type(aura) ~= "table" then return false end
+    local object = aura.durationObject
+    if not ns.IsSecret(object) and object ~= nil and type(object.IsZero) == "function" then
+        local ok, zero = pcall(object.IsZero, object)
+        if ok and not ns.IsSecret(zero) and zero == true then return true, "zero" end
+    end
+    local seconds = KnownSeconds(aura)
+    if seconds and (seconds <= 0 or seconds > MAX_DURATION) then return true, "long" end
+    return false
+end
+
+-- Ab welcher Restzeit eine gesperrte eigene Aura am Ziel warnt: dieselbe Regel wie offen (Auras.WarnRule) mit der
+-- offen bekannten Gesamtdauer (KnownSeconds) und der Zauberzeit; ohne bekannte Dauer die feste Warnzeit plus
+-- Zauberzeit. Bis zum 15.12.2026 galt gesperrt nur die Einstellung (ohne Zauberzeit, ohne 30 %). Gelesen wird nur
+-- Offenes; die Restzeit selbst wertet weiter Blizzards Dauer-Objekt über die Stufenkurve aus (WarnCurve).
+function Auras.SecretWarnAt(aura)
+    if type(aura) ~= "table" then return (ns.Num(ns.S.dotWarn) or 0) end
+    -- Zauberzeit des Zaubers, der die Aura legt: legt er eine andere (aura.cast, Versengen → Feuerverwundbarkeit), zählt
+    -- sein Name, nicht die Kennung der Aura. Den zuletzt offen gelesenen Übertrag (Auras.CarrySeen) schlägt WarnRule
+    -- dagegen unter Kennung und Namen der Aura selbst nach (seen) – unter diesen hat Auras.CarryOver ihn abgelegt
+    local cast = ns.Plain(aura.cast)
+    return Auras.WarnRule({ spellId = not cast and ns.Plain(aura.spellId) or nil, name = cast or ns.Plain(aura.name),
+        duration = KnownSeconds(aura), seen = aura }, "target")
 end
 
 ---------------------------------------------------------------------------
@@ -171,22 +232,40 @@ function Auras.LastUsed() return lastUsed end
 -- leuchtete „erneuern“. Quellen: die Rotationen der eigenen Klasse und die Volksfähigkeiten (Schritte der Art
 -- „dot“ – DoT, HoT, Debuff zum Aufrechterhalten) und die Dauer, die der Client für eine eigene Aura dieses Zaubers
 -- schon offen gezeigt hat (ezCore.Spells.AuraSeconds).
+-- Zweiter Rückgabewert (seit der Prüfung vom 15.12.2026, P4-ezCombat-11): der passende Schritt der Rotationen – einer, der
+-- eine eigene Aura nennt (aura ≠ id, etwa Versengen 2948 → Feuerverwundbarkeit 22959), geht vor; Auras.Learn legt die
+-- Aura dann unter ihrer eigenen ID ab.
 function Auras.SetsTargetAura(cast)
     if type(cast) ~= "table" then return false end
     local seconds = ezCore.Spells.AuraSeconds
-    if cast.spellId and type(seconds) == "function" and seconds(cast.spellId) then return true end
-    if not cast.name then return false end
+    local spellKnown = cast.spellId and type(seconds) == "function" and seconds(cast.spellId)
+    if not cast.name then return spellKnown and true or false end
     local data = type(ns.ROTATIONS) == "table" and ns.ROTATIONS or {}
+    local found
     local function InSteps(steps)
         for _, step in ipairs(type(steps) == "table" and steps or {}) do
-            if step.when == "dot" and ns.SpellName(step.id) == cast.name then return true end
+            if step.when == "dot" and ns.SpellName(step.id) == cast.name then
+                if Auras.OtherAura(step) then return step end
+                found = found or step
+            end
         end
-        return false
+        return nil
     end
     for _, rotation in ipairs(data[ns.playerClass or ""] or {}) do
-        if InSteps(rotation.steps) then return true end
+        local step = InSteps(rotation.steps)
+        if step then return true, step end
     end
-    return InSteps(data.RACIAL)
+    local step = InSteps(data.RACIAL)
+    if step then return true, step end
+    if found then return true, found end
+    return spellKnown and true or false
+end
+
+-- Eigene Aura eines Schritts, wenn sie nicht der Zauber selbst ist (aura = Zahl ≠ id), sonst nil.
+function Auras.OtherAura(step)
+    local aura = type(step) == "table" and step.aura or nil
+    if type(aura) == "number" and aura ~= step.id then return aura end
+    return nil
 end
 
 -- Neue Instanz kurz nach einem eigenen Zauber: Sie gehört zu ihm (nur wenn genau eine neu ist).
@@ -220,15 +299,26 @@ function Auras.Learn(ids, unit, allowed)
         seenIDs = seen
     end
     if #fresh == 1 and lastCast and GetTime() - lastCast.when <= CAST_WINDOW and not get(fresh[1]) then
-        local fits
+        local fits, step
         if forPlayer then
             fits = type(allowed) ~= "function" or allowed(lastCast.name)
         else
-            fits = Auras.SetsTargetAura(lastCast)
+            fits, step = Auras.SetsTargetAura(lastCast)
         end
         if fits then
-            set(fresh[1], { name = lastCast.name, spellId = lastCast.spellId, icon = lastCast.icon,
-                guessed = lastCast.guessed })
+            local info = { name = lastCast.name, spellId = lastCast.spellId, icon = lastCast.icon, guessed = lastCast.guessed }
+            -- Nennt der Schritt eine eigene Aura (Versengen → Feuerverwundbarkeit), heißt die Instanz wie die Aura – so
+            -- findet die Rotation sie (Rotation.FindAura über die Aura-ID). Anzeige und Knopf-Leuchten bleiben beim Zauber
+            -- (info.cast: „Versengen läuft aus“, Leuchten am Knopf Versengen). Bis zur Prüfung vom 15.12.2026
+            -- (P4-ezCombat-11) trug die Instanz Name und ID des Zaubers, und die Rotation hielt die Aura für fehlend.
+            local auraID = Auras.OtherAura(step)
+            if auraID then
+                info.cast = lastCast.name
+                info.name = ns.SpellName(auraID) or lastCast.name
+                info.spellId = auraID
+                info.icon = ezCore.Spells.Icon(auraID) or lastCast.icon
+            end
+            set(fresh[1], info)
             lastCast = nil
         end
     end
@@ -250,9 +340,14 @@ function Auras.Remember(list, unit)
         local id = aura.instance
         local info = id and aura.secret and get(id)
         if id and not aura.secret then
-            if aura.name then set(id, { name = aura.name, spellId = aura.spellId, icon = aura.icon }) end
+            -- mit der offen gelesenen Gesamtdauer (0 = dauerhaft): gesperrt gilt dieselbe Grenze (Auras.Lasting)
+            if aura.name then
+                set(id, { name = aura.name, spellId = aura.spellId, icon = aura.icon, duration = ns.Num(aura.duration) })
+            end
         elseif info then
             aura.name, aura.spellId, aura.guessed = info.name, info.spellId, info.guessed or nil
+            -- Gesamtdauer aus dem offenen Lesen; cast: Name des eigenen Zaubers, der eine andere Aura legt (Learn)
+            aura.total, aura.cast = info.duration, info.cast
             -- Symbol: aus der (feldweise gesperrten) Aura – darf an SetTexture –, sonst vom eigenen Zauber.
             if not ns.IsSecret(aura.icon) and aura.icon == nil then aura.icon = info.icon end
         end
@@ -323,29 +418,94 @@ function Auras.NewTarget()
     end
 end
 
--- Pandemie-Wert des Spiels: wie viel ein neues Setzen jetzt mitnähme (C_UnitAuras.GetRefreshCarryOverDuration,
--- im Kampf meist gesperrt); nil, wenn es ihn nicht gibt, er 0 ist oder gesperrt.
-function Auras.CarryOver(aura)
+-- Übertrag des Spiels beim neu Setzen (C_UnitAuras.GetRefreshCarryOverDuration: „client-predicted amount of time that
+-- a new spellcast … would carry over“, UnitAuraDocumentation.lua, Zweig forever; im Kampf meist gesperrt). unit:
+-- "target" (Standard) oder "player". → Sekunden, wenn das Spiel offen mehr als 0 meldet, sonst nil; zweiter Wert
+-- "carry" (über 0: Pandemie), "zero" (offen 0: ein neues Setzen nimmt nichts mit – keine Pandemie; so wertet auch
+-- Blizzards Cooldown-Manager, CooldownViewer.lua: allowPandemicAlert = carriedOverDuration > 0) oder nil (keine
+-- Schnittstelle, keine Instanz, gesperrt, kein Wert). Bis zum 15.12.2026 galt ein offenes 0 wie „kein Wert“ und damit
+-- das 30-%-Fenster (P4-ezCombat-21; Entscheidung des Nutzers vom 15.12.2026, Sammelfrage „Alle nach Empfehlung“).
+-- Was offen gelesen wurde, merkt sich ezCombat je Zauber (Kennung und Name der Aura, nur für diese Sitzung): Auras.CarrySeen.
+local carrySeen = {}
+local function SeenKeys(aura)
+    local id, name = ns.Plain(aura.spellId), ns.Plain(aura.name)
+    return type(id) == "number" and id or nil, type(name) == "string" and name ~= "" and name or nil
+end
+function Auras.CarryOver(aura, unit)
     local api = C_UnitAuras and C_UnitAuras.GetRefreshCarryOverDuration
-    if not (aura and aura.instance and api) then return nil end
-    local value = ns.Num(ezCore.Call(api, "target", aura.instance))
-    if value and value > 0 then return value end
-    return nil
+    if not (aura and api) or ns.IsSecret(aura.instance) or aura.instance == nil then return nil end
+    local raw = ezCore.Call(api, unit or "target", aura.instance)
+    if ns.IsSecret(raw) then return nil end
+    local value = ns.Num(raw)
+    if value == nil then return nil end
+    local state = value > 0 and "carry" or "zero"
+    local id, name = SeenKeys(aura)
+    if id then carrySeen[id] = state end
+    if name then carrySeen[name] = state end
+    if value > 0 then return value, "carry" end
+    return nil, "zero"
 end
 
--- Ab wann „neu setzen“: die Warnzeit aus den Einstellungen plus Zauberzeit (Feuerbrand braucht 2 s), bei langen
--- DoTs schon ab 30 % Restdauer (Blizzards Pandemie-Fenster: so viel nimmt ein neues Setzen mit). Liefert das Spiel
--- den Pandemie-Wert selbst, gilt er statt der 30 %. Nur mit offenen Werten; gesperrt regelt die Stufenkurve unten.
-function Auras.WarnAt(aura)
-    local warn = ns.S.dotWarn + ns.CastTime(aura.spellId or aura.name)
-    local window = Auras.CarryOver(aura)
-    if window then
-        window = window + 0.05
-    elseif aura.duration then
-        window = aura.duration * PANDEMIC
+-- Was das Spiel zuletzt offen als Übertrag für diesen Zauber meldete: "carry" (über 0), "zero" (0) oder nil (noch nie
+-- offen gelesen). Ohne eigenen Wert (gesperrt, keine Instanz – im Kampf über Auras.SecretWarnAt) gilt so für denselben
+-- DoT dieselbe Regel wie offen: Meldete das Spiel 0, bleibt es bei der festen Warnzeit statt der angenommenen 30 %
+-- (Review vom 15.12.2026 zu P4-ezCombat-21: „für denselben DoT gilt im Kampf wieder das angenommene 30-%-Fenster“).
+function Auras.CarrySeen(aura)
+    if type(aura) ~= "table" then return nil end
+    local id, name = SeenKeys(aura)
+    return (id and carrySeen[id]) or (name and carrySeen[name]) or nil
+end
+
+-- Eine Regel für „läuft aus“ und „neu setzen“ (Spieltest vom 15.12.2026, wörtlich: „"siegel des furors" als beispiel
+-- wird zu früh erneut angezeigt (ca. 30s bevor es ausläuft) was soll der schmarn, wieso ist ALLES inkonsistent?“).
+-- Bis dahin galten zwei Regeln mit zwei Warnzeiten: DoTs warnten ab der eigenen Warnzeit (3 s) und mindestens ab 30 %
+-- der Dauer, Buffs ab einer zweiten Warnzeit (10 s), höchstens ab 30 % – das Siegel (30 s laut SpellMisc/SpellDuration,
+-- Build 1.60.1.71427) meldete sich so 9 s vor dem Ablauf. Jetzt für alle Wege (Leuchten am Knopf, linker Platz über dem
+-- Charakter, eigene Reihe, Rotation ohne eigene Erneuerungsregel; gesperrt über Auras.SecretWarnAt):
+--   feste Warnzeit = Einstellung dotWarn (eine für DoTs, HoTs und Buffs) plus Zauberzeit;
+--   mit Pandemie – das Spiel meldet offen einen Übertrag über 0, oder ohne Wert vom Spiel (gesperrt, keine Instanz) ein
+--     DoT oder HoT am Ziel (angenommen: 30 % der Dauer, Blizzards Pandemie) –: ab dem Fenster, mindestens die feste
+--     Warnzeit. Früher setzen verschenkt nichts, was im Fenster liegt;
+--   ohne Pandemie – Buffs auf dir ohne Wert vom Spiel (Siegel, Rüstungen, Aspekte), oder das Spiel meldet offen 0
+--     („nimmt nichts mit“; ohne eigenen Wert auch, wenn es das zuletzt für denselben Zauber offen meldete,
+--     Auras.CarrySeen) –: nur die feste Warnzeit, bei kurzen Wirkungen höchstens 30 % der Dauer
+--     (Auras.SHORT_SHARE, nie weniger als die Zauberzeit) – sonst leuchtete es fast ständig, und jede Sekunde vor dem
+--     Ablauf ginge beim neu Setzen verloren.
+-- unit: "target" (DoT, HoT am Ziel) oder "player" (eigener Buff). → Sekunden Restzeit, Grund ("fixed" feste Warnzeit,
+-- "short" 30 % einer kurzen Wirkung, "nocarry" das Spiel meldet 0, "carry" Fenster des Spiels, "assumed" 30 %
+-- angenommen). Die Tabelle steht in docs/roadmap/ezCombat.md („Warnzeiten“). aura.seen (wahlweise): die Aura, unter
+-- deren Kennung und Namen der zuletzt offen gelesene Übertrag steht (Auras.SecretWarnAt, wenn ein anderer Zauber sie
+-- legt – Name und Zauberzeit gehören dann dem Wirkzauber, der Übertrag der Aura); ohne gilt aura selbst.
+Auras.SHORT_SHARE = 0.3
+function Auras.WarnRule(aura, unit)
+    unit = unit == "player" and "player" or "target"
+    local cast = ns.Num(ns.CastTime(ns.Plain(aura.spellId) or ns.Plain(aura.name))) or 0
+    local fixed = (ns.Num(ns.S.dotWarn) or 0) + cast
+    local duration = ns.Num(aura.duration)
+    if duration and duration <= 0 then duration = nil end
+    local carry, state = Auras.CarryOver(aura, unit)
+    if state == nil and Auras.CarrySeen(aura.seen or aura) == "zero" then state = "zero" end   -- zuletzt offen 0 (oben)
+    local window, why
+    if carry then
+        window, why = carry + 0.05, "carry"
+    elseif state ~= "zero" and unit == "target" and duration then
+        window, why = duration * PANDEMIC, "assumed"
     end
-    if window and window > warn then return window end
-    return warn
+    if window then
+        if window > fixed then return window, why end
+        return fixed, "fixed"
+    end
+    local reason = state == "zero" and "nocarry" or "fixed"
+    if duration then
+        local cap = math.max(duration * Auras.SHORT_SHARE, cast)
+        if cap < fixed then return cap, "short" end
+    end
+    return fixed, reason
+end
+
+-- Ab wann „neu setzen“ für einen eigenen DoT oder HoT am Ziel (Auras.WarnRule; Name und Aufrufer wie bisher).
+function Auras.WarnAt(aura)
+    return (Auras.WarnRule(aura, "target"))
 end
 
 function Auras.IsExpiring(aura, now)
@@ -542,18 +702,29 @@ local function StepCurve(key, points)
     return curves[key]
 end
 
+-- Schwelle der Aura (Auras.SecretWarnAt) auf Zehntelsekunden, damit nur wenige Kurven entstehen.
+local function Threshold(aura)
+    local seconds = Auras.SecretWarnAt(aura)
+    return math.floor(seconds * 10 + 0.5) / 10
+end
+Auras.Threshold = Threshold
 -- Restzeit ≤ Schwelle → 1 (leuchten), sonst 0.
-local function WarnCurve()
-    return StepCurve("warn" .. ns.S.dotWarn, { { 0, 1 }, { ns.S.dotWarn, 0 } })
+local function WarnCurve(aura)
+    local at = Threshold(aura)
+    return StepCurve("warn" .. at, { { 0, 1 }, { at, 0 } })
 end
 -- Gegenkurve für den Symbolplatz: Restzeit ≤ Schwelle → 0 (die übrigen Einträge verschwinden), sonst 1.
-local function GateCurve()
-    return StepCurve("gate" .. ns.S.dotWarn, { { 0, 0 }, { ns.S.dotWarn, 1 } })
+local function GateCurve(aura)
+    local at = Threshold(aura)
+    return StepCurve("gate" .. at, { { 0, 0 }, { at, 1 } })
 end
--- Gesamtdauer über 60 s (Seelenstärke, Mal der Wildnis …) → Symbol unsichtbar, wie im offenen Fall gefiltert.
+-- Gesamtdauer über 60 s (Seelenstärke, Mal der Wildnis …) → Symbol unsichtbar, wie im offenen Fall gefiltert; ebenso
+-- Gesamtdauer 0 (dauerhafte Aura: Blizzards Dauer-Objekt ist „null“). Bis zur Prüfung vom 15.12.2026 (P4-ezCombat-09)
+-- ließ der Punkt { 0, 1 } die Gesamtdauer 0 durch. Gilt für die eigene Reihe und die gesperrte Ebene am Symbolplatz.
 local function ShortCurve()
-    return StepCurve("short", { { 0, 1 }, { MAX_DURATION + 0.01, 0 } })
+    return StepCurve("short", { { 0, 0 }, { 0.001, 1 }, { MAX_DURATION + 0.01, 0 } })
 end
+Auras.ShortCurve = ShortCurve
 
 -- Rückgabe: true und das (womöglich gesperrte) Ergebnis, sonst false. Das Ergebnis wird nie geprüft oder
 -- verglichen, nur an SetAlpha weitergereicht – mit gesperrten Werten darf ein Addon nichts anderes tun.
@@ -603,49 +774,77 @@ end
 
 local warned = {}            -- [Name] = Ablaufzeit, für die zuletzt gewarnt wurde (/ezk status)
 
+-- Name für Anzeige und Knopf-Leuchten: der eigene Zauber, wenn er eine andere Aura legt (aura.cast, Auras.Learn –
+-- „Versengen läuft aus“, Leuchten am Knopf Versengen), sonst der Name der Aura.
+function Auras.ShownName(aura)
+    return aura.cast or aura.name
+end
+
 -- Text am Symbolplatz: „Verderbnis läuft aus“, ohne bekannten Namen „DoT läuft aus“.
 function Auras.SymbolText(aura)
-    if aura.name and not aura.demo then return L.SYMBOL_DOT:format(aura.name) end
+    local name = Auras.ShownName(aura)
+    if name and not aura.demo then return L.SYMBOL_DOT:format(name) end
     return L.SYMBOL_DOT_PLAIN
 end
 
 -- Text bei „Text unter dem Symbol: nur Name“ (Symbol.lua, S-1811-Symboltext): der Name des DoTs, ohne bekannten
 -- Namen keiner.
 function Auras.SymbolTexts(aura)
-    return { name = (aura.name and not aura.demo) and aura.name or nil }
+    local name = Auras.ShownName(aura)
+    return { name = (name and not aura.demo) and name or nil }
+end
+
+-- Meldet Blizzards Cooldown-Manager diese Aura selbst mit dem Hinweis „Pandemie“ (P4-ezCombat-19, wie „wieder bereit“
+-- bei „Bereit“)? names: Ready.ManagerNames("PandemicTime"); geprüft werden der gezeigte Name und der der Aura.
+local function ManagerHas(names, aura)
+    local shown = Auras.ShownName(aura)
+    return (shown ~= nil and names[shown] == true) or (aura.name ~= nil and names[aura.name] == true)
 end
 
 function Auras.CheckExpiring()
     local now = GetTime()
-    local names = {}
+    local names = {}            -- offen gelesen und sicher am Auslaufen: Grund „dot“ (Rang 4)
+    local secretNames = {}      -- gesperrt, Name bekannt: Grund „dotSecret“ hinter „Als Nächstes“ (P4-ezCombat-10)
     local firstOpen, firstSecret
     local alphas = {}           -- gesperrte DoTs mit bekanntem Namen: Deckkraft des Knopf-Leuchtens (gesperrt)
+    local Ready = ns.Ready
+    -- Blizzards Hinweise nur lesen, wenn es eigene Auren am Ziel gibt (ein Durchgang über die Einträge der Viewer)
+    local manager = #current > 0 and Ready and Ready.ManagerNames and Ready.ManagerNames("PandemicTime") or {}
     for _, aura in ipairs(current) do
+        local shown = Auras.ShownName(aura)
+        local silent = not aura.demo and ManagerHas(manager, aura)
         if Auras.IsExpiring(aura, now) then
-            names[aura.name] = true
-            firstOpen = firstOpen or aura           -- current ist nach Ablauf sortiert
-            if not aura.demo and warned[aura.name] ~= aura.expires then
-                warned[aura.name] = aura.expires
-                Auras.last = { when = now, name = aura.name }
+            if silent then
+                -- Blizzards Hinweis „Pandemie“ meldet ihn: ezCombat schweigt (Leuchten und Symbolplatz)
+                if Ready.NoteManagerSkip then Ready.NoteManagerSkip(shown, "PandemicTime") end
+            else
+                names[shown] = true
+                firstOpen = firstOpen or aura           -- current ist nach Ablauf sortiert
+                if not aura.demo and warned[shown] ~= aura.expires then
+                    warned[shown] = aura.expires
+                    Auras.last = { when = now, name = shown }
+                end
             end
-        elseif aura.secret and aura.durationObject then
+        elseif aura.secret and aura.durationObject and not silent then
             firstSecret = firstSecret or aura       -- Blizzards Reihenfolge: die zuerst auslaufende zuerst
             -- Name aus dem eigenen Zauber bekannt: Der Knopf leuchtet mit, Deckkraft aus der Warnkurve.
-            if aura.name then
-                local ok, alpha = Evaluate(aura.durationObject, "EvaluateRemainingDuration", WarnCurve())
+            if shown then
+                local ok, alpha = Evaluate(aura.durationObject, "EvaluateRemainingDuration", WarnCurve(aura))
                 if ok then
-                    names[aura.name] = true
-                    alphas[aura.name] = alpha
+                    secretNames[shown] = true
+                    alphas[shown] = alpha
                 end
             end
         end
     end
+    -- Ein Name, der offen sicher ausläuft, leuchtet als „dot“ – nicht zusätzlich gesperrt
+    for name in pairs(names) do secretNames[name] = nil end
     Auras.UpdateSymbol(firstOpen, firstSecret)
     for _, frame in ipairs(icons) do
         local aura = frame:IsShown() and frame.aura or nil
         local secretOk, secretAlpha = false, nil
         if aura and aura.secret then
-            secretOk, secretAlpha = Evaluate(frame.durationObject, "EvaluateRemainingDuration", WarnCurve())
+            secretOk, secretAlpha = Evaluate(frame.durationObject, "EvaluateRemainingDuration", WarnCurve(aura))
         end
         if secretOk then
             Glow.Show(frame, false, "dot")
@@ -658,7 +857,9 @@ function Auras.CheckExpiring()
         end
     end
     Glow.SetSpellAlphas(alphas)
-    Glow.SetSpells("dot", ns.ShowAt("expiring", "glow") and names or nil)
+    local glow = ns.ShowAt("expiring", "glow")
+    Glow.SetSpells("dot", glow and names or nil)
+    Glow.SetSpells("dotSecret", glow and secretNames or nil)
 end
 
 -- Anzeige über dem Charakter, linker Platz (Rang 1): der zuerst auslaufende DoT/HoT, offen mit Restzeit als
@@ -680,16 +881,18 @@ function Auras.UpdateSymbol(firstOpen, firstSecret)
     else
         Symbol.Clear("dot")
     end
-    local okWarn, alpha, okGate, gateAlpha = false, nil, false, nil
+    local okWarn, alpha, okGate, gateAlpha, okShort, shortAlpha = false, nil, false, nil, false, nil
     if firstSecret then
-        okWarn, alpha = Evaluate(firstSecret.durationObject, "EvaluateRemainingDuration", WarnCurve())
-        okGate, gateAlpha = Evaluate(firstSecret.durationObject, "EvaluateRemainingDuration", GateCurve())
+        okWarn, alpha = Evaluate(firstSecret.durationObject, "EvaluateRemainingDuration", WarnCurve(firstSecret))
+        okGate, gateAlpha = Evaluate(firstSecret.durationObject, "EvaluateRemainingDuration", GateCurve(firstSecret))
+        -- Gesamtdauer 0 oder über 60 s → die Ebene unsichtbar (Elternrahmen, Symbol.SetSecret; P4-ezCombat-09)
+        okShort, shortAlpha = Evaluate(firstSecret.durationObject, "EvaluateTotalDuration", ShortCurve())
     end
     -- Diagnose: Gelang die Auswertung der Restzeit für die Liste des letzten Lesens im Kampf?
     if firstSecret and diag and diag.list == current then diag.evaluated = okWarn and okGate end
     if okWarn and okGate then
         Symbol.SetSecret(firstSecret.instance, firstSecret.icon, Auras.SymbolText(firstSecret), alpha, gateAlpha,
-            firstSecret.durationObject, Auras.SymbolTexts(firstSecret))
+            firstSecret.durationObject, Auras.SymbolTexts(firstSecret), okShort, shortAlpha)
     else
         Symbol.ClearSecret()
     end

@@ -12,13 +12,20 @@ local T = ns.RotationData.T
 --                  https://www.wowhead.com/forever/guide/classes/shaman/elemental/dps-leveling-tips
 --   Verstärkung    https://www.icy-veins.com/wow-forever/enhancement-shaman-melee-dps-pve-rotation-cooldowns-abilities  (Stand 04.11.2026)
 --                  (nachgeprüft 20.11.2026 gegen den Stand vom 13.11.2026: Rangfolge unverändert, Waffe des
---                   Windzorns bleibt)
+--                   Windzorns bleibt; der Stand vom 04.11.2026 liegt vor dem Hotfix vom 10.11.2026 unter „Hotfixes“)
 --                  https://www.icy-veins.com/wow-forever/enhancement-shaman-leveling
 --                  (nachgeprüft 20.11.2026 (Stand 13.11.2026, Regler je Stufe): Rangfolge unverändert)
 --                  https://www.wowhead.com/forever/guide/classes/shaman/enhancement/rotation-cooldowns-pve-dps
 --   Wiederherst.   https://www.icy-veins.com/wow-forever/restoration-shaman-healer-pve-rotation-cooldowns-abilities  (Stand 04.11.2026)
 --                  https://www.icy-veins.com/wow-forever/restoration-shaman-leveling
 --                  https://www.wowhead.com/forever/guide/classes/shaman/restoration/rotation-cooldowns-pve-healer
+--   Hotfixes       https://us.forums.blizzard.com/en/wow/t/2403040  (Blizzards Hotfix-Sammelthread, gelesen am
+--                  05.12.2026; Prüfung aller Module vom 05.12.2026, P3-ezCombat-05): Eintrag vom 10.11.2026 (live
+--                  seit 12.11.2026) „Weapon imbues and Weapon totems can now be used at the same time“ – Waffe des
+--                  Windzorns und Totem des Windzorns wirken zugleich; bis zum 05.12.2026 sagte der Hinweis von
+--                  „Verstärkung“ noch „stapeln nicht“. Die übrigen Schamanen-Einträge bis 04.12.2026 gegengelesen
+--                  (Sturmschlag 8 s Abklingzeit, Waffe des Mahlstroms je Stapel 20 %, Fehlerbehebungen am Totem des
+--                  Windzorns): keine weitere Text- oder Rangänderung nötig.
 -- Zauber-IDs (Rang 1) und Namen geprüft gegen nether.wowhead.com/forever (englisch, deutsch). Nichts stammt aus
 -- einem Addon.
 --
@@ -56,6 +63,12 @@ local IV_ENH_LEVEL = "https://www.icy-veins.com/wow-forever/enhancement-shaman-l
 local IV_RES = "https://www.icy-veins.com/wow-forever/restoration-shaman-healer-pve-rotation-cooldowns-abilities"
 local IV_RES_LEVEL = "https://www.icy-veins.com/wow-forever/restoration-shaman-leveling"
 
+-- Hotfix vom 15.12.2026 (Blizzards Sammelthread https://us.forums.blizzard.com/en/wow/t/2403040, gelesen am 19.12.2026), neu bewertet (Leitlinie 12): Springflut 408521 (alle Ränge) hat 8 statt 12 Sek.
+--   Abklingzeit, 20 % statt 10 % Zaubermacht je Tick und einen sofortigen ersten Tick; ihr Bonus auf Kettenheilung ist
+--   50 % statt 25 %. Die Schritte nennen keine dieser Zahlen („immer wenn bereit“, Kettenheilung „am besten auf ein Ziel
+--   mit Springflut“) und gelten weiter – der Bonus macht den zweiten erst recht richtig. Die Tabellen von Build
+--   1.60.1.71427 führen noch 12 Sek.; ezCombat zählt eine gesperrte Abklingzeit mit 8 Sek. mit (ns.COOLDOWN_HOTFIXES
+--   in Spells.lua). Totem der Manaflut (+25 % Mana), Läuterung und Gezeitenfokus ändern keinen Schritt.
 ns.RotationData.Add("SHAMAN", {
     ---------------------------------------------------------------------------------------------------------------
     -- Elementar
@@ -190,8 +203,8 @@ ns.RotationData.Add("SHAMAN", {
           "https://www.wowhead.com/forever/guide/classes/shaman/enhancement/rotation-cooldowns-pve-dps" },
       how = T("Vor dem Kampf: Waffe verzaubern, Schild, vier Totems. Im Kampf muss immer ein Feuer-Totem stehen. Der Schock geht an {8050}, wenn er fehlt, sonst an {8042}. {17364} hat Vorrang, sobald es bereit ist; {403} nur mit vollen Stapeln von {408498}, nie darunter. {408341} füllt Lücken, solange Mana übrig ist – am besten mit {16246}. Sind alle Zauber in der Abklingzeit, schlägst du einfach weiter zu.",
               "Before combat: enchant your weapon, shield, four totems. In combat a fire totem must always be up. Your shock goes to {8050} when it is missing, otherwise to {8042}. {17364} comes first whenever ready; {403} only at full {408498} stacks, never below. {408341} fills gaps while you have mana – ideally with {16246}. When everything is on cooldown, just keep swinging."),
-      note = T("Bedrohung und Gegnerzahl sieht ezCombat nicht: in Gruppen bei zu viel Bedrohung {8056} statt {8042}; ab drei Gegnern den Flächenmodus einschalten ({408341} rückt dann nach vorn). Totem und Waffenverzauberung gleichen Namens stapeln nicht.",
-               "ezCombat can't see threat or enemy count: in groups use {8056} instead of {8042} on threat trouble; switch on AoE mode from three enemies up ({408341} then moves to the front). The totem and weapon enchant of the same name don't stack."),
+      note = T("Bedrohung und Gegnerzahl sieht ezCombat nicht: in Gruppen bei zu viel Bedrohung {8056} statt {8042}; ab drei Gegnern den Flächenmodus einschalten ({408341} rückt dann nach vorn). Waffenverzauberung und Waffen-Totem wirken zugleich, etwa {8232} und {8512} (Hotfix vom 10.11.2026).",
+               "ezCombat can't see threat or enemy count: in groups use {8056} instead of {8042} on threat trouble; switch on AoE mode from three enemies up ({408341} then moves to the front). Weapon enchant and weapon totem work at the same time, such as {8232} and {8512} (hotfix of 2026-11-10)."),
       steps = {
         -- Vor dem Kampf --------------------------------------------------------------------------------------------
         { id = 8232, kind = "prepare", when = "enchant", hand = "main",

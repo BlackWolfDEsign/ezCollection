@@ -29,8 +29,12 @@ end
 -- Gegenstandsklassen der Taschen: 1 Behälter und 11 Köcher (Untertyp 2 Köcher, 3 Munitionsbeutel; Item.csv, Build
 -- 1.60.1.71037: 28 bzw. 13 Gegenstände, Familie laut ItemSparse 1 Pfeile bzw. 2 Kugeln). Untertyp 11 von Klasse 1 ist die
 -- Reagenzientasche. Vorher zählte nur Klasse 1 – Köcher galten als normale Taschen (Nutzer am 23.11.2026, wörtlich:
--- „es fehlt das munition autom im munitionsbeutel landet, seelensplitter ebenso bestimmt“)
-local CONTAINER_CLASS, QUIVER_CLASS, REAGENT_SUBCLASS = 1, 11, 11
+-- „es fehlt das munition autom im munitionsbeutel landet, seelensplitter ebenso bestimmt“). Die Klassen aus ezCores
+-- Core.ITEM_CLASS (Kern/EquipSlots.lua, aus Enum.ItemClass), der Untertyp aus Blizzards Enum.ItemContainerSubclass
+-- (Reagent 11; ItemConstantsDocumentation.lua der Forever-Quelle, Tag b71427) – P3-uebergreifend-04.
+local CONTAINER_CLASS, QUIVER_CLASS = Core.ITEM_CLASS.Container, Core.ITEM_CLASS.Quiver
+local REAGENT_SUBCLASS = type(Enum) == "table" and type(Enum.ItemContainerSubclass) == "table"
+    and tonumber(Enum.ItemContainerSubclass.Reagent) or 11
 local function IsBagClass(classID)
     return classID == CONTAINER_CLASS or classID == QUIVER_CLASS
 end

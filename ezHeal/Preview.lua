@@ -106,7 +106,11 @@ local function RowTip(row)
     -- Nur an Zeilen mit Buff-Schlüssel aus ezCore (data.buff): Nur diese Buffs kennt ezBuffs Symbol und wählt ihren
     -- Rang nach der Stufe. Buffs, die die Vorlage als ID-Liste führt (Magier: Magie verstärken, Magie dämpfen), zeigt es nicht.
     if data.buff and data.rank and data.rank > 0 then body = body .. "\n\n" .. P.BuffHint(L.BUFF_RANK_HINT) end
-    ShowTip(row.frame, ns.Text("SLOT_" .. data.slot) or L.SLOT_buff, body, data.conflict)
+    -- Gestalt sperrt den Zauber (Prüfung vom 15.12.2026, P4-ezHeal-04; nur Anzeige – belegt wird trotzdem)
+    local forms = T.BlockingFormNames(data.spellID)
+    if #forms > 0 then body = body .. "\n\n" .. L.FORM_BLOCKED:format(table.concat(forms, ", ")) end
+    -- Art des Platzes; ein Bann-Platz nennt seine Arten („Bannen: Gift, Krankheit“, T.SlotWhat)
+    ShowTip(row.frame, T.SlotWhat(data.slot, data.base or data.spellID), body, data.conflict)
 end
 
 local function CreateRow(index)

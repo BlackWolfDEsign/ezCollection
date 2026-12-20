@@ -66,11 +66,16 @@ local Core = ezCore
       reihe:Flush()                                Wartendes jetzt anwenden (macht der Dienst nach dem Kampf selbst)
       reihe:Frame() → Rahmen | nil   :Owner()   :Key()   :Unit() → gewünschte Einheit
       reihe:Groups() → { schlüssel … } gewünschte Gruppen in der Reihenfolge des Anmeldens   :Pending() → Anzahl
+      reihe:Showing(schlüssel) → einheit | nil     zeigt der Container diese Gruppe gerade (angewendeter Stand:
+                                                   Rahmen da, sichtbar, nicht durchsichtig, Einheit, Gruppe an)?
 
       Core.AuraRows.Available() → true | false | nil (im Kampf noch unbekannt)     kennt der Client die Vorlage?
       Core.AuraRows.Get(owner, key) → reihe | nil     .List() → { reihe … }     .Count() → Reihen, davon wartend
       Core.AuraRows.StatusLine() → Zeile für /ez status oder nil
       Core.AuraRows.OnUnitAura(einheit) → true | false   .FlushAuras() → Anzahl     intern (Reihen an Plätzen)
+      Core.AuraRows.RefreshUnits(welche, ereignis) → Anzahl   .RefreshStats()   .REFRESH_EVENTS
+                                                   Neuladen über Blizzards UpdateAllAuras, wenn hinter derselben
+                                                   Einheit jemand anders steht (Ziel, Fokus, Gruppe; unten, P3-ezCore-07)
       Core.AuraRows.TEMPLATE, .FRAME_TYPE, .ANCHOR_TEMPLATE, .QUEUE_PREFIX, .AURA_DELAY, .AURA_KEY
 
     Ausbau Welle 8 (ST-11, EC-105 bis EC-108; Entscheidung des Nutzers 13.11.2026 „Ja, ganz umstellen“ – was
@@ -91,7 +96,8 @@ local Core = ezCore
                       Rückfall für eigene Teile der Module (Blizzards Knöpfe sind bei gesperrten Auren für Addons zu,
                       DenyTaintedAccessWhenAurasAreSecret – dort hilft nur Blizzards eigener Wert):
                         AR.PandemicWindow(info) → Sekunden, Quelle   AR.InPandemic(info) → true | false | nil
-                          info = { carryOver, duration, expires, castAt, now } – zuerst Blizzards Wert, dann 30 % der
+                          info = { carryOver, duration, expires, castAt, now } – zuerst Blizzards Wert (offen 0:
+                          kein Fenster, Quelle "zero", InPandemic false), dann 30 % der
                           Gesamtdauer (AR.PANDEMIC, wie ezCombats Auras.WarnAt), sonst gezählte Zeit seit dem
                           eigenen Zauber (castAt mit duration aus Core.Spells.AuraSeconds); gesperrte Werte → nil
                         AR.PandemicAlpha(dauerObjekt) → ok, alpha – gesperrt über Blizzards Dauer-Objekt und eine
@@ -399,6 +405,109 @@ local function Mute(row, on)
     if ok then row.muted = on or nil end
 end
 
+---------------------------------------------------------------------------
+-- Neu laden, wenn hinter derselben Einheit jemand anders steht (Prüfung vom 05.12.2026, P3-ezCore-07)
+--
+-- Blizzards Container tut bei gleicher Einheit nichts (Forever-Quelle 1.60.1.71309, Blizzard_AuraContainer.lua, SetUnit)
+-- und kennt danach nur Teil-Updates nach Instanz-IDs (Blizzard_ManagedAuraContainer.lua, ProcessUnitAuraUpdate ohne
+-- isFullUpdate). Wechselt das Ziel direkt von A zu B, bleibt TargetFrame sichtbar (kein OnShow, das neu lädt), und die
+-- Reihe zeigte die Auren von A weiter. Blizzards eigenes Zielfenster ruft dann UpdateAllAuras (TargetFrame.lua,
+-- PLAYER_TARGET_CHANGED; FocusFrame ebenso) – laut Blizzards Kommentar ist die Methode genau dafür offen („to allow
+-- external events to trigger refreshes where needed (e.g. target changes)“). Der Dienst ruft sie an seinen eigenen
+-- Containern ebenso, auch im Kampf: Sie merkt bei Blizzard nur ein volles Neuladen vor, in Blizzards Tabellen schreibt
+-- ezCore nichts (Leitlinie 5). Wirft sie im Kampf doch, wird die Reihe bis Kampfende durchsichtig (Mute) und danach
+-- neu geladen. Reihen an Gruppenrahmen (party1–4, raidN) bei GROUP_ROSTER_UPDATE: Vorsorge – ob der Client dort selbst
+-- ein volles UNIT_AURA schickt, ist ungeprüft (Prüfschritt „aurenreihe“, Werkzeuge/Diagnose.lua).
+--   AR.REFRESH_EVENTS[ereignis] = "target" | "focus" | "group"
+--   AR.RefreshUnits(welche, ereignis) → Anzahl der Reihen, an denen neu geladen wurde
+--   AR.RefreshStats() → { calls, failed, later, events = { [ereignis] = Anzahl }, last = { event, at, rows } }
+---------------------------------------------------------------------------
+
+AR.REFRESH_EVENTS = { PLAYER_TARGET_CHANGED = "target", PLAYER_FOCUS_CHANGED = "focus", GROUP_ROSTER_UPDATE = "group" }
+AR.REFRESH_KEY = "AuraRow:refresh"
+AR.GROUP_DELAY = 0.2                 -- GROUP_ROSTER_UPDATE kommt in Schüben: einmal danach neu laden
+
+local refreshStats = { calls = 0, failed = 0, later = 0, events = {} }
+local refreshLater = {}              -- [reihe] = true: im Kampf gescheitert, nach dem Kampf neu laden
+
+-- Zeigt die Reihe die Einheit, deren Inhalt das Ereignis wechselt? (angewendeter Stand: diese Einheit kennt Blizzard)
+local function RefreshMatches(row, which)
+    local unit = row.done.unit
+    if type(unit) ~= "string" then return false end
+    if which == "group" then return unit:match("^party%d+$") ~= nil or unit:match("^raid%d+$") ~= nil end
+    return unit == which
+end
+
+-- Nach dem Kampf: was im Kampf scheiterte, neu laden und wieder zeigen. → Anzahl
+function AR.RefreshAfterCombat()
+    if Locked() then
+        Core.AfterCombat(AR.RefreshAfterCombat, AR.REFRESH_KEY, ADDON)
+        return 0
+    end
+    local list, n = refreshLater, 0
+    refreshLater = {}
+    for row in pairs(list) do
+        if row.frame then
+            Invoke(row, "UpdateAllAuras", "UpdateAllAuras")
+            Mute(row, false)
+            n = n + 1
+        end
+    end
+    return n
+end
+
+local function RefreshRow(row)
+    refreshStats.calls = refreshStats.calls + 1
+    local ok, why = Invoke(row, "UpdateAllAuras", "UpdateAllAuras")
+    if ok then return true end
+    if why == "error" then
+        refreshStats.failed = refreshStats.failed + 1
+        if Locked() then
+            refreshStats.later = refreshStats.later + 1
+            Mute(row, true)
+            refreshLater[row] = true
+            Core.AfterCombat(AR.RefreshAfterCombat, AR.REFRESH_KEY, ADDON)
+        end
+    end
+    return false
+end
+
+function AR.RefreshUnits(which, event)
+    if which ~= "target" and which ~= "focus" and which ~= "group" then return 0 end
+    local n = 0
+    for _, row in ipairs(order) do
+        if row.frame and RefreshMatches(row, which) then
+            RefreshRow(row)
+            n = n + 1
+        end
+    end
+    if event then
+        refreshStats.events[event] = (refreshStats.events[event] or 0) + 1
+        refreshStats.last = { event = event, at = Core.Uptime and Core.Uptime() or nil, rows = n }
+    end
+    return n
+end
+
+function AR.RefreshStats()
+    local events = {}
+    for k, v in pairs(refreshStats.events) do events[k] = v end
+    local last = refreshStats.last
+    return { calls = refreshStats.calls, failed = refreshStats.failed, later = refreshStats.later, events = events,
+        last = last and { event = last.event, at = last.at, rows = last.rows } or nil }
+end
+
+if type(Core.RegisterEvent) == "function" then
+    local groupSoon = Core.Throttle and Core.Throttle(function() AR.RefreshUnits("group", "GROUP_ROSTER_UPDATE") end,
+        AR.GROUP_DELAY, ADDON) or nil
+    for event, which in pairs(AR.REFRESH_EVENTS) do
+        if which == "group" and groupSoon then
+            Core.RegisterEvent(ADDON, event, function() groupSoon() end)
+        else
+            Core.RegisterEvent(ADDON, event, function() AR.RefreshUnits(which, event) end)
+        end
+    end
+end
+
 -- Alles anwenden, was noch fehlt. → true | false, grund (der erste Grund zählt)
 local function Apply(row)
     if Locked() then return false, "combat" end
@@ -555,6 +664,17 @@ function Row:Pending()
 end
 function Row:Muted()
     return self.muted == true
+end
+-- Zeigt Blizzards Container diese Gruppe gerade (angewendeter Stand, nicht der Wunsch)? → Einheit | nil. Nil, wenn es
+-- keinen Rahmen gibt, die Reihe ausgeblendet oder durchsichtig ist (Mute), keine Einheit trägt oder die Gruppe nicht
+-- angemeldet bzw. ausgeschaltet ist. Ob eine bestimmte Aura darin steht, sagt das nicht (das weiß nur Blizzard).
+-- Wunsch vom 20.12.2026: ezHeals gezählte HoTs blenden sich aus, wo die HoT-Reihe denselben HoT schon zeigt.
+function Row:Showing(groupKey)
+    if Core.IsSecret(groupKey) or not self.frame or self.muted or self.done.shown ~= true then return nil end
+    local unit = self.done.unit
+    if unit == NONE or type(unit) ~= "string" then return nil end
+    if groupKey ~= nil and not (self.done.groups[groupKey] and self.done.enabled[groupKey] ~= false) then return nil end
+    return unit
 end
 
 ---------------------------------------------------------------------------
@@ -820,11 +940,15 @@ end
 
 -- Breite des Pandemie-Fensters in Sekunden und ihre Quelle: "blizzard" (carryOver > 0), "duration" (30 % der
 -- Gesamtdauer), "cast" (30 % der vom Client gemerkten Dauer des Zaubers, gezählt ab castAt); nil, wenn nichts
--- Lesbares da ist. Jeder Wert zuerst über IsSecret (Leitlinie 6).
+-- Lesbares da ist. Jeder Wert zuerst über IsSecret (Leitlinie 6). Meldet Blizzard offen 0 (oder weniger), nimmt ein
+-- neues Setzen nichts mit: kein Fenster, Quelle "zero" (wie Blizzards Cooldown-Manager, CooldownViewer.lua:
+-- allowPandemicAlert = carriedOverDuration > 0, und ezCombats Auras.CarryOver; seit 15.12.2026 – vorher galt 0 wie
+-- „kein Wert“ und damit 30 % der Dauer).
 function AR.PandemicWindow(info)
     if type(info) ~= "table" then return nil end
     local carry = not Core.IsSecret(info.carryOver) and Core.Num(info.carryOver) or nil
     if carry and carry > 0 then return carry, "blizzard" end
+    if carry then return nil, "zero" end
     local duration = not Core.IsSecret(info.duration) and Core.Num(info.duration) or nil
     if duration and duration > 0 then
         local expires = not Core.IsSecret(info.expires) and Core.Num(info.expires) or nil
@@ -836,10 +960,12 @@ function AR.PandemicWindow(info)
 end
 
 -- Steckt die Aura im Pandemie-Fenster? true/false; nil = unbekannt (gesperrt, keine Dauer, kein Ablauf).
--- Ablauf aus expires, sonst aus castAt + duration (selbst gezählte Zeit seit dem eigenen Zauber).
+-- Ablauf aus expires, sonst aus castAt + duration (selbst gezählte Zeit seit dem eigenen Zauber). Meldet Blizzard offen
+-- 0 Übertrag, gibt es kein Fenster: false.
 function AR.InPandemic(info)
     if type(info) ~= "table" then return nil end
-    local window = AR.PandemicWindow(info)
+    local window, source = AR.PandemicWindow(info)
+    if source == "zero" then return false end
     if not window then return nil end
     local now = Core.Num(info.now) or Core.Uptime()
     local expires = not Core.IsSecret(info.expires) and Core.Num(info.expires) or nil
@@ -1101,4 +1227,124 @@ function AR.StatusLine()
     local L = Core.L
     if waiting > 0 then return L.STATUS_AURAROW_WAITING:format(total, waiting) end
     return L.STATUS_AURAROW:format(total)
+end
+
+---------------------------------------------------------------------------
+-- Bann-Zeichen: EINE Vorlage für ezCombats Bann-Hinweis und ezHeals Bann-Zeichen (Gegenprüfung des Pakets Bannen,
+-- 14.12.2026; vorher je eine Kopie in beiden Modulen). Je gelerntem Bann-Zauber (Core.Spells.KnownDispels) eine Gruppe
+-- „HARMFUL“ mit den Arten des Zaubers: Blizzard wählt die Auren in seiner geschützten Umgebung selbst aus
+-- (candidateFilters.includeDispelTypes, AuraContainerUtil.DoesAuraPassCandidateFilters), auch bei geheimen Werten; der
+-- Knopf zeigt das Symbol des Zaubers mit Blizzards Rand der Art, ohne Spirale, Zahl und Maus (Knopf-Vorlage oben).
+--   AR.DISPEL_PREFIX                       "dispel:" – Schlüssel einer Gruppe: dispel:<Grund-ID>:<Arten mit „+“>
+--                                          (lernst du einen besseren Zauber, kann ein Zauber Arten abgeben)
+--   AR.DispelKey(eintrag) → Schlüssel      eintrag aus Spells.KnownDispels: { id, base, kinds }
+--   AR.IsDispelKey(schlüssel) → true | false
+--   AR.DispelGroupOptions(eintrag, größe, abstand) → Optionen für reihe:AddAuraGroup (abstand: zwischen Knöpfen und
+--                                          Gruppen, nil: Blizzards Standard)
+--   AR.DispelGroups(größe, abstand) → { { schlüssel, "HARMFUL", optionen } … } für opts.groups von Core.AuraRow
+--   AR.SyncDispels(reihe, größe, an, abstand) → Zahl der eingeschalteten Bann-Gruppen: mit an fehlende Gruppen anmelden
+--                                          und die gelernten einschalten; jede andere Bann-Gruppe der Reihe aus (ohne
+--                                          an: alle). Andere Gruppen der Reihe (ezHeals HoTs) bleiben, wie sie sind.
+-- Wer zeigt Bann-Zeichen an welchem Rahmen? Nie zwei Module dasselbe Zeichen am selben Rahmen – und keines liest dafür
+-- die Einstellungen eines anderen:
+--   AR.ProvideDispels(owner, fn)           fn(art) → true, wenn owner an Rahmen dieser Art (Core.GroupFrames: "raid",
+--                                          "party", "player") Bann-Zeichen zeigt; fn nil meldet ab
+--   AR.DispelsShownBy(art, ausser) → owner | nil   erster Anbieter (Reihenfolge der Anmeldung) außer ausser
+--   AR.DispelsChanged(owner)               Nachricht AR.DISPELS_CHANGED (owner) an alle Zuhörer: owner zeigt jetzt
+--                                          anderswo als vorher (Schalter geändert, Einstellungen geladen)
+-- Ein Schalter für die Bann-Zeichen beider Module (15.12.2026; vorher ezCombats dispelHint und ezHeals dispelFrames):
+--   AR.DISPEL_SHARED = { "dispel", "marks" }   gemeinsamer Schalter (Core.ShareSettings, ab Werk an); beide Module
+--                                          melden ihren alten Schlüssel darauf an, die Seite „ezCollection“ zeigt ihn
+--                                          unter „Gemeinsame Schalter“ (Core.SHARED_ROWS)
+---------------------------------------------------------------------------
+
+AR.DISPEL_PREFIX = "dispel:"
+AR.DISPEL_FILTER = "HARMFUL"
+AR.DISPELS_CHANGED = "DISPEL_MARKS_CHANGED"
+Core.RegisterMessage(AR.DISPELS_CHANGED, "AuraRow.lua", "Ein Modul zeigt Bann-Zeichen jetzt an anderen Rahmen als vorher "
+    .. "(AR.DispelsChanged: Schalter geändert, Einstellungen geladen). Zuhörer: ezHeal gleicht seine Bann-Zeichen ab.", "owner")
+AR.DISPEL_SHARED = { "dispel", "marks" }
+Core.OwnDefaults("dispel", { marks = true })
+
+function AR.DispelKey(entry)
+    return AR.DISPEL_PREFIX .. tostring(entry.base) .. ":" .. table.concat(entry.kinds or {}, "+")
+end
+
+function AR.IsDispelKey(key)
+    return type(key) == "string" and key:sub(1, #AR.DISPEL_PREFIX) == AR.DISPEL_PREFIX
+end
+
+function AR.DispelGroupOptions(entry, size, spacing)
+    local types = {}
+    for _, kind in ipairs(entry.kinds or {}) do types[kind] = true end
+    local layout = { elementWidth = size, elementHeight = size }
+    if spacing then layout.elementSpacing, layout.groupSpacing = spacing, spacing end
+    return {
+        maxFrameCount = 1,
+        candidateFilters = { includeDispelTypes = types },
+        layout = layout,
+        button = { size = size, texture = Core.Spells.Icon(entry.id) or Core.ICON_FALLBACK_ID, dispelBorder = true,
+            duration = false, count = false, tooltip = false },
+    }
+end
+
+function AR.DispelGroups(size, spacing)
+    local out = {}
+    for _, entry in ipairs(Core.Spells.KnownDispels()) do
+        out[#out + 1] = { AR.DispelKey(entry), AR.DISPEL_FILTER, AR.DispelGroupOptions(entry, size, spacing) }
+    end
+    return out
+end
+
+function AR.SyncDispels(row, size, on, spacing)
+    if type(row) ~= "table" then return 0 end
+    local have, want, count = {}, {}, 0
+    if type(row.Groups) == "function" then
+        for _, key in ipairs(row:Groups()) do have[key] = true end
+    end
+    if on then
+        for _, entry in ipairs(Core.Spells.KnownDispels()) do
+            local key = AR.DispelKey(entry)
+            want[key] = true
+            count = count + 1
+            if not have[key] and type(row.AddAuraGroup) == "function" then
+                row:AddAuraGroup(key, AR.DISPEL_FILTER, AR.DispelGroupOptions(entry, size, spacing))
+                have[key] = true
+            end
+            if type(row.SetEnabled) == "function" then row:SetEnabled(key, true) end
+        end
+    end
+    for key in pairs(have) do
+        if AR.IsDispelKey(key) and not want[key] and type(row.SetEnabled) == "function" then row:SetEnabled(key, false) end
+    end
+    return count
+end
+
+local dispelProviders = {}   -- { { owner, fn } … } in der Reihenfolge der Anmeldung
+
+function AR.ProvideDispels(owner, fn)
+    if type(owner) ~= "string" then return false end
+    for i = #dispelProviders, 1, -1 do
+        if dispelProviders[i].owner == owner then table.remove(dispelProviders, i) end
+    end
+    if type(fn) == "function" then dispelProviders[#dispelProviders + 1] = { owner = owner, fn = fn } end
+    return true
+end
+
+function AR.DispelsShownBy(kind, except)
+    for _, entry in ipairs(dispelProviders) do
+        if entry.owner ~= except then
+            local ok, on = pcall(entry.fn, kind)
+            if not ok then
+                Core.Error(entry.owner, on, "AuraRows.DispelsShownBy")
+            elseif on == true then
+                return entry.owner
+            end
+        end
+    end
+    return nil
+end
+
+function AR.DispelsChanged(owner)
+    Core.Fire(AR.DISPELS_CHANGED, owner)
 end

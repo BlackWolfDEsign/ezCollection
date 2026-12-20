@@ -18,7 +18,13 @@ local _, ns = ...
         Blizzard (bzw. ezPanel) es hingestellt hat – etwa weil ein anderes Addon es bewegt –, bleibt es
         ebenfalls unberührt.
       • Fenster ohne Bearbeitungsmodus (EXTRA): ihr erster Anker wird beim ersten Mal gemerkt und um den
-        Versatz verschoben; setzt Blizzard ihn neu (hooksecurefunc auf SetPoint), gilt der neue als Ausgang.
+        Versatz (geteilt durch die eigene Skalierung des Fensters) verschoben; setzt Blizzard ihn neu
+        (hooksecurefunc auf SetPoint), gilt der neue als Ausgang.
+      • Das Setzen läuft über ns.Try: Wirft ein Aufruf (etwa weil ein anderes Addon die Methode ersetzt hat),
+        steht der Fehler in ezPanels Fehlerliste, ezPanel merkt sich für das Fenster weiter den zuletzt
+        gesetzten Versatz, die übrigen rücken trotzdem, und der SetPoint-Haken sieht danach wieder jeden neuen
+        Anker von Blizzard (Fremdbefund #8a, 17.12.2026). Seine Anker kommen danach einzeln auf diesen Versatz
+        zurück, damit keiner halb verschoben stehen bleibt (Review panel-R1-1, 17.12.2026).
       • Nie im Kampf: vorgemerkt über ns.AfterCombat (ezCores Reihe nach dem Kampf). Keine Werte in
         Blizzards Tabellen.
       • Aus (Schalter reserveTop), Leiste aus oder automatisch ausgeblendet: Blizzards Lage sofort zurück.
@@ -51,6 +57,25 @@ end
 local function Resolve(rel)
     if type(rel) == "string" then return _G[rel] end
     return rel
+end
+
+-- Eigene Skalierung des Fensters; Anker rechnen in seinen Einheiten (wie Blizzards ApplySystemAnchor,
+-- Blizzard_EditMode/Shared/EditModeSystemTemplates.lua). 0, nil oder gesperrt zählt wie 1.
+local function OwnScale(frame)
+    local scale = ezCore.Num(frame:GetScale())
+    if not scale or scale <= 0 then return 1 end
+    return scale
+end
+
+-- Anker setzen, ohne dass ein Fehler placing stehen lässt (Fremdbefund #8a, 17.12.2026): Bliebe es wahr, übersähe
+-- der SetPoint-Haken jeden neuen Anker von Blizzard. Der Fehler steht mit Ort in ezPanels Fehlerliste. → ob es ging
+local failures = 0   -- fehlgeschlagenes Setzen seit dem Laden (Prüfschritt „platzoben“)
+local function Setting(where, fn, ...)
+    placing = true
+    local ok = ns.Try(where, fn, ...)
+    placing = false
+    if not ok then failures = failures + 1 end
+    return ok
 end
 
 -- Versatz in Einheiten von UIParent (0 = kein Platz).
@@ -110,6 +135,25 @@ local function InExpectedPlace(frame, anchors, scale, offset)
     return true
 end
 
+local function SetSystemAnchor(frame, a, scale, dy)
+    frame:SetPointBase(a.point, a.relativeTo, a.relativePoint, a.offsetX / scale, (a.offsetY - dy) / scale)
+end
+
+local function SetSystemAnchors(frame, anchors, scale, dy)
+    for _, a in ipairs(anchors) do SetSystemAnchor(frame, a, scale, dy) end
+end
+
+-- Nach einem Fehler beim Setzen (Review panel-R1-1, 17.12.2026): Ein Anker kann schon auf dem neuen Versatz stehen –
+-- der erste von zweien, wenn der zweite wirft, oder einer, dessen ersetzte Methode erst Blizzards SetPoint ruft und
+-- dann wirft. Jeder Anker kommt einzeln auf den alten Versatz zurück, jeder über Setting; so passt das Fenster wieder
+-- zum gemerkten Versatz und rückt beim nächsten Mal. Scheitert auch das, bleibt es bis zu Blizzards nächstem
+-- ApplySystemAnchor stehen (InExpectedPlace erkennt die Lage dann nicht mehr).
+local function RestoreSystemAnchors(frame, anchors, scale, before)
+    for _, a in ipairs(anchors) do
+        Setting("TopSpace.PlaceSystem (zurück)", SetSystemAnchor, frame, a, scale, before)
+    end
+end
+
 local function PlaceSystem(frame, dy)
     local anchors = DefaultTopAnchors(frame)
     if not anchors then
@@ -118,17 +162,16 @@ local function PlaceSystem(frame, dy)
     end
     local before = moved[frame] or 0
     if dy == before then return false end
-    local scale = frame:GetScale() or 1
-    if scale <= 0 then scale = 1 end
+    local scale = OwnScale(frame)
     if not InExpectedPlace(frame, anchors, scale, before) then
         moved[frame] = nil   -- jemand anderes hat es bewegt
         return false
     end
-    placing = true
-    for _, a in ipairs(anchors) do
-        frame:SetPointBase(a.point, a.relativeTo, a.relativePoint, a.offsetX / scale, (a.offsetY - dy) / scale)
+    -- Fehler: der gemerkte Versatz bleibt der zuletzt gesetzte, die Anker kommen dorthin zurück
+    if not Setting("TopSpace.PlaceSystem", SetSystemAnchors, frame, anchors, scale, dy) then
+        RestoreSystemAnchors(frame, anchors, scale, before)
+        return false
     end
-    placing = false
     moved[frame] = dy > 0 and dy or nil
     return true
 end
@@ -143,6 +186,10 @@ end
 -- Fenster ohne Bearbeitungsmodus
 ---------------------------------------------------------------------------
 
+local function SetPlainAnchor(frame, base, y)
+    frame:SetPoint(base[1], base[2], base[3], base[4], y)
+end
+
 local function PlacePlain(frame, dy)
     local base = plainBase[frame]
     if not base then
@@ -155,9 +202,14 @@ local function PlacePlain(frame, dy)
     end
     local before = moved[frame] or 0
     if dy == before then return false end
-    placing = true
-    frame:SetPoint(base[1], base[2], base[3], base[4], base[5] - dy)
-    placing = false
+    -- dy in Einheiten von UIParent, der Anker in denen des Fensters (Fremdbefund #8b, 17.12.2026)
+    local scale = OwnScale(frame)
+    if not Setting("TopSpace.PlacePlain", SetPlainAnchor, frame, base, base[5] - dy / scale) then
+        -- Der gemerkte Versatz bleibt der zuletzt gesetzte; ruft eine ersetzte Methode erst Blizzards SetPoint und wirft
+        -- dann, stünde der Anker schon neu (Review panel-R1-1): zurück auf den alten
+        Setting("TopSpace.PlacePlain (zurück)", SetPlainAnchor, frame, base, base[5] - before / scale)
+        return false
+    end
     moved[frame] = dy > 0 and dy or nil
     return true
 end
@@ -252,6 +304,39 @@ function ns.TopSpaceCount()
         if type(frame) == "table" and moved[frame] then count = count + 1 end
     end
     return count, pending
+end
+
+-- Prüfschritt „platzoben“ (/ez debug pruefe platzoben, nur lesen, auch im Kampf): Versatz, gerückte Fenster und je
+-- Fenster ohne Bearbeitungsmodus Skalierung, Blizzards Anker und die Lage jetzt – mit der erwarteten Lage (Blizzards
+-- Anker minus Versatz geteilt durch die Skalierung, Fremdbefund #8b) und den Fehlschlägen beim Setzen (#8a).
+local function Point(y) return ezCore.Num(y) and ("%.1f"):format(y) or y end
+if ezCore.Debug and ezCore.Debug.AddCheck then
+    ezCore.Debug.AddCheck("platzoben", {
+        owner = "ezPanel", combat = true,
+        title = "Platz oben für die Leiste: Versatz, gerückte Fenster, Fenster oben in der Mitte",
+        run = function(out)
+            out("Platz oben für die Leiste", ns.S and ns.S.reserveTop == true)
+            out("Versatz (Punkte von UIParent)", Point(ns.TopReserve()))
+            local count, waiting = ns.TopSpaceCount()
+            out("Fenster gerückt", count)
+            out("Wartet auf das Ende des Kampfes", waiting)
+            for _, name in ipairs(EXTRA) do
+                local frame = rawget(_G, name)
+                if type(frame) ~= "table" then
+                    out(name, "nicht geladen")
+                else
+                    local base, dy = plainBase[frame], moved[frame] or 0
+                    local _, _, _, _, y = frame:GetPoint(1)
+                    out(name .. " sichtbar", frame:IsShown())
+                    out(name .. " Skalierung", frame:GetScale())
+                    out(name .. " Blizzards Anker y", base and Point(base[5]) or "noch nicht gemerkt")
+                    out(name .. " Versatz von ezPanel", Point(dy))
+                    out(name .. " jetzt y", Point(y), base and Point(base[5] - dy / OwnScale(frame)) or nil)
+                end
+            end
+            out("Setzen fehlgeschlagen seit dem Laden (Einträge in /ez fehler)", failures, 0)
+        end,
+    })
 end
 
 ns.OnReady(function() ns.ApplyTopSpace() end)

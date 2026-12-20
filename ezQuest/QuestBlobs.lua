@@ -18,6 +18,13 @@ local Core = ezCore
                                              Kartenseite); nil ohne Treffer (keine Fläche oder keine Antwort)
       Blobs.Regions(zellen)                → zusammenhängende Flächen { { cells, spot } … }; spot ist der Rasterpunkt
                                              nahe ihrer Mitte (liegt immer in der Fläche, nie an ihrem Rand allein)
+      Blobs.Flood(questID, uiMapID, keime, limit)
+                                           → Rasterpunkte der Flächen um die Keime (Kartenpunkte 0–1) wie Blobs.Cells:
+                                             wächst über die Nachbarn und fragt nur Fläche samt Rand, nicht das ganze
+                                             Raster (seit dem 05.12.2026 für den Pfeil zu Flächen mit Nestern laut
+                                             Questie, RouteWay.lua); höchstens limit Abfragen, zweiter Wert true, wenn
+                                             die Grenze die Suche abgeschnitten hat; nil ohne Treffer bzw. wenn das
+                                             Raster ruht
     Ungeprüft im Spiel, ob Forever das an einem verborgenen Rahmen beantwortet. Ohne Antwort wählt die Route ohne die
     Flächen (RouteAreas.lua, LR.AreaPart: Blizzards Punkt bzw. das günstigste Gebiet laut Questie). Antwortet der Rahmen
     nie (Blobs.SILENT_AFTER Raster ohne einen einzigen Treffer seit dem Laden), ruht das Raster bis /reload – sonst
@@ -121,6 +128,55 @@ function B.Cells(questID, uiMapID, tick)
 end
 
 local NEIGHBOURS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+
+-- Rasterpunkt (i, j) zu einem Kartenpunkt (0–1), am Rand der Karte geklemmt
+function B.GridOf(x, y, n)
+    n = n or B.GRID
+    return math.max(1, math.min(n, math.floor(x * n) + 1)), math.max(1, math.min(n, math.floor(y * n) + 1))
+end
+
+-- Je Keim sein Rasterpunkt und dessen vier Nachbarn (ein Nest knapp neben dem Rand zählt wie bei LR.BlueAreas); von
+-- dort über die Nachbarn, solange sie in der Fläche liegen. limit (freiwillig): höchstens so viele Abfragen (Standard
+-- Blobs.GRID²); tick zählt die Abfragen danach (wie bei Blobs.Cells). Ruht das Raster (Blobs.Silent), keine Abfrage.
+-- Zweiter Rückgabewert: true, wenn limit die Suche abgeschnitten hat (die Fläche ist dann nur zum Teil gefunden)
+function B.Flood(questID, uiMapID, seeds, limit, tick)
+    questID, uiMapID = Num(questID), Num(uiMapID)
+    if not (questID and uiMapID and type(seeds) == "table") or B.Silent() then return nil end
+    local n = B.GRID
+    local max, asked, cut = Num(limit) or n * n, 0, false
+    local cells = Session(questID, uiMapID, function(inside)
+        local seen, out, k = {}, {}, 1
+        local function Try(i, j)
+            if i < 1 or i > n or j < 1 or j > n then return end
+            local key = i * 1000 + j
+            if seen[key] then return end
+            if asked >= max then
+                cut = true
+                return
+            end
+            seen[key] = true
+            asked = asked + 1
+            local x, y = (i - 0.5) / n, (j - 0.5) / n
+            if inside(x, y) then out[#out + 1] = { map = uiMapID, x = x, y = y, i = i, j = j } end
+        end
+        for _, p in ipairs(seeds) do
+            local x, y = Num(type(p) == "table" and p.x), Num(type(p) == "table" and p.y)
+            if x and y then
+                local i, j = B.GridOf(x, y, n)
+                Try(i, j)
+                for _, d in ipairs(NEIGHBOURS) do Try(i + d[1], j + d[2]) end
+            end
+        end
+        while k <= #out do
+            local c = out[k]
+            for _, d in ipairs(NEIGHBOURS) do Try(c.i + d[1], c.j + d[2]) end
+            k = k + 1
+        end
+        return out
+    end)
+    if tick then tick(asked) end
+    return cells and #cells > 0 and cells or nil, cut
+end
 
 function B.Regions(cells)
     local at = {}

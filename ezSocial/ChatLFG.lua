@@ -247,7 +247,8 @@ function Chat.Unseen(level, now)
     now = now or time()
     local seenAt = Chat.SeenAt()
     local maxAge = (Core.Num(ns.S and ns.S.chatMaxAge) or 15) * 60
-    level = level or Core.PlayerLevel() or 1     -- eigene Stufe aus ezCore; 1, solange der Client sie nicht kennt
+    -- eigene wirksame Stufe aus ezCore wie die Farben in „Durchsuchen“ (P3-ezSocial-03); 1, solange der Client keine kennt
+    level = level or Core.EffectivePlayerLevel() or 1
     for _, e in ipairs(List()) do
         local t = Core.Num(e.t)
         if t and t > seenAt and not e.v and now - t <= maxAge and Chat.FitsLevel(e, level) then out[#out + 1] = e end

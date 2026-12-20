@@ -174,10 +174,10 @@ end
 -- Nach jeder Änderung: Liste neu, Zustand zurück, Motor und Seite neu, Auswahl der Einstellungen neu.
 local function Changed()
     revision = revision + 1
-    if ns.RotationState then ns.RotationState.Reset("all") end
+    if ns.RotationState then ns.RotationState.Reset("all", "eigene Rotation geändert") end
     if Rotation.ChoiceValues then Rotation.ChoiceValues() end
     ns.Try("Rotation", Rotation.Update)     -- ein Fehler hält die Zuhörer nicht auf (T7-NE2)
-    for _, fn in ipairs(Rotation.listeners) do pcall(fn) end
+    Rotation.Announce()                     -- eigene Zuhörer und ezCores Nachricht (Rotation.lua)
 end
 Own.Changed = Changed
 
@@ -219,7 +219,7 @@ local function IsHttps(value) return type(value) == "string" and value:find("^ht
 -- Typ je weiterer Bedingung (need) – dieselbe Tabelle wie im Daten-Lint (Tests/rotation_lint.lua, NEED): Ein Wert
 -- vom falschen Typ aus einem geteilten Text darf die Prüfungen des Motors nicht bei jeder Bewertung werfen lassen.
 local NEED_TYPE = { combat = "bool", target = "true", solo = "true", grouped = "true", leveling = "bool", level = "range",
-    known = "ids", unknown = "ids", seen = "ids", aura = "table", noaura = "table", cp = "range", rage = "range",
+    known = "ids", unknown = "ids", talent = "ids", seen = "ids", aura = "table", noaura = "table", cp = "range", rage = "range",
     energy = "range", mana = "range", form = "number", stealth = "bool", pet = "bool", inrange = "number",
     outrange = "number", moving = "bool", queued = "false", usable = "number", unusable = "number", item = "table",
     weapon = "table", enemy = "table", totem = "table", counter = "table", aoe = "bool" }
@@ -273,10 +273,13 @@ local NEED_SHAPE = {
         return OnlyFields(v, { id = true, min = true }) and IsIDs(v.id) and OptNumber(v.min)
     end,
     aura = function(v)
-        return OnlyFields(v, { id = true, unit = true, mine = true, filter = true, min = true, max = true, left = true })
+        -- nocount (P4-ezCombat-23): Stapel stehen nicht in den Client-Tabellen, eine 0 heißt unbekannt (RotationChecks.lua)
+        return OnlyFields(v, { id = true, unit = true, mine = true, filter = true, min = true, max = true, left = true,
+                nocount = true })
             and IsAuraRef(v.id) and (v.unit == nil or AURA_UNITS[v.unit] == true)
             and (v.mine == nil or type(v.mine) == "boolean") and (v.filter == nil or AURA_FILTERS[v.filter] == true)
             and OptNumber(v.min) and OptNumber(v.max) and (v.left == nil or IsRange(v.left))
+            and (v.nocount == nil or v.nocount == true)
     end,
     enemy = function(v)
         return OnlyFields(v, { rank = true, norank = true, type = true }) and next(v) ~= nil
@@ -362,7 +365,8 @@ local STEP_CHECKS = {
         end
         return true
     end,
-    aura = function(v) return type(v) == "number" and v > 0 end,
+    -- eine Aura oder eine Liste (die erste, die liegt; Frost: Frostige Macht, sonst der Schild – P3-ezCombat-02)
+    aura = function(v) return IsIDs(v) end,
     stacks = function(v) return type(v) == "number" and v > 0 end,
     unit = function(v) return UNITS[v] == true end,
     group = function(v) return type(v) == "string" and v ~= "" and #v <= 40 end,
@@ -542,23 +546,11 @@ function Own.CopyOf(rotation, name)
     return entry
 end
 
--- Ausgeschaltete Schritte (off = true) in die Anpassungen schreiben und aus den Schritten nehmen.
-local function ApplyOff(entry)
-    local off = {}
-    for _, step in ipairs(entry.steps) do
-        if step.off then
-            off[#off + 1] = step.key
-            step.off = nil
-        end
-    end
-    if #off == 0 or not Rotation.SetStepEnabled then return end
-    local rotation = Build(entry)
-    for _, key in ipairs(off) do
-        for _, step in ipairs(entry.steps) do
-            if step.key == key then Rotation.SetStepEnabled(rotation, step, false) end
-        end
-    end
-end
+-- Ausgeschaltete Schritte (off = true) bleiben am gespeicherten Schritt: Das ist der gespeicherte Stand, ab Werk aus wie
+-- ein optionaler Schritt der Vorlage (Rotation.OffByDefault, RotationEdit.lua). Bis zur Prüfung vom 15.12.2026
+-- (P4-ezCombat-07) schrieb ApplyOff sie beim Speichern in die Anpassungen (ezCombatDB.rotationEdits, die Ebene „seit
+-- dem Speichern geändert“): Die neue Rotation zeigte gleich „Geändert seit dem Speichern: n“, und „Zurück zum
+-- gespeicherten Stand“ schaltete diese Schritte ein. Vorhandene Stände stellt Own.MigrateOff einmal um.
 
 -- Einen fertigen Eintrag aufnehmen (neuer Schlüssel). → Schlüssel oder nil, Grund ("max", "invalid", "db").
 local function Add(entry)
@@ -576,7 +568,6 @@ local function Add(entry)
     if #problems > 0 then return nil, "invalid", problems[1] end
     table.insert(store.list, entry)
     revision = revision + 1
-    ApplyOff(entry)
     Changed()
     return entry.key
 end
@@ -892,17 +883,61 @@ function Own.SaveReasonText(reason, detail)
     return Fmt(text, detail or "?")
 end
 
+-- Vorhandene eigene Rotationen umstellen (P4-ezCombat-07; einmal je Speicherort, Merker ezCombatDB.ownOff1512 über
+-- Core.MigrateOnce): Was bis dahin beim Speichern als Anpassung „aus“ (rotationEdits) landete, kommt als off = true an
+-- den gespeicherten Schritt zurück – für alle Charaktere, je Eintrag unter „KLASSE:own-n“ (ältere Einträge nur unter
+-- „own-n“). Danach zeigt die Rotation nicht mehr „Geändert seit dem Speichern“, und „Zurück zum gespeicherten Stand“
+-- lässt die Schritte aus. Ein Schritt, den jemand erst nach dem Speichern ausschaltete, ist davon nicht zu
+-- unterscheiden und gilt danach ebenfalls als gespeichert aus (die Rotation wirkt unverändert). Nur Stände in der
+-- aktuellen Fassung (v = Own.VERSION); eingeschaltete Schritte (edits.on) und die Reihenfolge bleiben Anpassungen.
+-- → Zahl der umgestellten Schritte (nil, wenn schon umgestellt)
+Own.MIGRATE_OFF = "ownOff1512"
+function Own.MigrateOff(db)
+    db = db or ns.db
+    return Core.MigrateOnce(db, Own.MIGRATE_OFF, function()
+        local moved = 0
+        local edits = type(db.rotationEdits) == "table" and db.rotationEdits or nil
+        if not (edits and type(db.ownRotations) == "table") then return moved end
+        for char, store in pairs(db.ownRotations) do
+            local charEdits = type(edits[char]) == "table" and edits[char] or nil
+            if charEdits and type(store) == "table" and store.v == Own.VERSION and type(store.list) == "table" then
+                for _, entry in ipairs(store.list) do
+                    if type(entry) == "table" and type(entry.key) == "string" and type(entry.steps) == "table" then
+                        local editKey = tostring(entry.class) .. ":" .. entry.key
+                        if type(charEdits[editKey]) ~= "table" then editKey = entry.key end
+                        local own = charEdits[editKey]
+                        local off = type(own) == "table" and type(own.off) == "table" and own.off or nil
+                        for _, step in ipairs(off and entry.steps or {}) do
+                            if type(step) == "table" and step.key ~= nil and off[step.key] == true then
+                                step.off, off[step.key] = true, nil
+                                moved = moved + 1
+                            end
+                        end
+                        if off and next(off) == nil then own.off = nil end
+                        if type(own) == "table" and next(own) == nil then charEdits[editKey] = nil end
+                    end
+                end
+                if next(charEdits) == nil then edits[char] = nil end
+            end
+        end
+        return moved
+    end)
+end
+
 -- Beim Laden: alte Speicherstände anderer Fassungen bleiben unangetastet (Store liefert für sie nil).
 ns.OnReady(function()
+    if type(ns.db) == "table" then ns.Try("RotationOwn", Own.MigrateOff, ns.db) end
     revision = revision + 1
 end)
 
 -- Vergessener Twink (Core.ForgetChar): alles, was ezCombat je Charakter merkt, geht mit – seine eigenen Rotationen,
 -- der Merker „Anpassen“ der Seite, die gewählte Rotation (ezCombatDB.rotations), seine Anpassungen der Vorlagen
 -- (rotationEdits, Welle 26 – die Lücke bestand seit Welle 24), die gesehenen Auren (rotationSeen) und die Schritte für
--- „Zurück“ auf den Aktionsleisten (rotationBars). Die Felder sind
+-- „Zurück“ auf den Aktionsleisten (rotationBars) und seit dem 16.12.2026 der Beleg „kommt an“ je Zauber (rotationLanded,
+-- RotationState, Abschnitt „verfehlt“). Die Felder sind
 -- je Charakter-Schlüssel (Core.charKey) gemerkt; andere Charaktere bleiben unberührt.
-Own.FORGET_FIELDS = { "ownRotations", "rotationBookEdit", "rotations", "rotationEdits", "rotationSeen", "rotationBars" }
+Own.FORGET_FIELDS = { "ownRotations", "rotationBookEdit", "rotations", "rotationEdits", "rotationSeen", "rotationBars",
+    "rotationLanded" }
 if type(Core.Listen) == "function" then
     Core.Listen("CHAR_FORGOTTEN", function(key)
         local db = ns.db

@@ -81,7 +81,7 @@ local L = Core.L
       Probe.Doc.Start/Running()         Blizzard_APIDocumentation des laufenden Clients mitschreiben
       Probe.Status(), StatusText()      Zahlen der Ablage       Probe.Lines(), Probe.Show()   Bericht zum Kopieren
       Probe.Clear(opts), Probe.AskClear()   Ablage leeren (AskClear behält Automatik und Kennung)          Probe.Command(rest)           /ez probe …
-      Probe.AddSettings(page)           Knöpfe unter „Erweitert“ (Collection.lua)
+      Probe.AddSettings(page)           Knöpfe unter „Für Fehlerberichte“ (Collection.lua)
 ]]
 
 local Probe = {}

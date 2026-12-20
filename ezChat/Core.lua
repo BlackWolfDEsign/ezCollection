@@ -50,7 +50,7 @@ ns.DEFAULTS = {
     alarmTone = "MAP_PING",
     -- Spam-Filter für Flüstern von Fremden (Spam.lua; Wunsch des Nutzers vom 15.11.2026)
     spamFilter = true,    -- Empfehlung umgesetzt, Antwort offen: an – Gefiltertes geht nie verloren („Gefiltert“)
-    spamBusy = false,     -- in Dungeon, Schlachtzug und Kampf nur Freunde, Gilde und Gruppe
+    spamBusy = false,     -- im Kampf und in einer Instanz nur Freunde, Gilde und Gruppe
     spamLevel = 3,        -- Absender bis zu dieser Stufe filtern, wenn die Stufe lesbar ist (0 = aus)
     spamWords = "gold, cheap, billig, discount, rabatt, usd, €, $, boost, powerlevel, delivery, lieferung, sale",
     -- Verhalten je Lage (Situation.lua): Fenster öffnen "yes"/"no"/"after", Ton, Alarme, automatische Antwort
@@ -223,6 +223,8 @@ Core.NewModule(ADDON, ns, {
     needs = { "Style.Color", "Style.COLOR", "Style.ICON", "Style.AllText", "Menu.AllToggle", "ColorCode", "PREFIX_COLOR",
         -- Gesamtreview 18.11.2026, P19c (ohne neue Versionsnummer): Takt mit Griff (T7-3)
         "Ticker",
+        -- Einheiten der Gruppe für die Spam-Prüfung (15.12.2026, P4-uebergreifend-01; ohne neue Nummer)
+        "GroupUnits",
         "Grey", "Gold", "Style.COLOR.orange", "Style.COLOR.bnet", "Style.COLOR.link",
         -- Welle 17: Helfer und Texte, die ezCore ohne neue Versionsnummer bekam (tools/texte.lua, Regel 4)
         "More",
@@ -238,7 +240,11 @@ Core.NewModule(ADDON, ns, {
     -- Gesamtreview 18.11.2026 (P19a, kern/ssot-helfer; ohne neue Nummer): gemeinsame Helfer statt Kopien
     "PlaySound", "OptInOnce", "RoleRGB",
     -- Prüfung der Einstellungen vom 19.11.2026: einmalige Umstellung (ns.MigrateSettings1911)
-    "MigrateOnce" },
+    "MigrateOnce",
+    -- 15.12.2026 (ohne neue Versionsnummer): Addon-Sperre aus ezCore (ns.Restricted)
+    "RestrictionActive",
+    -- 15.12.2026 (ohne neue Versionsnummer): Chat-Sperre und Gildenliste aus ezCore (ns.ChatBlocked, Delivery.lua)
+    "ChatBlocked", "RequestGuildRoster" },
     onError = KeepError,
     db = "ezChatDB",
     -- chars: je Charakter Verlauf und Gespräche; window: Lage bis 1.2 (einmal übernommen); hints: gesehene
@@ -266,7 +272,9 @@ Core.NewModule(ADDON, ns, {
 })
 
 -- Welches fremde Addon übernimmt die Funktion hinter diesem Schalter? Anzeigename oder nil.
--- Gemerkt bis zum nächsten ADDON_LOADED: der Chatfilter fragt bei jeder Zeile.
+-- Gemerkt bis zum nächsten ADDON_LOADED oder bis ein fremdes Addon später meldet, was es übernimmt
+-- (OTHER_ADDONS_CHANGED, ChatFormat.lua leert den Merker und wendet die Schalter neu an): der Chatfilter fragt bei
+-- jeder Zeile.
 -- Schalter, die nur in ns.HINT_BY stehen, fragen ohne zu zählen (ns.OtherInfo aus dem Gerüst): ezChat bleibt dort
 -- an, das ist kein „gewichen“ für /ez status (Gegenprüfung zu I2, Gesamtreview 18.11.2026).
 local otherCache = {}
@@ -440,6 +448,108 @@ end
 local rawSendBN = (C_BattleNet and C_BattleNet.SendWhisper) or BNSendWhisper
 
 ns.InLockdown = Core.ChatLocked
+
+-- Gilt eine Addon-Sperre des Spiels (Art wie bei ezCore.RestrictionState)? → true | false. Die Regel steht an einer
+-- Stelle in ezCore (Core.RestrictionActive: „activating“ zählt mit – Blizzard meldet den Beginn einer Sperre mit diesem
+-- Zustand, Forever-Quelle RestrictedActionsConstantsDocumentation.lua; ezCore fragt zuerst GetAddOnRestrictionState,
+-- P3-ezCore-50). Seit dem 15.12.2026 eine Weiterleitung (Rest P3-ezCore-50; vorher
+-- verglich ezChat den Zustand selbst); „unbekannt“ (nil) zählt wie bisher als nicht gesperrt. Ohne Art nein – ezCore
+-- nähme dann jede Sperre, auch die des Kampfes.
+function ns.Restricted(kind)
+    if Core.IsSecret(kind) or kind == nil then return false end
+    return Core.RestrictionActive(kind) == true
+end
+
+-- Chat-Sperre für Addons: laut Blizzards Forever-Doku (SecretPredicatesDocumentation.lua,
+-- SecretInChatMessagingLockdown) bei Begegnung (Bosskampf), Mythisch+ und PvP-Match sowie auf einer Karte mit
+-- Kommunikationssperre wie Dungeon und Schlachtzug. Dann sind alle Chat-Ereignisse (ChatInfoDocumentation.lua: Flüstern,
+-- Gilde, Gruppe, Schlachtzug, Instanz, Kanäle) und die Community-Daten für ezChat geheim. Gesperrt heißt: Blizzards
+-- InChatMessagingLockdown (ns.InLockdown) oder eine der Addon-Sperren encounter, challenge, pvp („active“ wie
+-- „activating“, ns.Restricted). Die Addon-Sperre „chat“ zählt hier nicht: Sie sperrt laut Blizzards Forever-Doku nur
+-- die Nachrichten von Addons (RestrictedActionsConstantsDocumentation.lua, AddOnRestrictionType.Chat: „addon chat
+-- communications are restricted“), SecretInChatMessagingLockdown nennt sie nicht – Flüstern bleibt dann lesbar. Eine
+-- Stelle für die grauen Schalter für Dungeon und Schlachtzug (P3-ezChat-04) und die übrigen Alarme (ns.CHAT_LOCK_ALARMS),
+-- /ezchat status, den Zähler gesperrten Flüsterns (P3-ezChat-05) und die Zweier-Community (Community.Locked,
+-- P3-ezChat-02; dort zählt „chat“ zusätzlich).
+-- Seit dem 15.12.2026 steht die Regel an EINER Stelle in ezCore (Core.ChatBlocked, Core.CHAT_LOCK_KINDS; P4-ezPanel-02
+-- und P4-ezSocial-01: ezPanels Würfelergebnisse und ezSocials Bereitschafts-Timer brauchen sie auch); ezChat leitet weiter.
+ns.CHAT_LOCK_KINDS = Core.CHAT_LOCK_KINDS or {}   -- ezCore zu alt: die Meldung kommt über needs
+function ns.ChatBlocked()
+    return type(Core.ChatBlocked) == "function" and Core.ChatBlocked() == true
+end
+
+-- Ende einer dieser Sperren, der Kartensperre (Dungeon verlassen; ezCore meldet jeden Wechsel) oder der Addon-Sperre
+-- „chat“ (für die Zweier-Community): fn() rufen. Nur der Zustand „inactive“ ist ein Ende – den Beginn meldet Blizzard
+-- mit „activating“ (das zweite Argument ist dann ebenfalls false). Das Ende einer reinen Kampfsperre zählt nicht.
+local unlockListeners = {}
+function ns.OnChatUnlocked(fn) unlockListeners[#unlockListeners + 1] = fn end
+local LOCK_ENDS = { map = true, chat = true }
+for _, kind in ipairs(ns.CHAT_LOCK_KINDS) do LOCK_ENDS[kind] = true end
+Core.OnRestrictionChanged(function(kind, _, state)
+    if state ~= "inactive" or not LOCK_ENDS[kind] then return end
+    for _, fn in ipairs(unlockListeners) do ns.Try("ChatUnlocked", fn) end
+end, ADDON)
+
+-- Beginn wie Ende einer Sperre, die ns.ChatBlocked zählt, oder der Kartensperre: fn() einen Takt später rufen (dann
+-- melden auch Blizzards Abfragen den neuen Stand). Für das Grau bei offener Einstellungsseite (Options.lua).
+local lockListeners = {}
+function ns.OnChatLockChanged(fn) lockListeners[#lockListeners + 1] = fn end
+local LOCK_CHANGES = { map = true }
+for _, kind in ipairs(ns.CHAT_LOCK_KINDS) do LOCK_CHANGES[kind] = true end
+local function LockChanged()
+    for _, fn in ipairs(lockListeners) do ns.Try("ChatLockChanged", fn) end
+end
+Core.OnRestrictionChanged(function(kind)
+    if LOCK_CHANGES[kind] and #lockListeners > 0 then C_Timer.After(0, LockChanged) end
+end, ADDON)
+
+-- Teile für Dungeon und Schlachtzug, die während der Chat-Sperre nicht wirken können (P3-ezChat-04; Entscheidung des
+-- Nutzers vom 14.12.2026: „Grau mit Hinweis (Empfohlen)“): Fenster, Alarme und automatische Antwort der Lage „Instanz“,
+-- „Beschäftigt: nur Bekannte“, der Alarm „Instanz“ und das Speichern von Gruppe und Schlachtzug. Sie bleiben; ihr
+-- Tooltip nennt den Grund, und während der Sperre (ns.ChatBlocked) sind sie grau (Options.lua, Alarms.lua).
+ns.CHAT_LOCK_OPTIONS = { sitPopupInstance = true, sitAlarmInstance = true, replyInstance = true, spamBusy = true,
+    alarmInstance = true, historyParty = true }
+
+-- Die übrigen Alarme (Entscheidung des Nutzers vom 15.12.2026: „Ja, nur während der Sperre (Empfohlen)“): Gilde,
+-- Offiziere, Gruppe, Schlachtzug, Sagen und Schreien, Communities, dazu im Menü „Alarme“ die Kanäle und die Partner
+-- mit Alarm und im Gespräch der Haken „Alarm“ (Alarms.lua, Window.lua). Sie wirken auch außerhalb von Dungeon und
+-- Schlachtzug, während der Sperre aber nicht: Ihre Chat-Ereignisse sind dann geheim (Forever-Quelle
+-- ChatInfoDocumentation.lua, SecretInChatMessagingLockdown an CHAT_MSG_GUILD, _OFFICER, _PARTY, _RAID, _SAY, _YELL,
+-- _CHANNEL und _COMMUNITIES_CHANNEL). Darum sind sie nur während der Sperre grau und nennen nur dann den Grund; sonst
+-- bleibt ihr Tooltip, wie er ist.
+ns.CHAT_LOCK_ALARMS = { alarmGuild = true, alarmOfficer = true, alarmParty = true, alarmRaid = true, alarmSay = true,
+    alarmCommunity = true }
+
+-- Hervorheben und Stumm (Entscheidung des Nutzers vom 15.12.2026 auf die Frage „Sollen „Name und Stichwörter
+-- hervorheben“, „Ton bei Hervorhebung“ und „Stumm“ je Gespräch während der Chat-Sperre grau mit demselben Hinweis wie
+-- die Alarme sein?“: „Ja, während der Sperre (Empfohlen)“): Hervorheben und sein Ton laufen über Blizzards Chatfilter,
+-- „Stumm“ über den Filter für Flüstern (Alarms.MuteFilter) – während der Sperre reicht Blizzard diese Zeilen nicht an
+-- Addons weiter (ChatInfoDocumentation.lua, SecretInChatMessagingLockdown), ein stummes Flüstern steht dann trotzdem im
+-- Chat. Wie die übrigen Alarme nur während der Sperre grau, mit dem Grund nur dann: auf der Einstellungsseite
+-- (Options.lua), im Menü „Alarme“ (Ton bei Hervorhebung, Alarms.lua) und je Gespräch der Haken „Stumm“ im Kopf und im
+-- Menü (Window.lua, „stumm“ steht hier für diese Teile; gespeichert wird er am Gespräch, nicht als Einstellung).
+ns.CHAT_LOCK_HIGHLIGHT = { highlight = true, highlightSound = true, muted = true }
+
+-- Grau nur während der Sperre (die übrigen Alarme, Hervorheben und Stumm)? → true | false
+function ns.LockedWhileBlocked(key)
+    return ns.CHAT_LOCK_ALARMS[key] == true or ns.CHAT_LOCK_HIGHLIGHT[key] == true
+end
+
+-- Tooltip eines Teils, das während der Chat-Sperre grau ist: der eigene Text, darunter der Grund (Blizzards Chat-Sperre
+-- für Addons, L.CHAT_LOCK_NOTE) und während der Sperre „Der Chat ist gerade gesperrt.“ Mit whileLocked (die übrigen
+-- Alarme, Hervorheben und Stumm: ns.LockedWhileBlocked) stehen Grund und Hinweis nur während der Sperre da. Eine Stelle
+-- für die Einstellungsseite (Options.lua) und die Haken „Alarm“ und „Stumm“ im Gesprächsfenster (Window.lua).
+-- → Tooltip (Funktion, beim Zeigen ausgewertet)
+function ns.ChatLockTip(tip, whileLocked)
+    return function()
+        local text = type(tip) == "function" and tip() or tip
+        local locked = ns.ChatBlocked()
+        if whileLocked and not locked then return text end
+        text = (type(text) == "string" and text ~= "" and (text .. "\n\n") or "") .. L.CHAT_LOCK_NOTE
+        if locked then text = text .. "\n\n" .. ns.ColorText("orange", L.CHAT_LOCK_NOW) end
+        return text
+    end
+end
 
 local ownSend = false
 function ns.OwnSend() return ownSend end
@@ -1088,6 +1198,13 @@ ns.AddStatusLine(function()
     local count = 0
     for _ in pairs(ns.C.convos) do count = count + 1 end
     return L.STATUS_CONVOS:format(count, ns.Conv.UnreadTotal(), ns.Conv.QueuedTotal())
+end)
+-- Chat-Sperre (P3-ezChat-04/-05): ob ezChat gerade Chat lesen kann und wie viel Flüstern seit dem Einloggen nur in
+-- Blizzards Chatfenster steht
+ns.AddStatusLine(function()
+    if not ns.S then return nil end
+    if not ns.ChatBlocked() then return L.STATUS_CHAT_LOCK_OFF end
+    return L.STATUS_CHAT_LOCK_ON:format(ns.Conv.LockedSinceLogin())
 end)
 ns.AddStatusLine(function()
     if not ns.S then return nil end

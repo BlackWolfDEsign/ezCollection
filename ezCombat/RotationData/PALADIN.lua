@@ -27,10 +27,15 @@ local T = ns.RotationData.T
 -- Empfehlung“); die Abweichung von Wowhead nennt der Hinweis (note) der Rotation. Schutz: der Zauber gegen Untote
 -- und Dämonen steht deshalb vor dem Schlag (Wowhead: danach).
 --
--- [V] = Annahme, die erst das Spiel bestätigt (/ez test meldet unbekannte IDs):
---   21183        ist der Debuff, den das Richten mit dem Kreuzfahrer-Siegel aufs Ziel legt (jeder Rang heißt gleich)
---   1311703/04   sind die Echo-Auren auf dem Spieler und tragen die Stapel
---   20216        ist auch in Forever der gelernte Talent-Zauber
+-- Laut Client (Build 1.60.1.71427, wago-roh; P4-ezCombat-15 – vorher als unbestätigte Annahmen markiert):
+--   21183        „Judgement of the Crusader“ (SpellName; die Ränge 20188, 20300–20303 heißen gleich), Dauer 40 Sek.
+--                (SpellMisc DurationIndex 64); der Text des Siegels 21082 verweist auf $21183d – der Debuff, den das
+--                Richten mit dem Kreuzfahrer-Siegel aufs Ziel legt
+--   1311703/04   „Echo of Command“ / „Echo of Righteousness“: Auren auf dem Spieler mit bis zu 3 Stapeln
+--                (SpellAuraOptions CumulativeAura 3), 15 Sek.; Text „Empowers your next melee attack without Seal of
+--                Command/Righteousness active …“ – genau die Wechsel-Logik der beiden Echo-Schritte
+--   20216        „Divine Favor“, Talent im Baum Heilig (talente.lua: Reihe 3, 10 Punkte im Baum)
+-- Ob der Client die IDs im Spiel kennt, meldet weiter der Selbsttest (/ez test).
 -- Annahme: an einer Schwelle heißt, dass keine Quelle eine Zahl nennt.
 --
 -- Was ezCombat nicht sehen kann und deshalb nicht rät: Waffentempo (welches Siegel das Hauptsiegel ist),
@@ -52,12 +57,18 @@ local LONG_FIGHT = { rank = { "elite", "rareelite", "worldboss" } }
 -- Kreaturentypen, gegen die die Zauber gegen Untote und Dämonen wirken.
 local UNHOLY = { type = { "Undead", "Demon" } }
 -- Der Kreuzfahrer-Debuff auf dem Ziel; der eines anderen Paladins zählt mit (er stapelt nicht).
-local CRUSADED = { id = 21183, unit = "target", mine = false }    -- [V]
+local CRUSADED = { id = 21183, unit = "target", mine = false }    -- Judgement of the Crusader, laut Client (Kopf)
 -- Irgendeine Aura des Paladins liegt (Familie aus ezCore, mit den Widerstands-Auren).
 local ANY_AURA = { id = "aura" }
 -- Irgendein Siegel ist aktiv (Familie aus ezCore).
 local ANY_SEAL = { id = "seal" }
 
+-- Hotfix vom 15.12.2026 (Blizzards Sammelthread https://us.forums.blizzard.com/en/wow/t/2403040, gelesen am 19.12.2026), neu bewertet (Leitlinie 12): Eid des Lichts 1328548 kostet kein Mana mehr und
+--   verstärkt Heiliger Schock und Lichtblitz mehr – der Schritt „immer auf dem Tank halten“ gilt erst recht, kein Text
+--   nennt Kosten. Lichtinfusion hat keine Aufladungen mehr (Heiliges Licht 1 Sek. schneller für die vollen 15 Sek.):
+--   Kein Schritt hängt an ihrer Aura oder an Stapeln (keine Fundstelle für 426065, 53672, 437063). Illumination (70 %
+--   statt 50 % Mana zurück), Heiliger Schock (Grundheilung +100 %) und Lichtwacht (20 % weniger Mana) nennt kein
+--   Text mit Zahl. Ergebnis: keine Änderung an den Schritten.
 ns.RotationData.Add("PALADIN", {
     ---------------------------------------------------------------------------------------------------------------
     -- Heilig: Heilen ist keine Rotation – Vorbereitung und die Schadensfolge fürs Alleinspielen
@@ -209,10 +220,10 @@ ns.RotationData.Add("PALADIN", {
           text = T("Lange Kämpfe mit wenig Mana: vorübergehend dieses Siegel.", "Long fights at low mana: this seal for a while.") },    -- Siegel der Weisheit / Seal of Wisdom
         { id = 20154, key = "priority:echo", kind = "priority", when = "proc", aura = 1311703, stacks = 3, optional = true,
           need = { aura = { id = 20375 } },
-          text = T("Langsame Waffe: bei 3 Echos für einen Treffer hierher wechseln.", "Slow weapon: at 3 echoes swap here for one hit.") },    -- Siegel der Rechtschaffenheit / Seal of Righteousness [V]
+          text = T("Langsame Waffe: bei 3 Echos für einen Treffer hierher wechseln.", "Slow weapon: at 3 echoes swap here for one hit.") },    -- Siegel der Rechtschaffenheit / Seal of Righteousness
         { id = 20375, key = "priority:echo:back", kind = "priority", when = "proc", aura = 1311704, optional = true,
           need = { aura = { id = 20154 } },
-          text = T("Nach dem Treffer mit dem Wechselsiegel wieder zurück.", "After the hit with the swap seal, swap back.") },    -- Siegel des Befehls / Seal of Command [V]
+          text = T("Nach dem Treffer mit dem Wechselsiegel wieder zurück.", "After the hit with the swap seal, swap back.") },    -- Siegel des Befehls / Seal of Command
         { id = 20375, kind = "maintain", when = "buff", group = "seal",
           text = T("Halten und erst kurz vor Ablauf erneuern (Talent).", "Keep up and renew only shortly before it ends (talent).") },    -- Siegel des Befehls / Seal of Command
         { id = 20154, kind = "maintain", when = "buff", group = "seal", need = { unknown = 20375 },
@@ -276,7 +287,7 @@ ns.RotationData.Add("PALADIN", {
           text = T("Kein Siegel aktiv: dieses, dein einziges Schadenssiegel.", "No seal active: this one, your only damage seal.") },    -- Siegel der Rechtschaffenheit / Seal of Righteousness
         -- Abklingzeit (Rang: vor der Liste nach Abklingzeit) -------------------------------------------------------
         { id = 20216, kind = "cooldown", when = "ready",
-          text = T("Vor dem Angriff und sobald bereit; der nächste {1311606} trifft kritisch.", "Before you attack and whenever ready; your next {1311606} crits.") },    -- Göttliche Gunst / Divine Favor [V]
+          text = T("Vor dem Angriff und sobald bereit; der nächste {1311606} trifft kritisch.", "Before you attack and whenever ready; your next {1311606} crits.") },    -- Göttliche Gunst / Divine Favor
         { id = 24275, kind = "phase", when = "reactive",
           text = T("Ziel unter 20 %: sobald bereit, am besten gleich nach deinem Schlag.", "Target below 20 %: whenever ready, ideally right after your swing.") },    -- Hammer des Zorns / Hammer of Wrath
         { id = 26573, kind = "priority", when = "ready", need = { mana = { min = 40 } },

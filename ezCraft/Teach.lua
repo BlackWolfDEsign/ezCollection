@@ -27,8 +27,9 @@ local Data = ns.Data
       Teach.Pick(key), Unpick → Sammelberuf auf der Seite „Berufe“ wählen bzw. vergessen
       Teach.Current()         → Beruf oder nil
       Teach.When(prof)        → { now, later, unknown, seen, missing (Rezepte der Fensterliste), total, window, rank, max } –
-                                je Eintrag { id, name, icon, skill, approx, lvl, price, rankSpell, npcName, where, source,
-                                reach }
+                                je Eintrag { id, name, icon, skill, approx, skillSource, lvl, price, rankSpell, npcName,
+                                where, source, reach, req } – req: Ruf- bzw. PvP-Rang-Bedingung der Lehrgegenstände, die
+                                fehlt (Where.Requirement); solche Rezepte stehen unter „Kommt noch“
       Teach.Where(prof)       → { trainers, pending, withMap, zones = { { name, map, mine, list } }, noplace, taught, blind }
       Teach.OnlyTrainer(e, angeboten) → lehrt das Rezept nur der Berufslehrer? (Blizzards Quellentext allein macht es
                                 nicht zum anderen Fundort)
@@ -178,10 +179,12 @@ function Teach.When(prof)
         local o = byID[m.recipeID]
         done[m.recipeID] = true
         local e = { id = m.recipeID, name = m.name, icon = m.icon, skill = m.skill, approx = m.approx, where = m.where,
-            source = m.source, reach = m.reach }
+            source = m.source, reach = m.reach, skillSource = m.skillSource, req = m.req }
         if o then     -- der Lehrer nennt Fertigkeit, Stufe und Preis genau
-            e.skill, e.approx = (o.skill or 0) > 0 and o.skill or nil, false
+            e.skill, e.approx, e.skillSource = (o.skill or 0) > 0 and o.skill or nil, false, "trainer"
             e.lvl, e.price, e.npcName, e.reach = o.lvl, o.price, o.npcName, Reach(o.skill, rank)
+            -- beim Lehrer gilt keine Ruf-Bedingung eines Lehrgegenstands (P3-ezCraft-05)
+            e.req = nil
         end
         Put(e)
     end
@@ -247,10 +250,12 @@ local function Elsewhere(prof)
     end
     local out = {}
     for _, r in ipairs(type(list) == "table" and list or {}) do
-        local skill, approx = ns.Where.Skill(r.id, r.where)
+        local skill, approx, src = ns.Where.Skill(r.id, r.where)
         local reach = not skill and 2 or ((prof.rank and skill <= prof.rank) and 1 or (approx and 2 or 3))
+        local req = ns.Where.Requirement(r.id, r.where)     -- Ruf bzw. PvP-Rang (P3-ezCraft-05) wie in Where.ToLearn
+        if req then reach = 3 end
         out[#out + 1] = { recipeID = r.id, name = r.name or ("#" .. tostring(r.id)), where = r.where or {}, skill = skill,
-            approx = approx, reach = reach }
+            approx = approx, skillSource = src, reach = reach, req = req }
     end
     return out
 end

@@ -287,12 +287,13 @@ UT.LINES = {
         if not Plain(UnitIsPlayer, unit) or Plain(UnitIsUnit, unit, "player") then return end
         local guid = Plain(UnitGUID, unit)
         local parts = {}
-        if type(guid) == "string" and C_FriendList and Plain(C_FriendList.IsFriend, guid) then parts[#parts + 1] = L.UT_FRIEND end
-        if type(guid) == "string" and C_BattleNet then
-            local info = Plain(C_BattleNet.GetAccountInfoByGUID, guid)
-            local tag = type(info) == "table" and Text(info.battleTag)
-            if tag then parts[#parts + 1] = L.UT_BNET_FRIEND:format(tag:match("^(.-)#") or tag) end
-        end
+        -- Freund und Battle.net-Freund über ezCores Abfragen nach GUID (Contacts.lua, eine Stelle für alle Module;
+        -- Prüfung vom 05.12.2026, P3-ezSocial-05). Gilde bleibt UnitIsInMyGuild (mit Einheit).
+        local Contacts = Core.Contacts
+        if Contacts.FriendByGUID(guid) then parts[#parts + 1] = L.UT_FRIEND end
+        local info = Contacts.BNetByGUID(guid)
+        local tag = type(info) == "table" and Text(info.battleTag)
+        if tag then parts[#parts + 1] = L.UT_BNET_FRIEND:format(tag:match("^(.-)#") or tag) end
         if Plain(UnitIsInMyGuild, unit) then parts[#parts + 1] = L.UT_GUILDMATE end
         if #parts > 0 then Core.TipLine(tooltip, table.concat(parts, ", "), "blue") end
     end,

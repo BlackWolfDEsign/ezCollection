@@ -97,6 +97,7 @@ local entries = {}          -- [Schlüssel] = { icon, label, kind, timer, untilT
 local root
 local slots = {}            -- [Platz] = { name, frame, gate, content, shownKey, shownVersion, place, slide }
 local secretLayer
+local secretShort           -- Elternrahmen der gesperrten Ebene: Deckkraft aus der Gesamtdauer (Symbol.SetSecret)
 local secretInfo            -- { key, label, durationObject } solange die gesperrte Ebene an ist
 local expireTimer = false
 
@@ -210,7 +211,12 @@ function Symbol.ClickTip(owner)
     if not (tip and Rotation) or Core.InCombat() then return false end
     tip:SetOwner(owner, "ANCHOR_TOP")
     tip:SetText(L.OPT_rotationAoe)
-    Core.TipLine(tip, Rotation.Aoe() and L.ROTATION_AOE_ON or L.ROTATION_AOE_OFF, "highlight")
+    Core.TipLine(tip, Rotation.AoeManual() and L.ROTATION_AOE_ON or L.ROTATION_AOE_OFF, "highlight")
+    -- Flächenmodus nach Gegnerzahl (V-2): Stand und Zahl, der Klick schaltet nur den eigenen Schalter
+    if ns.S and ns.S.rotationAoeAuto == true and not Rotation.AoeManual() then
+        local _, count = Rotation.AoeCounted()
+        Core.TipLine(tip, L.ROTATION_AOE_AUTO_LINE:format(count or 0, ns.Num(ns.S.rotationAoeCount) or 3), "hint", true)
+    end
     Core.TipLine(tip, ns.ClickText(L.SYMBOL_AOE_CLICK), "good", true)
     local key = Rotation.AoeKeyText()
     Core.TipLine(tip, key and L.SYMBOL_AOE_KEY:format(key) or L.SYMBOL_AOE_NOKEY, "hint", true)
@@ -438,9 +444,13 @@ function Symbol.Frame()
     root:EnableMouse(false)
     for _, name in ipairs(Symbol.SLOTS) do NewSlot(name) end
 
-    -- Gesperrter DoT: eigene Ebene über dem linken Platz, Deckkraft aus Blizzards Dauer-Objekt.
+    -- Gesperrter DoT: eigene Ebene über dem linken Platz, Deckkraft aus Blizzards Dauer-Objekt. Dazwischen ein Rahmen,
+    -- dessen Deckkraft die Kurve über die Gesamtdauer setzt (dauerhaft oder über 60 s → 0; P4-ezCombat-09): Die
+    -- Deckkräfte von Eltern und Kind multiplizieren sich, verglichen wird nichts.
     local leftFrame = slots.left.frame
-    secretLayer = CreateFrame("Frame", nil, leftFrame)
+    secretShort = CreateFrame("Frame", nil, leftFrame)
+    secretShort:SetAllPoints(leftFrame)
+    secretLayer = CreateFrame("Frame", nil, secretShort)
     secretLayer:SetAllPoints(leftFrame)
     secretLayer:SetFrameLevel((leftFrame:GetFrameLevel() or 1) + 10)
     Glow.StyleIcon(secretLayer)
@@ -452,6 +462,7 @@ function Symbol.Frame()
     -- Bisheriger Name (Tests, Erklärblasen): die gesperrte Ebene.
     root.secret = secretLayer
     root:Hide()
+    Symbol.WatchLossOfControl()
     -- Verschiebbar (ezCore.Mover); Schlüssel wie bisher „pulse“, damit eine gespeicherte Lage bleibt.
     moverPart = ns.Movable(root, "pulse", L.MOVER_PULSE, ANCHOR)
     Symbol.TakeShift()
@@ -713,11 +724,36 @@ local function ScheduleExpiry()
     end
 end
 
+-- Tritt ein Platz gerade zurück (Kontrollverlust, Symbol.EntryYields)?
+local function AnyYielded()
+    for _, name in ipairs(Symbol.SLOTS) do
+        if slots[name] and slots[name].yielded then return true end
+    end
+    return false
+end
+
+-- Steht ein Platz anders zurück, als er gezeichnet ist (die Sperre aus Kontrollverlust begann oder endete, auch während
+-- Blizzards Anzeige für einen anderen Effekt stehen bleibt)? Gefragt wird nur, solange Blizzards Anzeige steht.
+local function YieldChanged(now)
+    if not Symbol.YieldsToBlizzard() then return AnyYielded() end
+    for _, name in ipairs(Symbol.SLOTS) do
+        local key, entry = Top(now, name)
+        local yields = key ~= nil and Symbol.EntryYields(key, entry) or false
+        if yields ~= (slots[name].yielded == true) then return true end
+    end
+    return false
+end
+
 -- Den Zustand „noch nicht bereit“ aller sichtbaren Plätze nachführen (Takt, Ereignisse; force: Spirale neu setzen).
+-- Hat sich das Zurücktreten geändert, wird stattdessen alles neu gezeichnet. → läuft der Takt weiter?
 local waitTicker
 function Symbol.UpdateWait(force)
     if not root then return false end
-    local any = false
+    if YieldChanged(GetTime()) then
+        Symbol.Refresh()
+        return Symbol.Waiting()
+    end
+    local any = AnyYielded()          -- der Takt merkt so auch, wann die Sperre endet
     for _, name in ipairs(Symbol.SLOTS) do
         local slot = slots[name]
         local entry = slot.shownKey and entries[slot.shownKey]
@@ -730,9 +766,9 @@ function Symbol.UpdateWait(force)
     return any
 end
 
--- Der Takt läuft nur, solange ein sichtbarer Eintrag einen Zauber trägt.
+-- Der Takt läuft nur, solange ein sichtbarer Eintrag einen Zauber trägt oder ein Platz zurücktritt.
 function WatchWait()   -- weist dem lokalen WatchWait von oben zu
-    local any = false
+    local any = AnyYielded()
     for _, name in ipairs(Symbol.SLOTS) do
         local slot = slots[name]
         local entry = slot.shownKey and entries[slot.shownKey]
@@ -779,11 +815,14 @@ local function BaseLabel(slotName, key, entry)
     return Symbol.TextOf(entry)
 end
 
--- Einen Platz neu zeichnen; Rückgabe: zeigt er etwas (auch die gesperrte Ebene)?
+-- Einen Platz neu zeichnen; Rückgabe: zeigt er etwas (auch die gesperrte Ebene)? Sperrt das Spiel den Zauber seines
+-- Eintrags gerade wegen Kontrollverlust und zeigt Blizzard das selbst (Symbol.EntryYields, unten), bleibt er leer.
 local function RefreshSlot(slot, now, groupShown)
     local content = slot.content
     local key, entry = Top(now, slot.name)
-    if not key then
+    local yields = key ~= nil and Symbol.EntryYields(key, entry)
+    slot.yielded = yields or nil
+    if not key or yields then
         content:Hide()
         Glow.Hide(content)
         content.glowOn = nil
@@ -903,8 +942,112 @@ end
 
 function Symbol.Held() return next(holds) ~= nil end
 
+---------------------------------------------------------------------------
+-- Kontrollverlust: Blizzards Anzeige geht vor (Spieltest vom 15.12.2026, Bild 4 – Krieger/Paladin entwaffnet in einem
+-- Dungeon; wörtlich: „rotes rechteck ansich ganz nett, aber diese info steht schon rechts von blizz original... also
+-- umsetzung mangelhaft“). Blizzard zeigt bei Kontrollverlust mitten auf dem Bildschirm Symbol, Art und Restzeit
+-- (LossOfControlFrame, Blizzard_FrameXML/LossOfControlFrame.xml, Zweig forever 1.60.1.71427: „Entwaffnet 4,0 Sek.“).
+-- Darüber stand ezCombats Anzeige mit einer Fähigkeit, die das Spiel deshalb sperrte, samt derselben Restzeit – doppelt
+-- zu Blizzard (Leitlinie 1).
+-- Zurück tritt nur, was doppelt ist: ein Platz, dessen Zauber das Spiel gerade wegen Kontrollverlust sperrt –
+-- C_Spell.GetSpellLossOfControlCooldownInfo(…).isActive, dieselbe Frage, mit der Blizzards Aktionsknopf seine rote
+-- Spirale zeichnet (Blizzard_ActionBar/Shared/ActionButton.lua, ActionButton_UpdateCooldown); isActive ist laut
+-- Blizzards Doku nie gesperrt (SpellSharedDocumentation.lua, SpellLossOfControlInfo, NeverSecret) –, solange Blizzards
+-- Rahmen zu sehen ist. Danach erscheint der Platz sofort wieder. Was der Spieler weiter nutzen kann, bleibt: die Ebenen
+-- (Trank, Gesundheitsstein, Rettung, „Ziel fast tot“) und jeder Platz mit einem Zauber, den das Spiel nicht sperrt (nach
+-- einer Unterbrechung die anderen Schulen, beim Entwaffnen die Zauber). Ohne Blizzards Anzeige (Blizzards Option
+-- „Kontrollverlust-Warnungen“ aus), in Blizzards Vorschau im Bearbeitungsmodus und solange die Teile gezeigt werden
+-- (ns.PartsShowing) tritt nichts zurück. Schalter symbolLossOfControl (ab Werk an).
+-- Die Mitte bleibt dabei nicht leer: Unter denselben Bedingungen überspringt die Rotation gesperrte Schritte und schlägt
+-- den nächsten vor, der trotz Sperre geht (Rotation.LockedByControl; Entscheidung des Nutzers vom 15.12.2026, „Nächsten
+-- freien zeigen (Empfohlen)“). Zurück tritt ein Platz nur noch, wenn sein Eintrag nicht aus der Rotation kommt oder die
+-- Sperre zwischen zwei Bewertungen beginnt.
+-- Nachbesserung vom 15.12.2026 (Review): Die erste Fassung blendete die ganze Anzeige aus (Deckkraft 0 am eigenen
+-- Rahmen) – auch Trank, Stein und Rettung, gerade bei Schweigen oder Entwaffnen mit wenig Leben, und in Blizzards
+-- Vorschau im Bearbeitungsmodus das Beispiel beim Anordnen.
+-- Taint-sicher (Leitlinie 5): Blizzards Rahmen wird nur gelesen (IsShown, isInEditMode, offen geprüft) und über
+-- HookScript (OnShow, OnHide) beobachtet, dazu Blizzards Ereignisse LOSS_OF_CONTROL_ADDED/_UPDATE; ezCombat schreibt
+-- nichts in ihn. Die eigenen Plätze sind ungeschützt und dürfen auch im Kampf erscheinen und verschwinden.
+---------------------------------------------------------------------------
+
+Symbol.LOC_FRAME = "LossOfControlFrame"
+
+-- Ist Blizzards Anzeige des Kontrollverlusts gerade zu sehen? Ohne den Rahmen oder mit gesperrter Antwort: nein.
+function Symbol.BlizzardLossOfControl()
+    local frame = rawget(_G, Symbol.LOC_FRAME)
+    if type(frame) ~= "table" or type(frame.IsShown) ~= "function" then return false end
+    local ok, shown = pcall(frame.IsShown, frame)
+    return ok and not Core.IsSecret(shown) and shown == true
+end
+
+-- Zeigt Blizzard nur seine Vorschau aus dem Bearbeitungsmodus (Kästchen „Kontrollverlust“, Beispieldaten)?
+function Symbol.BlizzardLossOfControlPreview()
+    local frame = rawget(_G, Symbol.LOC_FRAME)
+    local preview = Core.Peek(frame, "isInEditMode")
+    return not Core.IsSecret(preview) and preview == true
+end
+
+-- Treten gesperrte Plätze gerade zurück? Schalter an, Blizzards Anzeige zu sehen, nicht Blizzards Vorschau, die Teile
+-- nicht gezeigt (Bearbeitungsmodus, „Verschieben“).
+function Symbol.YieldsToBlizzard()
+    return ns.Enabled("symbolLossOfControl") and not ns.PartsShowing() and Symbol.BlizzardLossOfControl()
+        and not Symbol.BlizzardLossOfControlPreview()
+end
+
+-- Sperrt das Spiel diesen Zauber gerade wegen Kontrollverlust? Ohne Zauber, mit gesperrtem Zauber, ohne Schnittstelle
+-- oder ohne offene Antwort: nein (dann bleibt der Platz, wie er ist).
+function Symbol.LockedByLossOfControl(spell)
+    if Core.IsSecret(spell) or spell == nil then return false end
+    local api = rawget(_G, "C_Spell")
+    local fn = type(api) == "table" and Core.Peek(api, "GetSpellLossOfControlCooldownInfo") or nil
+    if type(fn) ~= "function" then return false end
+    local ok, info = pcall(fn, spell)
+    if not ok then return false end
+    local active = Core.Peek(info, "isActive")
+    return not Core.IsSecret(active) and active == true
+end
+
+-- Tritt dieser Eintrag eines Platzes zurück? Das Beispiel nie; sonst nur mit gesperrtem Zauber (oben).
+function Symbol.EntryYields(key, entry)
+    if key == "example" or type(entry) ~= "table" or entry.spell == nil then return false end
+    return Symbol.YieldsToBlizzard() and Symbol.LockedByLossOfControl(entry.spell)
+end
+
+-- Tritt der Platz gerade zurück? (Tests, Prüfschritt „kontrolle“)
+function Symbol.Yielded(slotName)
+    return slots[slotName] ~= nil and slots[slotName].yielded == true
+end
+
+-- Blizzards Anzeige erscheint oder verschwindet, der Schalter wechselt: neu zeichnen (Name wie in der ersten Fassung)
+-- und die Rotation neu bewerten – sie überspringt in dieser Zeit gesperrte Schritte (Rotation.LockedByControl).
+function Symbol.ApplyYield()
+    if root then Symbol.Refresh() end
+    local Rotation = ns.Rotation
+    if Rotation and Rotation.UpdateSoon then Rotation.UpdateSoon() end
+end
+
+local locHooked = false
+function Symbol.WatchLossOfControl()
+    if locHooked then return end
+    local frame = rawget(_G, Symbol.LOC_FRAME)
+    if type(frame) ~= "table" or type(frame.HookScript) ~= "function" then return end
+    locHooked = true
+    local function Apply() ns.Try("Symbol", Symbol.ApplyYield) end
+    frame:HookScript("OnShow", Apply)
+    frame:HookScript("OnHide", Apply)
+end
+ns.OnSettingChanged(function(key)
+    if key == "symbolLossOfControl" then Symbol.ApplyYield() end
+end)
+-- Ein Effekt kommt dazu oder endet, während Blizzards Anzeige steht (dieselben Ereignisse wie Blizzards Rahmen und
+-- Aktionsknöpfe): nur nachführen, was sich am Zurücktreten geändert hat (Symbol.UpdateWait)
+for _, event in ipairs({ "LOSS_OF_CONTROL_ADDED", "LOSS_OF_CONTROL_UPDATE" }) do
+    ns.On(event, function() if root then Symbol.UpdateWait() end end)
+end
+
 function Symbol.Refresh()
     local frame = Symbol.Frame()
+    Symbol.WatchLossOfControl()     -- Blizzards Rahmen gibt es im Spiel vor den Addons; sonst beim ersten Zeigen
     Symbol.ApplySecret()            -- die Mitte kann gewechselt haben (eine Fähigkeit nur an einem Platz)
     local now = GetTime()
     local groupShown = frame:IsShown()
@@ -995,8 +1138,9 @@ function Symbol.Entry(key) return entries[key] end
 -- gesperrtes Symbol lässt sich nicht vergleichen), icon darf gesperrt sein. alpha: Warnkurve (1 = läuft aus),
 -- gateAlpha: Gegenkurve (0 = läuft aus) – beide nur weitergereicht. durationObject: Blizzards Dauer-Objekt für die
 -- Spirale der Restzeit (unverändert an SetCooldownFromDurationObject; ohne die Methode keine Spirale). texts: wie
--- bei Symbol.Set – der Text folgt der Auswahl symbolText.
-function Symbol.SetSecret(key, icon, label, alpha, gateAlpha, durationObject, texts)
+-- bei Symbol.Set – der Text folgt der Auswahl symbolText. hasShort, shortAlpha: Kurve über die Gesamtdauer (Auras,
+-- ShortCurve; nur weitergereicht) für den Elternrahmen – ohne hasShort steht er auf 1.
+function Symbol.SetSecret(key, icon, label, alpha, gateAlpha, durationObject, texts, hasShort, shortAlpha)
     local frame = Symbol.Frame()
     if Core.IsSecret(durationObject) then durationObject = nil end      -- nie einen gesperrten Wert vergleichen
     local name, always = Texts(texts)
@@ -1020,6 +1164,7 @@ function Symbol.SetSecret(key, icon, label, alpha, gateAlpha, durationObject, te
     -- Kurven nur weitergereicht (dürfen gesperrt sein, nie verglichen); ApplySecret setzt sie bzw. blendet die Ebene
     -- aus, solange dieselbe Fähigkeit in der Mitte steht
     secretInfo.alpha, secretInfo.gateAlpha = alpha, gateAlpha
+    if hasShort == true then secretShort:SetAlpha(shortAlpha) else secretShort:SetAlpha(1) end
     Symbol.ApplySecret()
     -- Die gesperrte Ebene zählt als Eintrag des linken Platzes (allein in der Mitte), neben anderen nicht als sicherer
     local shown = { left = slots.left.content:IsShown() or (not SecretDoubled() and SECRET) }
@@ -1047,6 +1192,7 @@ function Symbol.ClearSecret()
     if not secretInfo then return end
     secretInfo = nil
     secretLayer:Hide()
+    secretShort:SetAlpha(1)
     Glow.Hide(secretLayer)
     slots.left.gate:SetAlpha(1)
     Symbol.Refresh()

@@ -13,8 +13,10 @@ local Core = ezCore
         Einträge laut Warcraft Wiki (warcraft.wiki.gg, „<Klasse> quests“; dort Classic-Stand). Gelesen am 24.11.2026.
       * Zauber: Client-Tabellen dieses Builds (1.60.1.71037) – jede Kennung ist laut Wissen/Client/ClassSpells.lua ein Zauber
         der Klasse (die Prüfung sieht nach). Ausnahmen tragen extra = true, weil der Client sie nicht als Klassenzauber mit
-        Lernstufe führt: Reittiere (23161 in SkillLine 777 ohne Klassenmaske; 13819, 23214), Gifte (2842), Untote spüren
-        (5502); ihr Volk kennt nur Questie. Die Lehrzauber des Clients (SpellEffect, gelesen am 24.11.2026) bestätigen die
+        Lernstufe führt: das Reittier des Hexenmeisters (23161 in SkillLine 777 ohne Klassenmaske) und Untote spüren
+        (5502, SpellLevels ohne Stufe); ihr Volk kennt nur Questie. Seit dem 19.12.2026 führt der Erzeuger die Reittiere
+        des Paladins (13819, 23214: Klassenmaske der Fähigkeit in Linie 777) und Gifte (2842, Nebenlinie 40 des Schurken)
+        als Klassenzauber mit Volksmaske – sie sind keine Ausnahme mehr. Die Lehrzauber des Clients (SpellEffect, gelesen am 24.11.2026) bestätigen die
         Gruppen: „Path of Defense“ (8121) lehrt 71, 355 und 7386, „Path of the Berserker“ (8616) 2458 und 20252, „Tame
         Beast“ (1579) 1515, 883 und 2641, „Beast Training“ (5300) 5149, 982 und 6991, „Bear Form“ (5488) 5487, 6807 und
         6795. Bei Widersprüchen zwischen den Leitfäden gilt der Client: Volk der Priester-Zauber laut RaceMask
@@ -70,18 +72,18 @@ QuestSpells.LIST = {
         { q = { "A Lesson in Divinity" }, s = { 7328 } },
         { q = { "The Tome of Divinity" }, s = { 7328 }, lead = true },      -- mehrere Schritte gleichen Namens
         { q = { "The Tome of Valor" }, s = { 5502 }, lead = true, wiki = true, extra = true },
-        { q = { "The Tome of Nobility" }, s = { 13819 }, extra = true },
-        { q = { "Judgment and Redemption" }, s = { 23214 }, wiki = true, extra = true },
-        { q = { "Summoning the Charger" }, s = { 23214 }, lead = true, extra = true },
+        { q = { "The Tome of Nobility" }, s = { 13819 } },
+        { q = { "Judgment and Redemption" }, s = { 23214 }, wiki = true },
+        { q = { "Summoning the Charger" }, s = { 23214 }, lead = true },
     },
     HUNTER = {
         { q = { "Taming the Beast" }, s = { 1515 }, lead = true },
         { q = { "Training the Beast" }, s = { 5149 }, lead = true },
     },
     ROGUE = {
-        { q = { "Klaven's Tower", "Hinott's Assistance" }, s = { 2842 }, extra = true },
+        { q = { "Klaven's Tower", "Hinott's Assistance" }, s = { 2842 } },
         { q = { "Mathias and the Defias", "The Shattered Salute", "Deep Cover", "Mission: Possible But Not Probable" },
-            s = { 2842 }, lead = true, extra = true },
+            s = { 2842 }, lead = true },
     },
     PRIEST = {
         { q = { "Divine Grace" }, s = { 1277370 } },

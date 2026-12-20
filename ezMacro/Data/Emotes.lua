@@ -5,7 +5,14 @@ local _, ns = ...
 -- Ausnahme Spucken: WoW Forever nimmt dort kein Ziel mehr an; {e:SPIT} wird „/ezmacro emote SPIT“ (Emote.lua).
 -- Ausnahme Angriff: mit angreifbarem Ziel führt ezMacro Blizzards Emote ATTACKMYTARGET aus (nennt das Ziel), sonst
 -- CHARGE; {e:CHARGE} wird darum „/ezmacro emote CHARGE“ – die Wahl fällt beim Klick (Emote.lua, TARGET_EMOTE).
--- Sätze ({t:...}) gehen in Sagen (/s) oder Gruppe (/p) – nur per Tastendruck, nie automatisch.
+-- Sätze ({t:...}) gehen in Sagen (/s) oder in den Kanal der Gruppe – nur per Tastendruck, nie automatisch. Den Kanal der
+-- Gruppe wählt {c:group} wie bei den Ansagen (Announce.lua: Raid, Schlachtfeld bzw. Gruppe, beim Klick); bis 15.12.2026
+-- stand in „Gruppe: …“ fest /p, das in einer reinen Schlachtfeld- oder Instanzgruppe niemanden erreicht (P4-ezMacro-05;
+-- ein so übernommenes Makro zeigt der Reiter als „veraltet“, Emote.Outdated).
+-- Ruf-Emotes mit Stimme: die aus Blizzards Sprachliste (TextEmoteSpeechList, Blizzard_ChatFrameBase/Mainline/
+-- ChatEmoteConstants.lua, Tag b71427) für Kampf und Gruppe – HELPME, HEALME, OOM, CHARGE, FOLLOW, WAIT, dazu seit
+-- P4-ezMacro-06 INCOMING, FLEE und OPENFIRE (im Client laut EmotesText.csv, Build 1.60.1.71427: 304, 306, 327). Die
+-- Standard-Leisten (EmoteBar.lua, DEFAULT_BARS) bleiben, wie sie sind; dazuwählen geht über das Zahnrad der Leiste.
 -- Herkunft (MACRO-28, Beleg: docs/roadmap/ezMacro.md, „Herkunft der Bestandsvorlagen“): eigene Texte in eigener Form,
 -- nichts aus fremden Addons. Die Emote-Token (THANK, SPIT …) sind Blizzards eigene Namen aus dem Client
 -- (EMOTE<n>_TOKEN); die Befehle dazu liest ezCore zur Laufzeit aus dem Client, die Sätze stehen in Locale.lua.
@@ -170,8 +177,8 @@ ns.AddMacros("emote", nil, {
     {
         id = "emote_spit",
         name = { "Spucken", "Spit" },
-        desc = { "Spuckt dein Ziel an – die passende Antwort an Ganker. WoW Forever nimmt beim Spucken kein Ziel mehr an: Mit Ziel sendet ezMacro darum ein Text-Emote mit dem Namen (ohne Animation), ohne Ziel das gewöhnliche Spucken.",
-                 "Spits on your target – the right answer to gankers. WoW Forever no longer takes a target for spitting: with a target ezMacro sends a text emote with the name instead (no animation), without a target the ordinary spit." },
+        desc = { "Spuckt dein Ziel an – die passende Antwort an Ganker. WoW Forever nimmt beim Spucken kein Ziel mehr an: Mit Ziel sendet ezMacro darum ein Text-Emote mit dem Namen, ohne Ziel das gewöhnliche Spucken (eine Animation hat Spucken nicht).",
+                 "Spits on your target – the right answer to gankers. WoW Forever no longer takes a target for spitting: with a target ezMacro sends a text emote with the name instead, without a target the ordinary spit (spitting has no animation)." },
         why = { "Spuck dein Ziel an – die passende Antwort, wenn dich ein Gegner unfair überfallen hat.",
                 "Spit at your target – the right answer when an enemy jumped you unfairly." },
         body = "{e:SPIT}",
@@ -242,39 +249,70 @@ ns.AddMacros("emote", nil, {
         icon = { "INV_Misc_PocketWatch_01", "Spell_Nature_TimeStop" },
     },
     {
+        id = "emote_incoming",
+        name = { "Achtung, Feinde!", "Incoming!" },
+        desc = { "Warnt vor nahenden Feinden (mit Sprachausgabe).", "Warns that enemies are coming (with voice)." },
+        why = { "Warn mit Stimme vor nahenden Feinden – die anderen sehen sich um, bevor es losgeht.",
+                "Warn out loud that enemies are coming – the others look around before it starts." },
+        body = "{e:INCOMING}",
+        icon = { "Ability_Hunter_EagleEye", "Ability_EyeOfTheOwl" },
+    },
+    {
+        id = "emote_flee",
+        name = { "Flieht!", "Flee!" },
+        desc = { "Ruft alle zur Flucht auf (mit Sprachausgabe).", "Tells everyone to flee (with voice)." },
+        why = { "Ruf mit Stimme zum Rückzug – passt, wenn der Kampf verloren ist und alle laufen sollen.",
+                "Call the retreat out loud – fits when the fight is lost and everyone should run." },
+        body = "{e:FLEE}",
+        icon = { "Ability_Rogue_Sprint", "Ability_Vanish" },
+    },
+    {
+        id = "emote_openfire",
+        name = { "Feuer frei!", "Open Fire!" },
+        desc = { "Gibt das Feuer frei (mit Sprachausgabe).", "Calls to open fire (with voice)." },
+        why = { "Gib mit Stimme das Feuer frei – das Zeichen für Fernkämpfer und Zauberer, jetzt loszulegen.",
+                "Call to open fire out loud – the signal for ranged fighters and casters to start now." },
+        body = "{e:OPENFIRE}",
+        icon = { "Ability_Marksmanship", "INV_Weapon_Rifle_01" },
+    },
+    {
         id = "emote_group_hello",
         name = { "Gruppe: Hallo", "Group: Hello" },
-        desc = { "Winkt und grüßt die Gruppe im Gruppenchat.", "Waves and greets the group in party chat." },
-        why = { "Wink und grüß die Gruppe im Gruppenchat – ein netter Start in den Dungeon.",
-                "Wave and greet the group in party chat – a nice start to a dungeon." },
-        body = "{e:WAVE}\n/p {t:HELLO_GROUP}",
+        desc = { "Winkt und grüßt die Gruppe im Kanal deiner Gruppe: Raid, Schlachtfeld bzw. Gruppe. Der Kanal wählt sich selbst.",
+                 "Waves and greets the group in your group's channel: raid, battleground or party. The channel picks itself." },
+        why = { "Wink und grüß die Gruppe im Chat deiner Gruppe – ein netter Start in den Dungeon.",
+                "Wave and greet the group in your group's chat – a nice start to a dungeon." },
+        body = "{e:WAVE}\n{c:group} {t:HELLO_GROUP}",
         icon = { "Achievement_GuildPerk_EverybodysFriend", "INV_Gauntlets_04" },
     },
     {
         id = "emote_group_thanks",
         name = { "Gruppe: Danke", "Group: Thanks" },
-        desc = { "Jubelt und bedankt sich im Gruppenchat für die Gruppe.", "Cheers and thanks the group in party chat." },
-        why = { "Jubel und bedank dich im Gruppenchat für die Gruppe – passt nach einem guten Lauf.",
-                "Cheer and thank the group in party chat – fits after a good run." },
-        body = "{e:CHEER}\n/p {t:GOOD_GROUP}",
+        desc = { "Jubelt und bedankt sich für die Gruppe im Kanal deiner Gruppe: Raid, Schlachtfeld bzw. Gruppe. Der Kanal wählt sich selbst.",
+                 "Cheers and thanks the group in your group's channel: raid, battleground or party. The channel picks itself." },
+        why = { "Jubel und bedank dich im Chat deiner Gruppe für die Gruppe – passt nach einem guten Lauf.",
+                "Cheer and thank the group in your group's chat – fits after a good run." },
+        body = "{e:CHEER}\n{c:group} {t:GOOD_GROUP}",
         icon = "Spell_Holy_PrayerOfSpirit",
     },
     {
         id = "emote_group_bye",
         name = { "Gruppe: Tschüss", "Group: Bye" },
-        desc = { "Verabschiedet sich im Gruppenchat.", "Says goodbye in party chat." },
-        why = { "Verabschiede dich im Gruppenchat – ein freundliches Danke zum Schluss.",
-                "Say goodbye in party chat – a friendly thank-you at the end." },
-        body = "{e:BYE}\n/p {t:BYE_GROUP}",
+        desc = { "Verabschiedet sich im Kanal deiner Gruppe: Raid, Schlachtfeld bzw. Gruppe. Der Kanal wählt sich selbst.",
+                 "Says goodbye in your group's channel: raid, battleground or party. The channel picks itself." },
+        why = { "Verabschiede dich im Chat deiner Gruppe – ein freundliches Danke zum Schluss.",
+                "Say goodbye in your group's chat – a friendly thank-you at the end." },
+        body = "{e:BYE}\n{c:group} {t:BYE_GROUP}",
         icon = "Ability_Vanish",
     },
     {
         id = "emote_group_oom",
         name = { "Gruppe: Mana", "Group: OOM" },
-        desc = { "Meldet per Emote und im Gruppenchat, dass dir das Mana ausgeht.", "Says you are out of mana with an emote and in party chat." },
-        why = { "Melde per Geste und im Gruppenchat, dass dein Mana alle ist – so kann die Gruppe kurz warten.",
-                "Tell the group by emote and party chat that you are out of mana – so they can wait a moment." },
-        body = "{e:OOM}\n/p {t:OOM}",
+        desc = { "Meldet per Emote und im Kanal deiner Gruppe (Raid, Schlachtfeld bzw. Gruppe; der Kanal wählt sich selbst), dass dir das Mana ausgeht.",
+                 "Says you are out of mana with an emote and in your group's channel (raid, battleground or party; the channel picks itself)." },
+        why = { "Melde per Geste und im Chat deiner Gruppe, dass dein Mana alle ist – die Gruppe kann kurz warten.",
+                "Tell your group by emote and chat that you are out of mana – so they can wait a moment." },
+        body = "{e:OOM}\n{c:group} {t:OOM}",
         icon = { "INV_Drink_18", "INV_Potion_76" },
     },
 })

@@ -7,7 +7,9 @@ local Core = ezCore
 --
 -- Was Blizzards Fenster schon kann (geprüft in der Forever-Quelle, Zweig „forever“): Balken in Klassenfarbe,
 -- Sitzungen (gesamt, aktuell, frühere Kämpfe mit Dauer), Stile bis „dünn“, Balkenhöhe, Abstand, Textgröße,
--- Einklappen, bis zu drei Fenster, Aufschlüsselung je Zauber, Schaden/DPS/Heilung/HPS/Unterbrechungen/Bannungen/Tode.
+-- Einklappen, bis zu drei Fenster, Aufschlüsselung je Zauber und diese Arten (Forever-Quelle
+-- Blizzard_DamageMeter/DamageMeterSessionWindow.lua, DAMAGE_METER_CATEGORIES, Build 71427): Schaden, DPS, erlittener
+-- Schaden, vermeidbarer erlittener Schaden, Schaden an Gegnern, Heilung, HPS, Unterbrechungen, Bannungen, Tode.
 -- Was fehlt und ezCombat ergänzt:
 --   • Eigene Zeile hervorheben – Blizzard heftet sie nur an, wenn sie aus der Sicht gescrollt ist.
 --   • Bericht in den Chat – als Eintrag in Blizzards Zahnrad-Menü des Fensters (Menu.ModifyMenu), dazu ein Knopf

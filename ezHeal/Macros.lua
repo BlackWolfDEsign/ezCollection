@@ -56,6 +56,11 @@ M.EMERGENCY_MOD = "shift"            -- Notfallzauber nur mit dieser Umschalttas
 
 -- Je Makro: Plätze der Klick-Vorlage „Heilen“ (in Reihenfolge; der erste passende Schritt wirkt) oder ein Eintrag
 -- aus ezCores Makro-Logik (logic). label: Text-Schlüssel des Namens; ohne label heißt das Makro nach dem Zauber.
+-- Ein Schritt nennt seinen Platz (slot) oder die Herkunft in ezCore (source, wie in T.SOURCES) – dann gilt der Platz der
+-- Klasse mit dieser Herkunft, wo immer er liegt; when: Bedingung des Schritts (Spells.MacroCondition).
+-- Wiederbeleben (P3-ezHeal-02, Entscheidung des Nutzers vom 14.12.2026 „Ja, beides“): im Kampf der Zauber für den
+-- Kampf (Druide: Wiedergeburt, sein Platz extra3), sonst der vom Platz res (Druide: Wiederbelebung). Ein Platz mit
+-- Wiederbeleben gehört nur in dieses Makro, nicht in die Makros der Plätze extra bis extra3 (Ziel ist ein Toter).
 M.DEFS = {
     { key = "heal", label = "MACRO_heal", unit = "help", steps = { { slot = "big", mod = "shift" }, { slot = "fast" } } },
     { key = "hot", unit = "help", steps = { { slot = "hot" } } },
@@ -63,7 +68,8 @@ M.DEFS = {
     { key = "extra2", unit = "help", steps = { { slot = "extra2" } } },
     { key = "extra3", unit = "help", steps = { { slot = "extra3" } } },
     { key = "dispel", label = "MACRO_dispel", unit = "help", steps = { { slot = "dispel2", mod = "shift" }, { slot = "dispel" } } },
-    { key = "res", label = "MACRO_res", unit = "dead", chain = { "mouseover", "target" }, steps = { { slot = "res" } } },
+    { key = "res", label = "MACRO_res", unit = "dead", chain = { "mouseover", "target" },
+        steps = { { source = { "res", "combat" }, when = { combat = true } }, { slot = "res" } } },
     { key = "pet", label = "MACRO_pet", logic = "petCare" },
 }
 
@@ -100,14 +106,51 @@ local function LearnedName(list)
     return nil
 end
 
+-- Herkunft eines Platzes der Vorlage „Heilen“ (T.SOURCES) oder nil
+local function HealSource(class, slot)
+    local parts = Templates().SOURCES[class or ""]
+    local source = parts and parts.heal and parts.heal[slot]
+    return type(source) == "table" and source or nil
+end
+
+-- Platz der Vorlage „Heilen“, dessen Herkunft source ist (gleiche Art und Rolle), oder nil
+local function SlotOfSource(class, source)
+    local parts = Templates().SOURCES[class or ""]
+    for slot, own in pairs(parts and parts.heal or {}) do
+        if type(own) == "table" and own[1] == source[1] and own[2] == source[2] then return slot end
+    end
+    return nil
+end
+
+-- Platz eines Schritts: step.slot oder der Platz mit der Herkunft step.source. Ein Platz mit Wiederbeleben zählt nur im
+-- Makro für Tote (unit "dead"): Wiedergeburt liegt beim Druiden auf extra3, gehört aber ins Makro „Wiederbeleben“.
+local function StepSlot(def, class, step)
+    local slot = step.slot
+    if step.source then slot = SlotOfSource(class, step.source) end
+    if not slot then return nil end
+    local source = HealSource(class, slot)
+    if source and source[1] == "res" and def.unit ~= "dead" then return nil end
+    return slot
+end
+
 local function SlotSteps(def, class)
     local steps = {}
     for _, step in ipairs(def.steps) do
-        local name, id = LearnedName(SlotList(class, step.slot))
+        local slot = StepSlot(def, class, step)
+        local name, id
+        if slot then name, id = LearnedName(SlotList(class, slot)) end
         if name then
-            local emergency = IsEmergency(class, step.slot)
+            local emergency = IsEmergency(class, slot)
             local mod = emergency and M.EMERGENCY_MOD or step.mod
-            steps[#steps + 1] = { name = name, id = id, when = mod and { mod = mod } or nil, emergency = emergency }
+            local when
+            if mod or step.when then
+                when = {}
+                for key, value in pairs(step.when or {}) do when[key] = value end
+                if mod then when.mod = mod end
+            end
+            -- Wirkt der Zauber laut Client nicht auf dich (Göttliche Anmut), fehlt das Glied „sonst du selbst“ (P4-ezHeal-03)
+            local notSelf = def.unit == "help" and Templates().NotSelf(id) or nil
+            steps[#steps + 1] = { name = name, id = id, when = when, emergency = emergency, notSelf = notSelf }
         end
     end
     -- Derselbe Zauber zweimal (z. B. Druide ohne Nachwachsen: schnell und groß sind Heilende Berührung): nur einmal
@@ -147,6 +190,22 @@ local function LogicSteps(def, class)
     return steps, entry
 end
 
+-- Zielkette eines Schritts: die des Makros, für einen Zauber, der laut Client nicht auf dich wirkt (step.notSelf;
+-- SpellMisc Attributes_1 0x80000, ezCore ClientData.SpellCondition), ohne das Glied „sonst du selbst“ – das Makro
+-- „ezH Notfall“ eines menschlichen Priesters endete sonst auf [@player], und Göttliche Anmut scheiterte dort immer
+-- (Prüfung vom 15.12.2026, P4-ezHeal-03). Das letzte Glied ist dann das Ziel ohne Prüfung, wie bei ezMacros Vorlagen für
+-- solche Zauber („…[@mouseover,help,nodead][]“; passt es nicht, meldet Blizzard es selbst).
+local function StepChain(step, chain, kind)
+    if not step.notSelf then return chain end
+    local full = chain or (kind and Core.Spells.MACRO_CHAINS and Core.Spells.MACRO_CHAINS[kind]) or nil
+    if type(full) ~= "table" then return chain end
+    local out = {}
+    for _, target in ipairs(full) do
+        if target ~= "player" then out[#out + 1] = target end
+    end
+    return out
+end
+
 -- Makrotext. opts.short: 1 = Umschalt-Schritte, 2 = alle Schritte in ezCores Kurzform (Spells.MacroCondition,
 -- opts.short); opts.group == false: alte Kette ohne die Glieder „Mitglied unter der Maus“ (zum Wiedererkennen).
 local function Body(steps, unit, chain, kind, opts)
@@ -159,7 +218,7 @@ local function Body(steps, unit, chain, kind, opts)
         elseif opts.short == 2 or (opts.short == 1 and step.when ~= nil) then
             condOpts = { short = true }
         end
-        local condition = Core.Spells.MacroCondition(step.when, unit, chain, kind, condOpts)
+        local condition = Core.Spells.MacroCondition(step.when, unit, StepChain(step, chain, kind), kind, condOpts)
         parts[#parts + 1] = (condition ~= "" and (condition .. " ") or "") .. step.name
     end
     return "#showtooltip\n/cast " .. table.concat(parts, "; ")
@@ -189,7 +248,8 @@ function M.ForClass(class)
             if LogicEntry(class, def.logic) then return true end
         else
             for _, step in ipairs(def.steps) do
-                if SlotList(class, step.slot) then return true end
+                local slot = StepSlot(def, class, step)
+                if slot and SlotList(class, slot) then return true end
             end
         end
     end
@@ -224,13 +284,17 @@ function M.Build(class)
             steps = SlotSteps(def, class)
         end
         if steps and #steps > 0 then
-            local emergency = true
-            for _, step in ipairs(steps) do emergency = emergency and step.emergency == true end
+            local emergency, notSelf = true, true
+            for _, step in ipairs(steps) do
+                emergency = emergency and step.emergency == true
+                notSelf = notSelf and step.notSelf == true
+            end
             local label = (emergency and Text("MACRO_emergency")) or (def.label and Text(def.label)) or steps[#steps].name
             local body, short = FittingBody(steps, unit, chain, kind)
             out[#out + 1] = { key = def.key, name = Name(label), body = body, short = short,
                 legacy = Body(steps, unit, chain, kind, { group = false }),
-                steps = steps, unit = unit, chain = chain, kind = kind, emergency = emergency, long = #body > M.BODY_MAX }
+                steps = steps, unit = unit, chain = chain, kind = kind, emergency = emergency, long = #body > M.BODY_MAX,
+                notSelf = notSelf or nil }
         end
     end
     return out
@@ -443,7 +507,10 @@ end
 -- Vorschau, Rückfrage, Meldungen (Knopf „Vorlagen“, Einstellungen, /ezheal makros)
 ---------------------------------------------------------------------------
 
--- Bedingung eines Schritts als Text: „mit Umschalt“, „Tier tot“, „ohne Tier“
+-- Bedingung eines Schritts als Text: „mit Umschalt“, „im Kampf“, „Tier tot“, „ohne Tier“. Jede Bedingung, die der
+-- Makrotext trägt (Spells.MacroCondition), nennt auch die Erklärung – „im Kampf“ fehlte bis zur Prüfung vom 15.12.2026
+-- (P4-ezHeal-02): Das Makro „Beleben“ des Druiden hieß „Wiedergeburt, sonst Wiederbelebung“, als verbrauche es
+-- zuerst Wiedergeburt (30 Minuten Abklingzeit, Reagenz).
 local function WhenText(when)
     if type(when) ~= "table" then return nil end
     local parts = {}
@@ -452,6 +519,8 @@ local function WhenText(when)
         local mod = cb and cb.ModifierText and cb.ModifierText(tostring(when.mod):upper()) or tostring(when.mod)
         parts[#parts + 1] = L.MACRO_WITH:format(mod)
     end
+    if when.combat == true then parts[#parts + 1] = L.MACRO_WHEN_combat end
+    if when.combat == false then parts[#parts + 1] = L.MACRO_WHEN_nocombat end
     if when.petdead then parts[#parts + 1] = L.MACRO_WHEN_petdead end
     if when.pet == false then parts[#parts + 1] = L.MACRO_WHEN_nopet end
     if #parts == 0 then return nil end
@@ -464,14 +533,18 @@ function M.Explain(macro)
     local steps = {}
     for _, step in ipairs(macro.steps) do
         local when = WhenText(step.when)
+        -- ein einzelner Schritt, der nicht auf dich wirkt, in einem Makro mit anderen Schritten: an ihm selbst gesagt
+        if step.notSelf and not macro.notSelf then when = when and (when .. ", " .. L.MACRO_NOT_SELF) or L.MACRO_NOT_SELF end
         steps[#steps + 1] = when and (step.name .. " (" .. when .. ")") or step.name
     end
     local text = table.concat(steps, L.MACRO_ELSE)
-    -- Kürzungsstufe 1 kürzt nur die Schritte mit Taste (_shiftshort), Stufe 2 alle Schritte (_short)
+    -- Kürzungsstufe 1 kürzt nur die Schritte mit Taste (_shiftshort), Stufe 2 alle Schritte (_short); wirkt kein Schritt
+    -- auf dich (macro.notSelf, P4-ezHeal-03), endet die Kette ohne „sonst du selbst“ (Texte MACRO_TARGET_<Ziel>_others…)
     local level = macro.short or 0
-    local target = macro.unit and ((level >= 2 and Text("MACRO_TARGET_" .. macro.unit .. "_short"))
-        or (level == 1 and Text("MACRO_TARGET_" .. macro.unit .. "_shiftshort"))
-        or Text("MACRO_TARGET_" .. macro.unit))
+    local base = macro.unit and ("MACRO_TARGET_" .. macro.unit .. (macro.notSelf and "_others" or "")) or nil
+    local target = base and ((level >= 2 and Text(base .. "_short"))
+        or (level == 1 and Text(base .. "_shiftshort"))
+        or Text(base))
     if target then text = text .. " – " .. target end
     return text
 end
@@ -610,7 +683,8 @@ end
 
 -- Heil-Makros der Klasse, wie ezHeal sie anlegen würde → Liste (Kopie) in fester Reihenfolge:
 --   { key, name, icon, body, kind = "heal", badge = "mouseover" | nil, perChar = true, state, tip,
---     steps = { { name, id, mod } } }
+--     steps = { { name, id, mod, combat } } }
+-- combat: true = der Schritt gilt nur im Kampf, false = nur außerhalb, nil = immer (P4-ezHeal-02; Wiedergeburt des Druiden)
 -- state wie M.Plan ("new", "update", "same", "foreign", "long"); tip erklärt das Makro in der Sprache des Clients
 -- (Texte deutsch und englisch in Locale.lua); badge ist das Kennzeichen am Aktionsknopf (Core.MacroBadge).
 function M.HealMacros(class)
@@ -618,7 +692,8 @@ function M.HealMacros(class)
     for _, macro in ipairs(M.Plan(class)) do
         local steps = {}
         for i, step in ipairs(macro.steps) do
-            steps[i] = { name = step.name, id = step.id, mod = type(step.when) == "table" and step.when.mod or nil }
+            local when = type(step.when) == "table" and step.when or {}
+            steps[i] = { name = step.name, id = step.id, mod = when.mod, combat = when.combat }
         end
         out[#out + 1] = { key = macro.key, name = macro.name, icon = M.ICON, body = macro.body, kind = "heal",
             badge = M.BadgeKind(macro.name, macro.body), perChar = true, state = macro.state, tip = M.Explain(macro),

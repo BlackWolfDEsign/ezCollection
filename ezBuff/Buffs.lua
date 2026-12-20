@@ -48,16 +48,35 @@ end
 -- Lernstufe laut ezCore (levels[1]; ohne levels: Talent) und – wie jeder Selbst-Buff – nur, wenn ein Rang gelernt ist
 -- (Spells.BestBuffRank). pet = true: nur mit lebendem Begleiter (Seelenverbindung teilt den Schaden mit dem Dämon; ohne
 -- ihn gibt es nichts zu wirken). Seelenverbindung hält ohne Dauer (ezCore: fallback.permanent).
+-- Seit der Prüfung vom 05.12.2026 (P3-ezBuff-07; Entscheidung des Nutzers vom 14.12.2026: „Ja, Berührung ab Werk aus
+-- (Empfohlen)“) dazu die Volkszauber der Priester: Schattenschild (Troll) und Berührung der Schwäche (Untote, ab Werk aus
+-- – ezCombat führt sie als situativ, der nächste Nahkampftreffer verbraucht sie). Welches Volk, sagt die Volksmaske der
+-- Client-Tabelle (Buffs.RaceAllows), nicht diese Liste.
 Buffs.LONG_SELF = {
     { key = "trueshotAura", setting = "longTrueshotAura" },
     { key = "righteousFury", setting = "longRighteousFury" },
     { key = "soulLink", setting = "longSoulLink", pet = true },
+    { key = "shadowguard", setting = "longShadowguard" },
+    { key = "touchOfWeakness", setting = "longTouchOfWeakness" },
 }
 
--- Gehört der lange Selbst-Buff key zur Klasse class? (auch Sichtbarkeit der Schalter auf der Einstellungsseite)
+-- Darf dein Volk den Buff lernen? Volksmaske seines ersten Rangs laut Client-Tabelle – über ezCores eine Stelle
+-- (ClientData.RaceAllowsSpell, seit der Prüfung vom 15.12.2026 auch für ezHeals Vorlagen; vorher stand die Abfrage hier
+-- selbst). Ohne Tabelle, ohne Eintrag oder ohne bekanntes Volk: ja (dann entscheidet, ob ein Rang gelernt ist –
+-- Buffs.LongSelfBuffs).
+function Buffs.RaceAllows(key)
+    local CD = Core.ClientData
+    local spells = Core.Call(Spells.BuffField, key, "spells")
+    local first = type(spells) == "table" and ns.Num(spells[1]) or nil
+    if not (first and CD and type(CD.RaceAllowsSpell) == "function") then return true end
+    return Core.Call(CD.RaceAllowsSpell, first) ~= false
+end
+
+-- Gehört der lange Selbst-Buff key zur Klasse class (und zu deinem Volk)? (auch Sichtbarkeit der Schalter auf der
+-- Einstellungsseite)
 function Buffs.LongSelfOf(key, class)
     if ns.IsSecret(class) or type(class) ~= "string" then return false end
-    return Core.Call(Spells.BuffField, key, "class") == class
+    return Core.Call(Spells.BuffField, key, "class") == class and Buffs.RaceAllows(key)
 end
 
 -- Die eingeschalteten langen Selbst-Buffs der Klasse ab ihrer Lernstufe, die du gelernt hast (Talente lassen sich
@@ -78,6 +97,50 @@ function Buffs.LongSelfBuffs(class)
         end
     end
     return out
+end
+
+-- Situative Buffs auf andere (Prüfung vom 05.12.2026, P3-ezBuff-01; Entscheidung des Nutzers vom 14.12.2026: „Abwählbar
+-- machen (Empfohlen)“). Dornen und Schattenschutz stehen in ezCores Reihe der Klassen-Buffs (target "any"), nützen
+-- aber nur in bestimmten Lagen – laut Client-Tabellen (Spell.csv, Build 1.60.1.71427): Dornen 467 schadet nur
+-- Angreifern, die das Ziel im Nahkampf treffen; Schattenschutz 976 erhöht nur den Widerstand gegen Schattenzauber.
+-- Galten sie bei jedem Mitglied als fehlend, mahnte ezBuff sie dauernd an. Je Buff eine Einstellung (setting), die
+-- überall gilt, wo ezBuff einen eigenen Buff erwartet (Knopf, Symbol am Rahmen, Durchbuffen, Leuchten, ezPanel,
+-- Zurückgeben) und beim Hinweis „Buff einer anderen Klasse fehlt“ (dann für dich):
+--   Dornen         Auswahl "tank" (ab Werk: nur wer laut Rolle tankt – Core.UnitRole; ohne bekannte Rolle nicht) |
+--                  "all" | "off"
+--   Schattenschutz Kästchen, ab Werk aus
+Buffs.SITUATIONAL = {
+    thorns = { setting = "thorns", class = "DRUID" },
+    shadowProt = { setting = "shadowProt", class = "PRIEST" },
+}
+
+-- Gibt die Klasse class den situativen Buff key?
+function Buffs.SituationalOf(key, class)
+    local info = type(key) == "string" and Buffs.SITUATIONAL[key] or nil
+    return info ~= nil and not ns.IsSecret(class) and info.class == class
+end
+
+-- Ist die Einstellung des situativen Buffs key für die Klasse class zu sehen? Für die Klasse, die ihn gibt, immer; für
+-- jede andere, sobald „Buffs der anderen Klassen“ an ist – dann steuert sie den Hinweis „Buff einer anderen Klasse
+-- fehlt“ für dich (CheckOthers über Buffs.Wanted). Vorher blieb sie dort unsichtbar, der Hinweis auf Schattenschutz
+-- kam ab Werk nie und ließ sich nicht zurückholen (Leitlinie 3; Gegenprüfung P2-ezBuff-R1-3).
+function Buffs.SituationalShown(key, class)
+    if Buffs.SituationalOf(key, class) then return true end
+    local info = type(key) == "string" and Buffs.SITUATIONAL[key] or nil
+    return info ~= nil and ns.S ~= nil and ns.S.otherBuffs == true
+end
+
+-- Ist der Buff key auf der Einheit unit erwünscht? Für alle übrigen Buffs wahr. Rolle über ezCore (Core.UnitRole: bei
+-- dir Gestalt bzw. Talente, bei anderen die Gruppenrolle); gesperrt oder unbekannt heißt „kein Tank“.
+function Buffs.Wanted(key, unit)
+    local info = type(key) == "string" and Buffs.SITUATIONAL[key] or nil
+    if not info then return true end
+    local value = ns.S and ns.S[info.setting]
+    if value == "all" or value == true then return true end
+    if value ~= "tank" then return false end
+    if ns.IsSecret(unit) or type(unit) ~= "string" then return false end
+    local role = Core.UnitRole and Core.UnitRole(unit) or nil
+    return not ns.IsSecret(role) and role == "TANK"
 end
 
 -- Lebender Begleiter? Ein gesperrter Wert zählt nicht als „tot“ (Leitlinie 6: zuerst IsSecret).
@@ -368,6 +431,45 @@ function Buffs.Elixir(auras, minLeft)
     end
     if found then return true, found, "elixir" end
     return false
+end
+
+-- Fläschchen und Elixiere getrennt (Prüfung vom 05.12.2026, P3-ezBuff-03; Entscheidung des Nutzers vom 14.12.2026: „Ja,
+-- getrennt (Empfohlen)“). Laut Client-Tabellen gilt „You can only have the effect of one flask at a time“ nur unter
+-- Fläschchen; Elixiere nennen keine Grenze (Spell.csv, Build 1.60.1.71427: 17626, 17627 …). Buffs.Elixir („eins von
+-- beiden liegt“) bleibt für das Zeichen am Gruppenrahmen.
+
+-- Liegt ein Fläschchen mit genug Restzeit? → true, Aura | false
+function Buffs.Flask(auras, minLeft)
+    local known = ns.db and ns.db.elixirs or {}
+    for _, aura in ipairs(auras or {}) do
+        if aura.spellId and known[aura.spellId] == "flask" and Buffs.AuraState(aura, nil, minLeft) == "ok" then
+            return true, aura
+        end
+    end
+    return false
+end
+
+-- Die Elixiere mit genug Restzeit: { Aura … }
+function Buffs.Elixirs(auras, minLeft)
+    local known = ns.db and ns.db.elixirs or {}
+    local out = {}
+    for _, aura in ipairs(auras or {}) do
+        if aura.spellId and known[aura.spellId] == "elixir" and Buffs.AuraState(aura, nil, minLeft) == "ok" then
+            out[#out + 1] = aura
+        end
+    end
+    return out
+end
+
+-- Wirkung der Aura eines Fläschchens oder Elixiers laut Client-Tabellen (ezCore: ClientData.ElixirEffects) →
+-- { "Aura-Art:Wert" … } | nil (unbekannt)
+function Buffs.ElixirEffects(spellID)
+    local CD = Core.ClientData
+    if ns.IsSecret(spellID) or type(spellID) ~= "number" or not (CD and type(CD.ElixirEffects) == "function") then
+        return nil
+    end
+    local list = Core.Call(CD.ElixirEffects, spellID)
+    return type(list) == "table" and list or nil
 end
 
 function Buffs.RememberElixir(spellID, kind)

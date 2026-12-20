@@ -6,7 +6,7 @@ local Menu = ezCore.Menu     -- Menüs an einer Stelle (Blizzards MenuUtil)
     Schnellanhängen nach Art: Auf „Verschicken“ stehen rechts am Postfenster Seitenreiter wie im
     Zauberbuch – einer je Gegenstandsart in den Taschen (Stoff, Kräuter, Metall und Stein, Edelsteine,
     Ausrüstung …), mit dem Icon eines echten Gegenstands und der Zahl der Stapel. Ein Klick hängt alle
-    ungebundenen Stapel dieser Art an; was nicht mehr passt, folgt nach dem Senden (Nachsenden).
+    verschickbaren Stapel dieser Art an; was nicht mehr passt, folgt nach dem Senden (Nachsenden).
     Gibt es mehr Arten als Reiter, öffnet der letzte ein Menü mit allen. Zusätzlich öffnet ein
     Rechtsklick auf einen leeren Anhangplatz dasselbe Menü. Die Namen der Arten liefert der Client.
 ]]
@@ -15,10 +15,12 @@ local QA = {}
 ns.QuickAttach = QA
 
 -- Reihenfolge der Hauptarten (Enum.ItemClass): Handwerkswaren, Edelsteine, Reagenzien, Verbrauchbares,
--- Rezepte, Ausrüstung (Waffen und Rüstung zusammen, nach Qualität), Behälter, Verschiedenes.
-local CLASS_ORDER = { [7] = 1, [3] = 2, [5] = 3, [0] = 4, [9] = 5, equip = 6, [1] = 7, [15] = 8 }
+-- Rezepte, Ausrüstung (Waffen und Rüstung zusammen, nach Qualität), Behälter, Verschiedenes, Quest.
+-- Quest (12): ungebundene Questgegenstände lassen sich verschicken (ItemSparse 71309: 353 Gegenstände der Art Quest
+-- ohne Bindung, etwa die Seiten von „Green Hills of Stranglethorn“) und bekommen einen eigenen Reiter; Questgebundenes
+-- filtert Mail.CanMailItem heraus (Grund „quest“; Folgefrage aus P3-ezMail-02).
+local CLASS_ORDER = { [7] = 1, [3] = 2, [5] = 3, [0] = 4, [9] = 5, equip = 6, [1] = 7, [15] = 8, [12] = 9 }
 local EQUIPMENT = { [2] = true, [4] = true }
-local SKIP_CLASS = { [12] = true }   -- Questgegenstände
 
 local MAX_TABS = 6           -- darunter bleibt Platz für den Nachsenden-Reiter
 local TAB_TOP = -48          -- unter der Titelleiste; Abstand und Reihenfolge setzt ezCores Seitenreiter-Stapel
@@ -38,15 +40,19 @@ end
 
 local function QualityName(quality) return ezCore.QualityText(quality) end   -- ezCore (Gesamtreview 18.11.2026, T16-6)
 
--- Ungebundene, verschickbare Stapel in den Taschen, nach Art gruppiert und sortiert.
+-- Verschickbare Stapel in den Taschen, nach Art gruppiert und sortiert. Verschickbar entscheidet ezCore
+-- (Mail.CanMailItem: nicht gebunden, nicht herbeigezaubert, ohne begrenzte Lebensdauer, kein gebundener
+-- Questgegenstand); dazu lässt das Schnellanhängen gesperrte und graue Stapel weg. Ungebundene Questgegenstände stehen
+-- unter der Art „Quest“ (CLASS_ORDER).
 -- Ergebnis: { { name, list, groups = { { name, list } } } }
 function QA.Scan()
     local classes, byKey = {}, {}
+    local CanMailItem = ezCore.Mail.CanMailItem
     -- "sell": alle getragenen Taschen samt Reagenzientasche, ohne Schlüsselbund (ezCores Taschenliste, V-063)
     ns.ForEachBagItem(function(bag, slot, info)
-        if info.isBound or info.isLocked or (info.quality or 1) == 0 then return end
+        if info.isLocked or (info.quality or 1) == 0 or not CanMailItem(info) then return end
         local classID, subClassID = ezCore.ItemClass(info.itemID)     -- ezCore: sofort, gesperrt → nil (V-177)
-        if not classID or SKIP_CLASS[classID] then return end
+        if not classID then return end
 
         local classKey = EQUIPMENT[classID] and "equip" or classID
         local class = byKey[classKey]
@@ -272,6 +278,49 @@ ns.On("BAG_UPDATE_DELAYED", function() if SendMailFrame and SendMailFrame:IsVisi
 ns.On("MAIL_SEND_INFO_UPDATE", QA.RefreshTabs)
 ns.On("MAIL_SEND_SUCCESS", QA.RefreshTabs)
 ns.Listen("QUEUE_CHANGED", QA.RefreshTabs)
+-- Item-Wissen kommt nach (Tooltip noch leer, etwa direkt nach dem Einloggen oder bei frisch Herbeigezaubertem):
+-- Mail.CanMailItem hielt den Stapel bis dahin für verschickbar – die Reiter neu zählen, sobald ezCore ihn kennt, statt
+-- bis zum nächsten Taschen- oder Post-Ereignis zu warten (wie ezBag, ezGear und ezMacro).
+local Knowledge = ezCore.Knowledge
+if Knowledge and type(Knowledge.OnReady) == "function" then
+    Knowledge.OnReady(function() if SendMailFrame and SendMailFrame:IsVisible() then QA.RefreshTabs() end end)
+end
 ns.OnSettingChanged(function(key)
     if key == "quickAttach" or key == "followUp" then QA.RefreshTabs() end
 end)
+
+-- Prüfschritt „/ez debug pruefe verschickbar“ (nur mit „/ez debug entwickler an“; Prüfung aller Module vom
+-- 05.12.2026): was ezCore in den Taschen als nicht verschickbar erkennt und warum, und wie viele Stapel das Item-Wissen
+-- noch nicht vollständig kennt (die gelten als verschickbar, bis der Server ablehnt).
+function QA.Check(out)
+    local Mail, K = ezCore.Mail, ezCore.Knowledge
+    local counts, examples, unknown, stacks = {}, {}, 0, 0
+    ns.ForEachBagItem(function(_, _, info)
+        stacks = stacks + 1
+        local mailable, reason = Mail.CanMailItem(info)
+        if not mailable then
+            counts[reason] = (counts[reason] or 0) + 1
+            if #examples < 5 then
+                examples[#examples + 1] = tostring(info.hyperlink or info.itemID) .. " (" .. tostring(reason) .. ")"
+            end
+        end
+        local facts = K and ezCore.Call(K.Get, info.itemID)
+        if type(facts) ~= "table" or K.Incomplete(facts) then unknown = unknown + 1 end
+    end, "sell")
+    out("Stapel in den Taschen", stacks)
+    out("Nicht verschickbar: gebunden", counts.bound or 0)
+    out("Nicht verschickbar: Questbindung", counts.quest or 0)
+    out("Nicht verschickbar: herbeigezaubert", counts.conjured or 0)
+    out("Nicht verschickbar: begrenzte Lebensdauer", counts.duration or 0)
+    out("Beispiele", #examples > 0 and table.concat(examples, ", ") or "keine")
+    out("Stapel ohne vollständiges Item-Wissen", unknown)
+    out("Arten im Schnellanhängen", #QA.Scan())
+end
+
+if ezCore.Debug and ezCore.Debug.AddCheck then
+    ezCore.Debug.AddCheck("verschickbar", {
+        owner = "ezMail", combat = true,
+        title = "Schnellanhängen: was ezCore in den Taschen als nicht verschickbar erkennt",
+        run = function(out) QA.Check(out) end,
+    })
+end

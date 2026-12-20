@@ -8,8 +8,9 @@ local Core = ezCore
     Nie automatisch: Quests, die Gold kosten, von Spielern geteilte Quests, graue Quests (außer „auch graue
     Quests“ ist an), wiederholbare Quests (außer „auch wiederholbare Quests“ ist an – sie verbrauchen bei jedem
     Ansprechen Gegenstände und versperren sonst die übrigen Optionen des NPCs). Bei mehreren Belohnungen wählt der Spieler – außer „Belohnung automatisch wählen“ ist an:
-    dann nimmt ezQuest, was ezGear empfiehlt (besser, sonst höchster Verkaufswert; dieselbe Bewertung, die ezGear
-    als Pfeil und Gold-Symbol zeigt). Ohne ezGear oder solange dessen Daten laden, bleibt die Wahl beim Spieler.
+    dann nimmt ezQuest, was ezGear empfiehlt (besser, sonst der höchste Wert: Händlerpreis, bei handelbaren
+    Belohnungen ezCores gesicherter Auktionswert – P3-uebergreifend-06; dieselbe Bewertung, die ezGear als Pfeil und
+    Gold-Symbol zeigt). Ohne ezGear oder solange dessen Daten laden, bleibt die Wahl beim Spieler.
     Nimmt Questie bzw. Leatrix Plus schon automatisch an oder gibt ab, hält sich ezQuest bei diesem Teil zurück;
     der Schalter zeigt das im Tooltip. Wahrheitswerte der API laufen über Core.Bool (nie geheim vergleichen).
 ]]
@@ -43,7 +44,7 @@ local function Trivial(questID)
     return Yes(Call(C_QuestLog.IsQuestTrivial, questID))
 end
 
--- Belohnung, die ezGear empfiehlt: besser, sonst höchster Verkaufswert. nil = keine Empfehlung (oder lädt noch).
+-- Belohnung, die ezGear empfiehlt: besser, sonst höchster Wert (Gold-Symbol). nil = keine Empfehlung (oder lädt noch).
 function Auto.RecommendedReward()
     if not ns.Enabled("autoReward") then return nil end
     local gear = Core.API("ezGear")

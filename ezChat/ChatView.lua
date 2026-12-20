@@ -65,6 +65,9 @@ local function UpdateTab()
         if item.key ~= active then unread = unread + (item.convo.unread or 0) end
     end
     if unread > 0 then text = text .. " (" .. unread .. ")" end
+    -- Flüstern während der Chat-Sperre steht nur in Blizzards Chatfenster (P3-ezChat-05): Zahl am Reiter
+    local locked = Conv.LockedWhispers()
+    if locked > 0 then text = text .. " " .. ns.ColorText("orange", L.LOCKED_TAB:format(locked)) end
 
     tab.text:SetText(text)
     tab.text:SetTextColor(r, g, b)
@@ -73,7 +76,7 @@ local function UpdateTab()
         texture:SetVertexColor(r, g, b)
     end
     for _, texture in ipairs(tab.highlightTextures) do texture:SetVertexColor(r, g, b) end
-    tab.glow:SetShown(unread > 0)
+    tab.glow:SetShown(unread > 0 or locked > 0)
     tab:SetWidth(math.max(TAB_MIN, math.min(TAB_MAX, (tab.text:GetStringWidth() or 0) + TAB_PAD)))
 end
 
@@ -145,6 +148,11 @@ local function ShowTooltip(self)
     local r, g, b = ns.RGB("highlight")   -- Farben aus ezCores Rollen (Welle 23, A5)
     GameTooltip:SetText(L.VIEW_TITLE, r, g, b)
     GameTooltip:AddLine(active and L.VIEW_TIP_ACTIVE or L.VIEW_TIP, nil, nil, nil, true)
+    local locked = Conv.LockedWhispers()
+    if locked > 0 then
+        r, g, b = ns.RGB("orange")
+        GameTooltip:AddLine(L.LOCKED_TIP:format(locked), r, g, b, true)
+    end
     r, g, b = ns.RGB("grey")
     GameTooltip:AddLine(L.VIEW_TIP_CLICK, r, g, b, true)
     GameTooltip:Show()
@@ -224,7 +232,12 @@ local function Fill()
     ns.Chat.KeepTell(convo, ShownChatFrame())   -- neuer Name (Nachname ergänzt, zusammengelegt): Flüsterziel nachführen
     local tellTarget = hint == "" and ns.Chat.TellTarget()   -- die Zeile öffnet Enter, nicht ezChat (Chat.lua)
     if tellTarget then hint = L.VIEW_ENTER:format(tellTarget) end
-    if hint ~= "" then status = status .. "  " .. ezCore.Grey(hint) end
+    if Conv.LockedWhispers() > 0 then
+        -- Flüstern während der Chat-Sperre steht nur in Blizzards Chatfenster, das die Ansicht verdeckt (P3-ezChat-05)
+        status = status .. "  " .. ns.ColorText("orange", L.VIEW_LOCKED)
+    elseif hint ~= "" then
+        status = status .. "  " .. ezCore.Grey(hint)
+    end
     header:SetText(status)
     UpdateTab()
 end
@@ -405,6 +418,7 @@ function View.Close()
     RestoreChat()
     if overlay then overlay:Hide() end
     UpdateTab()
+    Conv.ClearLocked()   -- Blizzards Chatfenster ist wieder zu sehen, samt Flüstern aus der Chat-Sperre (P3-ezChat-05)
 end
 
 -- Gespräch aus der Auswahl nehmen (Verlauf bleibt; die nächste Nachricht holt es zurück).
@@ -435,7 +449,9 @@ local function Init()
             if not ok then ns.Error(err) end
         end)
     end
-    -- Klick auf einen Chat-Reiter (auch den schon gewählten): zurück zum normalen Chat.
+    -- Klick auf einen Chat-Reiter (auch den schon gewählten): zurück zum normalen Chat. Dort steht auch, was während
+    -- der Chat-Sperre geflüstert wurde – View.Close setzt den Zähler dafür zurück auf 0 (P3-ezChat-05; ohne Ansicht
+    -- zählt er nicht, Conv.NoteWhisper).
     if type(FCF_Tab_OnClick) == "function" then
         hooksecurefunc("FCF_Tab_OnClick", function(_, button)
             ns.Seen("FCF_Tab_OnClick")

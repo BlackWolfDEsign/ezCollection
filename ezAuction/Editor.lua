@@ -530,7 +530,10 @@ function Editor.Refresh()
         if control.SetEnabled then control:SetEnabled(source == nil) end
     end
     if source then input:ClearFocus() end
-    hint:SetText(source and L["EDITOR_SOURCE_" .. source] or L.EDITOR_HINT)
+    -- eine Liste der früheren Quelle „Bibliotheksbücher“ (bis 14.12.2026) sagt, warum sie nicht mehr folgt
+    local wasBooks = not source and Lists().WasBooks and Lists().WasBooks(list)
+    Editor.hint = source and L["EDITOR_SOURCE_" .. source] or (wasBooks and L.EDITOR_FORMER_BOOKS) or L.EDITOR_HINT
+    hint:SetText(Editor.hint)   -- Editor.hint: der gezeigte Satz, für Prüfungen
     local data = {}
     for index, entry in ipairs(list.items or {}) do data[#data + 1] = { index = index, entry = entry } end
     Editor.rows:SetData(data)

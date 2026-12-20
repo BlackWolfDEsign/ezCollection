@@ -116,6 +116,20 @@ function ItemEffects.Of(item)
     return out
 end
 
+-- Heilung neben reinem Zauberschaden (19.12.2026, F2.1a/F2.1b): Zauberschaden zählt als SPELL, und SPELL heilt in der
+-- Bewertung mit (Zaubermacht). Damit der Schadensanteil nicht doppelt in die Heilung eingeht, zählt als HEAL nur der
+-- Überschuss der Heilung über den Schaden. Eine Regel für Anlegen-Zauber (ToItemStats), die Werte des Teils selbst
+-- (Knowledge, GetItemStats: „+33 Heilung, +11 Zauberschaden“ » HEAL 22, SPELL 11) und geschätzte Zufallswürfe
+-- (ClientData.SuffixRolls). Beträge ohne Vorzeichen → Anteil der Heilung, der als HEAL zählt (0 = keiner: der Schaden
+-- ist mindestens so groß wie die Heilung). Nicht für Zaubermacht (ITEM_MOD_SPELL_POWER): die addiert sich wirklich.
+function ItemEffects.HealSurplus(heal, damage)
+    heal, damage = Num(heal) or 0, Num(damage) or 0
+    if heal <= 0 then return 0 end
+    if damage <= 0 then return heal end
+    if heal > damage then return heal - damage end
+    return 0
+end
+
 function ItemEffects.ToItemStats(effects, stats, rest)
     stats, rest = stats or {}, rest or {}
     local damage, heal = 0, 0
@@ -144,8 +158,8 @@ function ItemEffects.ToItemStats(effects, stats, rest)
     -- mit Vorzeichen (ein Setbonus, der wegfällt): dieselbe Regel auf den Beträgen
     local sign = (damage < 0 or (damage == 0 and heal < 0)) and -1 or 1
     local d, h = damage * sign, heal * sign
-    local extra = h - math.max(d, 0)
-    if h ~= 0 and (d <= 0 or extra > 0) then stats.HEAL = (stats.HEAL or 0) + sign * (d > 0 and extra or h) end
+    local part = ItemEffects.HealSurplus(h, d)
+    if part ~= 0 then stats.HEAL = (stats.HEAL or 0) + sign * part end
     return stats, rest
 end
 

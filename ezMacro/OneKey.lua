@@ -23,7 +23,8 @@ local Core = ezCore
                      Schlossknacken auf eine Schließkassette, dann der nächste angehakte Gegenstand zum Entzaubern
                      (Liste im Werkzeug „Öffnen und Entzaubern“: nie ohne Häkchen; Teile eines ezGear-Sets sind
                      ausgenommen, ebenso ein Platz mit ezBags Schloss „nie verkaufen“ – Entscheidung des Nutzers
-                     vom 16.11.2026, Nr. 18: das Schloss gilt künftig auch für nicht Graues). Die Aktion liegt an einem sicheren
+                     vom 16.11.2026, Nr. 18: das Schloss gilt künftig auch für nicht Graues –, und jede ID, von der
+                     ein gleiches Exemplar angelegt ist, P4-ezMacro-03). Die Aktion liegt an einem sicheren
                      Knopf (Core.SecureButton „ezMacroOneKeyOpen“), das Makro sagt „/click“: Zauber auf einen
                      Gegenstand gehen über Blizzards „target-item“ bzw. „target-bag“/„target-slot“ – der Gegenstand
                      wird nur genommen, wenn der Zauber wirklich auf ein Ziel wartet (SecureTemplates.lua, Zweig
@@ -260,13 +261,30 @@ function OneKey.Openables()
     return list
 end
 
--- Gegenstände zum Entzaubern → { { id, link, quality, ilvl, count, ticked, excluded ("lock" | "set"), setName } }.
--- Daten: ezCore.Salvage.For (Ausrüstung grün bis violett); ausgenommen: Teil eines ezGear-Sets, ezBag-Schloss (s. o.).
+-- Angelegte Ausrüstung → { [itemID] = true } (ezCore.ItemSets.Equipped: Plätze 1–19, gesperrte Werte lässt ezCore aus).
+local function EquippedItems()
+    local out = {}
+    local itemSets = Core.ItemSets
+    local list = type(itemSets) == "table" and Call(itemSets.Equipped) or nil
+    for _, value in ipairs(type(list) == "table" and list or {}) do
+        local id = Num(Plain(value))
+        if id then out[id] = true end
+    end
+    return out
+end
+
+-- Gegenstände zum Entzaubern → { { id, link, quality, ilvl, count, ticked, excluded ("lock" | "set" | "equipped"),
+-- setName } }. Daten: ezCore.Salvage.For (Ausrüstung grün bis violett); ausgenommen: Teil eines ezGear-Sets, ezBag-Schloss
+-- (s. o.) und jede ID, von der ein gleiches Exemplar angelegt ist (P4-ezMacro-03): Die Taste nennt Blizzard nur die
+-- Gegenstands-ID („target-item“ → SpellTargetItem). In welcher Reihenfolge der Client dazu angelegte Plätze und Taschen
+-- durchsucht, steht weder in Blizzards Quelle (SecureTemplates.lua, Zweig forever b71427: nur der Aufruf) noch in der
+-- API-Doku; die angelegte Ausrüstung könnte also getroffen werden.
 function OneKey.Disenchantables()
     local S = Core.Salvage
     local list, byID = {}, {}
     if type(S) ~= "table" or type(S.For) ~= "function" then return list end
     local sets = SetItems()
+    local equipped = EquippedItems()
     local ticks = Store("disenchant", false) or {}
     Core.ForEachBagItem(function(bag, slot, info)
         local id = Num(info.itemID)
@@ -282,7 +300,11 @@ function OneKey.Disenchantables()
             end
             item = { id = id, link = link, quality = Num(result.quality), ilvl = Num(result.ilvl), count = 0,
                 ticked = ticks[id] == true }
-            if sets[id] then item.excluded, item.setName = "set", sets[id] end
+            if sets[id] then
+                item.excluded, item.setName = "set", sets[id]
+            elseif equipped[id] then
+                item.excluded = "equipped"
+            end
             byID[id] = item
             list[#list + 1] = item
         end
@@ -515,18 +537,28 @@ end
 -- Kampf vor, ezMacro wartet ohnehin bis danach)
 ---------------------------------------------------------------------------
 
+-- Text des Knopfs beim Entzaubern: „/cast [nocombat] <Name>“ mit dem Namen aus dem Client → Text | nil (kein Name)
+function OneKey.DisenchantText(spell)
+    local name = ns.SpellName(spell)
+    if type(name) ~= "string" or name == "" then return nil end
+    return "/cast [nocombat] " .. name
+end
+
 local function Button(name, create)
     local knopf = Core.SecureButtons.Get(name)
     if knopf or not create then return knopf end
     return Core.SecureButton(name, { owner = "ezMacro" })
 end
 
--- Aktion auf den Knopf: Gegenstand benutzen (nur Öffenbares, nie Ausrüstung) oder Zauber mit Gegenstand als Ziel.
+-- Aktion auf den Knopf: Gegenstand benutzen (nur Öffenbares, nie Ausrüstung) oder Zauber mit Gegenstand als Ziel
+-- (Entzaubern als „/cast [nocombat]“, siehe unten).
 local function Apply(name, plan)
     local knopf = Button(name, plan ~= nil)
     if not knopf then return end
-    -- Ziel des Zaubers: Schlossknacken auf genau den Platz (target-bag/target-slot – ein verrutschter Platz lässt den
-    -- Zauber nur scheitern), Entzaubern und Füttern auf die ID (target-item – trifft nie einen anderen Gegenstand).
+    -- Ziel des Zaubers: Schlossknacken auf genau den Platz (target-bag/target-slot → C_Container.UseContainerItem; ein
+    -- verrutschter Platz lässt den Zauber nur scheitern), Entzaubern und Füttern auf die ID (target-item →
+    -- SpellTargetItem). Welches Exemplar der Client zu einer ID nimmt, ist nicht belegt (P4-ezMacro-03); darum nimmt
+    -- OneKey.Disenchantables jede ID aus, von der ein Exemplar angelegt ist, und Futter wird nie angelegt.
     -- Blizzards SecureTemplates.lua (Zweig forever) nimmt die Ziele nur, wenn der Zauber auf einen Gegenstand wartet.
     local target = {}
     if plan and plan.mode == "pick" then
@@ -544,6 +576,20 @@ local function Apply(name, plan)
     if plan.mode == "open" then
         local item = "item:" .. plan.item
         if knopf:Get("type") ~= "item" or knopf:Get("item") ~= item then knopf:SetAction({ type = "item", item = item }) end
+    elseif plan.mode == "disenchant" then
+        -- Entzaubern nur außerhalb des Kampfes (Entscheidung des Nutzers vom 15.12.2026, „Nur außerhalb (Empfohlen)“):
+        -- im Kampf stellt ezMacro den Knopf nicht um; wer dann einen angehakten Gegenstand anlegt, würde ihn sonst
+        -- treffen. Die Taste liegt auf ezCores Stellvertreter und drückt den Knopf direkt, deshalb steht die Bedingung
+        -- im Text des Knopfs (wie beim Angeln), nicht nur im Makro. Im Kampf wirkt die Taste keinen Zauber. Blizzard
+        -- nimmt target-item aber, sobald irgendein Zauber auf einen Gegenstand wartet (SpellCanTargetItem) – wartet im
+        -- Kampf schon ein anderer (Gift, Wetzstein), richtet ein Druck ihn auf den angehakten Gegenstand (Grenze in der
+        -- Roadmap unter P4-ezMacro-03).
+        local text = OneKey.DisenchantText(plan.spell)
+        if not text then
+            if knopf:Get("type") ~= nil then knopf:ClearAction() end
+        elseif knopf:Get("type") ~= "macro" or knopf:Get("macrotext") ~= text then
+            knopf:SetAction({ type = "macro", macrotext = text })
+        end
     elseif knopf:Get("type") ~= "spell" or knopf:Get("spell") ~= plan.spell then
         knopf:SetAction({ type = "spell", spell = plan.spell })
     end
@@ -623,8 +669,10 @@ function OneKey.Schedule()
     end)
 end
 
+-- PLAYER_EQUIPMENT_CHANGED: angelegte Ausrüstung nimmt Gleiches vom Entzaubern aus (OneKey.Disenchantables)
 for _, event in ipairs({ "BAG_UPDATE_DELAYED", "PLAYER_LEVEL_UP", "SPELLS_CHANGED", "ZONE_CHANGED_NEW_AREA",
-    "QUEST_LOG_UPDATE", "QUEST_WATCH_LIST_CHANGED", "SUPER_TRACKING_CHANGED", "EQUIPMENT_SETS_CHANGED" }) do
+    "QUEST_LOG_UPDATE", "QUEST_WATCH_LIST_CHANGED", "SUPER_TRACKING_CHANGED", "EQUIPMENT_SETS_CHANGED",
+    "PLAYER_EQUIPMENT_CHANGED" }) do
     ns.On(event, OneKey.Schedule)
 end
 ns.OnUnit("UNIT_PET", "player", OneKey.Schedule)
@@ -775,6 +823,8 @@ local function DisenchantItems()
             sub = sub .. "  ·  " .. UI.Colored("ORANGE_FONT_COLOR", L.ONEKEY_DE_LOCK)
         elseif item.excluded == "set" then
             sub = sub .. "  ·  " .. UI.Colored("ORANGE_FONT_COLOR", L.ONEKEY_DE_SET:format(item.setName or "?"))
+        elseif item.excluded == "equipped" then
+            sub = sub .. "  ·  " .. UI.Colored("ORANGE_FONT_COLOR", L.ONEKEY_DE_EQUIPPED)
         end
         items[#items + 1] = {
             key = item.id, data = item, icon = Icon(item.id), grey = item.excluded ~= nil,

@@ -15,7 +15,7 @@ local Core = ezCore
          Buffs; ein ezHeal-Makro mit einem Buff-Zauber, etwa Wasseratmung, zählt zu Buffs)
       3. Inhalt: Zauber hinter /cast, /use, /castsequence, #showtooltip – Heilen, Bannen und Wiederbeleben laut
          ezCores Zauber-Wissen (Spells.HEALS, DISPELS, RESURRECTS) » Heilen; Buffs laut Spells.BuffKey und
-         Spells.HELPERS » Buffs; Berufe (Angeln, Berufe des Charakters laut Core.Professions, Entzaubern) » Berufe;
+         Spells.HELPERS samt SELF_HELPERS (Langsamer Fall wirkt laut Client nur auf dich) » Buffs; Berufe (Angeln, Berufe des Charakters laut Core.Professions, Entzaubern) » Berufe;
          /startattack, /petattack, [harm] oder ein anderer Zauber » Kampf; nur Emotes und Chat-Zeilen » Emotes
       4. sonst Sonstiges
     Die Erkennung bleibt in ezMacro (Auftrag: keine neue ezCore-Datei); sie nutzt nur vorhandene ezCore-Dienste.
@@ -106,7 +106,10 @@ end
 local function HelperNames()
     if not helperNames then
         helperNames = {}
-        if Spells then AddEach(helperNames, Spells.HELPERS) end
+        if Spells then
+            AddEach(helperNames, Spells.HELPERS)
+            AddEach(helperNames, Spells.SELF_HELPERS)
+        end
     end
     return helperNames
 end

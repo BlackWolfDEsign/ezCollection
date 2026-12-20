@@ -45,6 +45,7 @@ local function Flash()
     local flash = type(container) == "table" and Core.Peek(container, "FrameFlash") or nil
     return type(flash) == "table" and flash or nil
 end
+Danger.Flash = Flash        -- auch für den Aggro-Hinweis am Spielerfenster (Aggro.Outline)
 
 -- Blizzards Bereich des Lebensbalkens oder nil
 local function HealthArea()

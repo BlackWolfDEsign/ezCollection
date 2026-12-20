@@ -14,6 +14,7 @@ local Core = ezCore
       Shopping.lua   Einkaufsliste, Brücke zu ezAuction, Tooltip-Zeile, ns.API
       Tooltip.lua    Rezept und Zutaten im Item-Tooltip (Rezept-Wissen von ezCore, sonst „laut AtlasLoot“)
       Salvage.lua    Entzaubern: Wert im Tooltip, Kandidaten in der Tasche (Daten aus ezCore.Salvage)
+      Process.lua    Rohstoffe verarbeiten im selben Reiter je nach Beruf („Verhütten“, Stoff → Ballen …)
       Shipments.lua  Material bei Twinks anfordern und am Briefkasten verschicken
       Panel.lua      Seitenteil am Berufefenster (Symbol-Reiter): Reiter, Ansichten, Knopfleiste
       Book.lua       Knopf „Fundorte“ an den Sammelberufen in Blizzards Berufsbuch (Menü je Rohstoff, Kürschner-Liste)
@@ -56,6 +57,10 @@ ns.DEFAULTS = {
     mailTab = true,          -- Seitenreiter „Sendungen“ am Postfenster
     tooltipSalvage = true,   -- Item-Tooltip: was Ausrüstung beim Entzaubern ergibt und wert ist (ezCore.Salvage)
     salvageTab = true,       -- Reiter „Entzaubern“: Ausrüstung in der Tasche, die sich entzaubern lässt
+    processTab = true,       -- derselbe Reiter passt sich dem offenen Beruf an: Rohstoffe verarbeiten („Verhütten“ …;
+                             -- Process.lua, Entscheidung vom 05.12.2026); aus: immer „Entzaubern“
+    processChain = true,     -- darunter der Abschnitt „Weiterverarbeiten“ (Folgestufen: Barren → Legierung, leichteres →
+                             -- schwereres Leder; Process.lua, Entscheidung vom 05.12.2026 „Ja, Folgestufen dazu“)
     salvageMark = true,      -- Marke „lohnt sich zu entzaubern“ am Taschenplatz (ezCores Platzmarken, CRAFT-10)
     salvageAsk = true,       -- Nachfrage „Entzaubern / Nein / Niemals“, wenn ein lohnender Gegenstand neu in die Tasche
                              -- kommt (Salvage.lua Sal.Ask; Wunsch des Nutzers vom 21.11.2026)
@@ -73,8 +78,13 @@ ns.AGREE = {
 -- Seit der letzten Veröffentlichung neu und ab Werk an: die Blase „Neu seit dem Update“ nennt sie (ezCore, ConsentNews.lua)
 -- chanceNumber: ab Werk an seit 27.11.2026 (Nutzer: „Ja, ab Werk an“); flip: der Standard wechselte von aus auf an, die
 -- Blase bietet es bestehenden Spielern einmal an, „Alle annehmen“ schaltet es ein (Nutzer am 27.11.2026: „Ja, anbieten“)
+-- processTab: Unterschalter von salvageTab – mit ausgeschaltetem Reiter „Entzaubern“ bleibt die Zeile offen (needs)
+-- processChain: Unterschalter von processTab – nur, wenn der Reiter „Entzaubern“ und „passt sich dem Beruf an“ an sind
+-- (die Liste steht in CHAIN_NEEDS: Tests/tooltip_breite_test.lua liest die erste Tabelle hinter „needs =“ als die
+-- Anforderungen an ezCore weiter unten)
+local CHAIN_NEEDS = { "salvageTab", "processTab" }
 ns.NEWS = { { "rowArrow", available = function() return Core.API("ezGear") ~= nil end }, "rowLevel", "rowWide",
-    { "chanceNumber", flip = true } }
+    { "chanceNumber", flip = true }, { "processTab", needs = "salvageTab" }, { "processChain", needs = CHAIN_NEEDS } }
 
 -- Ein- und Ausschalten per /ezcraft <wort> (Core.HandleToggle); en: das englische Wort (T10-1, englischer Client).
 ns.TOGGLES = {
@@ -177,7 +187,16 @@ Core.NewModule(ADDON, ns, {
     -- Einstellungs-Prüfung vom 19.11.2026: Einmal-Umstellung des entfallenen Farbfilter-Schalters
     "MigrateOnce",
     -- 24.11.2026: Lehrer-Orte für „Wo kommt was“ (ohne neue Nummer)
-    "TrainerSpots.List" },
+    "TrainerSpots.List",
+    -- 03.12.2026 (Tooltip-Breite): Doppelzeilen über Core.Tooltip.Pair (ns.TipLines), Einkaufsliste über Tooltip.Line
+    "Tooltip.Line", "Tooltip.Pair",
+    -- 05.12.2026 (Rohstoffe verarbeiten, Process.lua): Art einer Handwerksware, Rezepte laut Client-Tabellen
+    "Knowledge.TradeGoodsMaterial", "ClientData.RecipesOf",
+    -- 15.12.2026 (ezGears Ausrüstungsziele, ohne neue Nummer): ein Kartenknopf für Fundorte (Where.Show leitet weiter),
+    -- dazu deine Zone und der beste Ort einer Liste (Data.PlayerZone und Where.Best leiten weiter)
+    "Where.Show", "Where.SetWaypoint", "Where.PlayerZone", "Where.Best",
+    -- Prüfung vom 15.12.2026 (P4-ezCraft-01, ohne neue Nummer): die eine Regel fürs Verschicken samt Blizzards Meldung
+    "Mail.CanMailItem", "Mail.UnmailableText" },
     db = "ezCraftDB",
     tables = { "hints", "shopping", "shipments", "window", "salvageIgnore", "watch" },
     onLoad = function(db)
@@ -204,12 +223,17 @@ ns.TipLine = Core.TipLine
 ns.TipDoubleLine = Core.TipDoubleLine
 
 -- Zeilen { left, right, color, rightColor } (Tooltip.Lines, Where.TooltipLines, Salvage.Lines) zeichnen; color und
--- rightColor sind Rollen wie oben. Einzelne Zeilen brechen um, Doppelzeilen nicht (wie Blizzards AddDoubleLine).
+-- rightColor sind Rollen wie oben. Einzelne Zeilen brechen um wie bisher (sie verbreitern den Tooltip nie). Doppelzeilen
+-- gehen seit dem 03.12.2026 über ezCores Core.Tooltip.Pair (Spielbefund des Nutzers „ausrüstungen ist zu breit,
+-- rohstoffe nicht“; Entscheidungen „Alles, aber umbrochen“ und „Ja, zentral in ezCore“): bis Core.TIP_LINE_CHARS
+-- sichtbare Zeichen links und rechts wie vorher, länger EINE umbrochene Zeile „links · rechts“ mit dem Wert am Ende
+-- (vorher verbreiterte z. B. die Entzaubern-Zeile mit bis zu 150 Zeichen die Ausrüstung).
 function ns.TipLines(tooltip, lines)
     if type(tooltip) ~= "table" or type(lines) ~= "table" then return end
     for _, l in ipairs(lines) do
-        if l.right ~= nil then
-            ns.TipDoubleLine(tooltip, l.left, l.right, l.color, l.rightColor)
+        -- Leitlinie 6: ein gesperrter Wert wird nie mit nil verglichen (Pair zeichnet ihn unbesehen als Doppelzeile)
+        if Core.IsSecret(l.right) or l.right ~= nil then
+            Core.Tooltip.Pair(tooltip, l.left, l.right, l.color, l.rightColor)
         else
             ns.TipLine(tooltip, l.left, l.color, true)
         end

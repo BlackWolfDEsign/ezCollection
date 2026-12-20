@@ -23,6 +23,16 @@ local Core = ezCore
     darin Blockwert, Zaubermacht, Intelligenz, Distanzwaffe und Gesundheitsregeneration. Im Spiel nennt Weights.Source() die Quelle der
     aktiven Gewichtung („ezGears Standardwerte“ bzw. die eingefügte Pawn-Skala; Texte WEIGHTS_SOURCE_DEFAULT und
     WEIGHTS_SOURCE_PAWN).
+    HUNTER_MELEE (Jäger Überleben, Nahkampf; Prüfung aller Module vom 05.12.2026, P3-ezGear-01) ebenso aus ezTalents
+    Rechenmodell: Sim.Gear für die Spielweise „sv“ des Jägers (Sim.SPECS, Profil melee) ohne Talente; Build 1.60.1.71309,
+    Stand 05.12.2026. Nicht übernommen ist Tempo (keine Standardtabelle führt es, wie bei den Tanks – es zählt über die Wirkung
+    auf dich). Von Hand: Distanzwaffe 1,06 (ein Zehntel des Nahkampf-Waffenschadens, wie umgekehrt bei HUNTER_DPS – die
+    Distanzwaffe eröffnet den Kampf) und Rüstung 0,01 (wie HUNTER_DPS).
+    Zauberer und Heiler (Prüfung aller Module vom 05.12.2026, P3-ezGear-07, gebaut 14.12.2026): Krit (CRIT) und Treffer (HIT)
+    mit dem Wert von Zauberkrit bzw. Zaubertreffer derselben Tabelle, Heiler nur Krit. Laut ItemSparse 1.60.1.71309 trägt kein
+    Gegenstand Zauber-Treffer- oder Zauber-Krit-Wertung (Typen 18–21), Krit- und Trefferwertung (32, 31) gelten auch für Zauber
+    (Spieltabelle combatratings: „Crit - Spell“ = „Crit - Melee“, „Hit - Spell“ = „Hit - Melee“; Blizzards
+    Camelot/PaperDollFrameStats.lua:527 rechnet den Zaubertreffer aus CR_HIT_SPELL).
 
     Dritte Quelle (Paket ezgear/talent-empfehlung; Wunsch des Nutzers vom 20.11.2026: „anhand eztalent dem
     ausgewählten talentbaum/spielstil ausrüstung und waffen empfehlung geben … genau da mit einfließen lassen“): Läuft
@@ -48,35 +58,38 @@ W.WARRIOR_TANK = { STAMINA = 1, STRENGTH = 0.16, AGILITY = 0.33, ARMOR = 0.05, D
     BLOCK = 1.76, BLOCKVALUE = 0.4, HIT = 2.2, CRIT = 1.32, AP = 0.08, MELEEDPS = 1.1, RANGEDDPS = 0.2, HP5 = 0.5 }
 W.PALADIN_DPS = { STRENGTH = 1, AGILITY = 0.5, INTELLECT = 0.35, STAMINA = 0.3, AP = 0.5, CRIT = 8, HIT = 8,
     SPELL = 0.3, MELEEDPS = 3.5, ARMOR = 0.02, MP5 = 0.5, SPIRIT = 0.1 }
-W.PALADIN_HEAL = { INTELLECT = 1, HEAL = 0.6, SPELL = 0.6, MP5 = 1.5, SPELLCRIT = 8, SPIRIT = 0.2, STAMINA = 0.3,
-    ARMOR = 0.005 }
+W.PALADIN_HEAL = { INTELLECT = 1, HEAL = 0.6, SPELL = 0.6, MP5 = 1.5, SPELLCRIT = 8, CRIT = 8, SPIRIT = 0.2,
+    STAMINA = 0.3, ARMOR = 0.005 }
 W.PALADIN_TANK = { STAMINA = 1, STRENGTH = 0.16, AGILITY = 0.33, DEFENSE = 0.83, ARMOR = 0.05, DODGE = 5.27, PARRY = 5.27,
     BLOCK = 1.76, BLOCKVALUE = 0.4, SPELL = 0.2, INTELLECT = 0.1, HIT = 2.2, CRIT = 1.32, AP = 0.08, MELEEDPS = 1.1 }
 W.HUNTER_DPS = { AGILITY = 1, RAP = 0.5, AP = 0.45, INTELLECT = 0.3, STAMINA = 0.3, CRIT = 10, HIT = 10,
     RANGEDDPS = 4, MELEEDPS = 0.4, STRENGTH = 0.05, SPIRIT = 0.05, MP5 = 0.5, ARMOR = 0.01 }
+-- Überleben im Nahkampf (P3-ezGear-01): aus ezTalents Rechenmodell, Herkunft im Kopf
+W.HUNTER_MELEE = { AGILITY = 1, STRENGTH = 0.76, AP = 0.76, INTELLECT = 0.16, STAMINA = 0.36, CRIT = 12.76, HIT = 12.76,
+    MELEEDPS = 10.63, RANGEDDPS = 1.06, DEFENSE = 0.26, DODGE = 1.91, PARRY = 1.91, MP5 = 0.26, ARMOR = 0.01 }
 W.ROGUE_DPS = { AGILITY = 1, STRENGTH = 0.5, AP = 0.5, STAMINA = 0.3, CRIT = 10, HIT = 12, MELEEDPS = 4,
     RANGEDDPS = 0.3, ARMOR = 0.01, DODGE = 3 }
-W.PRIEST_DPS = { SPELL = 1, INTELLECT = 0.8, SPIRIT = 0.8, STAMINA = 0.4, SPELLHIT = 10, SPELLCRIT = 6, MP5 = 1,
-    HEAL = 0.1, RANGEDDPS = 1.5, ARMOR = 0.005 }
-W.PRIEST_HEAL = { INTELLECT = 1, SPIRIT = 0.6, HEAL = 0.6, SPELL = 0.6, MP5 = 1.5, SPELLCRIT = 6, STAMINA = 0.3,
-    RANGEDDPS = 0.5, ARMOR = 0.005 }
+W.PRIEST_DPS = { SPELL = 1, INTELLECT = 0.8, SPIRIT = 0.8, STAMINA = 0.4, SPELLHIT = 10, SPELLCRIT = 6, HIT = 10,
+    CRIT = 6, MP5 = 1, HEAL = 0.1, RANGEDDPS = 1.5, ARMOR = 0.005 }
+W.PRIEST_HEAL = { INTELLECT = 1, SPIRIT = 0.6, HEAL = 0.6, SPELL = 0.6, MP5 = 1.5, SPELLCRIT = 6, CRIT = 6,
+    STAMINA = 0.3, RANGEDDPS = 0.5, ARMOR = 0.005 }
 W.SHAMAN_MELEE = { STRENGTH = 1, AGILITY = 0.6, AP = 0.5, INTELLECT = 0.3, STAMINA = 0.3, CRIT = 9, HIT = 9,
     MELEEDPS = 4, SPELL = 0.2, MP5 = 0.3, ARMOR = 0.02 }
-W.SHAMAN_CASTER = { SPELL = 1, INTELLECT = 1, SPELLCRIT = 8, SPELLHIT = 8, MP5 = 1.2, STAMINA = 0.3, SPIRIT = 0.2,
-    HEAL = 0.2, ARMOR = 0.01 }
-W.SHAMAN_HEAL = { INTELLECT = 1, HEAL = 0.6, SPELL = 0.6, MP5 = 1.5, SPELLCRIT = 6, SPIRIT = 0.2, STAMINA = 0.3,
-    ARMOR = 0.01 }
-W.MAGE_DPS = { SPELL = 1, INTELLECT = 0.9, SPELLHIT = 10, SPELLCRIT = 8, STAMINA = 0.4, SPIRIT = 0.3, MP5 = 0.8,
-    RANGEDDPS = 1.5, ARMOR = 0.005 }
-W.WARLOCK_DPS = { SPELL = 1, STAMINA = 0.6, INTELLECT = 0.6, SPELLHIT = 10, SPELLCRIT = 6, SPIRIT = 0.3, MP5 = 0.5,
-    RANGEDDPS = 1.5, ARMOR = 0.005 }
+W.SHAMAN_CASTER = { SPELL = 1, INTELLECT = 1, SPELLCRIT = 8, SPELLHIT = 8, CRIT = 8, HIT = 8, MP5 = 1.2,
+    STAMINA = 0.3, SPIRIT = 0.2, HEAL = 0.2, ARMOR = 0.01 }
+W.SHAMAN_HEAL = { INTELLECT = 1, HEAL = 0.6, SPELL = 0.6, MP5 = 1.5, SPELLCRIT = 6, CRIT = 6, SPIRIT = 0.2,
+    STAMINA = 0.3, ARMOR = 0.01 }
+W.MAGE_DPS = { SPELL = 1, INTELLECT = 0.9, SPELLHIT = 10, SPELLCRIT = 8, HIT = 10, CRIT = 8, STAMINA = 0.4,
+    SPIRIT = 0.3, MP5 = 0.8, RANGEDDPS = 1.5, ARMOR = 0.005 }
+W.WARLOCK_DPS = { SPELL = 1, STAMINA = 0.6, INTELLECT = 0.6, SPELLHIT = 10, SPELLCRIT = 6, HIT = 10, CRIT = 6,
+    SPIRIT = 0.3, MP5 = 0.5, RANGEDDPS = 1.5, ARMOR = 0.005 }
 W.DRUID_MELEE = { AGILITY = 1, STRENGTH = 0.9, AP = 0.45, STAMINA = 0.3, CRIT = 9, HIT = 9, ARMOR = 0.02,
     INTELLECT = 0.1 }
 W.DRUID_TANK = { STAMINA = 1, AGILITY = 0.33, ARMOR = 0.05, STRENGTH = 0.16, DEFENSE = 0.83, DODGE = 5.27, HIT = 2.2,
     CRIT = 1.32, AP = 0.08 }
-W.DRUID_CASTER = { SPELL = 1, INTELLECT = 0.9, SPELLCRIT = 8, SPELLHIT = 8, SPIRIT = 0.4, MP5 = 1, STAMINA = 0.3,
-    HEAL = 0.2 }
-W.DRUID_HEAL = { INTELLECT = 1, HEAL = 0.6, SPELL = 0.6, SPIRIT = 0.6, MP5 = 1.5, SPELLCRIT = 6, STAMINA = 0.3 }
+W.DRUID_CASTER = { SPELL = 1, INTELLECT = 0.9, SPELLCRIT = 8, SPELLHIT = 8, CRIT = 8, HIT = 8, SPIRIT = 0.4, MP5 = 1,
+    STAMINA = 0.3, HEAL = 0.2 }
+W.DRUID_HEAL = { INTELLECT = 1, HEAL = 0.6, SPELL = 0.6, SPIRIT = 0.6, MP5 = 1.5, SPELLCRIT = 6, CRIT = 6, STAMINA = 0.3 }
 Weights.DEFAULTS = W
 
 --[[
@@ -86,6 +99,10 @@ Weights.DEFAULTS = W
     Abweichung; solo = Abweichung „Leveln“ aus M.VARIANTS: Gesundheit +0,3, erlittener Schaden +0,6, Ausdauer +0,2,
     Kosten × 1,5) nach derselben Regel wie die Gewichte (Gesundheit = größere von health und stat.sta × 0,6; Schaden
     dmg.phys bzw. dmg.spell; Heilung dmg.heal; Mana cost.manapct). Abgleich: tools/Tests/gewichtung_talente_test.lua.
+    Tank beim Leveln (seit 16.12.2026, M.VARIANTS.leveling.profiles.tank; Spieltest: Schutz-Paladin Stufe 26, eine Axt mit
+    „Nahkampfschaden +10 %, Gesundheit −3 %“ stand bei „± 0 %“; Entscheidung des Nutzers „Schaden voll zählen
+    (Empfohlen)“): eigener Schaden 1 wie beim Nahkämpfer, Gesundheit 0,6, erlittener Schaden 1,2 – in Gruppen und
+    Instanzen (base) bleibt das Tank-Profil.
 ]]
 Weights.GOALS = {
     melee = { base = { health = 0.1, taken = 0.2, melee = 1, mana = 0.05 },
@@ -97,14 +114,14 @@ Weights.GOALS = {
     healer = { base = { health = 0.15, taken = 0.3, heal = 1, spell = 0.05, mana = 0.8 },
         solo = { health = 0.45, taken = 0.9, heal = 1, spell = 0.05, mana = 1.2 } },
     tank = { base = { health = 0.8, taken = 1.5, melee = 0.3, mana = 0.05 },
-        solo = { health = 1.1, taken = 2.1, melee = 0.3, mana = 0.075 } },
+        solo = { health = 0.6, taken = 1.2, melee = 1, mana = 0.075 } },
 }
 
 -- Klasse → Profile (Rolle); das erste gilt, solange keine Talentpunkte vergeben sind.
 Weights.CLASS_PROFILES = {
     WARRIOR = { "DPS", "TANK" },
     PALADIN = { "DPS", "HEAL", "TANK" },
-    HUNTER = { "DPS" },
+    HUNTER = { "DPS", "MELEE" },   -- MELEE: Überleben im Nahkampf (P3-ezGear-01)
     ROGUE = { "DPS" },
     PRIEST = { "DPS", "HEAL" },
     SHAMAN = { "MELEE", "CASTER", "HEAL" },
@@ -113,17 +130,24 @@ Weights.CLASS_PROFILES = {
     DRUID = { "MELEE", "CASTER", "TANK", "HEAL" },
 }
 
--- Profil eines Talentbaums | nil: Rolle und Reichweite aus ezCore (Core.Talents.Role, die eine Zuordnung mit Quelle). Schaden
--- heißt DPS; wo die Klasse Nahkampf und Zauberschaden kennt, entscheidet die Reichweite. Druide „Wilder Kampf“ ist dort Katze
--- (wie ohne Talentpunkte), den Bären wählt der Spieler im Menü „Gewichtung“.
+-- Profil eines Talentbaums | nil: Rolle und Reichweite aus ezCore (Core.Talents.Role, die eine Zuordnung mit Quelle). Zuerst
+-- das Profil, das genau zur Reichweite passt (Nahkampf MELEE, Zauberschaden CASTER, Fernkampf DPS) – so bekommt der Jäger
+-- für Überleben „Nahkampf“ (P3-ezGear-01; vorher gewann „DPS“ als erster Eintrag); hat die Klasse keines, heißt Schaden DPS.
+-- Druide „Wilder Kampf“ ist Katze (wie ohne Talentpunkte), den Bären wählt der Spieler im Menü „Gewichtung“.
 local ROLE_PROFILE = { TANK = "TANK", HEALER = "HEAL" }
+local RANGE_PROFILE = { melee = "MELEE", caster = "CASTER", ranged = "DPS" }
 function Weights.TreeProfile(class, n)
     local profiles = Weights.CLASS_PROFILES[class or ""]
     local role, range = Core.Talents.Role(class, n)
     if not (profiles and role) then return nil end
-    local want = ROLE_PROFILE[role] or (range == "caster" and "CASTER" or "MELEE")
+    local want = ROLE_PROFILE[role] or RANGE_PROFILE[range or ""] or "DPS"
     for _, profile in ipairs(profiles) do
-        if profile == want or (role == "DAMAGER" and profile == "DPS") then return profile end
+        if profile == want then return profile end
+    end
+    if role == "DAMAGER" then
+        for _, profile in ipairs(profiles) do
+            if profile == "DPS" then return profile end
+        end
     end
     return nil
 end
@@ -345,8 +369,9 @@ function Weights.Resolve(choice)
 end
 
 -- Tank? Nahkämpfer (samt Tank)? – für die gelösten Gewichte (key wie Weights.Resolve). Pawn-Skalen: weder noch.
--- Nahkampf-Profile der Standardtabellen; der Jäger ist Fernkämpfer.
-Weights.MELEE_KEYS = { WARRIOR_DPS = true, PALADIN_DPS = true, ROGUE_DPS = true, SHAMAN_MELEE = true, DRUID_MELEE = true }
+-- Nahkampf-Profile der Standardtabellen; HUNTER_DPS ist Fernkampf, HUNTER_MELEE (Überleben, P3-ezGear-01) Nahkampf.
+Weights.MELEE_KEYS = { WARRIOR_DPS = true, PALADIN_DPS = true, ROGUE_DPS = true, SHAMAN_MELEE = true, DRUID_MELEE = true,
+    HUNTER_MELEE = true }
 function Weights.RoleOf(key)
     if type(key) ~= "string" then return false, false end
     if key == "TALENT" then

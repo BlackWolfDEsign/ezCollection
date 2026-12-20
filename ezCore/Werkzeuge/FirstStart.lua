@@ -58,10 +58,10 @@ Core.FEATURE_OWNER = {
     spellRanks = "ezMacro", comboPoints = "ezCombat", rebuffThanks = "ezBuff",
     auctionTooltip = "ezAuction", mailTooltip = "ezMail", craftCost = "ezCraft",
     bagArrows = "ezGear", questArrows = "ezGear", upgradeTooltip = "ezGear", gearSwap = "ezGear",
-    actionBars = "ezBars", skillStages = "ezCraft",   -- seit dem 21.11.2026 nur Erkennung (ezCraft zeigt keine Skill-Stufen mehr)
+    actionBars = "ezBars", skillStages = "ezCraft",   -- ezCraft lässt seine Chance in der Rezeptliste weg (seit 14.12.2026)
     betaHints = "ezCore", unitTooltip = "ezCore", unitItemLevel = "ezCore", moveFrames = "ezCore", cameraZoom = "ezCore",
     trainAll = "ezMerchant", zoneLevels = "ezMap", rareAlerts = "ezMap", battlegroundTimers = "ezMap",
-    groupBuffs = "ezBuff", damageMeter = "ezCombat", unitLoot = "ezLoot", petTrainerHint = "ezMerchant",
+    groupBuffs = "ezBuff", damageMeter = "ezCombat", plateAuras = "ezCombat", unitLoot = "ezLoot", petTrainerHint = "ezMerchant",
     salvageValue = "ezCraft", pullTimer = "ezMacro", minimapShape = "ezMap",
     -- Runde 3 (15.11.2026)
     fishing = "ezMacro", barProfiles = "ezMacro", talentTemplates = "ezTalent", slotLevels = "ezGear",
@@ -79,14 +79,21 @@ Core.FEATURE_OWNER = {
     unitQuestLines = "ezCore",
     -- Gesamtreview 18.11.2026 (T5-1, Paket D3): Kartenpunkte seltener Gegner und Schätze, getrennt von rareAlerts
     rarePins = "ezMap",
+    -- Itemlevel beim Betrachten (Simple Item Level, P3-ezCore-47)
+    inspectLevels = "ezGear",
+    -- Liste der besten Ausrüstung je Platz und Stufe (GearQuest Forever, Forever Leveling BiS, Pathwise: Gear; 15.12.2026)
+    gearGoals = "ezGear",
 }
 
 -- Eigentümer je geladenem Modul (VP-30): Plunder verkauft ezCore (Core.Junk); zurück tritt das Modul, das ihn
 -- auslöst – ezBag (liefert die Regel), ohne ezBag ezMerchant (dann nur Graues). Koordinaten zeigt ezMap, ezPanel
--- nur als Rückfall (PANEL-16). Der erste Eintrag steht zusätzlich in FEATURE_OWNER (eine Stelle für Tests).
+-- nur als Rückfall (PANEL-16). Reparieren: ezMerchant, ohne ezMerchant repariert ezPanel selbst und weicht dann
+-- (ezPanel/Blocks/Repair.lua; Collection.lua führt den Schaltersatz für beide; P3-ezCore-43). Der erste Eintrag
+-- steht zusätzlich in FEATURE_OWNER (eine Stelle für Tests).
 Core.FEATURE_OWNERS = {
     sellJunk = { "ezBag", "ezMerchant" },
     mapCoords = { "ezMap", "ezPanel" },
+    repair = { "ezMerchant", "ezPanel" },
 }
 
 function Core.FeatureOwner(feature)
@@ -473,7 +480,10 @@ end
         Angeboten heißt: Die Zeile stand im Angebot der Einführung, in „Allem zustimmen“, auf einer Seite, die der
         Spieler verlassen hat, oder in der Nachfrage (Intro.MarkKnown). Knopf „Neu seit dem Update“ auf dieser Seite.
     Gemerkt in ezCoreDB.intro = { offered = Anzahl, done = Zeitpunkt, never = true nach „Nicht mehr anbieten“,
-    known = { [Intro.EntryId] = true } angebotene Zeilen, news = { Kennung … } die Zeilen der letzten Nachfrage }.
+    known = { [Intro.EntryId] = true } angebotene Zeilen, news = { Kennung … } die Zeilen der letzten Nachfrage,
+    modules = { [Modul] = true } Module, die schon einmal liefen, newsFirst = true bis zur Antwort auf die erste
+    Nachfrage eines Bestands }; modules und newsFirst schreibt die Nachfrage nach einem Update (Kopf von
+    Werkzeuge/ConsentNews.lua).
 ]]
 
 local Intro = {}
@@ -540,14 +550,18 @@ Intro.CONSENT = {
     { "ezMap", "wayAutoClear" }, { "ezMap", "trackingCouple" },
     { "ezQuest", "sortTracker" }, { "ezQuest", "sortSuperTrack" }, { "ezQuest", "worldSparkle" },
     { "ezQuest", "worldIcons" }, { "ezQuest", "autoQuest" }, { "ezQuest", "autoShare" }, { "ezQuest", "joinShare" },
-    { "ezQuest", "routeWatch" },
+    { "ezQuest", "dungeonShare" }, { "ezQuest", "routeWatch" },
     { "ezCombat", "rotationEstimate" }, { "ezCombat", "rotation" },
     { "ezMacro", "autoThank" }, { "ezMacro", "autoSpit" }, { "ezMacro", "oneClickUpdate" }, { "ezMacro", "rankAuto" },
     { "ezMacro", "backupOnLogout" },
     { "ezGear", "swapMount" }, { "ezGear", "swapFishing" },
     { "ezLoot", "fastLoot" },
-    { "ezSocial", "acceptSummon" }, { "ezSocial", "acceptResurrect" }, { "ezSocial", "blockDuels" },
-    { "ezSocial", "blockInvites" },
+    { "ezSocial", "acceptSummon" }, { "ezSocial", "acceptResurrect" },
+    -- agree = "risk": „Allem zustimmen“ lässt beide aus (lehnen Anfragen anderer Spieler ohne Klick ab; Entscheidung des
+    -- Nutzers vom 03.12.2026: „Ja, auslassen“ und für die Duelle „Ja, Duelle auch (Empfohlen)“) – einschalten nur von
+    -- Hand (Häkchen, Seite von ezSocial, Hinweis an der Freundesliste). Ein früher so eingeschaltetes „an“ stellt
+    -- ezSocial einmal zurück (ns.MigrateStrangersOff, „Ja, einmal ausschalten“)
+    { "ezSocial", "blockDuels", agree = "risk" }, { "ezSocial", "blockInvites", agree = "risk" },
     { "ezTalent", "makeRoom" },
     { "ezPanel", "reserveTop" },
 }
@@ -589,8 +603,9 @@ Intro.ALSO = {}
 -- ns.AGREE neben seinen Standards an (<Modul>/Core.lua), ezCore die eigenen in Intro.OWN_AGREE. Art je Schlüssel:
 --   "on"      mit dem Einverständnis gesetzt (ergänzt eine Funktion oder Auskunft, keine reine Optik; nichts davon
 --             handelt ohne Klick an Spielern, Gold oder Blizzards geschützten Abläufen)
---   "risk"    bleibt aus: riskiert Blizzards Regeln oder einen Schutz von Blizzard (sendet, wählt, verbraucht oder
---             gibt Gold aus ohne Klick, schreibt in Blizzards Felder, hebt eine Sicherung auf; docs/blizzard-regeln.md)
+--   "risk"    bleibt aus: riskiert Blizzards Regeln oder einen Schutz von Blizzard (sendet, wählt, verbraucht, gibt
+--             Gold aus oder lehnt ab ohne Klick, schreibt in Blizzards Felder, hebt eine Sicherung auf;
+--             docs/blizzard-regeln.md)
 --             – der Tooltip von „Allem zustimmen“ und die Rückfrage nennen ihn
 --   "choice"  bleibt, wie es ist: keine Funktion, sondern Geschmack oder Filter, Hilfe, die nur manche brauchen
 --             (Farbenblind-Hilfe, Entscheidung vom 21.11.2026), Rücksicht auf ein fremdes Addon
@@ -619,8 +634,12 @@ Intro.OWN_AGREE = {
     { "detail", "choice", group = "tooltip", text = "ttDetail" },
     -- zusätzliche Münze an Taschenplätzen (dieselbe Auskunft steht am Händler und im Tooltip): Zeichen nach Geschmack
     { "worthBag", "choice", group = "priceOpts", text = "auctionWorthBag" },
-    -- Gildengold geht ohne Klick aus (Reparatur am Händler)
-    { "repairGuild", "risk", group = "vendor", text = "vendorRepairGuild" },
+    -- Gildengold geht ohne Klick aus (Reparatur am Händler). Nur, solange die Reparatur selbst läuft (dieselbe Bedingung
+    -- wie „Automatisch reparieren“ in Intro.CONSENT: ezMerchant oder ezPanel und kein fremdes Addon repariert;
+    -- Prüfung vom 15.12.2026, P4-ezCore-03 – vorher nannten „Allem zustimmen“ und die Chatzeile danach das Gildengold
+    -- auch ohne Reparatur-Modul oder neben Leatrix Plus als „bleibt aus“). Die Münze an Taschenplätzen (worthBag) braucht
+    -- keine Bedingung: ezCore liest die Auktionspreise selbst und zeichnet sie auch an Blizzards Taschen (SlotMarks).
+    { "repairGuild", "risk", group = "vendor", text = "vendorRepairGuild", available = RepairRuns },
     -- Entdecker-Wissen nur auf ausdrücklichen Wunsch (Leitlinie 11)
     { "explorer", "choice", group = "discovery" },
     { "locked", "choice", group = "gatherCare", text = "gatherLocked" },
@@ -948,6 +967,54 @@ function Intro.Registered()
     return out
 end
 
+-- Ablauf ohne Klick (Intro.CONSENT) oder Anmeldung „risk“ zu einem Schalter – für „Alles übernehmen“ (Prüfung vom
+-- 15.12.2026, P4-ezCore-01, Entscheidung „Alt nie, neu mit Namen“: die Rückfrage nennt sie mit Namen, ein „an“ aus einem
+-- älteren Text kommt nicht durch). module: Name des Moduls, für ezCores eigene Schalter ezCore mit group. Unabhängig davon,
+-- ob die Zeile gerade gilt (available): Der Wert im Speicher ändert sich auch dann.
+-- → Art ("consent" | "risk"), Eintrag, Wert, der „an“ heißt – oder nil
+function Intro.SwitchKind(module, key, group)
+    if type(module) ~= "string" or type(key) ~= "string" then return nil end
+    local own = module == ADDON
+    if own and group == nil then return nil end
+    for _, entry in ipairs(Intro.CONSENT or {}) do
+        local hit
+        if own then hit = entry.group == group and entry[2] == key
+        else hit = entry.group == nil and entry[1] == module and entry[2] == key end
+        if hit then return "consent", entry, Wanted(entry) end
+    end
+    if own then
+        for _, o in ipairs(Intro.OWN_AGREE or {}) do
+            if type(o) == "table" and o[1] == key and o.group == group and o[2] == "risk" then
+                local entry = AgreeEntry(ADDON, key, o)
+                return "risk", entry, Wanted(entry)
+            end
+        end
+        return nil
+    end
+    local mns = ModuleNs(module)
+    local list = mns and mns.AGREE
+    if type(list) == "table" then
+        local kind, fields = AgreeKind(list[key])
+        if kind == "risk" then
+            local entry = AgreeEntry(module, key, fields)
+            return "risk", entry, Wanted(entry)
+        end
+    end
+    return nil
+end
+
+-- Name eines Schalters für Rückfragen („ezBag: Leichter zerstören“): über den Eintrag (Intro.Label), sonst der Text
+-- OPT_<Schlüssel> des Moduls, zuletzt der Schlüssel. → Text
+function Intro.SwitchName(module, key, group, entry)
+    if type(entry) ~= "table" then entry = select(2, Intro.SwitchKind(module, key, group)) end
+    local label
+    if type(entry) == "table" then label = Intro.Label(entry) end
+    if not label or label == "" then
+        label = Lookup(ModuleL(module), "OPT_" .. tostring(key)) or tostring(key)
+    end
+    return L.INTRO_AGREE_LINE:format(tostring(module), label)
+end
+
 -- Intro.ALSO und alle Anmeldungen mit „on“ (wie Einträge in Intro.CONSENT). → Liste
 -- Kennung einer Zeile: Modul[.Gruppe].Schlüssel (ezCores Schlüssel gibt es in mehreren Gruppen); ein Standard-Wechsel
 -- (flip = true in ns.NEWS, ConsentNews.lua) mit „#an“, damit ein früher still Gemerktes das Angebot nicht verhindert
@@ -1051,8 +1118,9 @@ end
 -- Ablauf ohne Klick, den „Allem zustimmen“ auslässt: agree = "risk" an seinem Eintrag in Intro.CONSENT – er kostet oder
 -- riskiert etwas ohne Klick (ezChats Briefversand kostet Porto; Entscheidung des Nutzers vom 21.11.2026: „das darf in
 -- dem fall nicht passieren“; ezMails „Handel am Briefkasten blockieren“ stellt Blizzards „Handel blockieren“ um,
--- Entscheidung vom 29.11.2026: „nein das darf nicht sein“). Er bleibt ein Häkchen der Einführung und wird wie die
--- Anmeldungen „risk“ genannt.
+-- Entscheidung vom 29.11.2026: „nein das darf nicht sein“; ezSocials „Duelle von Fremden ablehnen“ und „Einladungen
+-- von Fremden ablehnen“ lehnen ohne Klick ab, Entscheidung vom 03.12.2026: „Ja, auslassen“). Er bleibt ein Häkchen der
+-- Einführung und wird wie die Anmeldungen „risk“ genannt.
 -- → true oder false
 local function ConsentRisk(entry)
     return type(entry) == "table" and entry.agree == "risk"

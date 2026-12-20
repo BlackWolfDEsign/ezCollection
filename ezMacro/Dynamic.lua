@@ -25,6 +25,15 @@ local WAND = 5019                -- Schießen (Zauberstab), Rang-1-ID wie in ezC
 local OPENER_PREFIX = "/castsequence [nochanneling] reset=target "
 local OPENER_MAX = 200           -- Zeichen der Zeile; der Rest des Makros bleibt unter 255
 
+-- Hängt der Text der Vorlage entry an ezCombat ({r:…})? Eigene Vorlagen, Werkzeuge und angepasste Texte sind fertiger
+-- Text (ns.EntryBody löst sie nicht auf). Für das Makro-Fenster: auf EZCOMBAT_ROTATION_CHANGED neu zeigen (Browser.lua).
+function Dynamic.UsesCombat(entry)
+    if type(entry) ~= "table" or entry.custom or entry.tool or entry.heal then return false end
+    if ns.db and type(ns.db.edits) == "table" and ns.db.edits[entry.id] then return false end
+    local body = ns.TemplateBody(entry)
+    return type(body) == "string" and body:find("{r:", 1, true) ~= nil
+end
+
 -- Gelernte Zauber der Eröffnung → Liste der IDs | nil, Grund ("noCombat" | "noOpener").
 function Dynamic.OpenerSpells()
     local api = Core.API and Core.API("ezCombat")
@@ -75,15 +84,19 @@ end
 -- Waffe und Schild
 ---------------------------------------------------------------------------
 
-local ONEHAND = { INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true }
-local SHIELD = { INVTYPE_SHIELD = true }
+-- Einhänder für die Waffenhand und Schild nach ezCores einer Regel (Core.EquipSlots, P4-uebergreifend-03; vorher eigene
+-- INVTYPE-Sätze ONEHAND und SHIELD)
+local ES = Core.EquipSlots
+local function IsOneHand(loc) return ES.IsMainHandWeapon(loc) end
+local function IsShield(loc) return ES.Key(loc) == "shield" end
 local MAINHAND, OFFHAND = 16, 17
 
 local Plain = Core.Plain   -- Wert nur, wenn er nicht geheim ist (ezCore, Leitlinie 2)
 
-local function Fits(item, locs)
+-- Passt der Gegenstand nach der Regel fits(INVTYPE) (IsOneHand, IsShield)?
+local function Fits(item, fits)
     local _, _, equipLoc = Core.ItemClass(item)
-    return equipLoc ~= nil and locs[equipLoc] == true
+    return equipLoc ~= nil and fits(equipLoc) == true
 end
 
 local function NameOf(link, itemID)
@@ -91,14 +104,14 @@ local function NameOf(link, itemID)
 end
 
 -- Name des besten Gegenstands für einen Platz: angelegt (passt er), sonst aus den Taschen.
-local function BestFor(slot, locs)
+local function BestFor(slot, fits)
     local equipped = Plain(GetInventoryItemLink and GetInventoryItemLink("player", slot))
-    if type(equipped) == "string" and Fits(equipped, locs) then return NameOf(equipped) end
+    if type(equipped) == "string" and Fits(equipped, fits) then return NameOf(equipped) end
     local found = {}
     Core.ForEachBagItem(function(_, _, info)
         local link = Plain(info.hyperlink)
         local item = link or info.itemID
-        if item and Fits(item, locs) then found[#found + 1] = { link = link, id = info.itemID } end
+        if item and Fits(item, fits) then found[#found + 1] = { link = link, id = info.itemID } end
     end)
     if #found == 0 then return nil end
     local best, bestScore = found[1], nil
@@ -135,7 +148,7 @@ function Dynamic.ShieldFromSet()
         local items = type(name) == "string" and Core.Call(gear.SetItems, set.id or name)
         if type(items) == "table" then
             local weaponID, shieldID = tonumber(Plain(items[MAINHAND])), tonumber(Plain(items[OFFHAND]))
-            if weaponID and shieldID and Fits(weaponID, ONEHAND) and Fits(shieldID, SHIELD) and Owned(weaponID)
+            if weaponID and shieldID and Fits(weaponID, IsOneHand) and Fits(shieldID, IsShield) and Owned(weaponID)
                 and Owned(shieldID) then
                 local weapon, shield = NameOf(nil, weaponID), NameOf(nil, shieldID)
                 if weapon and shield then return weapon, shield, name end
@@ -150,9 +163,9 @@ end
 function Dynamic.ShieldLines()
     local weapon, shield = Dynamic.ShieldFromSet()
     if not weapon then
-        weapon = BestFor(MAINHAND, ONEHAND)
+        weapon = BestFor(MAINHAND, IsOneHand)
         if not weapon then return nil, "noWeapon" end
-        shield = BestFor(OFFHAND, SHIELD)
+        shield = BestFor(OFFHAND, IsShield)
         if not shield then return nil, "noShield" end
     end
     return ("/equipslot %d %s\n/equipslot %d %s"):format(MAINHAND, weapon, OFFHAND, shield)

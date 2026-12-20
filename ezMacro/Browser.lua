@@ -119,26 +119,29 @@ local function GroupText(category, token)
     return name
 end
 
+-- Suchtext und Einträge vergleichbar machen (P4-ezMacro-07): string.lower lässt „Ä“, „Ö“ und „Ü“ stehen, „öffne“ fand
+-- „Öffne/Entzaubere“ nicht. ezCores Core.SlashWord schreibt klein und faltet Umlaute und ß (ä → ae, ß → ss) – auf
+-- beiden Seiten angewandt findet „öffne“, „Öffne“ und „oeffne“ dasselbe (eine Umsetzung für alle Module, Leitlinie 2).
+local function SearchKey(text) return ezCore.SlashWord(text) end
+
 local function Matches(entry, query)
     if query == "" then return true end
-    local haystack = (ns.EntryName(entry) .. "\n" .. ns.EntryWhy(entry) .. "\n" .. ns.Text(entry.desc) .. "\n"
-        .. (ns.EntryBody(entry))):lower()
+    local haystack = SearchKey(ns.EntryName(entry) .. "\n" .. ns.EntryWhy(entry) .. "\n" .. ns.Text(entry.desc) .. "\n"
+        .. (ns.EntryBody(entry)))
     return haystack:find(query, 1, true) ~= nil
 end
 
 -- Werkzeuge im Reiter „Ein-Klick“ findet die Suche über Name und Unterzeile.
 local function ToolMatches(entry, query)
     if query == "" then return true end
-    return ((entry.name or "") .. "\n" .. (entry.why or "")):lower():find(query, 1, true) ~= nil
+    return SearchKey((entry.name or "") .. "\n" .. (entry.why or "")):find(query, 1, true) ~= nil
 end
 
 -- „Für mich“ (Entwurf A): Makros der eigenen Klasse, des eigenen Volkes (ohne die für eine andere Klasse) und die
 -- allgemeinen (ohne „Heilen und Buffen per Klick“, das hat eine eigene Auswahl); die eigenen Vorlagen hängt BuildList an.
+-- Klasse und Volk prüft ns.ForPlayer (Resolver.lua) – dieselbe Stelle wie für „Aus deinen Fähigkeiten“.
 local function Mine(entry)
-    if entry.category == "class" then return entry.group == ns.playerClass end
-    if entry.category == "race" then
-        return entry.group == ns.playerRace and (entry.class == nil or entry.class == ns.playerClass)
-    end
+    if entry.category == "class" or entry.category == "race" then return ns.ForPlayer(entry) end
     return entry.category == "general" and (entry.group or "general") == "general"
 end
 
@@ -205,7 +208,7 @@ local function BuildList()
         for _, entry in ipairs(Source(category, group)) do list[#list + 1] = entry end
         return
     end
-    local query = strtrim(state.search or ""):lower()
+    local query = SearchKey(strtrim(state.search or ""))
     local filtered = Filtered()
     local others, extra, fromSpells = {}, {}, {}
     -- always: eigene Vorlagen in „Für mich“ – nie vom Filter „Empfohlen“ versteckt, sie stehen hinter den Vorlagen;
@@ -278,17 +281,36 @@ local function UpdateMouseoverBox()
     SetFontColor(ui.mouseoverLabel, edited and "GRAY_FONT_COLOR" or "HIGHLIGHT_FONT_COLOR")
 end
 
--- Übernommenes Makro passt nicht mehr zu den Schaltern „Maus über“ (anderer Name oder andere Maus-Glieder als die
--- Vorlage jetzt)? Nur bei Vorlagen mit Maus-Gliedern und ohne Anpassung; andere Abweichungen im Text zählen hier nicht.
--- Das WoW-Makro bleibt, bis „Aktualisieren“ es nach Rückfrage neu schreibt.
+-- Übernommenes Makro passt nicht mehr zur Vorlage? Nur bei Vorlagen ohne Anpassung, und nur aus drei Gründen: gefunden
+-- unter einem anderen Namen (Schalter „Maus über“ umgestellt oder früherer Name einer umgebauten Vorlage,
+-- Import.FindEntry), andere Maus-Glieder als die Vorlage jetzt, oder die Vorlage hat Schritte einer /castsequence, die im
+-- Makro fehlen (nachgelernte Zauber wie bei der Totem-Reihe, ns.SequenceMissing; P3-ezMacro-R1-3). Andere Abweichungen im
+-- Text zählen hier nicht. Das WoW-Makro bleibt, bis „Aktualisieren“ es nach Rückfrage neu schreibt.
+-- → geändert, Grund (Schlüssel des Hinweises unter dem Textfeld)
 local function MouseKey(text)
     local kinds = ezCore.Spells.MacroMouseoverKinds(text) or {}
     return (kinds.friend and "f" or "") .. (kinds.hostile and "h" or "")
 end
 local function TemplateChanged(entry, existing, found, cleanName)
-    if not (entry and existing) or ns.MouseoverActive(entry) == nil or ns.IsEdited(entry) then return false end
-    if found ~= cleanName then return true end
-    return MouseKey(ns.Import.BodyOf(existing)) ~= MouseKey((ns.EntryBody(entry)))
+    if not (entry and existing) or entry.custom or entry.tool or entry.heal or ns.IsEdited(entry) then return false end
+    if found ~= cleanName then
+        if found == ns.FormerName(entry) then return true, "DETAIL_TEMPLATE_CHANGED_RENAMED" end
+        return true, "DETAIL_TEMPLATE_CHANGED_NOTE"
+    end
+    local body, template = ns.Import.BodyOf(existing), (ns.EntryBody(entry))
+    if ns.MouseoverActive(entry) ~= nil and MouseKey(body) ~= MouseKey(template) then
+        return true, "DETAIL_TEMPLATE_CHANGED_NOTE"
+    end
+    if ns.SequenceMissing(body, template) then return true, "DETAIL_TEMPLATE_CHANGED_STEPS" end
+    return false
+end
+
+-- Übernommenes Makro mit Schritten einer /castsequence, die dieser Charakter noch nicht kennt (ns.SequenceUnknown,
+-- Nachbesserung P2-ezMacro-R1-5): Die Reihe bliebe bei ihm daran hängen – etwa ein allgemeines Makro, das ein weiter
+-- fortgeschrittener Charakter aktualisiert hat. Dieselben Ausnahmen wie bei TemplateChanged. → Namen (leer: alles passt)
+local function UnknownSteps(entry, existing)
+    if not (entry and existing) or entry.custom or entry.tool or entry.heal or ns.IsEdited(entry) then return {} end
+    return ns.SequenceUnknown(ns.Import.BodyOf(existing), ns.TemplateBody(entry))
 end
 
 -- „Ersetzt: Sturmangriff, Abfangen“ – welche Fähigkeiten das Makro auf der Aktionsleiste ersetzt.
@@ -371,7 +393,8 @@ local function UpdateDetailStatus()
 
     local cleanName = ns.Import.CleanName(name)
     local existing, existingPerChar, found = ns.Import.FindEntry(current, cleanName)
-    local changed = TemplateChanged(current, existing, found, cleanName)
+    local changed, changedNote = TemplateChanged(current, existing, found, cleanName)
+    local unknownSteps = UnknownSteps(current, existing)
     ui.importButton:SetText(existing and L.BTN_UPDATE or L.BTN_IMPORT)
     -- Emote-Makro mit altem Blizzard-Befehl (Emote.lua) – nur, wenn es das Makro ist, das der Knopf „Aktualisieren“
     -- ersetzt (Name im Feld): Unterzeile, Hinweis und Tooltip des Knopfs sagen dann dasselbe
@@ -391,6 +414,10 @@ local function UpdateDetailStatus()
             -- Schalter „Maus über“ umgestellt: Vorlage geändert, das WoW-Makro bleibt bis „Aktualisieren“
             ui.subtitle:SetText(ns.GroupLabel(current) .. "  ·  "
                 .. Colored("ORANGE_FONT_COLOR", L.DETAIL_TEMPLATE_CHANGED:format(ns.Import.ScopeLabel(existingPerChar))))
+        elseif unknownSteps[1] then
+            -- Schritte, die dieser Charakter noch nicht kennt: nicht grün, der Hinweis unter dem Text sagt, was zu tun ist
+            ui.subtitle:SetText(ns.GroupLabel(current) .. "  ·  "
+                .. Colored("ORANGE_FONT_COLOR", L.DETAIL_EXISTS_UNKNOWN:format(ns.Import.ScopeLabel(existingPerChar))))
         else
             ui.subtitle:SetText(ns.GroupLabel(current) .. "  ·  "
                 .. Colored("GREEN_FONT_COLOR", L.DETAIL_EXISTS:format(ns.Import.ScopeLabel(existingPerChar))))
@@ -437,7 +464,20 @@ local function UpdateDetailStatus()
     end
     -- Emote-Makro mit altem Blizzard-Befehl (Emote.lua): Hinweis, kein stilles Umschreiben
     if oldCommand then notes[#notes + 1] = Colored("ORANGE_FONT_COLOR", L.EMOTE_OUTDATED_NOTE:format(oldCommand)) end
-    if changed then notes[#notes + 1] = Colored("ORANGE_FONT_COLOR", L.DETAIL_TEMPLATE_CHANGED_NOTE:format(found)) end
+    if changed then
+        local note = L[changedNote]:format(found)
+        -- allgemeines Makro: wer die neuen Schritte nicht kennt, hängt nach „Aktualisieren“ (P2-ezMacro-R1-5)
+        if changedNote == "DETAIL_TEMPLATE_CHANGED_STEPS" and not existingPerChar then
+            note = note .. " " .. L.DETAIL_TEMPLATE_CHANGED_STEPS_ACCOUNT
+        end
+        notes[#notes + 1] = Colored("ORANGE_FONT_COLOR", note)
+    end
+    if unknownSteps[1] then
+        local todo = existingPerChar and L.DETAIL_UNKNOWN_STEPS_CHAR
+            or L.DETAIL_UNKNOWN_STEPS_ACCOUNT:format(L.DETAIL_NAME, L.CHK_PERCHAR, L.BTN_IMPORT)
+        notes[#notes + 1] = Colored("ORANGE_FONT_COLOR",
+            L.DETAIL_UNKNOWN_STEPS:format(found, table.concat(unknownSteps, ", ")) .. " " .. todo)
+    end
     -- Ein-Klick: ein fremdes Makro trägt schon den Namen – ezMacro hält es nicht aktuell (OneClick.lua)
     if ns.OneClick.NameTaken(current) then
         notes[#notes + 1] = Colored("ORANGE_FONT_COLOR", L.ONECLICK_NAME_TAKEN:format(ns.EntryName(current)))
@@ -747,6 +787,9 @@ local function RowOnEnter(self)
         elseif TemplateChanged(entry, existing, found, ns.Import.CleanName(ns.EntryName(entry))) then
             -- Schalter „Maus über“ umgestellt: wie die Unterzeile im Detailbereich, nicht grün
             GameTooltip:AddLine(Colored("ORANGE_FONT_COLOR", L.DETAIL_TEMPLATE_CHANGED:format(ns.Import.ScopeLabel(perChar))),
+                nil, nil, nil, true)
+        elseif UnknownSteps(entry, existing)[1] then
+            GameTooltip:AddLine(Colored("ORANGE_FONT_COLOR", L.DETAIL_EXISTS_UNKNOWN:format(ns.Import.ScopeLabel(perChar))),
                 nil, nil, nil, true)
         else
             GameTooltip:AddLine(Colored("GREEN_FONT_COLOR", L.DETAIL_EXISTS:format(ns.Import.ScopeLabel(perChar))))
@@ -1561,7 +1604,18 @@ local function CreateDetail()
     -- Haken über ezCores Baustein (Blizzards UICheckButtonTemplate) in Core.Style.BUTTON.check (20; bisher 26)
     ui.perChar = Track(ezCore.CreateCheck(pane, ezCore.Style.IconSize("check")))
     ui.perChar:SetPoint("BOTTOMLEFT", pane, "BOTTOMLEFT", -4, BUTTON_ROW_H - 4)
-    ui.perChar:SetScript("OnEnter", TipScript(L.CHK_PERCHAR, L.CHK_PERCHAR_TIP))
+    -- Bei einer Folge, deren Schritte mit der Stufe kommen (ns.LevelSequence), nennt der Tooltip, warum sie als
+    -- Charakter-Makro besser liegt – nur, solange der Haken wählbar ist (ein übernommenes Makro behält seinen Ort, der
+    -- Haken zeigt ihn gesperrt). „Vorbelegt – abwählen geht“ nur, wenn er es ist: Speicherort „Automatisch“ und gesetzt
+    -- (Entscheidung des Nutzers vom 14.12.2026); bei „Immer allgemein“ oder selbst abgewählt bliebe der Satz falsch.
+    ui.perChar:SetScript("OnEnter", function(self)
+        local tip = L.CHK_PERCHAR_TIP
+        if current and self:IsEnabled() and ns.LevelSequence(current) then
+            tip = tip .. "\n\n" .. L.CHK_PERCHAR_SEQUENCE
+            if ns.S.scopeMode == "auto" and self:GetChecked() then tip = tip .. " " .. L.CHK_PERCHAR_SEQUENCE_AUTO end
+        end
+        ShowTip(self, L.CHK_PERCHAR, tip)
+    end)
     ui.perChar:SetScript("OnLeave", RowOnLeave)
     ui.perCharLabel = Track(pane:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"))
     ui.perCharLabel:SetPoint("LEFT", ui.perChar, "RIGHT", 2, 1)
@@ -2171,6 +2225,8 @@ function Browser.Selection()
 end
 
 function Browser.Current() return current end
+-- Textfeld der Vorschau bzw. von „Anpassen“ (für Prüfungen) oder nil, solange das Fenster nicht gebaut ist
+function Browser.TextBox() return ui.textEdit end
 function Browser.Frame() return frame end
 -- Knopf „Zum Ziel …“ im Reiter „Chat“ (Ansagen) (MACRO-26) oder nil, solange das Fenster nicht gebaut ist.
 function Browser.TargetButton() return ui.targetButton end
@@ -2190,6 +2246,17 @@ ns.On("ACTIONBAR_SLOT_CHANGED", function()
     end)
 end)
 ns.On("SPELLS_CHANGED", SoftRefresh)
+-- ezCombat hat eine andere Rotation gewählt oder ihre Schritte geändert (ezCores Nachricht EZCOMBAT_ROTATION_CHANGED;
+-- Folgepunkt von P4-ezCombat-26, 16.12.2026): Teile aus ezCombat ({r:opener}, Dynamic.lua) entstehen erst beim Lesen.
+-- Zeigt das Fenster eine solche Vorlage, kommen Vorschau und Hinweise neu (gedrosselt). Während du sie anpasst, nur die
+-- Hinweise – dein Text bleibt stehen.
+function Browser.RotationChanged()
+    if not (frame and frame:IsShown() and current) or not ns.Dynamic.UsesCombat(current) then return false end
+    if ui.editing then UpdateDetailStatus() else ShowDetail(current) end
+    return true
+end
+local rotationSoon = ns.Throttle(function() Browser.RotationChanged() end, 0.2)
+ezCore.Listen("EZCOMBAT_ROTATION_CHANGED", function() rotationSoon() end, "ezMacro")
 ns.On("PLAYER_REGEN_DISABLED", function() if frame and frame:IsShown() then UpdateDetailStatus() end end)
 ns.On("PLAYER_REGEN_ENABLED", function() if frame and frame:IsShown() then UpdateDetailStatus() end end)
 

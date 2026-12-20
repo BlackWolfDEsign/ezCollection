@@ -14,7 +14,9 @@ local Core = ezCore
       Punkt-Werte      Stärke, Ausdauer, Angriffskraft, Zaubermacht, Waffenschaden …: bleiben. Auf kleiner Stufe bringt ein
                        Punkt von allem mehr, untereinander bleibt das Verhältnis.
       Prozent-Werte    Treffer, Krit, Ausweichen, Verteidigung … (Level.PERCENT): geteilt durch Level.Factor – 1 % Krit ist auf
-                       Stufe 18 genauso 1 %, ein Punkt Ausdauer aber sechsmal so viel wie auf 60.
+                       Stufe 18 genauso 1 %, ein Punkt Ausdauer aber sechsmal so viel wie auf 60. Seit 14.12.2026 dazu je
+                       Wertungspunkt umgerechnet (Level.RatingPct, P3-ezGear-06): die Tabellen gelten je Prozentpunkt,
+                       die Gegenstände tragen Wertungen (10 Trefferwertung = 1 % laut Spieltabelle des Builds).
       Rüstung          Ausdauer × Level.ArmorPerStamina: beides verlängert das Leben, also wird es über die Formel des Clients
                        verrechnet (erlittener Nahkampfschaden × K / (K + Rüstung), K = ExpectedStat.ArmorConstant). Beim Druiden
                        als Tank vervielfacht die Bärengestalt die Rüstung der Gegenstände (Level.FORM_ARMOR).
@@ -102,6 +104,18 @@ function Level.ArmorPerStamina(level, tank, class, known)
     return Level.TAKEN_PER_HEALTH * Level.PHYSICAL * health * times / (Level.HEALTH_PER_STAMINA * (e.armor + armor))
 end
 
+-- Prozent je Punkt eines Werts vom Gegenstand: Die Tabellen (Weights.DEFAULTS, ezTalents Rechenmodell) gelten je
+-- Prozentpunkt („+1 % Trefferchance“), die Gegenstände tragen Treffer, Krit, Tempo, Waffenkunde, Ausweichen, Parieren und
+-- Blocken aber als Wertung (Prüfung aller Module vom 05.12.2026, P3-ezGear-06; Regel in ezCore PlayerStats.RatingPct,
+-- erster Bereich der Liste – laut Spieltabelle des Builds sind Nah-, Fern- und Zauberkampf gleich). Pawn-Skalen gelten
+-- schon je Wertungspunkt und laufen nicht hier durch. Keine Wertung bzw. ezCore ohne die Regel: 1.
+function Level.RatingPct(key)
+    local P = Core.PlayerStats
+    local pct = P and type(P.RatingPct) == "function" and P.RatingPct(key) or nil
+    pct = ns.Num(pct)
+    return (pct and pct > 0) and pct or 1
+end
+
 local adapted = setmetatable({}, { __mode = "k" })      -- [weights] = { ["18/tank"] = Tabelle }
 
 function Level.Adapt(weights, level, tank, class, known)
@@ -121,7 +135,7 @@ function Level.Adapt(weights, level, tank, class, known)
     local out = {}
     for k, v in pairs(weights) do out[k] = v end
     for _, k in ipairs(Level.PERCENT) do
-        if out[k] then out[k] = Core.Round(out[k] / factor, 4) end
+        if out[k] then out[k] = Core.Round(out[k] / factor * Level.RatingPct(k), 4) end
     end
     local stamina = ns.Num(out.STAMINA)
     local ratio = Level.ArmorPerStamina(level, tank, class, known)
@@ -134,7 +148,7 @@ end
 -- Rüstungsart
 ---------------------------------------------------------------------------
 
-Level.ARMOR_CLASS = 4               -- Gegenstandsklasse „Rüstung“ (Enum.ItemClass.Armor)
+Level.ARMOR_CLASS = Core.ITEM_CLASS.Armor   -- Gegenstandsklasse „Rüstung“ (ezCore, aus Enum.ItemClass)
 -- Plätze mit Rüstungsart: Kopf, Schultern, Brust, Taille, Beine, Füße, Handgelenke, Hände
 Level.ARMOR_SLOTS = { [1] = true, [3] = true, [5] = true, [6] = true, [7] = true, [8] = true, [9] = true, [10] = true }
 
@@ -208,15 +222,19 @@ end
 -- Werte des Spielers: Gesundheit, Gesundheit je Ausdauer, Rüstung, Waffenschaden je Sekunde der Waffenhand (je nil möglich)
 function Level.Values()
     local _, armor = ns.Call(UnitArmor, "player")
-    local low, high = ns.Call(UnitDamage, "player")
+    local low, high, _, _, _, _, pct = ns.Call(UnitDamage, "player")
     local speed = ns.Num((ns.Call(UnitAttackSpeed, "player")))
     low, high = ns.Num(low), ns.Num(high)
     local dps = low and high and speed and speed > 0 and (low + high) / 2 / speed or nil
+    -- Prozent auf körperlichen Schaden (siebter Wert von UnitDamage), nur glaubhaft (0,5 bis 2; F2-4a)
+    pct = ns.Num(pct)
+    if pct and (pct < 0.5 or pct > 2) then pct = nil end
     return {
         health = Read("health", ns.Call(_G.UnitHealthMax, "player")),
         perStamina = Read("perStamina", ns.Call(_G.UnitHPPerStamina, "player")) or Level.HEALTH_PER_STAMINA,
         armor = Read("armor", armor),
         dps = Read("dps", dps),
+        pct = Read("pct", pct),
     }
 end
 
@@ -246,6 +264,19 @@ local function FormTimes()
 end
 Level.FormTimes = FormTimes         -- auch für Value.lua
 
+-- Wievielfach die Rüstung eines Gegenstands im Rückfall Level.EffectOf zählt: die Gestalt mal dem gelernten Prozent auf
+-- Rüstung (Zähigkeit, Dickes Fell; laut ezTalent) – dieselbe Formel und dieselbe Annahme wie die Bewertung
+-- (Parts.ArmorTimes, F2-4c; Gegenprüfung vom 19.12.2026: hier fehlte das Prozent noch). Ohne ezTalent die Gestalt allein.
+function Level.ArmorTimes()
+    local times = FormTimes()
+    local V, Parts = ns.Value, ns.Parts
+    if not (V and V.Learned and Parts and Parts.ArmorTimes) then return times end
+    local learned = V.Learned()
+    local pct = type(learned) == "table" and type(learned.pct) == "table" and ns.Num(learned.pct.armor) or nil
+    if not pct then return times end
+    return (Parts.ArmorTimes({ armorMul = times, armorPct = pct }))
+end
+
 -- Angriffskraft aus Stärke (1) bzw. Beweglichkeit (2) laut Client, als Unterschied vom jetzigen Wert aus (Blizzards Formel
 -- muss nicht durch 0 gehen: Stärke zählt etwa erst ab einem Sockel; Review 25.11.2026) – 0, wenn nicht lesbar
 Level.STAT_FALLBACK = 100           -- jetziger Wert, wenn UnitStat gesperrt ist
@@ -271,12 +302,14 @@ function Level.EffectOf(diff, melee)
     end
     if now.health and (diff.STAMINA or 0) ~= 0 then Put("health", diff.STAMINA * now.perStamina / now.health * 100) end
     if now.armor and level and (diff.ARMOR or 0) ~= 0 then
-        local before, after = Mitigation(now.armor, level), Mitigation(math.max(0, now.armor + diff.ARMOR * FormTimes()), level)
+        local before = Mitigation(now.armor, level)
+        local after = Mitigation(math.max(0, now.armor + diff.ARMOR * Level.ArmorTimes()), level)
         if before and after and before < 1 then Put("taken", ((1 - after) / (1 - before) - 1) * 100) end
     end
     if melee and now.dps then
         local ap = (diff.AP or 0) + AttackPower(1, diff.STRENGTH or 0) + AttackPower(2, diff.AGILITY or 0)
-        Put("dealt", ap / Level.AP_PER_DPS / now.dps * 100)
+        -- × Prozent auf körperlichen Schaden: now.dps enthält es schon, die Angriffskraft wirkt vor dem Prozent (F2-4a)
+        Put("dealt", ap / Level.AP_PER_DPS / now.dps * 100 * (now.pct or 1))
     end
     return next(out) ~= nil and out or nil
 end

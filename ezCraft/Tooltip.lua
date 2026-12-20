@@ -33,7 +33,9 @@ ns.Tooltip = Tip
 
 local MAX_USES = 5
 local ORDER = 27            -- nach dem Item-Wissen (20) und ezGear (25), vor der Einkaufsliste (30)
--- Farben der Zeilen sind Rollen (Core.Style.COLOR, dazu "hint" = Core.GREY), gezeichnet über ns.TipLines (Welle 23, A2)
+-- Farben der Zeilen sind Rollen (Core.Style.COLOR, dazu "hint" = Core.GREY), gezeichnet über ns.TipLines (Welle 23, A2);
+-- seit dem 03.12.2026 mit ezCores Breiten-Helfer: eine zu lange Zeile mit rechtem Teil (Zutat und Bestand, Materialsumme
+-- und Quelle, Rezept und Quelle) wird EINE umbrochene Zeile mit dem rechten Teil am Ende
 
 local function Labeled(label, text)
     return Core.Gold(label .. ":") .. " " .. text

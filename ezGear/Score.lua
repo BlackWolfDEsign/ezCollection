@@ -51,7 +51,6 @@ function Score.ScoredSlots(loc)
     return slots
 end
 local Level = ns.Level
-local DUAL_WIELD_CLASSES = { WARRIOR = true, ROGUE = true, HUNTER = true }
 
 ---------------------------------------------------------------------------
 -- Wert eines Gegenstands (zwischengespeichert je Link, gelöscht bei neuer Gewichtung)
@@ -229,19 +228,31 @@ local function EquippedLoc(slot)
     return link and ns.Stats.EquipLoc(link) or nil
 end
 
--- Zwei Waffen? Beim Twink zählt, was er in der Schildhand trägt, sonst die Klasse ab DUAL_WIELD_LEVEL (Krieger und Jäger
--- lernen es mit 20, der Schurke früher – darunter lieber nicht)
-local DUAL_WIELD_LEVEL = 20
+-- Ab welcher Stufe führt eine Klasse (Kürzel) zwei Waffen? Laut Client-Tabellen über ezCore (Core.Proficiency.DualWieldFrom:
+-- Linie 118 „Dual Wield“; Build 71427: Schurke ab 10, Krieger und Jäger ab 20) → Stufe | nil (nie oder keine Tabelle).
+-- Vorher führte ezGear Klassen und Stufe 20 von Hand (Prüfung vom 15.12.2026, P4-ezGear-01; Leitlinien 10 bis 12).
+function Score.DualWieldFrom(class)
+    local P = Core.Proficiency
+    if not (P and type(P.DualWieldFrom) == "function") or type(class) ~= "string" then return nil end
+    local from = P.DualWieldFrom(class)
+    return type(from) == "number" and from or nil
+end
+
+-- Zwei Waffen? Beim Twink heißt eine Einhand- oder Schildhandwaffe in der Schildhand beidhändig, gleich welche Klasse
+-- (P4-ezGear-01). Sonst – leere Schildhand, ein Schild oder Gehaltenes – entscheidet die Klasse ab ihrer Stufe laut
+-- Client-Tabellen (Score.DualWieldFrom): Das Schild zeigt, was der Twink trägt, nicht, was er kann; eine Schildhandwaffe
+-- ist für ihn dann anlegbar und wird mit dem Schild verglichen (Entscheidung vom 15.12.2026 „Klasse und Stufe“; vorher
+-- hieß ein Schild immer nein). Für dich zählt Blizzards CanDualWield().
 local function DualWield()
     if wearer then
-        if DUAL_WIELD_CLASSES[wearer.class] ~= true then return false end
         local loc = EquippedLoc(SLOT.OFFHAND)
-        if loc then return loc == "INVTYPE_WEAPON" or loc == "INVTYPE_WEAPONOFFHAND" end
-        return math.max(wearer.level, wearer.from or 0) >= DUAL_WIELD_LEVEL
+        if loc == "INVTYPE_WEAPON" or loc == "INVTYPE_WEAPONOFFHAND" then return true end
+        local from = Score.DualWieldFrom(wearer.class)
+        return from ~= nil and math.max(wearer.level, wearer.from or 0) >= from
     end
     local can = ns.Plain(ns.Call(_G.CanDualWield))
     if type(can) == "boolean" then return can end
-    return DUAL_WIELD_CLASSES[ns.playerClass or ""] == true
+    return Score.DualWieldFrom(ns.playerClass) ~= nil
 end
 
 -- Wert eines Platzes: 0 bei leerem Platz, nil, solange die Daten des angelegten Gegenstands fehlen.
@@ -298,7 +309,8 @@ end
 -- Gegenstück aus den Taschen: was neben einem Einhänder bzw. in der Waffenhand läge, wäre der Zweihänder abgelegt
 ---------------------------------------------------------------------------
 
-local MAIN_LOC = { INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true }
+-- Einhänder für die Waffenhand und Zweihänder nach ezCores einer Regel (ES.IsMainHandWeapon, ES.IsTwoHand;
+-- P4-uebergreifend-03 – vorher ein eigener Satz MAIN_LOC und Vergleiche mit "INVTYPE_2HWEAPON")
 Score.MATE_AGE = 1        -- so viele Sekunden gilt die Liste höchstens (Nachgeladenes, neue Fertigkeit); Taschen: BagsChanged
 local mateAt = 0
 
@@ -330,7 +342,7 @@ local function Mates()
         local link = ns.Plain(info.hyperlink)
         if type(link) ~= "string" then return end
         local loc = ns.Stats.EquipLoc(link)          -- erst der Platz (ohne Server), dann das Item-Wissen
-        local main = MAIN_LOC[loc] == true
+        local main = ES.IsMainHandWeapon(loc)
         local off = (ES.IsOffhand(loc) and (dual or loc ~= "INVTYPE_WEAPONOFFHAND")) or (dual and loc == "INVTYPE_WEAPON")
         if not (main or off) then return end
         local facts = ns.Stats.Facts(link)
@@ -370,7 +382,7 @@ end
 local recheck
 function Score.BagsChanged()
     mates = nil
-    if mateMark == nil or EquippedLoc(SLOT.MAINHAND) ~= "INVTYPE_2HWEAPON" then return end
+    if mateMark == nil or not ES.IsTwoHand(EquippedLoc(SLOT.MAINHAND)) then return end
     recheck = recheck or ns.Throttle(function() Mates() end, 0.3)
     recheck()
 end
@@ -393,7 +405,9 @@ end
 ---------------------------------------------------------------------------
 
 --[[
-    Score.Compare(link) → info oder nil (kein Ausrüstungsgegenstand, Daten fehlen)
+    Score.Compare(link, upTo) → info oder nil (kein Ausrüstungsgegenstand, Daten fehlen). upTo (Stufe, optional): bis zu
+    welcher Stufe ein Teil tragbar werden darf, damit verglichen wird – ohne gilt die eigene Stufe + Score.Ahead (gelber
+    Pfeil); die Ausrüstungsziele geben das Ende ihres Stufenfensters (Goals.Rank), math.huge vergleicht immer
       info.score       Wert des Gegenstands
       info.base        Wert dessen, was er ersetzen würde (0 = leerer Platz)
       info.total       Wert des Paars (nur bei angelegtem Zweihänder: Gegenstand + Gegenstück aus der Tasche)
@@ -413,6 +427,8 @@ end
       info.replaces    Link des ersetzten Gegenstands (nil = leer)
       info.replaced    alle ersetzten Links (Zweihänder: Haupt- und Schildhand; leer = leerer Platz)
       info.rises       true, wenn trotz Wert ≤ 0 ein gezählter Wert gegenüber dem Ersetzten steigt
+      info.falls       true, wenn bei Wert ≤ 0 die Effekte den Tausch schlechter machen (das Angelegte hat den
+                       stärkeren Effekt): „schlechter“ statt „keine Werte“
       info.provisional true, wenn das Item-Wissen noch unvollständig ist (das Ergebnis kann sich noch ändern)
       info.empty       true, wenn der Platz leer ist
       info.usable      false, wenn die Klasse ihn nicht tragen kann oder die Stufe fehlt
@@ -426,6 +442,11 @@ end
                        dann wird verglichen wie bei einem tragbaren Gegenstand (Paket ezgear/lernbar-tragbar; usable
                        bleibt false). Fehlt dazu die Mindeststufe des Gegenstands, steht auch info.usableFrom da.
       info.learnType   Rüstungs- bzw. Waffenart des Gegenstands neben info.learn („Platte“), wie Blizzards Tooltip sie nennt
+      info.dualFrom    Stufe, ab der die Klasse zwei Waffen führt, wenn eine Schildhandwaffe erst dann anlegbar ist (auch
+                       ohne fehlende Mindeststufe; info.usableFrom ist dann diese Stufe)
+      info.far         true, wenn er erst ab einer Stufe tragbar ist (info.wearFrom, Score.WearFrom), die über upTo liegt
+                       (ab Werk: mehr Stufen über der eigenen, als Score.Ahead zählt) – dann ohne Vergleich (kein score;
+                       Spieltest 15.12.2026)
       info.equipped    true, wenn genau dieser Gegenstand schon angelegt ist
       info.twoHand     true bei Einhändern und Schildhand, solange ein Zweihänder angelegt ist: verglichen wird das Paar
       info.mate        Link des Gegenstücks aus den Taschen (nil = keines, die andere Hand zählt leer)
@@ -447,7 +468,45 @@ local function PlayerLevel()
     local level = ns.Num(ns.Call(UnitLevel, "player"))
     return level or 0
 end
-function Score.Compare(link)
+
+--[[
+    Wie weit voraus verglichen wird (Spieltest vom 15.12.2026, Jäger Stufe 11 mit einer Armschiene aus Schwerer Rüstung,
+    Kette erst ab Stufe 40 – gelber Pfeil und „+0,7 % für dich“; Nutzer: „zeigt gelben pfeil bei schwerer rüstung bei
+    jäger an?! machst du mit absicht die sachen kaputt?“). Seit dem 24.11.2026 bekam jedes Teil, das erst ab einer
+    höheren Stufe tragbar ist, den gelben Pfeil – gleich, wie viele Stufen fehlen (Commits 76e88e6b „Erst lernen“ und
+    828a7b59 „Stufe fehlt = gelber Pfeil“); bis dahin stimmt der Vergleich mit der heutigen Ausrüstung nicht mehr. Der
+    Nutzer berichtigte am selben Tag: „ansich ist der gelbe Pfeil richtig, aber bei 20lvl unterschied zum char halt völlig
+    irrelevant und irrtierend. max 5lvl wäre sinnvoll oder so“. Jetzt gilt eine eigene Grenze (Einstellung arrowAhead
+    „Gelber Pfeil: Stufen voraus“ unter „Pfeil „besser““, ab Werk 5, 0–10; nicht die Vorausschau der Ausrüstungsziele,
+    goalsAhead, die bleibt ab Werk 3): Fehlen mehr Stufen, steht „far“ – kein Vergleich, kein Pfeil, kein Keeps (der
+    Schutz vor Verkaufen und Zerlegen, WorthKeeping, rechnet ohne diese Grenze). Was jetzt beim Lehrer zu lernen ist
+    (Waffenmeister), fehlt keine Stufe.
+]]
+Score.AHEAD_DEFAULT = 5
+Score.AHEAD_MAX = 10
+function Score.Ahead()
+    local n = math.floor(ns.Num(ns.S and ns.S.arrowAhead) or Score.AHEAD_DEFAULT)
+    if n < 0 then return 0 end
+    if n > Score.AHEAD_MAX then return Score.AHEAD_MAX end
+    return n
+end
+
+-- Ab welcher Stufe ist ein Teil tragbar, das jetzt nur die Stufe hält (Mindeststufe des Gegenstands, Rüstungsart erst ab
+-- Stufe 40)? → Stufe | nil (jetzt tragbar, nie tragbar oder es fehlt nur ein Lehrer)
+function Score.WearFrom(info)
+    if type(info) ~= "table" then return nil end
+    local from = ns.Num(info.usableFrom)
+    if Score.LearnByLevel(info) then
+        local learn = ns.Num(info.learn.from)
+        if not from or learn > from then from = learn end
+    end
+    if from and from > PlayerLevel() then return from end
+    return nil
+end
+
+local Settle    -- zweiter Teil von Score.Compare (unten): der Vergleich gegen einen bestimmten Platz
+
+function Score.Compare(link, upTo)
     if type(link) ~= "string" or ns.IsSecret(link) then return nil end
     local facts = ns.Stats.Facts(link)
     local loc = ns.Stats.EquipLoc(link, facts)
@@ -491,12 +550,30 @@ function Score.Compare(link)
         end
     end
 
-    -- Schildhandwaffe, aber keine zwei Waffen geführt: nicht anlegbar (das Item-Wissen prüft nur Waffenart und Klasse) –
-    -- fehlt zugleich die Stufe, nur, wenn es die Klasse auch später nicht lernt
-    if loc == "INVTYPE_WEAPONOFFHAND" and not DualWield()
-        and (info.usable or wearer or DUAL_WIELD_CLASSES[ns.playerClass or ""] ~= true) then
-        info.usable, info.armorType = false, ES.LocLabel and ES.LocLabel(loc) or nil
-        info.usableFrom, info.learn = nil, nil
+    -- Schildhandwaffe, aber keine zwei Waffen geführt (das Item-Wissen prüft nur Waffenart und Klasse). Lernt die Klasse
+    -- zwei Waffen erst später, ist das Teil erst ab dann tragbar – gleich, ob sonst nichts fehlt oder auch die Stufe des
+    -- Gegenstands (Jäger 16, Schildhandwaffe ab 13 oder ab 18, zwei Waffen ab 20: beide ab 20, beide mit derselben Grenze
+    -- Score.Ahead wie eine Rüstungsart, die erst später kommt; Review vom 15.12.2026). Das Item-Wissen kennt diese Stufe
+    -- nicht – info.dualFrom lässt den Text sie nennen (Score.WayText). Sonst nicht anlegbar: Klassen, die zwei Waffen nie
+    -- lernen, Twinks, deren Regel nein sagt (DualWield, P4-ezGear-01), und – wenn sonst nichts fehlt – wer die Stufe für
+    -- zwei Waffen schon hat (wie bisher)
+    if loc == "INVTYPE_WEAPONOFFHAND" and not DualWield() then
+        local dual = not wearer and Score.DualWieldFrom(ns.playerClass) or nil
+        if dual and dual > PlayerLevel() and (info.usable or info.usableFrom or info.learn) then
+            info.usable = false
+            if dual > (ns.Num(info.usableFrom) or 0) then info.usableFrom, info.dualFrom = dual, dual end
+        elseif info.usable or wearer or dual == nil then
+            info.usable, info.armorType = false, ES.LocLabel and ES.LocLabel(loc) or nil
+            info.usableFrom, info.learn = nil, nil
+        end
+    end
+
+    -- erst ab einer Stufe tragbar, die über upTo liegt (ab Werk die eigene Stufe + Score.Ahead): kein Vergleich, „far“
+    local wearFrom = Score.WearFrom(info)
+    local limit = ns.Num(upTo) or (PlayerLevel() + Score.Ahead())
+    if wearFrom and wearFrom > limit then
+        info.far, info.wearFrom = true, wearFrom
+        return info
     end
 
     local score = Score.Of(link)
@@ -506,10 +583,10 @@ function Score.Compare(link)
     end
     info.score = score
 
-    local base, slot, replaces, also
+    local base, slot, replaces, also, choices
     local mainLoc = EquippedLoc(SLOT.MAINHAND)
-    local pairOff = mainLoc == "INVTYPE_2HWEAPON" and ES.IsOffhand(loc)
-    local pairMain = mainLoc == "INVTYPE_2HWEAPON" and MAIN_LOC[loc] == true
+    local pairOff = ES.IsTwoHand(mainLoc) and ES.IsOffhand(loc)
+    local pairMain = ES.IsTwoHand(mainLoc) and ES.IsMainHandWeapon(loc)
     if pairOff or pairMain then
         -- Paar gegen Zweihänder (Dateikopf)
         local main, mainLink = SlotScore(SLOT.MAINHAND)
@@ -524,7 +601,7 @@ function Score.Compare(link)
         info.total = score - (pairOff and Offhand(link) or 0) + mateScore
         info.floor = math.max(main, mateScore)
         info.mateOpen = open or nil
-    elseif loc == "INVTYPE_2HWEAPON" then
+    elseif ES.IsTwoHand(loc) then
         local main, mainLink = SlotScore(SLOT.MAINHAND)
         local off = SlotScore(SLOT.OFFHAND)
         if main == nil or off == nil then info.pending = true return info end
@@ -546,13 +623,54 @@ function Score.Compare(link)
             if score - Offhand(link) - off > score - base then base, slot, replaces = off, SLOT.OFFHAND, offLink end
         end
     else
+        -- Ein Platz oder zwei gleichartige (Ringe, Schmuck). Ein leerer Platz geht bei Gleichstand vor (F2.3b: vorher
+        -- gewann bei Gleichstand der erste – ein angelegtes Teil, dessen Wert nur im Benutzen- oder Auslöse-Effekt liegt,
+        -- zählt in Score.Of 0 wie der leere Platz daneben). Ein angelegtes Teil mit negativem Score.Of (negative
+        -- Gewichte, etwa eine eingefügte Pawn-Skala) gewinnt weiter gegen den leeren Platz: es zu ersetzen ist der
+        -- größere Gewinn. Sind beide belegt, entscheidet unten der größere Gewinn (choices).
+        local list, anyEmpty = {}, false
         for _, s in ipairs(slots) do
             local value, itemLink = SlotScore(s)
             if value == nil then info.pending = true return info end
-            if base == nil or value < base then base, slot, replaces = value, s, itemLink end
+            list[#list + 1] = { slot = s, value = value, link = itemLink }
+            local better
+            if base == nil then
+                better = true
+            elseif not itemLink then
+                better = replaces ~= nil and value <= base
+            else
+                better = value < base
+            end
+            if better then base, slot, replaces = value, s, itemLink end
+            if not itemLink then anyEmpty = true end
+        end
+        if #list > 1 and not anyEmpty then
+            -- der bisher gewählte (schwächste nach Score.Of) zuerst: er gilt bei gleichem Gewinn
+            choices = {}
+            for _, c in ipairs(list) do
+                if c.slot == slot then table.insert(choices, 1, c) else choices[#choices + 1] = c end
+            end
         end
     end
     if base == nil then info.pending = true return info end
+    if choices then
+        -- Zwei belegte Plätze (F2.3b, Prüfung vom 19.12.2026): den Vergleich für jeden durchrechnen, der größere Gewinn
+        -- entscheidet – wie bei zwei Einhandwaffen oben. Vorher entschied Score.Of allein, und das zählt Benutzen- und
+        -- Auslöse-Effekte, Verzauberung und Setboni des Angelegten nicht: der Platz mit dem Effekt-Schmuck galt immer als
+        -- der schwächere, ein besseres Schmuckstück mit festen Werten stand gegen ihn als „schlechter“ da.
+        local best
+        for _, c in ipairs(choices) do
+            local try = {}
+            for k, v in pairs(info) do try[k] = v end
+            try = Settle(try, link, facts, score, c.value, c.slot, c.link, nil)
+            if not best or (try.delta or 0) > (best.delta or 0) then best = try end
+        end
+        return best
+    end
+    return Settle(info, link, facts, score, base, slot, replaces, also)
+end
+
+Settle = function(info, link, facts, score, base, slot, replaces, also)
     if slot == SLOT.OFFHAND and not info.twoHand then
         local cut = Offhand(link)
         if cut ~= 0 then score, info.score = score - cut, score - cut end
@@ -605,12 +723,17 @@ function Score.Compare(link)
         for key, v in pairs(ex.stats) do add = add + (ns.Num(w[key]) or 0) * v end
         if add ~= 0 then info.delta = info.delta + math.floor(add * 100 + 0.5) / 100 end
     end
-    if score <= 0 and not info.empty then
+    if score <= 0 then
         -- „keine Werte, die zählen“ darf nicht dastehen, wenn ein gezählter Wert steigt (ein anderer ist negativ)
         -- (ohne das Gegenstück: was es mitbringt, spricht nicht für diesen Gegenstand)
-        local more = Score.Trade(link, info.replaced)
-        -- auch ein Setbonus oder ein Effekt, der den Tausch besser macht (Paket 10)
+        local more = not info.empty and Score.Trade(link, info.replaced) or nil
+        -- auch ein Setbonus oder ein Effekt, der den Tausch besser macht (Paket 10) – auch am leeren Platz (F2.3a,
+        -- Prüfung vom 19.12.2026: ein Schmuckstück nur mit „Benutzen“ stand gegen den leeren Platz als „keine Werte“ da,
+        -- gegen ein schwaches angelegtes als „besser“)
         info.rises = (type(more) == "table" and #more > 0) or (ex and next(ex.stats) ~= nil and info.delta > 0) or nil
+        -- Gegenfall: die Effekte machen den Tausch schlechter (am Platz liegt ein Teil mit dem stärkeren Effekt) – das
+        -- ist „schlechter“, nicht „keine Werte“, auch wenn das Angelegte in Score.Of 0 zählt
+        info.falls = (not info.rises and not info.empty and ex and next(ex.stats) ~= nil and info.delta < 0) or nil
     end
     if floor > 0 then
         info.percent = math.floor(info.delta / floor * 100 + 0.5)
@@ -654,6 +777,10 @@ end
                   kein Pfeil, der Text sagt beides
       "same"      kaum Unterschied
       "nostats"   keine Werte, die für die Gewichtung zählen (und am Platz liegt nichts Besseres)
+      "far"       erst in mehr Stufen tragbar, als der gelbe Pfeil reicht (info.far, Score.Ahead) – kein Vergleich, kein
+                  Pfeil, Keeps nein (Spieltest 15.12.2026: Jäger Stufe 11, Kette erst ab 40). Vor Verkaufen und
+                  Zerlegen schützt WorthKeeping es weiter, wenn es dann besser wäre (wie vor dem 15.12.2026); die
+                  Filter „Nur Verbesserungen“ (ezAuction über Keeps, ezMerchant über WorthShowing) blenden es aus
       "unusable"  die Klasse kann ihn nicht tragen (info.armorType)
       "equipped"  genau dieser ist angelegt
       "pending"   Daten laden noch
@@ -663,18 +790,20 @@ end
 Score.LATER = { learn = true, level = true }
 
 -- Lohnt es sich, ein Teil dieses Stands zu behalten (grüner oder gelber Pfeil)? Die eine Regel für alle Module: ezBag
--- („Platz schaffen“), ezCraft (Entzaubern, Zerlegen) und ezAuction („Nur Verbesserungen“); Durchsicht 24.11.2026.
+-- („Platz schaffen“), ezCraft (Entzaubern, Zerlegen), ezAuction und ezMerchant („Nur Verbesserungen“); Durchsicht
+-- 24.11.2026.
 function Score.Keeps(kind) return kind == "better" or Score.LATER[kind] == true end
 
 function Score.Verdict(info)
     if not info then return nil end
     if info.equipped then return "equipped" end
     if info.usable == false and not info.learn and not info.usableFrom then return "unusable" end
+    if info.far then return "far" end
     if info.pending or info.score == nil then return "pending" end
     local min = (ns.S and tonumber(ns.S.minPercent)) or 0
     if info.score <= 0 and not info.rises then
         -- im Paar kann das Gegenstück allein besser sein: das macht diesen Gegenstand nicht schlechter
-        if (info.base or 0) > 0 and not (info.total and info.delta >= 0) then
+        if ((info.base or 0) > 0 or info.falls) and not (info.total and info.delta >= 0) then
             -- Rüstungsart zuerst auch ohne zählende Werte (Rüstung ohne Gewicht; Review 25.11.2026)
             return info.armorRule == "own" and "armor" or "worse"
         end
@@ -732,15 +861,37 @@ end
 ---------------------------------------------------------------------------
 
 --[[
-    Score.BestOf(links, counts, total) → upgradeIndex, valueIndex, pending
+    Score.RewardValue(link, count) → wert (Kupfer, × Anzahl), quelle ("auction" | "vendor"), w | nil, solange der
+      Händlerpreis fehlt. Prüfung aller Module vom 05.12.2026, P3-uebergreifend-06 (Entscheidung des Nutzers vom
+      14.12.2026: „Ja, nur sicherer Preis (Empfohlen)“): bei handelbaren Belohnungen ezCores gesicherter Auktionswert
+      (Core.Prices.ItemWorth – dieselbe Regel wie die Tooltip-Zeile „Im Auktionshaus mehr wert“), sonst der
+      Händlerpreis; ohne ezCores Preiswissen der Händlerpreis wie vorher. w ist dann ezCores AuctionWorth (Tage, Alter).
+]]
+function Score.RewardValue(link, count)
+    local price = ns.Stats.SellPrice(link)
+    if price == nil then return nil end
+    count = math.max(1, tonumber(count) or 1)
+    local P = Core.Prices
+    if type(P) == "table" and type(P.ItemWorth) == "function" then
+        local value, source, w = ns.Call(P.ItemWorth, link, count)
+        if ns.Num(value) and (source == "auction" or source == "vendor") then return ns.Num(value), source, w end
+    end
+    return price * count, "vendor", nil
+end
+
+--[[
+    Score.BestOf(links, counts, total) → upgradeIndex, valueIndex, pending, valueInfo
       total          Zahl der Wahlen (optional): jede Wahl 1..total ohne Link zählt als „Daten fehlen“,
                      damit nie endgültig gewählt wird, solange eine Wahl noch nicht bewertet ist
       upgradeIndex   Index des Gegenstands mit dem größten Gewinn, der „besser“ ist (nil = keiner)
-      valueIndex     Index mit dem höchsten Verkaufswert (Preis × Anzahl; nil = alle wertlos oder nur einer)
+      valueIndex     Index mit dem höchsten Wert (Score.RewardValue: gesicherter Auktionswert bei handelbaren
+                     Belohnungen, sonst Händlerpreis, × Anzahl; nil = alle wertlos oder nur einer)
       pending        true, wenn noch Daten fehlen (später erneut fragen)
+      valueInfo      { source = "auction" | "vendor", value, worth } zur Wahl valueIndex (Quelle fürs Gold-Symbol)
 ]]
 function Score.BestOf(links, counts, total)
     local upgradeIndex, bestGain, valueIndex, bestValue, pending = nil, nil, nil, 0, false
+    local valueInfo
     local n = 0
     for i = 1, tonumber(total) or 0 do
         if type(links and links[i]) ~= "string" then pending = true end
@@ -754,17 +905,17 @@ function Score.BestOf(links, counts, total)
                 local gain = info.empty and math.huge or info.delta     -- was es dem ganzen Charakter bringt
                 if bestGain == nil or gain > bestGain then upgradeIndex, bestGain = i, gain end
             end
-            local price = ns.Stats.SellPrice(link)
-            if price == nil then
+            local value, source, worth = Score.RewardValue(link, counts and counts[i])
+            if value == nil then
                 pending = true
-            else
-                local total = price * math.max(1, tonumber(counts and counts[i]) or 1)
-                if total > bestValue then valueIndex, bestValue = i, total end
+            elseif value > bestValue then
+                valueIndex, bestValue = i, value
+                valueInfo = { source = source, value = value, worth = worth }
             end
         end
     end
-    if n < 2 then valueIndex = nil end
-    return upgradeIndex, valueIndex, pending
+    if n < 2 then valueIndex, valueInfo = nil, nil end
+    return upgradeIndex, valueIndex, pending, valueIndex and valueInfo or nil
 end
 
 -- Questbelohnungen des gerade gezeigten Questfensters (Questgeber oder Questlog)
@@ -832,7 +983,12 @@ end
 function Score.WayText(info, withoutLevel)
     if not info then return nil end
     local parts = {}
-    if info.usableFrom and not withoutLevel then parts[1] = L.TIP_FROM_LEVEL:format(info.usableFrom) end
+    -- zwei Waffen erst ab einer Stufe (info.dualFrom): steht immer da – das Item-Wissen nennt nur die Mindeststufe
+    if info.dualFrom then
+        parts[1] = L.TIP_DUAL_FROM:format(info.dualFrom)
+    elseif info.usableFrom and not withoutLevel then
+        parts[1] = L.TIP_FROM_LEVEL:format(info.usableFrom)
+    end
     if info.learn then
         -- die Stufe der Rüstungsart (Platte ab 40) steckt in der höheren Mindeststufe des Gegenstands
         local covered = Score.LearnByLevel(info)
@@ -850,13 +1006,21 @@ end
 -- withoutLevel = true: ohne die Stufen. nil nur ohne Aussage (kein Ausrüstungsgegenstand, genau dieser ist angelegt).
 -- short = true (Tooltip ohne Umschalt, Entscheidung des Nutzers vom 01.12.2026 „Kurz, je Modul 1 Zeile“): „+12 % für
 -- dich (Schutz)“ mit dem kurzen Namen der Gewichtung, ohne Gegenstück und ohne Weg (der steht dann in eigener Zeile).
+-- Jetzt nicht anlegbar (Stufe oder Fertigkeit fehlt): nie „für dich“, sondern „+12 % sobald tragbar (Schutz)“ bzw. „+12 %
+-- für Schutz, sobald tragbar – …“ (Spieltest vom 15.12.2026); zu weit voraus (Stand „far“): „Kein Vergleich – mehr als 5
+-- Stufen voraus“ ohne Weg (die Stufe nennen Blizzard und das Item-Wissen, GEAR-01) – nur „zwei Waffen erst ab Stufe 20“
+-- (info.dualFrom) kennt das Item-Wissen nicht, das hängt an.
 local DescribeBase   -- unten: die Aussage ohne das, was fehlt
 function Score.Describe(info, withoutLevel, short)
     local text, better, kind = DescribeBase(info, short)
+    if kind == "far" then
+        if text and info.dualFrom then text = text .. " – " .. L.TIP_DUAL_FROM:format(info.dualFrom) end
+        return text, false, kind
+    end
     if text and kind == "armor" then
         text = L["TIP_ARMOR_" .. info.armorRule]:format(text, Level.ArmorName(info.armorSub), Level.ArmorName(info.armorWorn))
     end
-    local compared = info and kind ~= "pending" and kind ~= "unusable" and ((info.score or 0) > 0 or info.rises)
+    local compared = info and kind ~= "pending" and kind ~= "unusable" and ((info.score or 0) > 0 or info.rises or info.falls)
     local pair = text and compared and not short and Score.PairText(info)
     if pair then text = text .. " " .. pair end
     local later = info and (info.learn or info.usableFrom)
@@ -939,6 +1103,62 @@ end
     Waffenfertigkeit (Paket 11): SKILLMH/OH/RANGED = Prozentpunkte weniger Fehlchance je Hand nach dem Tausch (geübt).
     Teile wie info.delta (TradeParts); Waffenart-Talente und Auslöser nur mit eigenen Gewichten (Grundlage).
 ]]
+-- Benutzen-, Auslöse- und Treffer-Effekte eines einzelnen Gegenstands, über den Kampf gemittelt (Core.ItemEffects.Average
+-- mit Kampf, Pause und den Auslösern je Sekunde der Grundlage – dieselben Annahmen für den Vergleich, Score.Extras, und
+-- für die Ausrüstungsziele, Score.Averaged; F2.3c) → Ergebnis von Average, Werte { [Schlüssel] = Wert } (Chancen in
+-- Punkten der Wertung, PROCDPS, PROCHPS), Waffenfertigkeit { [Linie] = Punkte }, nicht Lesbares { Zaubernummern } | nil
+local function AveragedParts(link, meta)
+    local IE = Core.ItemEffects
+    if not (IE and type(IE.Average) == "function") then return nil end
+    local V = ns.Value
+    local solo = meta and meta.solo
+    local fight = V and (solo and V.FIGHT.solo or V.FIGHT.group) or Core.Model.FIGHT.group
+    local opts = { fight = fight, pause = V and solo and V.DOWNTIME or 0,
+        events = meta and type(meta.events) == "table" and meta.events or {} }
+    local id = Core.ItemID(link)
+    local a = id and IE.Average(id, opts)
+    if type(a) ~= "table" then return nil end
+    local stats, skills, unread = {}, {}, {}
+    local function Add(key, v)
+        v = ns.Num(v)
+        if key and v and v ~= 0 then stats[key] = (stats[key] or 0) + v end
+    end
+    for key, v in pairs(a.stats or {}) do Add(key, v) end
+    for _, e in ipairs(a.rest or {}) do
+        local key = ns.Stats.RestKey(e)
+        local line = e.key == "weaponSkill" and ns.Num(e.skill) or nil
+        if line then
+            -- „+N <Waffenart>“ eines Benutzen-Buffs, gemittelt (Paket 11; im Build keiner)
+            skills[line] = (skills[line] or 0) + (ns.Num(e.value) or 0)
+        elseif key then
+            -- Prozentpunkte einer Chance in Punkten des Werts (Wertungen, P3-ezGear-06)
+            Add(key, ns.Stats.RatingPoints(key, e.value))
+        else
+            unread[#unread + 1] = e.spell
+        end
+    end
+    Add("PROCDPS", ns.Num(a.dps) or 0)
+    Add("PROCHPS", ns.Num(a.hps) or 0)
+    return a, stats, skills, unread
+end
+
+--[[
+    Score.Averaged(link) → gewichtete Summe der gemittelten Benutzen-, Auslöse- und Treffer-Effekte dieses Gegenstands
+    (zwei Stellen), Werte { [Schlüssel] = Wert } | nil (kein lesbarer Effekt). Linear mit den Gewichten wie Score.Of –
+    für die Rangfolge der Ausrüstungsziele (F2.3c, Prüfung vom 19.12.2026: Score.Of zählt nur feste Werte, 104 der 185
+    Schmuckstücke des Builds haben keine). Der Vergleich selbst rechnet weiter über Score.Extras.
+]]
+function Score.Averaged(link)
+    if type(link) ~= "string" or ns.IsSecret(link) then return nil end
+    local V = ns.Value
+    local meta = V and Own() and V.Meta(Weighting()) or nil
+    local a, stats = AveragedParts(link, meta)
+    if not a or next(stats) == nil then return nil end
+    local w, sum = Weighting(), 0
+    for key, v in pairs(stats) do sum = sum + (ns.Num(w[key]) or 0) * v end
+    return math.floor(sum * 100 + 0.5) / 100, stats
+end
+
 function Score.Extras(link, info)
     if not (info and info.replaced) or type(link) ~= "string" then return nil end
     local ex = { stats = {}, other = {}, unrated = {}, assumed = {} }
@@ -947,6 +1167,8 @@ function Score.Extras(link, info)
         v = ns.Num(v)
         if key and v and v ~= 0 then ex.stats[key] = (ex.stats[key] or 0) + v end
     end
+    -- Prozentpunkte einer Chance in Punkten des Werts (Wertungen, P3-ezGear-06: ns.Stats.RatingPoints)
+    local function AddChance(key, pct) AddStat(key, ns.Stats.RatingPoints(key, pct)) end
     local function Unrated(name, reason) ex.unrated[#ex.unrated + 1] = { name, reason } end
     -- Chancen und Prozent-Werte mit eigenem Gegenstandswert (Stats.RestKey; Paket 5: Tempo, Mana beim Zaubern …)
     local function Chance(e) return ns.Stats.RestKey(e) end
@@ -977,7 +1199,7 @@ function Score.Extras(link, info)
                 if line then
                     skillDelta[line] = (skillDelta[line] or 0) + (ns.Num(e.value) or 0)
                 elseif key then
-                    AddStat(key, e.value)
+                    AddChance(key, e.value)
                 else
                     Unrated(L.UNRATED_SET:format(threshold[e.spell] or 0), "EFFECT")
                 end
@@ -1057,30 +1279,15 @@ function Score.Extras(link, info)
     -- Benutzen-, Auslöse- und Treffer-Effekte gemittelt
     local IE = Core.ItemEffects
     if IE and type(IE.Average) == "function" then
-        local solo = meta and meta.solo
-        local fight = V and (solo and V.FIGHT.solo or V.FIGHT.group) or Core.Model.FIGHT.group
-        local opts = { fight = fight, pause = V and solo and V.DOWNTIME or 0,
-            events = meta and type(meta.events) == "table" and meta.events or {} }
         local function Average(p, sign)
+            -- je Gegenstand gemittelt (AveragedParts, auch für Score.Averaged)
+            local a, stats, skills, unread = AveragedParts(p.link, meta)
+            if not a then return end
             local id = Core.ItemID(p.link)
-            local a = id and IE.Average(id, opts)
-            if type(a) ~= "table" then return end
-            for key, v in pairs(a.stats or {}) do AddStat(key, sign * v) end
-            for _, e in ipairs(a.rest or {}) do
-                local key = Chance(e)
-                local line = e.key == "weaponSkill" and ns.Num(e.skill) or nil
-                if line then
-                    -- „+N <Waffenart>“ eines Benutzen-Buffs, gemittelt (Paket 11; im Build keiner)
-                    skillDelta[line] = (skillDelta[line] or 0) + sign * (ns.Num(e.value) or 0)
-                elseif key then
-                    AddStat(key, sign * e.value)
-                else
-                    Unrated(SpellLabel(e.spell), "EFFECT")
-                end
-            end
+            for key, v in pairs(stats) do AddStat(key, sign * v) end
+            for line, v in pairs(skills) do skillDelta[line] = (skillDelta[line] or 0) + sign * v end
+            for _, spell in ipairs(unread) do Unrated(SpellLabel(spell), "EFFECT") end
             local dps, hps = ns.Num(a.dps) or 0, ns.Num(a.hps) or 0
-            AddStat("PROCDPS", sign * dps)
-            AddStat("PROCHPS", sign * hps)
             for _, u in ipairs(a.unrated or {}) do Unrated(SpellLabel(u.spell), UNRATED_REASON[u.reason] or "EFFECT") end
             local procs = false
             for _, e in ipairs(a.effects or {}) do
@@ -1115,7 +1322,7 @@ function Score.Extras(link, info)
                 AddStat(key, V.WeaponPct(talents, fn, hand, "weaponDamage") - V.WeaponPct(talents, fo, hand, "weaponDamage"))
                 if hand ~= "oh" then
                     for chance, item in pairs(ns.Stats.CHANCE_KEYS) do
-                        AddStat(item, V.WeaponPct(talents, fn, hand, chance) - V.WeaponPct(talents, fo, hand, chance))
+                        AddChance(item, V.WeaponPct(talents, fn, hand, chance) - V.WeaponPct(talents, fo, hand, chance))
                     end
                 end
                 -- was ezGear nicht auswertet (andere Werte, fester Schaden, Chancen der Schildhand), aber der Tausch an-
@@ -1425,31 +1632,58 @@ function Score.TradeText(link, info)
     return L.TIP_TRADE:format(List(more), List(less))
 end
 
+-- Text zum Stand „far“ (Score.Ahead): „Kein Vergleich – mehr als 5 Stufen voraus“; ohne Vorausschau (0) „Kein
+-- Vergleich – jetzt nicht tragbar“. Die Stufe selbst nennen Blizzard und das Item-Wissen (GEAR-01: nichts doppelt).
+function Score.FarText()
+    local ahead = Score.Ahead()
+    if ahead <= 0 then return L.TIP_FAR_NOW end
+    return Core.Plural(ahead, L.TIP_FAR_ONE, L.TIP_FAR)
+end
+
 DescribeBase = function(info, short)
     local kind = Score.Verdict(info)
     if kind == nil or kind == "equipped" then return nil end
     local label = short and ns.Weights.ShortLabel() or ns.Weights.Label()
     if kind == "pending" then return L.TIP_PENDING, false, kind end
+    if kind == "far" then return Score.FarText(), false, kind end
     if kind == "unusable" then
         if info.armorType then return L.TIP_UNUSABLE_TYPE:format(info.armorType), false, kind end
         return L.TIP_UNUSABLE, false, kind
     end
     if kind == "nostats" then return L.TIP_NOSTATS:format(label), false, kind end
-    if info.empty then return L.TIP_EMPTY:format(label), true, kind end
-    if info.score <= 0 and not info.rises then return L.TIP_NOSTATS_WORSE:format(label), false, kind end
+    -- jetzt nicht anlegbar (Stufe oder Fertigkeit fehlt): nie „für dich“ ohne „sobald tragbar“ (Spieltest 15.12.2026)
+    local later = info.learn ~= nil or info.usableFrom ~= nil
+    if info.empty then return (later and L.TIP_EMPTY_LATER or L.TIP_EMPTY):format(label), true, kind end
+    -- (mit info.falls zählen die Effekte: dann die Zahl wie bei jedem schlechteren Teil)
+    if info.score <= 0 and not info.rises and not info.falls then return L.TIP_NOSTATS_WORSE:format(label), false, kind end
     local better, worse, same = L.TIP_BETTER, L.TIP_WORSE, L.TIP_SAME
     if short then better, worse, same = L.TIP_SHORT, L.TIP_SHORT, L.TIP_SAME_SHORT end
+    if later then
+        better, worse, same = L.TIP_LATER, L.TIP_LATER, L.TIP_SAME_LATER
+        if short then better, worse, same = L.TIP_LATER_SHORT, L.TIP_LATER_SHORT, L.TIP_SAME_LATER_SHORT end
+    end
     if info.percent > 0 then return better:format(Score.Signed(info.share), label), kind == "better", kind end
     if info.percent < 0 then return worse:format(Score.Signed(info.share), label), false, kind end
     return same:format(label), false, kind
 end
 
 ---------------------------------------------------------------------------
--- Schnittstelle für die anderen Module (ezCore.API("ezGear")); im README-Abschnitt beschrieben
+-- Schnittstelle für die anderen Module (ezCore.API("ezGear")); je Schlüssel unten beschrieben
 ---------------------------------------------------------------------------
 
 -- Stände, die unvollständiges Item-Wissen (info.provisional) noch zum Pfeil wenden kann
 local OPEN_KINDS = { worse = true, same = true, nostats = true, armor = true }
+
+-- Lohnt sich ein Gegenstand (grüner oder gelber Pfeil)? → true/false, nil = Daten laden noch bzw. das Item-Wissen ist
+-- unvollständig. upTo wie bei Score.Compare (nil: die Grenze des gelben Pfeils); protect = true: auch „Rüstungsart
+-- zuerst“ (wegen der Regel kein Pfeil, weggeworfen wird es deshalb nicht). Gemeinsam für WorthKeeping und WorthShowing
+local function Worth(link, upTo, protect)
+    local info = Score.Compare(link, upTo)
+    local kind = Score.Verdict(info)
+    if kind == "pending" or (info and info.mateOpen and not Score.Keeps(kind)) then return nil end
+    if info and info.provisional and OPEN_KINDS[kind] then return nil end
+    return Score.Keeps(kind) or (protect == true and kind == "armor")
+end
 
 ns.API = {
     Score = function(link) return Score.Of(link) end,
@@ -1475,15 +1709,18 @@ ns.API = {
     -- true/false (nil = Daten laden noch): besser als das Angelegte – jetzt oder sobald gelernt bzw. die Stufe reicht. Wer
     -- etwas zum Wegwerfen oder Zerlegen vorschlägt, fragt das. nil auch, solange das Item-Wissen unvollständig ist
     -- (info.provisional) oder Daten möglicher Gegenstücke laden (eine Schildhand gegen einen angelegten Zweihänder steht
-    -- bis dahin als „schlechter“ da)
-    WorthKeeping = function(link)
-        local info = Score.Compare(link)
-        local kind = Score.Verdict(info)
-        if kind == "pending" or (info and info.mateOpen and not Score.Keeps(kind)) then return nil end
-        if info and info.provisional and OPEN_KINDS[kind] then return nil end
-        -- „Rüstungsart zuerst“: wegen der Regel kein Pfeil, weggeworfen wird es deshalb nicht
-        return Score.Keeps(kind) or kind == "armor"
-    end,
+    -- bis dahin als „schlechter“ da). Ohne die Grenze des gelben Pfeils (upTo math.huge, Stand „far“ nie): Ein Teil, das
+    -- erst in vielen Stufen tragbar ist und dann besser wäre, bleibt wie vor dem 15.12.2026 vor Verkaufen, Plunder,
+    -- „Platz schaffen“ und Zerlegen geschützt – Verkaufen und Entzaubern lassen sich nicht zurücknehmen (Review vom
+    -- 15.12.2026; ob es so bleibt, entscheidet der Nutzer). „Rüstungsart zuerst“ zählt mit. Nutzer: ezBag („Platz
+    -- schaffen“), ezCore (Plunder, ezCore.GearProtects), ezCraft (Entzaubern, Zerlegen) – nicht Filter, die den Pfeil
+    -- versprechen (dafür WorthShowing)
+    WorthKeeping = function(link) return Worth(link, math.huge, true) end,
+    -- true/false (nil = Daten laden noch): grüner oder gelber Pfeil an genau diesem Gegenstand – mit der Grenze des gelben
+    -- Pfeils (Stand „far“ nein) und ohne „Rüstungsart zuerst“ (kein Pfeil); dieselbe Regel wie Status + Keeps in
+    -- ezAuctions „Nur Verbesserungen“. Für ezMerchants Filter „Nur Verbesserungen“ (Review vom 15.12.2026: mit
+    -- WorthKeeping stand dort für einen Jäger der Stufe 11 Kette ab 40 als Verbesserung, am Warenplatz ohne Pfeil)
+    WorthShowing = function(link) return Worth(link, nil, false) end,
     -- true/false (nil = Daten laden noch): schlechter als das Angelegte (roter Pfeil; tragbar oder es fehlt nur die Stufe
     -- bzw. die Fertigkeit)
     IsDowngrade = function(link)

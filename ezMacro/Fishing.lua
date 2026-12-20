@@ -48,8 +48,9 @@ local Core = ezCore
     Rücksicht auf fremde Addons (Leitlinie 9): Läuft ein Addon, das Angeln mit einer Taste schon erledigt
     (ezCore: Core.WhoHandles("fishing"); docs/fremd-addons.md nennt Forever Angler, Fishing-OneKey, Better Fishing
     und Angleur), legt ezMacro keine Taste um und zeigt Stand „other“ mit dessen Namen (ns.OtherFor des Gerüsts).
-    Die Funktion „fishing“ fehlt in ezCores Liste noch („wartet auf ezCore“, docs/roadmap/ezMacro.md) – bis dahin
-    liefert die Abfrage nil.
+    ezCore erkennt für „fishing“ Fishing-OneKey, Angleur und Forever++ (Modul FishingCast) in
+    ezCore/Wissen/OtherAddOns.lua. Forever Angler und Better Fishing fehlen, bis ihre Ordnernamen belegt sind
+    (docs/fremd-addons.md, Abschnitt 10).
 
     Zauber „Angeln“: aus ezCore (Spells.FISHING, in ns.CORE_NEEDS geprüft; dort steht die Quelle) – keine eigene Zahl mehr
     (MACRO-18).

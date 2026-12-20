@@ -469,17 +469,22 @@ end
 -- sonst die zuletzt übernommene eigene Vorlage – diese nur in der Talentgruppe, in der sie übernommen wurde (nach
 -- einem Wechsel der Gruppe stimmten die Ränge sonst nicht). → plan, Herkunft ("preview" | "remembered" | "applied")
 -- oder nil. skipPreview = true: ohne die Vorschau am Fenster (Plan.Target, wenn sie nur der Baum ist, wie er steht).
+-- Die Vorschau am Fenster zählt nur in ihrer Talentgruppe (host.group, UI.ActivePlan): Eine Vorschau am Reiter der
+-- anderen Spezialisierung gehört deren Gruppe (seit 15.12.2026, gemerkte Vorschau je Talentgruppe).
 function Plan.Followed(ctx, skipPreview)
     if not (type(ctx) == "table" and ctx.scope) then return nil end
     local host = ns.UI and ns.UI.hosts and ns.UI.hosts.class
-    if not skipPreview and host and host.plan and host.plan.scope == ctx.scope then return host.plan, "preview" end
+    if not skipPreview and host and host.plan and host.plan.scope == ctx.scope
+        and (host.group == nil or host.group == Plan.Group(ctx)) then
+        return host.plan, "preview"
+    end
     local plan = Plan.Recall(ctx)
     if plan then return plan, "remembered" end
-    local key = ns.charKey or Core.charKey
-    local c = key and ns.db and type(ns.db.chars) == "table" and ns.db.chars[key]
-    local applied = type(c) == "table" and type(c.applied) == "table" and c.applied[ctx.scope]
+    -- übernommene Vorlage über ns.CharData (Core.lua, eine Stelle), ohne etwas anzulegen
+    local appliedAll, configs = ns.CharData("applied", false), ns.CharData("appliedConfig", false)
+    local applied = appliedAll and appliedAll[ctx.scope]
     if not applied then return nil end
-    local where = type(c.appliedConfig) == "table" and tonumber(c.appliedConfig[ctx.scope])
+    local where = configs and tonumber(configs[ctx.scope])
     if where and where ~= ctx.configID then return nil end      -- ohne Angabe (ältere Daten): wie bisher
     plan = Plan.FromTemplate(ctx.scope, applied)
     if plan then return plan, "applied" end
@@ -495,11 +500,12 @@ end
          bzw. übernommene (Review 02.12.2026: sonst sprang der Bezug beim Einschalten von „Anpassen“ zur Empfehlung);
       2. sonst die erste Empfehlung des Fragebogens (Advice.Recommend), source "advice".
     Mit opts.tree (ezGear, Gear.Build, sobald Punkte vergeben sind) gilt jede davon nur, wenn ihr Hauptbaum
-    (Plan.MainTreeOf) dieser ist – sonst keine, und ezGear nimmt die Talente. Vorschau und gemerkte Vorschau gelten je
-    Klasse, nicht je Talentgruppe; ohne die Regel bewertete ezGear nach einem Wechsel der Spezialisierung für eine
-    Spielweise, die du gerade nicht spielst (Review 02.12.2026; Entscheidung des Nutzers vom 02.12.2026: „OK zur
-    Empfehlung“ – „Für ezGear gilt eine Vorschau nur, wenn ihr Hauptbaum zum jetzigen passt, sonst die Talente“). Der
-    Bezug in „Bewerten“ folgt der Vorschau in jedem Baum.
+    (Plan.MainTreeOf) dieser ist – sonst keine, und ezGear nimmt die Talente (Review 02.12.2026; Entscheidung des
+    Nutzers vom 02.12.2026: „OK zur Empfehlung“ – „Für ezGear gilt eine Vorschau nur, wenn ihr Hauptbaum zum jetzigen
+    passt, sonst die Talente“). Seit 15.12.2026 gelten Vorschau und gemerkte Vorschau je Talentgruppe (Plan.Group;
+    Entscheidung des Nutzers „Je Talentgruppe (Empfohlen)“, bis dahin je Klasse): Nach einem Wechsel der Talentgruppe
+    gilt die gemerkte Vorschau der neuen Gruppe, ezGear folgt der aktiven. Die Regel zum Hauptbaum bleibt für eine
+    Vorschau eines anderen Baums in derselben Gruppe. Der Bezug in „Bewerten“ folgt der Vorschau in jedem Baum.
     Die Vorauswahl dazu: bei kind "preset" die Vorauswahl selbst, bei „Bestes mit n Punkten“ seine Herkunft (plan.from);
     eine eigene Vorlage hat keine. Für ezGear und den Bezug in „Bewerten“ braucht es eine berechnete Verteilung mit Werten
     (computed.gear): Hat die Vorauswahl keine (recherchiert) oder gibt es keine (eigene Vorlage, „Anpassen“), gilt die
@@ -634,6 +640,8 @@ function Plan.Target(ctx, opts)
     local mapped, why = Plan.NearestComputed(ctx, plan or Plan.FromPreset(preset, ctx), preset, usable)
     if why == "tree" then return nil, "tree" end
     if mapped then target.ref, target.pct = mapped.preset, mapped.pct end
+    -- im Zeichenlauf fehlt noch eine Suche (Advice.Pass): der Bezug kommt, sobald sie fertig ist
+    if why == "pending" then target.pending = true end
     return target
 end
 
@@ -714,35 +722,118 @@ end
 ns.API.NextPointChecksFree = true
 
 ---------------------------------------------------------------------------
--- Merken je Charakter und Baum
+-- Merken je Charakter und Baum, bei den Klassentalenten je Talentgruppe
 ---------------------------------------------------------------------------
 
-local function Store(create)
+--[[
+    Gemerkte Vorschau je Talentgruppe (seit 15.12.2026; Entscheidung des Nutzers „Je Talentgruppe (Empfohlen)“ – wie die
+    Antworten des Fragebogens und der Haken „Auf meine Punkte rechnen“, Advice.Store): Der in ezTalent geladene, nicht
+    übernommene Baum gilt für die Talentgruppe, deren Baum das Fenster zeigt (Reiter der anderen Spezialisierung: deren
+    Gruppe), nicht mehr für die ganze Klasse. Vermächtnis-Bäume gelten weiter je Baum (accountweit wie ihre Punkte).
+      ezTalentDB.chars[<Charakter>].plan = { groups = { [Talentgruppe] = { ["class:MAGE"] = rec } }, groups1512 = true,
+                                             ["legacy:<treeID>"] = rec }
+    Eine Vorschau aus der Zeit davor (plan["class:…"]) wandert einmal in Gruppe 1 (Plan.MigrateGroups, Merker
+    groups1512 – danach nie wieder; eine schon belegte Gruppe 1 bleibt). Nur eigene Daten (Leitlinie 5).
+]]
+
+-- Talentgruppe, zu der eine Vorschau gehört: bei den Klassentalenten die Gruppe der gezeigten Konfiguration
+-- (ctx.configID, Traits.GroupOfConfig), ohne sie die aktive; Vermächtnis nil. ctx: Kontext oder nur der Scope.
+function Plan.Group(ctx)
+    local scope = type(ctx) == "table" and ctx.scope or ctx
+    if Templates.ParseScope(scope) ~= "class" then return nil end
+    local group = type(ctx) == "table" and ctx.configID and Traits.GroupOfConfig(ctx.configID) or nil
+    group = group or Core.Num(Traits.ActiveSpecGroup())
+    return (group and group >= 1) and math.floor(group) or 1
+end
+
+local function Root(create)
     return ns.CharData("plan", create)      -- ezTalentDB.chars[<Charakter>].plan (Core.lua, eine Quelle)
+end
+
+-- Einmal je Charakter (ezCores Core.MigrateOnce): die gemerkte Vorschau der Klassentalente aus der Zeit vor den Gruppen
+-- nach groups[1]. → true, wenn etwas gewandert ist; false ohne alte Vorschau; nil beim zweiten Lauf
+function Plan.MigrateGroups(root)
+    if type(root) ~= "table" then return nil end
+    return Core.MigrateOnce(root, "groups1512", function()
+        local old = {}
+        for scope, rec in pairs(root) do
+            if type(scope) == "string" and Templates.ParseScope(scope) == "class" then old[scope] = rec end
+        end
+        if next(old) == nil then return false end
+        if type(root.groups) ~= "table" then root.groups = {} end
+        if type(root.groups[1]) ~= "table" then root.groups[1] = {} end
+        for scope, rec in pairs(old) do
+            root[scope] = nil
+            if root.groups[1][scope] == nil then root.groups[1][scope] = rec end
+        end
+        return true
+    end)
+end
+
+-- Ablage der gemerkten Vorschau für ctx (Kontext oder Scope): die Tabelle der Talentgruppe bzw. – Vermächtnis – die
+-- des Charakters, Schlüssel jeweils der Scope. create = true legt fehlende Tabellen an. → Tabelle | nil
+local function Store(ctx, create)
+    local root = Root(create)
+    if not root then return nil end
+    Plan.MigrateGroups(root)
+    local group = Plan.Group(ctx)
+    if not group then return root end
+    if type(root.groups) ~= "table" then
+        if not create then return nil end
+        root.groups = {}
+    end
+    if type(root.groups[group]) ~= "table" then
+        if not create then return nil end
+        root.groups[group] = {}
+    end
+    return root.groups[group]
 end
 
 -- plan = nil: vergessen („Aktuelle Verteilung“ gewählt). Ein geänderter Plan wird samt seinen Rängen gemerkt – die
 -- Tabellen bleiben dieselben, spätere Änderungen stehen also ohne weiteres Zutun in den SavedVariables.
 -- Jede Wahl der Vorschau geht hier durch (laden, schließen, anpassen, löschen): Die Zielverteilung (Plan.Target) kann
 -- sich geändert haben – ezGear zeichnet sofort neu (Gear.Changed, Teil A2), nicht erst beim nächsten Talent-Ereignis.
-function Plan.Remember(scope, plan)
+-- ctx: der Kontext des Fensters (seine Talentgruppe, Plan.Group); nur ein Scope gilt für die aktive Gruppe.
+function Plan.Remember(ctx, plan)
+    if type(ctx) ~= "table" then ctx = { scope = ctx } end
+    local scope = ctx.scope
     if not scope then return end
-    local store = Store(plan ~= nil)
+    local store = Store(ctx, plan ~= nil)
     if store then
         if type(plan) ~= "table" then store[scope] = nil else store[scope] = Plan.Record(plan) end
     end
     if ns.Gear then ns.Gear.Changed() end
 end
 
+-- Eigene Vorlage umbenannt: die gemerkte Vorschau jeder Talentgruppe, die sie nennt, folgt dem neuen Namen (sonst
+-- fände Plan.Recall sie in der anderen Gruppe nicht mehr und vergäße sie). → Zahl der angepassten
+function Plan.RenameRemembered(scope, old, new)
+    local root = Root(false)
+    if not (root and scope and old and new) then return 0 end
+    Plan.MigrateGroups(root)
+    local n = 0
+    local function Fix(store)
+        local rec = type(store) == "table" and store[scope] or nil
+        if type(rec) == "table" and rec.kind == "own" and rec.key == old then
+            rec.key, rec.name, n = new, new, n + 1
+        end
+    end
+    Fix(root)
+    for _, store in pairs(type(root.groups) == "table" and root.groups or {}) do Fix(store) end
+    return n
+end
+
 -- Merkbare Form eines Plans ({ kind, key, name } und bei geänderten bzw. neuen Plänen die Ränge samt Reihenfolge) –
--- für die gemerkte Vorschau je Baum (Plan.Remember) und die Vormerkung der inaktiven Spezialisierung (UI.ToggleQueue).
+-- für die gemerkte Vorschau je Baum und Talentgruppe (Plan.Remember) und die Vormerkung der inaktiven Spezialisierung
+-- (UI.ToggleQueue).
 -- copy = true: eigene Tabellen statt derselben wie im Plan. → rec oder nil
 function Plan.Record(plan, copy)
     if type(plan) ~= "table" then return nil end
     -- fresh: ein neuer Plan, nie geändert (etwa „Bestes mit n Punkten“) – gilt nach /reload nicht als geändert
     -- keep: „Bestes mit n Punkten“ auf den vergebenen Punkten (Advice.BestPlan) – Advice.Rate bewertet es danach
     local rec = { kind = plan.kind, key = plan.key, name = plan.name, from = plan.from,
-        fresh = (plan.kind == "new" and not plan.edited) or nil, keep = (plan.kind == "new" and plan.keep) or nil }
+        fresh = (plan.kind == "new" and not plan.edited) or nil, keep = (plan.kind == "new" and plan.keep) or nil,
+        own = (plan.kind == "new" and plan.own) or nil }     -- own: „Für dich gerechnet“ (Advice.OwnBuild, Teil 5)
     if plan.edited or plan.kind == "new" then
         local tpl = plan.tpl
         rec.edited, rec.primary, rec.orderFrom, rec.orderEdited = true, tpl.primary, tpl.orderFrom, tpl.orderEdited
@@ -755,9 +846,10 @@ function Plan.Record(plan, copy)
     return rec
 end
 
--- Den gemerkten Plan dieses Baums wieder aufbauen; gibt es die Vorlage bzw. Vorauswahl nicht mehr, nil.
+-- Den gemerkten Plan dieses Baums (Klassentalente: dieser Talentgruppe, Plan.Group) wieder aufbauen; gibt es die
+-- Vorlage bzw. Vorauswahl nicht mehr, nil.
 function Plan.Recall(ctx)
-    local store = type(ctx) == "table" and ctx.scope and Store(false)
+    local store = type(ctx) == "table" and ctx.scope and Store(ctx, false)
     local rec = store and store[ctx.scope]
     if type(rec) ~= "table" then return nil end
     local plan = Plan.FromRecord(rec, ctx)
@@ -784,7 +876,7 @@ function Plan.FromRecord(rec, ctx)
         if preset then plan = Plan.FromPreset(preset, ctx) end
     elseif rec.kind == "new" and rec.edited then
         plan = { kind = "new", name = type(rec.name) == "string" and rec.name or L.PLAN_NEW_NAME, scope = ctx.scope,
-            from = type(rec.from) == "string" and rec.from or nil, keep = rec.keep == true or nil,
+            from = type(rec.from) == "string" and rec.from or nil, keep = rec.keep == true or nil, own = rec.own == true or nil,
             tpl = { nodes = {}, choices = {}, tree = ctx.treeID } }
     end
     if not plan then return nil end

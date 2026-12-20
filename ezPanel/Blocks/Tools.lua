@@ -8,7 +8,7 @@ local L = ns.L
     Zahlen aus ezCore.ErrorCount() (gesamt, davon in dieser Sitzung), neu gezeichnet bei der
     ezCore-Nachricht ERRORS_CHANGED. Rot, wenn in dieser Sitzung neue dazukamen, sonst grau.
     „Fehlerliste“ im Menü (und Strg+Linksklick) öffnet ezCores Fenster zum Kopieren
-    (ezCore.ShowErrorList); ausgeben im Chat und leeren gehen ebenfalls über das Menü.
+    (ezCore.ShowErrorList); ausgeben im Chat und leeren (mit ezCores Rückfrage, V-024) gehen ebenfalls über das Menü.
     Verbesserung: Eigene Befehle laufen direkt über die Funktion, die das Addon
     für den Befehl registriert hat – nicht über die Chatzeile. Das verhindert
     Taint der Chat-Eingabe. Geschützte Befehle (/cast, /use …) lassen sich so
@@ -117,9 +117,11 @@ local function PrintErrors()
     ezCore.PrintErrors()
 end
 
+-- V-024: EINE Rückfrage für jedes „Fehler leeren“ (ezCore.AskClearErrors, wie Übersicht, Fenster und Unterseite;
+-- 03.12.2026, vorher leerte der Menüeintrag ohne Frage). ezCore leert erst nach „Ja“, meldet ERRORS_CHANGED (der
+-- Zähler zeichnet sich darüber neu) und sagt „Fehlerliste geleert.“ im Chat.
 local function ClearErrors()
-    ezCore.ClearErrors()   -- meldet ERRORS_CHANGED, der Zähler zeichnet sich darüber neu
-    ns.Print(L.TOOLS_ERRORS_CLEARED)
+    ezCore.AskClearErrors()
 end
 
 -- Neue oder geleerte Fehler sofort zeigen – hier und im Baustein „Meldungen“.

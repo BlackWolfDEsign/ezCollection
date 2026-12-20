@@ -82,10 +82,14 @@ Core.NewModule(ADDON, ns, {
     -- (Liste je Modul in docs/roadmap/uebergreifend.md, P7)
     core = "1.15.0",
     needs = { "SettingsRows.Refresh", "TrainerSpots.PositionKnown", "AfterCombat", "OpenPanel", "OpenChatWith", "ItemCount", "ForEachBagItem", "Lockouts.List",
+        -- „In einer Gruppe?“ für die Bedingung „group“ und den Baustein „Beute“ (16.12.2026, Folgepunkt von P4-uebergreifend-01)
+        "InGroup",
         -- Werte des eigenen Charakters an einer Stelle (Blocks/Stats.lua, 29.11.2026; ohne neue Nummer)
         "PlayerStats.Value", "PlayerStats.AttackPower", "PlayerStats.BySchool", "PlayerStats.Defense",
         -- Gesamtreview 18.11.2026, P19c (ohne neue Versionsnummer): Reparatur-Meldung (T16-12), Ersatzsymbol (T16-NM6)
         "Durability.ReportText", "ICON_FALLBACK",
+        -- Abfrage der Koordinaten mit Fehlerschutz (15.12.2026, P4-uebergreifend-02): Takt mit Griff
+        "Ticker",
         "Currencies.Known", "ItemLevelOf", "LastFaction", "UnitHealthText", "UnitPowerText", "scaffoldHelpers",
         "InInstance", "BagList", "ItemClass", "PlayerClass", "PlayerLevel", "SkillLines", "BagSpaceOf",
         "DateText", "SetCVar", "Session.Data", "Session.Reset", "Factions.Info", "Factions.Watched",
@@ -114,7 +118,17 @@ Core.NewModule(ADDON, ns, {
     -- 20.11.2026 (ohne neue Versionsnummer): „Im Auktionshaus Wertvolles behalten“ als eine Stelle in ezCore
     "Junk.MerchantKeeps", "Junk.ShowKept",
     -- 21.11.2026: einmalige Umstellung auf den gemeinsamen Schalter „Andere Charaktere im Tooltip“ (ns.MigrateTipAlts)
-    "MigrateOnce" },
+    "MigrateOnce",
+    -- Prüfung aller Module vom 05.12.2026 (ohne neue Versionsnummer, alle älter als 1.15.0): Wurfwaffen nach der
+    -- Stapelgröße des Clients (P3-ezPanel-02); Händler, Kosten und Plunderwert aus ezCore (P3-ezPanel-05)
+    "MaxStack", "Durability.MerchantOpen", "Durability.RepairCost", "Junk.Value",
+    -- 15.12.2026 (ohne neue Versionsnummer): Satz zur Kampfsperre im Tooltip des Taschen-Knopfs (Blocks/Bags.lua)
+    "CombatText",
+    -- 15.12.2026 (ohne neue Versionsnummer): Beuteregel der Gruppe aus ezCore (Blocks/Loot.lua)
+    "LootMethod", "LOOT_METHODS",
+    -- Prüfung vom 15.12.2026 (ohne neue Versionsnummer): Felder der LDB-Anzeigen (Blocks.lua), Chat-Sperre
+    -- (Blocks/Loot.lua), Gildenliste (Blocks/Social.lua), Munitionsart und Wurfwaffe (Blocks/Ammo.lua)
+    "Peek", "ChatBlocked", "RequestGuildRoster", "AmmoType", "ItemWeaponKind" },
     db = "ezPanelDB",
     tables = { "blocks", "tour" },   -- blocks: je Baustein an/aus, Bereich, Reihenfolge, Optionen; tour: gesehene Erklärblasen
     onLoad = function(db)
@@ -125,6 +139,7 @@ Core.NewModule(ADDON, ns, {
         db.settings.bottomBar, db.settings.autoHideBottom = nil, nil   -- untere Leiste entfällt
         ns.MigrateTipAlts(db)
         ns.MigrateInstanceLimit(db)
+        ns.DropWarnThrown(db)
         -- Charakterdaten liegen seit ezCore in ezCoreDB.chars; db.chars bleibt als Sicherung liegen.
     end,
     slash = {
@@ -597,6 +612,26 @@ function ns.FixInstanceLimit(cfg)
         cfg.instanceLimit = ns.INSTANCE_LIMIT
         return true
     end
+end
+
+-- „Grenze für Wurfwaffen“ entfällt (P3-ezPanel-02; Entscheidung des Nutzers vom 14.12.2026, „Entfernen (Empfohlen)“):
+-- den gespeicherten Wert warnThrown des Munitions-Bausteins einmal aus den Arbeitsdaten und jedem Profil räumen. Ein
+-- eingefügter Profil-Text bringt ihn nicht zurück (ns.CleanBlockConfig nimmt nur Schlüssel aus den defaults).
+-- → true beim ersten Lauf, sonst nil
+function ns.DropWarnThrown(db)
+    if type(db) ~= "table" then return nil end
+    if type(db.migrated) ~= "table" then db.migrated = {} end
+    return Core.MigrateOnce(db.migrated, "warnThrown1412", function()
+        local function Drop(blocks)
+            local cfg = type(blocks) == "table" and blocks.ammo or nil
+            if type(cfg) == "table" then cfg.warnThrown = nil end
+        end
+        Drop(db.blocks)
+        for _, profile in pairs(type(db.profiles) == "table" and db.profiles or {}) do
+            if type(profile) == "table" then Drop(profile.blocks) end
+        end
+        return true
+    end)
 end
 
 -- Einmalige Umstellung (Core.MigrateOnce, Merker db.migrated.instanceLimit2211) in den Arbeitsdaten und jedem

@@ -595,13 +595,14 @@ end
 
 function Groups.Assign(itemID, value, link, quality)
     local text = link or tostring(itemID)
+    -- Plunder bei Zufallssuffix nur für diese Abwandlung, alles andere je Gegenstand (ns.SetAssign, Categories.lua)
+    local how = ns.SetAssign(itemID, value, link)
     if value == "auto" or not value then
-        ns.db.assign[itemID] = nil
         ns.Print(L.ASSIGN_RESET:format(text))
     else
-        ns.db.assign[itemID] = value
         if value == "junk" then
-            ns.Print(L.MARKED_JUNK:format(text))
+            local key = (how == "variant" and "MARKED_JUNK_VARIANT") or (how == "all" and "MARKED_JUNK_ALL") or "MARKED_JUNK"
+            ns.Print(L[key]:format(text))
             if (quality or 0) >= 3 then ns.Print(L.MARKED_RARE_WARN) end
         else
             ns.Print(L.ASSIGNED:format(text, Groups.Label(value)))
@@ -763,7 +764,7 @@ function Groups.OpenItemMenuFor(owner, itemID, link, quality, bag, slot)
     local title = color .. (ns.ItemName(link) or L.MENU_TITLE_FALLBACK) .. (color ~= "" and "|r" or "")
 
     local function IsSelected(value)
-        return (ns.db.assign[itemID] or "auto") == value
+        return (ns.AssignOf(itemID, link) or "auto") == value
     end
     local function SetSelected(value)
         Groups.Assign(itemID, value, link, quality)
@@ -808,7 +809,7 @@ function Groups.OpenItemMenuFor(owner, itemID, link, quality, bag, slot)
     end)
     -- Ohne Menü (MenuUtil fehlt): Plunder-Markierung umschalten.
     if not opened then
-        local isJunk = ns.IsJunk({ itemID = itemID, quality = quality })
+        local isJunk = ns.IsJunk({ itemID = itemID, quality = quality, hyperlink = link })   -- mit Link: je Abwandlung
         Groups.Assign(itemID, isJunk and (quality == 0 and "misc" or "auto") or "junk", link, quality)
     end
 end
@@ -874,8 +875,9 @@ function Groups.FillHeaderMenu(root, key, viewKey, collapseKey, allKeys)
         for _, mode in ipairs(ns.Render.SortModes()) do
             sort:CreateRadio(mode.label, IsSort, SetSort, mode.key)
         end
-        local K = ns.Knowledge
-        if K and type(K.Facets) == "table" and #K.Facets > 0 then
+        -- Merkmale aus ns.Knowledge; „Erweiterung“ nur, solange sie etwas unterscheidet (Render.Facets, P3-ezBag-03)
+        local facets = ns.Render.Facets()
+        if #facets > 0 then
             local sub = root:CreateButton(L.MENU_SUBDIVIDE)
             sub:CreateRadio(L.MENU_SUBDIVIDE_NONE, IsSub, SetSub, "")
             -- Schnellwahl: Hauptart › Unterart (z. B. Ausrüstung › Waffe › Schwert).
@@ -883,14 +885,14 @@ function Groups.FillHeaderMenu(root, key, viewKey, collapseKey, allKeys)
                 Groups.SetSubdivide(key, "class", 1, "type")
             end, "preset")
             sub:CreateDivider()
-            for _, facet in ipairs(K.Facets) do
+            for _, facet in ipairs(facets) do
                 if facet.key then sub:CreateRadio(facet.label or facet.key, IsSub, SetSub, facet.key) end
             end
             local first = Groups.Subdivide(key, 1)
             if first then
                 local sub2 = root:CreateButton(L.MENU_SUBDIVIDE2)
                 sub2:CreateRadio(L.MENU_SUBDIVIDE_NONE, IsSub2, SetSub2, "")
-                for _, facet in ipairs(K.Facets) do
+                for _, facet in ipairs(facets) do
                     if facet.key and facet.key ~= first then
                         sub2:CreateRadio(facet.label or facet.key, IsSub2, SetSub2, facet.key)
                     end

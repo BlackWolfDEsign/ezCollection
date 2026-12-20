@@ -19,10 +19,13 @@ local L = Core.L
     HELPERS, CLASS, FORM_IDS, PROF_COOLDOWNS, AUTO_SHOT, MACRO_LOGIC, KnowledgeData.PROFESSIONS und WELL_FED_SPELLS,
     Gathering.TRACKING_SPELLS, Discovery.CONTEXT_SPELLS), dazu die Rotationen von ezCombat über dessen Schnittstelle
     (ezCore.API("ezCombat").Rotations/Sections, alle Klassen) und was Module über Core.AddSpellSource anmelden.
-    Lücke bis zum Paket von ezCombat: Sections nennt je Schritt nur die Zauber-ID (für die eigene Klasse den höchsten
-    gelernten Rang statt der ID aus den Daten), nicht aura, known, counters und die {ID} in den Texten. Diese IDs prüft
-    erst eine Anmeldung von ezCombat über Core.AddSpellSource (Auftrag in docs/roadmap/ezCore.md); tools/zauber.lua
-    führt sie bis dahin als „nicht geprüft“.
+    Sections nennt je Schritt nur die Zauber-ID (für die eigene Klasse den höchsten gelernten Rang statt der ID aus den
+    Daten) – darauf stützt sich CombatIDs unten. Die übrigen Kennungen der Rotationen meldet ezCombat selbst an:
+    Core.AddSpellSource("ezCombat", ns.RotationData.SpellIDs) mit aura, known, counters (aura, known, gain, spend),
+    need.*/pick.*, den {ID}-Verweisen in Schritt-, how- und note-Texten, den Volksfähigkeiten (RACIAL) und den
+    berechneten Rotationen (seit Welle 22; ezCombat/RotationData.lua). ezMacro meldet die Kennungen seiner Vorlagen
+    über ns.UsedSpellIDs an (seit Welle 23, A2; ezMacro/Resolver.lua). Prüfung aller Module vom 05.12.2026,
+    P3-ezCore-32: Bis dahin stand hier noch die Lücke vor dem Paket von ezCombat.
 
       Core.AddSpellSource(owner, fn)   fn() » { id … } oder { [id] = true }; eine neue Anmeldung ersetzt die alte
       Core.SpellCheck.IDs()            » sortierte Liste der Kennungen
@@ -73,7 +76,7 @@ local function AddSource(set, t)
 end
 
 -- Rotationen von ezCombat über dessen Schnittstelle (alle Klassen; ohne ezCombat nichts). Nur step.id – Auren,
--- known, counters und Text-Verweise liefert Sections nicht (siehe Kopf).
+-- known, counters und Text-Verweise liefert Sections nicht; die meldet ezCombat über Core.AddSpellSource an (siehe Kopf).
 local function CombatIDs(set)
     local api = Core.API and Core.API("ezCombat")
     if type(api) ~= "table" or type(api.Rotations) ~= "function" or type(api.Sections) ~= "function" then return end
@@ -104,6 +107,7 @@ function SC.IDs()
     AddAll(set, Spells.DISPELS)
     AddAll(set, Spells.RESURRECTS)
     AddAll(set, Spells.HELPERS)
+    AddAll(set, Spells.SELF_HELPERS)
     for _, list in pairs(Spells.RESCUES or {}) do
         for _, entry in ipairs(list) do set[entry.id] = true end
     end

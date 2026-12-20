@@ -31,7 +31,6 @@ local recent = {}       -- [key] = { { m = Text, at = GetTime(), window = true|n
 local pending = {}      -- [key] = { msg = Nachricht, text = gesendeter Text, at = GetTime() }
 local hideUntil = {}    -- [key] = GetTime(): Fehlermeldung eigener Zustellversuche ausblenden
 local lastTry = {}      -- [key] = GetTime()
-local lastRoster = 0
 local expectUntil = {}  -- [key] = GetTime(): Gespräch über ezChat begonnen, Flüstern wie aus dem Fenster behandeln
 
 local NOT_FOUND = ns.Pattern(ERR_CHAT_PLAYER_NOT_FOUND_S)
@@ -546,14 +545,12 @@ ns.On("BN_FRIEND_ACCOUNT_ONLINE", function(_, accountID)
     if tag then Delivery.Online(Conv.KeyOf(tag, true)) end
 end)
 
-local function RequestRoster()
-    if not (IsInGuild and IsInGuild()) then return end
-    lastRoster = GetTime()
-    if C_GuildInfo and C_GuildInfo.GuildRoster then
-        C_GuildInfo.GuildRoster()
-    elseif GuildRoster then
-        GuildRoster()
-    end
+-- Gildenliste anfordern über ezCores Helfer (P4-ezPanel-06; vorher eine eigene Fassung hier, in ezPanel und ezMail):
+-- Gilde, Rückfall auf das alte GuildRoster und Fehlerschutz prüft ezCore. gap (Sekunden, freiwillig): ezCores gemeinsame
+-- Drossel für alle Module – solange Nachrichten warten, höchstens alle ROSTER_GAP Sekunden (wie bisher 120 s).
+local ROSTER_GAP = 120
+local function RequestRoster(gap)
+    return ezCore.RequestGuildRoster(gap)
 end
 
 local function TickWork()
@@ -576,7 +573,7 @@ local function TickWork()
 
     local keys = Conv.QueuedKeys()
     if #keys == 0 then return end
-    if now - lastRoster > 120 then RequestRoster() end
+    RequestRoster(ROSTER_GAP)
     for _, key in ipairs(keys) do
         local convo = ns.C.convos[key]
         local online = Delivery.IsOnline(convo)

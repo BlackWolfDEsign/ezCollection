@@ -26,6 +26,17 @@ local State = ns.RotationState
 -- und genannt (Tooltip, /ezk status) – ezCombat rät nie. Der Client ist die Quelle: Name, Symbol, Ränge, gelernt,
 -- nutzbar, Abklingzeit, Zauberzeit, Auren und ihre Dauer kommen zur Laufzeit aus ezCore.Spells und ezCore.Auras.
 --
+-- Abweichungen von Regel 1 (jede ist an ihrer Funktion erklärt; hier stehen sie zusammen, Prüfung vom 19.12.2026):
+--   a. Volksfähigkeiten stehen vor allen Schritten der Vorlage (Rotation.Template) – als große Abklingzeit oder
+--      situativ, nie als gewöhnlicher Schritt.
+--   b. Anpassungen des Charakters ändern die Reihenfolge der Vorlage und schalten Schritte aus (Rotation.Steps,
+--      RotationEdit.lua).
+--   c. Mana-Regel: Fehlt einem höheren Schritt nur das Mana, geht der Rückholer bzw. Füller vor (Rotation.Evaluate).
+--   d. Werte abwägen: Füller gegen Zauberstab nach Schaden je Mana und Zeit (Rotation.Evaluate, RotationValue.lua).
+--   e. Vorwarnung: Ein höherer Schritt, dessen Abklingzeit gleich endet, steht schon vorher vorn (Rotation.SOON_LEAD,
+--      Einstellung rotationWarn).
+--   f. Verfehlt, widerstanden, immun: Der Zauber kommt sofort wieder nach vorn (Einstellung rotationRetry).
+--
 -- Nächste Aktion: Liefert Blizzards Rotations-Assistent eine Empfehlung (C_AssistedCombat, auf Forever laut Quelle
 -- nur im Spieltyp „mainline“ geladen), zeigt ezCombat sie; sonst die eigene Auswertung.
 -- Anzeige: am Symbolplatz (ns.Symbol: „Vor dem Kampf: …“, „Als Nächstes: …“) und leuchtend am Aktionsknopf über
@@ -45,7 +56,6 @@ local PREVIEW_SECONDS = 4
 -- Druck so kurz vor dem Ende schon an. Läuft die globale Abklingzeit offen lesbar länger, gilt ihr Rest.
 Rotation.SOON_LEAD = 0.5
 local OWNER = "ezCombat"
-local RACE_ALIAS = { Scourge = "Undead" }     -- UnitRace liefert für Untote „Scourge“
 local POWER_ID = { Mana = 0, Rage = 1, Energy = 3, ComboPoints = 4 }
 
 -- Art (Farbe) für „nächste Aktion“: ezCores Art „next“ (Gold, „jetzt nutzen“, ezCore 1.6.2).
@@ -160,7 +170,23 @@ function Rotation.AutoWhy()
     if not known then return L.ROTATION_AUTO_UNKNOWN end
     if not tree then return L.ROTATION_AUTO_NO_POINTS end
     local stand = Core.Talents.Current()
-    return L.ROTATION_AUTO_TREE:format(Rotation.TreeName(tree), stand and table.concat(stand.spent, " / ") or "?")
+    local why = L.ROTATION_AUTO_TREE:format(Rotation.TreeName(tree), stand and table.concat(stand.spent, " / ") or "?")
+    local tied = Rotation.TiedTree(tree, stand and stand.spent)
+    if tied then why = why .. " " .. L.ROTATION_AUTO_TIE:format(Rotation.TreeName(tree), Rotation.TreeName(tied)) end
+    return why
+end
+
+-- Gleichstand (Prüfung vom 19.12.2026, Lücke c): Hat ein weiterer Baum genauso viele Punkte wie der gewählte, nahm
+-- „Nach Talentbaum“ den vorderen nur nach Regel (Core.Talents.MainTree: „Gleichstand: der erste“) → Nummer des
+-- anderen Baums, sonst nil. spent: Punkte je Baum (Core.Talents.Current().spent); gesperrte Werte zählen nicht.
+function Rotation.TiedTree(tree, spent)
+    if type(tree) ~= "number" or type(spent) ~= "table" then return nil end
+    local own = ns.Num(spent[tree])
+    if not own or own <= 0 then return nil end
+    for index, points in ipairs(spent) do
+        if index ~= tree and ns.Num(points) == own then return index end
+    end
+    return nil
 end
 
 -- Ohne eigene Wahl: die erste Rotation des Talentbaums (ohne Punkte oder unbekannt: der Klasse), deren pick passt;
@@ -226,18 +252,53 @@ function Rotation.Selected()
     return (choice ~= "auto" and Rotation.Find(choice)) or Rotation.Default()
 end
 
+-- Schlüssel der zuletzt bewerteten bzw. gemeldeten Rotation (false = keine; nil = noch keine Bewertung). Assess meldet
+-- einen Wechsel von „Nach Talentbaum“, wenn die gewählte Rotation davon abweicht.
+local lastSelected
+-- Eine Meldung steht aus (geänderte Talente): Rotation.Update meldet sie nach der Bewertung – einmal, auch wenn „Nach
+-- Talentbaum“ dabei wechselt (Rest aus Runde 3: vorher sofort und nach der Bewertung noch einmal). Jede Meldung
+-- (Rotation.Announce) erledigt sie.
+local announcePending = false
+
 function Rotation.Select(key)
     if not ns.db then return end
     ns.db.rotations = type(ns.db.rotations) == "table" and ns.db.rotations or {}
     ns.db.rotations[CharKey()] = key or "auto"
     if ns.S and ns.S.rotationChoice ~= (key or "auto") then ns.SetSetting("rotationChoice", key or "auto") end
-    State.Reset("all")
+    State.Reset("all", "Rotation gewählt")
+    -- Die neue Wahl gilt als bekannt, bevor Rotation.Update bewertet: Assess setzt dann nicht noch einmal zurück und
+    -- meldet nicht noch einmal – gemeldet wird je Wahl einmal, unten (Review 15.12.2026; vorher zweimal je Wahl). Wirft
+    -- die Abfrage, bleibt der alte Stand; die Meldung unten kommt trotzdem.
+    local ok, selected = pcall(Rotation.Selected)
+    if ok then lastSelected = selected and selected.key or false end
     -- unter ns.Try wie die Takte (T7-NE2): ein Fehler bricht den Wechsel nicht ab, die Zuhörer laufen trotzdem
     ns.Try("Rotation", Rotation.Update)
-    for _, fn in ipairs(Rotation.listeners) do pcall(fn) end
+    Rotation.Announce()
 end
 Rotation.listeners = {}
 function Rotation.OnChange(fn) table.insert(Rotation.listeners, fn) end
+
+-- Die gewählte Rotation oder ihre Schritte haben sich geändert: erst die eigenen Zuhörer (Rotation.OnChange, je unter
+-- pcall), dann andere Module über ezCores Nachricht EZCOMBAT_ROTATION_CHANGED (Wert: Schlüssel der gewählten Rotation
+-- oder nil). Eine Stelle für Rotation.Select, den Wechsel von „Nach Talentbaum“ (Assess), Talente, die Schalter
+-- „Flächenschaden“ und „Abklingzeiten“ sowie eigene und geänderte Rotationen (RotationEdit.lua, RotationOwn.lua).
+-- Eine Wahl (Rotation.Select) meldet einmal. Geänderte Talente melden auch einmal: nach der nächsten Bewertung
+-- (Rotation.Update, gedrosselt), mit der Rotation, die „Nach Talentbaum“ dann nimmt – vorher kam die Meldung sofort und
+-- nach der Bewertung noch einmal, wenn „Nach Talentbaum“ dabei wechselte.
+-- Folgepunkt aus ezGear vom 15.12.2026 (Roadmap ezCombat und ezGear): ezGear rechnet seine Hauptzauber darauf neu.
+-- ezBars bietet darauf das Leisten-Layout der neuen Rotation an (Layout.ROTATION_MESSAGE). Seit dem 16.12.2026 zeichnen
+-- ezTalent („Passende Rotationen“ im Seitenteil „Vorlagen“) und ezMacro (Vorschau der Vorlage „Eröffnung“) darauf neu.
+Rotation.MESSAGE = "EZCOMBAT_ROTATION_CHANGED"
+Core.RegisterMessage(Rotation.MESSAGE, "ezCombat",
+    "Die gewählte Rotation von ezCombat oder ihre Schritte haben sich geändert (Wahl, „Nach Talentbaum“, Talente, Schalter, eigene Rotation; lesen über ezCore.API(\"ezCombat\").SelectedRotation). Zuhörer: ezGear (Hauptzauber), ezBars (Hinweis „Leisten wechseln“), ezTalent („Passende Rotationen“), ezMacro (Vorschau im Makro-Fenster).",
+    "schlüssel")
+function Rotation.Announce()
+    announcePending = false
+    for _, fn in ipairs(Rotation.listeners) do pcall(fn) end
+    local ok, selected = pcall(Rotation.Selected)
+    local key = ok and type(selected) == "table" and type(selected.key) == "string" and selected.key or nil
+    Core.Fire(Rotation.MESSAGE, key)
+end
 -- fn() nach jedem Wechsel der nächsten Aktion (Zauberbuch-Seite markiert sie)
 Rotation.nextListeners = {}
 function Rotation.OnNext(fn) table.insert(Rotation.nextListeners, fn) end
@@ -375,19 +436,33 @@ function Rotation.StepGuess(step)
     return text
 end
 
+-- Kennung des Volks wie UnitRace („Scourge“ für Untote) – RACIAL nutzt dieselbe Schreibweise (P3-ezCore-28)
 function Rotation.PlayerRace()
     local _, race = UnitRace("player")
-    race = ns.Plain(race)
-    return RACE_ALIAS[race] or race
+    return ns.Plain(race)
+end
+
+-- Volk-ID des Spielers (dritter Wert von UnitRace) oder nil, wenn das Spiel keine nennt. Nur für Völker, die sich eine
+-- Kennung teilen: Die Himmelsgeborenen 95 (Allianz) und 96 (Horde) heißen beide „Skyborne“ (Prüfung vom 19.12.2026).
+function Rotation.PlayerRaceID()
+    local ok, _, _, id = pcall(UnitRace, "player")
+    id = ok and ns.Num(id) or nil
+    if id and id > 0 then return id end
+    return nil
 end
 
 -- Schritte einer Rotation in der Reihenfolge der Vorlage, die Volksfähigkeiten des Spielers oben eingereiht
--- (Kochendes Blut, Berserker …).
-function Rotation.Template(rotation, race, class)
+-- (Kochendes Blut, Berserker …). raceID (freiwillig; ohne Angabe die des Spielers, wenn race sein Volk ist): Eine
+-- Volksfähigkeit mit raceID gilt nur für dieses Volk; ist die Volk-ID unbekannt, bleibt sie stehen (lieber eine
+-- Zeile „nicht gelernt“ unter „Situativ“ als die eigene Fähigkeit verschwiegen).
+function Rotation.Template(rotation, race, class, raceID)
     local steps = {}
-    race, class = race or Rotation.PlayerRace(), class or ns.playerClass
+    local own = Rotation.PlayerRace()
+    race, class = race or own, class or ns.playerClass
+    if raceID == nil and race == own then raceID = Rotation.PlayerRaceID() end
     for _, racial in ipairs((ns.ROTATIONS or {}).RACIAL or {}) do
-        if racial.race == race and (not racial.class or racial.class == class) then
+        if racial.race == race and (not racial.class or racial.class == class)
+            and (racial.raceID == nil or raceID == nil or racial.raceID == raceID) then
             steps[#steps + 1] = racial
         end
     end
@@ -397,8 +472,8 @@ end
 
 -- Dieselben Schritte in der wirksamen Reihenfolge (Anpassungen dieses Charakters, RotationEdit.lua);
 -- ausgeschaltete Schritte bleiben in der Liste.
-function Rotation.Steps(rotation, race, class)
-    local template = Rotation.Template(rotation, race, class)
+function Rotation.Steps(rotation, race, class, raceID)
+    local template = Rotation.Template(rotation, race, class, raceID)
     if Rotation.ApplyOrder then return Rotation.ApplyOrder(rotation, template) end
     return template
 end
@@ -757,6 +832,8 @@ function Rotation.UnitAuras(ctx, unit, filter, mine)
             and not (ns.Enabled("dots") or ns.ShowAny("expiring")) then
             ns.Auras.Learn(ids)
         end
+        -- Blizzards Merkmal für die Namensplakette je offen gelesenem eigenem DoT (PlateDots.lua, „Einzelne DoTs weglassen“)
+        if full == "HARMFUL|PLAYER" and ns.PlateDots and ns.PlateDots.Learn then ns.PlateDots.Learn(list) end
         ns.Auras.Remember(list)
         DropGuessed(list)
     end
@@ -820,7 +897,7 @@ end
 Rotation.FindAura = FindAura
 
 local function Enabled(step, ctx)
-    if not Rotation.StepEnabled then return step.optional ~= true end
+    if not Rotation.StepEnabled then return step.optional ~= true and step.off ~= true end   -- wie RotationEdit.lua
     return Rotation.StepEnabled(ctx.rotation, step)
 end
 
@@ -865,9 +942,10 @@ end
 local GroupOf = Rotation.GroupOf
 
 -- Namen dessen, was sich mit diesem Schritt ausschließt (gelernt, ohne ihn selbst): die Familie bzw. Wahlgruppe aus ezCore,
--- sonst die Schritte derselben Rotation mit derselben Gruppe. → Liste (leer: nichts)
+-- sonst die Schritte derselben Rotation mit derselben Gruppe. → Liste (leer: nichts), dazu die Zauber-IDs in derselben
+-- Reihenfolge (Dauer je Mitglied, Rotation.DotsElsewhere)
 function Rotation.GroupNames(step, rotation)
-    local names, seen = {}, {}
+    local names, seen, ids = {}, {}, {}
     local group, listOnly = GroupOf(step)
     if not group then return names end
     local _, own = Rotation.StepSpell(step)
@@ -877,6 +955,7 @@ function Rotation.GroupNames(step, rotation)
         if name and not seen[name] and (Spells.Known(id) or Spells.IsKnown(id) == true) then
             seen[name] = true
             names[#names + 1] = name
+            ids[#names] = id
         end
     end
     if not listOnly then
@@ -891,7 +970,7 @@ function Rotation.GroupNames(step, rotation)
     for _, other in ipairs(type(rotation) == "table" and rotation.steps or {}) do
         if other ~= step and GroupOf(other) == group then Add(other.id) end
     end
-    return names
+    return names, ids
 end
 
 -- Sich ausschließende Auren (group bzw. GroupOf): liegt eine andere der Gruppe? Zuerst die Wahlgruppe aus ezCores
@@ -1027,6 +1106,20 @@ function Rotation.Prime(steps)
             if name then Rotation.CastSeconds(name) end
         end
     end
+    -- Talentränge (Prüfung vom 19.12.2026, Lücke e): Core.Talents.Rank liest nur außerhalb des Kampfes; der Schritt mit
+    -- need.talent wurde vor dem Kampf aber nie bewertet (die Bewertung endet am ersten fälligen Schritt) – im Kampf
+    -- galt dann „gelernt“ als voller Rang, und mit 1 bis 4 von 5 Punkten kam Feuersbrunst (Hexenmeister „Zerstörung“).
+    local Talents = Core.Talents
+    if Talents and Talents.Rank then
+        for _, step in ipairs(steps or {}) do
+            local talent = type(step.need) == "table" and step.need.talent or nil
+            if type(talent) == "number" then
+                Talents.Rank(talent)
+            elseif type(talent) == "table" then
+                for _, id in ipairs(talent) do Talents.Rank(id) end
+            end
+        end
+    end
     if ns.RotationValue and ns.RotationValue.Prime then ns.RotationValue.Prime(steps) end
 end
 
@@ -1132,12 +1225,19 @@ Rotation.TrackNames = TrackNames
 -- Gesamtdauer. Beruht das auf den eigenen Zaubern (nie gewirkt bzw. Zauber plus Dauer), trägt der Vorschlag
 -- „gezählt“ (ctx.counted); ein Ablauf aus der letzten offenen Lesung ist gelesen. unit: "player" oder "target";
 -- any: auch Debuffs anderer Quellen (mine = false). Die Dauer: vom Client gelernt, sonst aus der Zauberbeschreibung.
+-- Dauer einer eigenen Aura in Sekunden: vom Client gelernt, sonst aus der Zauberbeschreibung, sonst nil. Eine Stelle für
+-- Tracked und die Prüfschritte (sonst fiel ein Prüfschritt ohne Dauer auf die ID des Wurfs zurück – im Dungeon oft gesperrt;
+-- Review vom 20.12.2026).
+function Rotation.AuraSeconds(auraID)
+    return Spells.AuraSeconds(auraID) or (type(auraID) == "number" and State.DescriptionSeconds(auraID)) or nil
+end
+
 local function Tracked(unit, what, name, auraID, ctx, any)
-    local seconds = Spells.AuraSeconds(auraID) or (type(auraID) == "number" and State.DescriptionSeconds(auraID)) or nil
+    local seconds = Rotation.AuraSeconds(auraID)
     local state, left, total, _, source = State.OwnAura(unit == "player" and "player" or "target",
         TrackNames(what, name), seconds, ctx.now, any)
     if source == "uncounted" then return nil end
-    if source == "cast" or source == "never" then ctx.counted = true end
+    if source == "cast" or source == "never" or source == "missed" then ctx.counted = true end
     return state, left, total
 end
 Rotation.Tracked = Tracked
@@ -1269,6 +1369,9 @@ function CONDITIONS.dot(step, name, ctx)
     end
     local list, unknown = Rotation.UnitAuras(ctx, unit, "HARMFUL", step.mine ~= false)
     local aura = FindAura(list, step.aura or step.id)
+    -- Verfehlt, widerstanden, immun (RotationState, Abschnitt „verfehlt“; nur aus Rotation.Evaluate): Das Spiel meldete
+    -- offen, dass der eigene Zauber nicht saß – fällig, solange keine offene Lesung die Wirkung am Ziel zeigt
+    if ctx.missed ~= nil and ctx.missed == name and (not aura or aura.secret) then return true end
     local group = GroupOf(step)
     if not aura and group then
         local other, groupUnknown = GroupAura(step, list, ctx)
@@ -1278,7 +1381,8 @@ function CONDITIONS.dot(step, name, ctx)
     if not aura then
         if unknown == 0 then return true end
         -- Gesperrt (im Kampf auf Forever üblich): mit „Mitzählen“ nachführen – nie auf dieses Ziel gewirkt heißt
-        -- „fehlt“, sonst zählt die Restzeit aus Zauber und Dauer (State.OwnAura); ohne bleibt es unbekannt (nil).
+        -- „fehlt“, sonst zählt die Restzeit aus Zauber und Dauer (State.OwnAura); ohne bleibt es unbekannt (nil),
+        -- außer „Eigene DoTs mitzählen“ zählt den eigenen Zauber mit der Dauer laut Client (State.CountingDots).
         -- Ziel des Begleiters: nur nachführen, wenn es das Ziel des Spielers ist (sonst unbekannt)
         if unit == "pettarget" and not State.PetOnTarget() then return nil end
         local groupRunning, replaced, when = false, false, nil
@@ -1467,12 +1571,45 @@ local function Cooling(spell, name, ctx)
     return nil, false
 end
 
+-- Wird der Zauber des Schritts gerade gewirkt oder ist er eingereiht (C_Spell.IsCurrentSpell über Spells.IsCurrent, nie
+-- gesperrt)? Dann ist der Schritt nicht dran, Grund "casting" (P3-ezCombat-03; Entscheidung des Nutzers vom 14.12.2026,
+-- wörtlich: „theoretisch aktion danach, allerdings muss das mit einem widerstandenen bzw fehlgeschlagenen zauber im
+-- einklang sein“): Während des eigenen Zaubers zeigt die Mitte die Aktion danach – vorher schlug sie den Zauber vor, den du
+-- gerade wirkst, und ein Druck im Fenster der Zauberschlange reihte ihn ein zweites Mal ein. Füller und Dauerfeuer
+-- (Stab, Automatischer Schuss) dürfen sich wiederholen. Verfehlt, widerstanden, immun, schlägt er fehl oder wird er
+-- unterbrochen, ist er danach nicht mehr „aktuell“ und sofort wieder dran (Rotation.Retry bzw. die gewohnte Reihenfolge:
+-- ohne Erfolg hat sich nichts geändert). Eine offene Lesung – kein Mitzählen nötig.
+function Rotation.CastingNow(step, name)
+    if type(step) ~= "table" or type(name) ~= "string" then return false end
+    if step.when == "filler" or step.when == "autorepeat" or Rotation.KindOf(step) == "filler" then return false end
+    return Spells.IsCurrent(name) == true
+end
+
+-- Sperrt das Spiel den Zauber gerade wegen Kontrollverlust, während Blizzards Anzeige steht (Entscheidung des Nutzers
+-- vom 15.12.2026 auf die Frage „Gesperrte Schritte bei Kontrollverlust überspringen?“: „Nächsten freien zeigen
+-- (Empfohlen)“)? Dann ist der Schritt nicht dran, Grund "control" – die Rotation schlägt den nächsten Schritt vor, der
+-- trotz Sperre geht (entwaffneter Paladin: Heiliges Licht statt eines Waffenschlags). Vorher blieb die Mitte leer: Der
+-- Platz trat zurück (Symbol.EntryYields), der Vorschlag blieb der gesperrte Schritt. Dieselben Bedingungen wie dort:
+-- Schalter „Bei Kontrollverlust Blizzards Anzeige den Vortritt lassen“ an, Blizzards Anzeige zu sehen, nicht ihre
+-- Vorschau, die Teile nicht gezeigt (Symbol.YieldsToBlizzard), und C_Spell.GetSpellLossOfControlCooldownInfo meldet
+-- offen isActive (Symbol.LockedByLossOfControl, nie gesperrt laut Blizzards Doku). Nur gelesen, nichts geschrieben.
+function Rotation.LockedByControl(spell, name)
+    local Symbol = ns.Symbol
+    if type(Symbol) ~= "table" or type(Symbol.YieldsToBlizzard) ~= "function" or not Symbol.YieldsToBlizzard() then
+        return false
+    end
+    if ns.IsSecret(spell) then spell = nil end
+    return Symbol.LockedByLossOfControl(spell or name) == true
+end
+
 local function LegacyDue(step, ctx)
     local condition = CONDITIONS[step.when or "ready"]
     if not condition or step.when == "aoe" then return false, "gate" end
     if not Enabled(step, ctx) then return false, "off" end
     local name = ns.SpellName(step.id)
     if not name or not Known(step, name) then return false, "unknown-spell" end
+    if Rotation.CastingNow(step, name) then return false, "casting" end
+    if Rotation.LockedByControl(step.id, name) then return false, "control" end
     -- Nutzbarkeit gesperrt: unbekannt, nicht „nicht nutzbar“ – die übrigen Prüfungen laufen weiter, denn ein „falsch“
     -- schlägt jedes „unbekannt“ (Review vor dem Merge, 20.11.2026); die Tore der Nutzbarkeit entfallen dann.
     local usable, noPower, usableLocked = ns.SpellUsable(name)
@@ -1503,13 +1640,17 @@ local function LegacyDue(step, ctx)
 end
 
 -- Ist dieser Schritt jetzt dran? true / false / nil (unbekannt). Zweiter Wert: der Grund ("off", "unknown-spell",
--- "done", "nopower", "cooldown", "cooldown:shared" = ein Zauber derselben Kategorie klingt ab, "gate",
+-- "done", "casting" = wird gerade gewirkt oder ist eingereiht, "control" = wegen Kontrollverlust gesperrt
+-- (Rotation.LockedByControl), "nopower", "cooldown", "cooldown:shared" = ein Zauber
+-- derselben Kategorie klingt ab, "gate",
 -- "secret:cooldown" = gewirkt, die gesperrte Abklingzeit ist ohne „Mitzählen“ bzw. ohne Dauer nicht zu erfahren,
 -- "need:<Schlüssel>", "secret", "secret:mana" = ein Mana-Rückholer, der allein am gesperrten Mana hängt). Das Tor der Art (Kampf, Eröffnung, Flächenmodus …) prüfen Evaluate und
 -- EvaluatePrep – hier nur: Wäre er fällig, wenn er bewertet wird?
 function Rotation.StepDue(step, ctx)
     ctx = Context(ctx)
     if step.kind == nil then return LegacyDue(step, ctx) end
+    -- Flächenschritt nur dank der Gegnerzahl aus den Plaketten (V-2): der Vorschlag trägt „gezählt“
+    if Rotation.KindOf(step) == "aoe" and Rotation.AoeCounted() then ctx.counted = true end
     local when = step.when or "ready"
     local condition = CONDITIONS[when]
     if not condition then return false, "gate" end
@@ -1517,6 +1658,8 @@ function Rotation.StepDue(step, ctx)
     local spellID, name, known = Rotation.StepSpell(step)
     if not name or not known then return false, "unknown-spell" end
     if step.once and State.Done(Rotation.StepKey(step)) then return false, "done" end
+    if Rotation.CastingNow(step, name) then return false, "casting" end
+    if Rotation.LockedByControl(spellID, name) then return false, "control" end
     -- Nutzbarkeit gesperrt: unbekannt statt „nicht nutzbar“; die übrigen Prüfungen laufen weiter (ein „falsch“ schlägt
     -- jedes „unbekannt“), die Tore der Nutzbarkeit entfallen (Review vor dem Merge, 20.11.2026).
     local usable, noPower, usableLocked = ns.SpellUsable(name)
@@ -1553,7 +1696,17 @@ end
 -- Auswertung „Als Nächstes“
 ---------------------------------------------------------------------------
 
-function Rotation.Aoe() return ns.S ~= nil and ns.S.rotationAoe == true end
+-- Flächenmodus: der Schalter des Spielers (rotationAoe) hat Vorrang; ist er aus und „Flächenmodus nach Gegnerzahl“
+-- (rotationAoeAuto, V-2, ab Werk aus) an, gilt er ab rotationAoeCount Gegnern laut State.EnemyCount (Plaketten, offen
+-- gelesen bzw. gezählt) – ein so geschalteter Schritt trägt „gezählt“ (Rotation.AoeCounted, StepDue).
+function Rotation.AoeManual() return ns.S ~= nil and ns.S.rotationAoe == true end
+function Rotation.AoeCounted()
+    if ns.S == nil or ns.S.rotationAoe == true or ns.S.rotationAoeAuto ~= true then return false end
+    local need = ns.Num(ns.S.rotationAoeCount) or 3
+    local count = State.EnemyCount and State.EnemyCount() or 0
+    return count >= need, count
+end
+function Rotation.Aoe() return Rotation.AoeManual() or (Rotation.AoeCounted()) == true end
 function Rotation.SetAoe(on)
     if ns.S and ns.S.rotationAoe ~= (on and true or false) then ns.SetSetting("rotationAoe", on and true or false) end
     return Rotation.Aoe()
@@ -1563,7 +1716,8 @@ end
 -- ezCores Tasten-Dienst und Klick auf das Symbol in der Mitte; das Kästchen der Einstellungen bleibt als Spiegel). Nur
 -- ein eigener gespeicherter Wert, nichts Geschütztes – geht auch im Kampf. Meldet den neuen Stand im Chat. → neuer Stand
 function Rotation.ToggleAoe()
-    local on = Rotation.SetAoe(not Rotation.Aoe())
+    Rotation.SetAoe(not Rotation.AoeManual())    -- der Schalter des Spielers, nicht die Gegnerzahl (V-2)
+    local on = Rotation.AoeManual()
     ns.Print(on and L.ROTATION_AOE_ON or L.ROTATION_AOE_OFF)
     return on
 end
@@ -1572,6 +1726,13 @@ end
 function Rotation.AoeKeyText()
     local Keys = Core.Keys
     return Keys and Keys.KeyText and Keys.KeyText("combatAoe") or nil
+end
+
+-- Auswahl „Große Abklingzeiten vorschlagen“: "always" | "boss" | "never". Ohne geladene Einstellungen der Werkswert
+-- aus ns.DEFAULTS (eine Stelle; vorher stand an drei Stellen der Ersatzwert "always" neben dem Werkswert "boss" –
+-- im Spiel nie erreicht, weil ezCore die Werkswerte füllt, bevor ns.S gesetzt wird; Prüfung vom 19.12.2026, Lücke i).
+function Rotation.CooldownMode()
+    return ns.S and ns.S.rotationCooldowns or (ns.DEFAULTS and ns.DEFAULTS.rotationCooldowns) or "boss"
 end
 
 -- Große Burst-Abklingzeit (Kaltblütigkeit, Arkane Macht, Tollkühnheit …)? Nur sie folgen „Große Abklingzeiten
@@ -1589,7 +1750,7 @@ local function Gate(step, kind)
         -- Die Auswahl „Große Abklingzeiten vorschlagen“ gilt nur für die großen Burst-Abklingzeiten (burst = true,
         -- Entscheidung A des Nutzers vom 13.11.2026); alle übrigen Abklingzeiten kommen, sobald sie bereit sind.
         if not Rotation.IsBurst(step) then return true end
-        local mode = ns.S and ns.S.rotationCooldowns or "always"
+        local mode = Rotation.CooldownMode()
         if mode == "never" then return false end
         if mode == "boss" then return BOSS_RANKS[Core.UnitRank("target") or ""] == true end
         return true
@@ -1628,13 +1789,76 @@ local function GcdLeft(now)
 end
 Rotation.GcdLeft = GcdLeft     -- auch für den Vorlauf einer Erneuerung (Rotation.RefreshLead, weiter oben)
 
+-- Eben verfehlt, widerstanden oder immun (State.Missed; Schalter „Verfehltes sofort wieder vorschlagen“,
+-- rotationRetry): der erste Schritt dieses Zaubers mit Wirkung am Ziel, der jetzt bewertet wird und geht – die
+-- Bedingung „fehlt“ gilt als erfüllt (ctx.missed, CONDITIONS.dot), Abklingzeit, Kraft und need gelten wie immer.
+-- Fehlt dem Zauber allein das Mana, gilt die Mana-Regel (Rotation.ManaWaits, P3-ezCombat-01): Er wartet als höchster
+-- Schritt (manaWait = true, Rotation.Evaluate) – vor ihn gehen nur ein fälliger Rückholer, ein kostenloser Füller oder der
+-- Zauberstab der Abwägung; gibt es nichts davon, steht er wie sonst blau vorn, mit „widerstanden“ (Review vor dem Merge,
+-- 14.12.2026: erst stand ein widerstandener DoT ohne Mana blau vor Aderlass, danach fiel er ohne Rückholer ganz weg).
+-- → { step, name, counted, kind, pos, manaWait } oder nil (pos: Platz in der Liste)
+function Rotation.Retry(steps, ctx)
+    if not ns.Enabled("rotationRetry") then return nil end
+    local name, kind = State.Missed(ctx.now)
+    if not name then return nil end
+    local retry
+    for pos, step in ipairs(steps or {}) do
+        if State.TargetEffect(step) and Gate(step, Rotation.KindOf(step)) and select(2, Rotation.StepSpell(step)) == name then
+            ctx.counted, ctx.refreshLeft, ctx.refreshTotal, ctx.missed = nil, nil, nil, name
+            local due = Rotation.StepDue(step, ctx)
+            ctx.missed = nil
+            if due == true then
+                retry = { step = step, name = name, counted = ctx.counted == true, kind = kind, pos = pos,
+                    manaWait = Rotation.ManaWaits(step, name) == true }
+                break
+            end
+        end
+    end
+    ctx.counted, ctx.refreshLeft, ctx.refreshTotal = nil, nil, nil
+    return retry
+end
+
+-- Fehlt einem Schritt allein das Mana (P3-ezCombat-01; Entscheidung des Nutzers vom 14.12.2026: „Rückholer vor
+-- (Empfohlen)“)? Dann wartet er nur: Mana kommt – anders als Wut und Energie – nicht in Sekunden zurück, und ohne Mana ist
+-- der Zauber laut Blizzards Nutzbarkeit nicht wirkbar (C_Spell.IsSpellUsable: noMana). Rotation.Evaluate bewertet weiter;
+-- vor ihn gehen, der Reihe nach, ein danach fälliger Mana-Rückholer (Aderlass, Hervorrufung, Manaflut, Anregen …: Art
+-- „Mana zurückholen“ bzw. Bedingung lowmana; bei gesperrtem Mana über den Weg „secret:mana“) und sonst ein kostenloser
+-- Füller (Dauerfeuer: Zauberstab, Automatischer Schuss; ohne Stab-Schritt die Regel 4 von Werte abwägen). Erst wenn es
+-- nichts davon gibt, steht der Schritt blau („wartet: zu wenig Mana“) vorn. Wut und Energie bleiben beim Ansparen. Gefragt
+-- nur offen (Rotation.OnlyManaMissing: Hauptkraft Mana, das Spiel sagt offen „nur die Kraft fehlt“).
+function Rotation.Refills(step)
+    return type(step) == "table" and (step.when == "lowmana" or Rotation.KindOf(step) == "resource")
+end
+function Rotation.FreeFiller(step)
+    return type(step) == "table" and step.when == "autorepeat"
+end
+function Rotation.ManaWaits(step, name)
+    if Rotation.Refills(step) or Rotation.FreeFiller(step) then return false end
+    return Rotation.OnlyManaMissing(name) == true
+end
+
+-- Hält die Rotation eigene DoTs, liest sie vor dem Kampf bei jeder Bewertung die eigenen Debuffs des Ziels – auch wenn
+-- der erste Fund vor dem ersten DoT steht und auch mit „Schon vor dem Kampf vorschlagen“ aus (dann ohne Vorschlag; Review
+-- vor dem Merge, 14.12.2026: sonst griff „offen gelesen fehlt“ mit diesem Schalter nie). Diese offene Lesung sagt im
+-- Kampf, welcher DoT noch fehlt (State.OwnAura, „offen gelesen fehlt“; Spieltest vom 06.12.2026). → true, wenn gelesen
+local function ReadOwnDots(ctx, steps)
+    for _, step in ipairs(steps or {}) do
+        if step.when == "dot" and step.mine ~= false and step.unit ~= "pettarget" then
+            Rotation.UnitAuras(ctx, "target", "HARMFUL", true)
+            return true
+        end
+    end
+    return false
+end
+
 -- Der erste Schritt, der jetzt dran ist: Schritt, Name, übersprungene Namen (gesperrte Werte), side (fällige
 -- Schritte, die nebenher laufen), Grund ohne Schritt ("unable", "notarget", "precombat", "hold"), gezählt (der
 -- Vorschlag beruht auf einem gezählten statt gelesenen Wert), soon (Vorwarnung, Welle 27): { step, name, left,
 -- counted, lead, pos } – der höchste Schritt vor dem Vorschlag (pos: Platz in der Liste; auch vor einem Mana-Rückholer,
 -- der den Vorschlag übernimmt), der nur noch auf seine Abklingzeit wartet und in höchstens
 -- Rotation.WarnSeconds() bereit wird; lead = true: er ist selbst der Vorschlag (bereit in höchstens Rotation.SOON_LEAD
--- bzw. dem offenen Rest der globalen Abklingzeit, oder kein anderer Schritt ist bereit).
+-- bzw. dem offenen Rest der globalen Abklingzeit, oder kein anderer Schritt ist bereit). Zehnter Wert: Art des
+-- Fehlschlags ("miss" | "resist" | "immune"), wenn der Vorschlag ein eben verfehlter Zauber ist (Rotation.Retry).
 function Rotation.Evaluate(rotation)
     local skipped, side = {}, {}
     rotation = rotation or Rotation.Selected()
@@ -1654,7 +1878,10 @@ function Rotation.Evaluate(rotation)
         end
     end
     if not rotation or not attackable then return nil, nil, skipped, side, "notarget" end
-    if not combat and ns.S and ns.S.rotationOpener == false then return nil, nil, skipped, side, "precombat" end
+    if not combat and ns.S and ns.S.rotationOpener == false then
+        ReadOwnDots({ now = GetTime(), combat = false, rotation = rotation, steps = steps }, steps)
+        return nil, nil, skipped, side, "precombat"
+    end
     State.Use(rotation, steps)
     local _, holding = State.Casting(steps)
     if holding and holding.hold then return nil, nil, skipped, side, "hold" end
@@ -1670,11 +1897,20 @@ function Rotation.Evaluate(rotation)
                 break
             end
         end
+    else
+        ReadOwnDots(ctx, steps)     -- vor dem Kampf: die eigenen Debuffs des Ziels offen lesen
     end
+    local retry = Rotation.Retry(steps, ctx)
     local found, foundName, counted, soon
     local expiring      -- der Vorschlag erneuert eine noch liegende Wirkung: { step, left, total, at }
     local warn = Rotation.WarnSeconds()
     local refill        -- erster Mana-Rückholer, der allein am gesperrten Mana hängt: { step, name, counted, index, pos }
+    local manaWait      -- erster fälliger Schritt, dem allein das Mana fehlt: { step, name, counted, pos, expiring }
+    -- Fehlt dem eben verfehlten Zauber allein das Mana, ist er dieser Schritt: Er steht vor allem anderen (unten), also
+    -- zählen danach nur noch Rückholer und kostenloser Füller – wie hinter jedem wartenden Schritt
+    if retry and retry.manaWait then
+        manaWait = { step = retry.step, name = retry.name, counted = retry.counted, pos = retry.pos }
+    end
     local openerAlive = false
     local currentNames, repeating = {}, {}     -- repeating: Dauerfeuer (Stab, Automatischer Schuss) – fast immer „aktuell“
     for pos, step in ipairs(steps) do
@@ -1698,12 +1934,22 @@ function Rotation.Evaluate(rotation)
             if step.side then
                 if due == true then side[#side + 1] = step end
             elseif not found then
-                if due == true then
+                local waits = due == true and not manaWait and Rotation.ManaWaits(step, name)
+                if waits then
+                    -- fehlt nur das Mana: merken und weiter bewerten (Rückholer oder kostenloser Füller gehen vor)
+                    manaWait = { step = step, name = name, counted = ctx.counted == true, pos = pos }
+                    if ctx.refreshLeft then
+                        manaWait.expiring = { step = step, left = ctx.refreshLeft, total = ctx.refreshTotal, at = ctx.now }
+                    end
+                -- Rückholer vor dem kostenlosen Füller: Hängt ein Rückholer über ihm allein am gesperrten Mana (refill),
+                -- übernimmt er unten – wie bei offenem Mana, wo er fällig ist und die Reihenfolge der Liste gilt
+                elseif due == true and (not manaWait or Rotation.Refills(step)
+                    or (Rotation.FreeFiller(step) and not refill)) then
                     found, foundName, counted = step, name, ctx.counted == true
                     if ctx.refreshLeft then
                         expiring = { step = step, left = ctx.refreshLeft, total = ctx.refreshTotal, at = ctx.now }
                     end
-                elseif due == false and not soon and warn > 0 and name
+                elseif due == false and not soon and not manaWait and warn > 0 and name
                     and (why == "cooldown" or why == "cooldown:shared") then
                     local left, coolCounted = ctx.coolLeft, ctx.coolCounted == true
                     if left and left > 0 and left <= warn then
@@ -1721,20 +1967,41 @@ function Rotation.Evaluate(rotation)
                         end
                     end
                 elseif due == nil and name then
-                    skipped[#skipped + 1] = name
-                    if refill and not refill.probe then refill.probe = name end
+                    -- nach einem Schritt, dem nur das Mana fehlt, zählt nur noch ein Rückholer (übersprungen wird bis dahin)
+                    if not manaWait then
+                        skipped[#skipped + 1] = name
+                        if refill and not refill.probe then refill.probe = name end
+                    end
                     if why == "secret:mana" and not refill then
-                        refill = { step = step, name = name, counted = ctx.counted == true, index = #skipped, pos = pos }
+                        refill = { step = step, name = name, counted = ctx.counted == true,
+                            index = not manaWait and #skipped or nil, pos = pos }
                     end
                 end
             end
         end
     end
+    -- Fehlt dem höchsten fälligen Schritt allein das Mana und ging kein Rückholer bzw. kostenloser Füller vor: zuerst ein
+    -- Rückholer, der allein am gesperrten Mana hängt, dann der kostenlose Stab laut Werte abwägen (Regel 4, kein
+    -- Stab-Schritt), sonst steht er blau vorn.
+    if manaWait and not found then
+        local weighedFree = not refill and ns.RotationValue and ns.RotationValue.Weigh(nil, ctx, steps) or nil
+        if refill then
+            if refill.index then table.remove(skipped, refill.index) end
+            found, foundName, counted = refill.step, refill.name, refill.counted
+            -- ein abklingender Schritt unter dem Rückholer ist nicht höher eingestuft als der Vorschlag (wie unten)
+            if soon and soon.pos > refill.pos then soon = nil end
+            refill = nil
+        elseif not (weighedFree and type(weighedFree.note) == "table" and weighedFree.note.pick == "wand") then
+            found, foundName, counted = manaWait.step, manaWait.name, manaWait.counted
+            expiring = manaWait.expiring
+        end
+        if soon and soon.pos > manaWait.pos then soon = nil end
+    end
     -- Mana gesperrt: Der Rückholer (Aderlass, Hervorrufung, Manaflut, Anregen …) ist dran, wenn das Spiel vom nächsten
     -- fälligen Schritt sagt, ihm fehle allein das Mana – ohne fälligen Schritt vom ersten danach übersprungenen
     -- (ein Füller, der selbst an einer Mana-Schwelle hängt). Sonst bleibt er übersprungen und genannt – nie geraten.
     if refill and Rotation.OnlyManaMissing(found and foundName or refill.probe) then
-        table.remove(skipped, refill.index)
+        if refill.index then table.remove(skipped, refill.index) end
         found, foundName, counted = refill.step, refill.name, refill.counted
         -- Ein abklingender Schritt unter dem Rückholer ist nicht höher eingestuft als der Vorschlag: keine Vorwarnung.
         if soon and soon.pos > refill.pos then soon = nil end
@@ -1762,11 +2029,22 @@ function Rotation.Evaluate(rotation)
             value = nil     -- die Abwägung galt dem Füller: keine Zeile und keine Marke „Stab reicht“ am anderen Zauber
         end
     end
+    -- Verfehlt, widerstanden, immun: vor allem anderen (Auftrag vom 05.12.2026, „Ja, sofort wieder vorn (Empfohlen)“) –
+    -- außer ihm fehlt allein das Mana und die Mana-Regel stellte oben etwas anderes vorn (Rückholer, kostenloser Füller,
+    -- Zauberstab der Abwägung; P3-ezCombat-01)
+    if retry and retry.manaWait and found ~= retry.step then retry = nil end
+    if retry then
+        found, foundName, counted = retry.step, retry.name, retry.counted
+        soon, value, expiring = nil, nil, nil
+        for index = #skipped, 1, -1 do
+            if skipped[index] == retry.name then table.remove(skipped, index) end
+        end
+    end
     State.NoteCurrent(currentNames, repeating)
     -- Die Eröffnung schließt, sobald im Kampf kein Eröffnungsschritt mehr fällig oder unbekannt ist.
     if combat and State.Opening() and not openerAlive then State.CloseOpening() end
     if expiring and expiring.step ~= found then expiring = nil end   -- Rückholer, Abwägung oder Vorwarnung kamen vor
-    return found, foundName, skipped, side, nil, counted, soon, value, expiring
+    return found, foundName, skipped, side, nil, counted, soon, value, expiring, retry and retry.kind or nil
 end
 
 ---------------------------------------------------------------------------
@@ -1901,8 +2179,11 @@ end
 Rotation.Suggestible = function(step) return Suggestible(step, Rotation.KindOf(step)) end
 
 local function SectionRight(key)
-    if key == "cooldown" then return L["ROTATION_CD_" .. (ns.S and ns.S.rotationCooldowns or "always")] end
-    if key == "aoe" then return Rotation.Aoe() and L.ROTATION_AOE_ON or L.ROTATION_AOE_OFF end
+    if key == "cooldown" then return L["ROTATION_CD_" .. Rotation.CooldownMode()] end
+    if key == "aoe" then   -- der eigene Schalter getrennt von „nach Gegnerzahl“ (V-2), wie der Tooltip des Symbols
+        if Rotation.AoeManual() then return L.ROTATION_AOE_ON end
+        return (Rotation.AoeCounted()) and L.ROTATION_AOE_ON_COUNTED or L.ROTATION_AOE_OFF
+    end
     return L["ROTATION_SECTION_" .. key .. "_RIGHT"]
 end
 
@@ -1990,7 +2271,6 @@ end
 
 Rotation.state = {}
 local previewUntil = 0
-local lastSelected
 
 local function NameSet(list)
     local names
@@ -2026,6 +2306,148 @@ end
 
 local function ForgetBars() barSeen.name = nil end
 
+---------------------------------------------------------------------------
+-- Zeile „DoT fehlt auf einem anderen Gegner“ (Schalter rotationDotMissing, ab Werk an, nur mit der Rotation;
+-- Entscheidung des Nutzers vom 20.12.2026: „Ja, als Schalter (Empfohlen)“)
+---------------------------------------------------------------------------
+-- Unter „Als Nächstes“ eine Zeile, nur Text – nie ein Zielwechsel, nie ein Zauber: „Verderbnis fehlt auf einem anderen
+-- Gegner“ (bzw. „auf 2 anderen Gegnern“, „läuft … aus“), wenn ein anderer Gegner als das jetzige Ziel
+--   * eine sichtbare Plakette mit sicher zugeordnetem Schlüssel hat (RotationState, Abschnitt „Plaketten“; ohne
+--     Plakette oder Schlüssel zählt er nicht),
+--   * mit dir kämpft – dieselbe Regel wie die Gegnerzahl (State.EnemyCount: feindlich, nicht tot, und Kampf und
+--     Bedrohung offen oder ein eigener gezählter DoT; gesperrt zählt nicht),
+--   * und einer deiner DoTs der gewählten Rotation dort fehlt oder so bald abläuft, wie die Rotation ihn am Ziel erneuern
+--     ließe (DueAt, dieselbe Schwelle). Den Zustand nennt State.KeyAura – wie am Ziel: offen gelesen „fehlt“, gezählt
+--     abgelaufen, mit „Mitzählen“ „nie gewirkt“; unbekannt bleibt unbekannt (keine Zeile).
+-- Vorsichtig, lieber keine Zeile als eine falsche: nur eigene DoTs auf dem Ziel (nicht „egal von wem“, nicht auf dem
+-- Ziel des Begleiters, keine Stapel), nur gelernte und eingeschaltete Schritte, deren Art gerade gilt, und nur mit
+-- Bedingungen, die nicht am Ziel hängen (ELSEWHERE_NEED – Leben, Reichweite oder Auren des Ziels gelten für den anderen
+-- Gegner nicht). Liegt ein anderer DoT derselben Gruppe dort (Flüche, Omen) oder ist das unbekannt: keine Zeile. Ein
+-- Wurf dieses DoTs (oder eines DoTs derselben Gruppe), der an einen anderen ging oder gegangen sein kann (Mausziel,
+-- Fokus), sperrt die Zeile für die Dauer des geworfenen DoTs (je Gruppenmitglied seine eigene) – für die Plaketten von
+-- Mausziel bzw. Fokus, wenn sie beim Absenden bekannt waren, sonst für jeden anderen Gegner (State.StrayCastAt). Gerechnet
+-- wird in Rotation.Update (kein eigener Takt; auch, wenn Blizzards Assistent „Als Nächstes“ stellt); die Gegnerzahl
+-- dahinter ist für 0,5 s gemerkt. Steht „Als Nächstes“ nicht in der Mitte, gibt es keine Zeile.
+Rotation.ELSEWHERE_NEED = { combat = true, solo = true, grouped = true, leveling = true, level = true, known = true,
+    unknown = true, talent = true, aoe = true, stealth = true, pet = true, form = true, weapon = true, item = true,
+    mana = true, rage = true, energy = true }
+
+local function ElsewhereNeed(step, ctx)
+    if type(step.need) ~= "table" then return true end
+    for key in pairs(step.need) do
+        if not Rotation.ELSEWHERE_NEED[key] then return false end
+    end
+    return Rotation.NeedDue(step.need, step, ctx) == true
+end
+
+-- Ist der DoT eines Schritts auf dem Gegner unter key dran? → "missing" | "expiring" | nil (nicht dran oder unbekannt),
+-- gezählt (true, wenn das Urteil nicht offen gelesen ist). group: { auto, names } des Schritts (einmal je Schritt
+-- bestimmt, Rotation.GroupNames) oder nil.
+local function DueElsewhere(step, name, names, seconds, key, ctx, group)
+    if State.KeyUnsure(key, names) then return nil end
+    local state, left, total, _, source, when = State.KeyAura(key, names, seconds, ctx.now)
+    local due
+    if state == "missing" then
+        due = "missing"
+    elseif state == "running" then
+        if not ns.Num(left) or left == math.huge then return nil end
+        local refresh = DueAt(step, nil, name, left, seconds or total, function(_, rest, duration)
+            return rest > 0 and rest <= ns.Auras.WarnAt({ name = name, duration = duration })
+        end, ctx)
+        if refresh ~= true then return nil end
+        due = "expiring"
+    else
+        return nil
+    end
+    if group then
+        local others, auto = group.names, group.auto
+        if others[1] then
+            if State.KeyUnsure(key, others) then return nil end
+            local otherState, _, _, _, otherSource, otherWhen = State.KeyAura(key, others, nil, ctx.now)
+            local replaced = when ~= nil and otherWhen ~= nil and when > otherWhen   -- der eigene kam zuletzt
+            if not replaced then
+                if otherState == "running" then return nil end
+                if otherState == nil and not (otherSource == "uncounted" and auto) then return nil end
+            end
+        end
+    end
+    return due, source ~= "read"
+end
+
+-- → { name, id, kind = "missing" | "expiring", count, counted } für den ersten passenden DoT der Liste, sonst nil
+function Rotation.DotsElsewhere(rotation, now)
+    if not (ns.Enabled("rotationDotMissing") and ns.Enabled("rotation")) then return nil end
+    if not (State.EnemyCount and State.KeyAura and State.PlateFrame) then return nil end
+    rotation = rotation or Rotation.Selected()
+    local steps = rotation and Rotation.Steps(rotation)
+    if not steps then return nil end
+    now = now or GetTime()
+    local _, rows = State.EnemyCount(now)
+    local targetPlate, targetKey = State.PlateFrame("target"), State.CurrentKey()
+    local others = {}
+    for _, row in ipairs(rows or {}) do
+        if row.counts == true and row.key ~= nil and row.frame ~= nil and row.frame ~= targetPlate and row.key ~= targetKey then
+            others[#others + 1] = row
+        end
+    end
+    if not others[1] then return nil end
+    local ctx = { now = now, combat = ns.InCombat(), rotation = rotation, steps = steps, aoe = Rotation.Aoe() }
+    for _, step in ipairs(steps) do
+        if step.when == "dot" and step.mine ~= false and step.unit == nil and not step.stacks
+            and Gate(step, Rotation.KindOf(step)) and Enabled(step, ctx) then
+            local id, name, known = Rotation.StepSpell(step)
+            if name and known and ElsewhereNeed(step, ctx) then
+                local names = TrackNames(step.aura or step.id, name)
+                local seconds = Rotation.AuraSeconds(DurationID(step))
+                -- Würfe an einen anderen: je Namensliste die Dauer des geworfenen DoTs (ohne Dauer die längste Annahme)
+                local strays = { { names = names, window = ns.Num(seconds) or State.COUNTER_SECONDS_MAX } }
+                local groupOf, _, auto = GroupOf(step)
+                local group
+                if groupOf then
+                    local groupNames, groupIds = Rotation.GroupNames(step, rotation)
+                    group = { names = groupNames, auto = auto }
+                    for i, other in ipairs(groupNames) do
+                        local otherSeconds = ns.Num(Rotation.AuraSeconds(groupIds[i]))
+                        strays[#strays + 1] = { names = { other }, window = otherSeconds or State.COUNTER_SECONDS_MAX }
+                    end
+                end
+                local found = { missing = 0, expiring = 0 }
+                local counted = { missing = false, expiring = false }
+                for _, row in ipairs(others) do
+                    local blocked = false
+                    for _, stray in ipairs(strays) do
+                        local at = State.StrayCastAt(stray.names, row.serial)
+                        if at and now - at < stray.window then blocked = true break end
+                    end
+                    if not blocked then
+                        ctx.refreshLeft, ctx.refreshTotal = nil, nil
+                        local kind, isCounted = DueElsewhere(step, name, names, seconds, row.key, ctx, group)
+                        if kind then
+                            found[kind] = found[kind] + 1
+                            if isCounted then counted[kind] = true end
+                        end
+                    end
+                end
+                local kind = found.missing > 0 and "missing" or found.expiring > 0 and "expiring" or nil
+                if kind then
+                    return { name = name, id = ns.Num(id), kind = kind, count = found[kind], counted = counted[kind] }
+                end
+            end
+        end
+    end
+    return nil
+end
+
+-- Text der Zeile oder nil
+function Rotation.DotsElsewhereText(info)
+    if type(info) ~= "table" or not info.name then return nil end
+    local key = info.kind == "expiring" and "ROTATION_DOT_ELSEWHERE_EXPIRING" or "ROTATION_DOT_ELSEWHERE"
+    local text = info.count and info.count > 1 and L[key .. "_MORE"]:format(info.name, info.count)
+        or L[key]:format(info.name)
+    if info.counted then text = text .. " (" .. L.ROTATION_STATE_COUNTED .. ")" end
+    return text
+end
+
 -- Nächste Aktion (CB-N1, Wunsch des Nutzers vom 14.11.2026 nach dem Probe-Lauf: „alle fähigkeiten, meldungen davon
 -- zentral über den charakter, also auch die aktuelle fähigkeit der rotation“): Wo sie erscheint, sagt die Auswahl
 -- showNext (ns.ShowAt "next") – groß in der Mitte der Anzeige über dem Charakter, als goldenes Leuchten am
@@ -2060,7 +2482,7 @@ function Rotation.ExpiringLook(expiring)
     return timer, "dot", L.SYMBOL_EXPIRING_NOTE
 end
 
-local function ShowNext(name, icon, counted, always, spell, soon, value, expiring)
+local function ShowNext(name, icon, counted, always, spell, soon, value, expiring, missed, elsewhere)
     local Symbol = ns.Symbol
     local offBar = name ~= nil and ns.ShowAny("next") and not Rotation.OnBar(name)
     if name and (always or offBar or ns.ShowAt("next", "center")) then
@@ -2074,8 +2496,14 @@ local function ShowNext(name, icon, counted, always, spell, soon, value, expirin
         -- Text unter dem Symbol (S-1811-Symboltext): ausführlich wie bisher, sonst nur der Name bzw. gar keiner. Nicht
         -- auf der Leiste steht in jeder Auswahl eine kurze Zeile – auf einem Knopf, den es nicht gibt, leuchtet
         -- nichts, und das zeigt kein Symbol.
+        -- eben verfehlt: kurzer Hinweis „verfehlt“, „widerstanden“ bzw. „immun“ als eigene Zeile (vor allem anderen)
+        local missedNote = missed and L["SYMBOL_MISSED_" .. missed] or nil
+        local note = missedNote or why or expiringNote
+        -- DoT fehlt auf einem anderen Gegner (rotationDotMissing): eigene Zeile darunter, in jeder Auswahl des Texts
+        local other = not always and Rotation.DotsElsewhereText(elsewhere) or nil
+        if other then note = note and (note .. "\n" .. other) or other end
         local texts = { name = name, always = offBar and L.SYMBOL_OFFBAR_SHORT:format(name) or nil,
-            left = soon and soon.lead and soon.left or nil, glow = always or nil, note = why or expiringNote }
+            left = soon and soon.lead and soon.left or nil, glow = always or nil, note = note }
         Symbol.Set("next", icon, text, kind or Rotation.Kind(), timer, spell, texts)
         symbolShown.next = true
     elseif name == nil and type(value) == "table" and value.shooting and ns.ShowAt("next", "center") then
@@ -2167,24 +2595,32 @@ local function Assess(state)
         -- false = „keine Rotation“ (beides gleich normiert, sonst wäre nil ~= false bei jedem Durchgang ein Wechsel)
         local selectedKey = selected and selected.key or false
         if lastSelected ~= nil and selectedKey ~= lastSelected then
-            State.Reset("all")
-            for _, fn in ipairs(Rotation.listeners) do pcall(fn) end
+            State.Reset("all", ("„Nach Talentbaum“ wechselte: %s » %s"):format(tostring(lastSelected), tostring(selectedKey)))
+            Rotation.Announce()
         end
         lastSelected = selectedKey
         local id = ns.S.rotationBlizzard and not PlayerUnable() and TargetAttackable() and Rotation.BlizzardNext()
         if id then
             state.source, state.id, state.spell, state.name = "blizzard", id, id, ns.SpellName(id)
+            -- Zeile „DoT fehlt auf einem anderen Gegner“ auch unter Blizzards Empfehlung (braucht nur die gewählte Rotation)
+            local ok, info = pcall(Rotation.DotsElsewhere, selected)
+            if ok then state.elsewhere = info else ns.Error(info, "Rotation.DotsElsewhere") end
         elseif ns.S.rotationInCombat == false and ns.InCombat() then
             -- Schalter „Eigene Empfehlung auch im Kampf“ aus (Blizzards Regeln, Prüfung 17.11.2026, V1): im Kampf keine
             -- eigene Empfehlung, nur Blizzards Assistent (oben). Ab Werk an – die Vorhersage im Kampf bleibt
             -- (entschieden vom Nutzer am 17.11.2026)
             state.source, state.reason = "rotation", "blizzardonly"
         else
-            local step, name, skipped, side, reason, counted, soon, value, expiring = Rotation.Evaluate(selected)
+            local step, name, skipped, side, reason, counted, soon, value, expiring, missed = Rotation.Evaluate(selected)
             state.source, state.step, state.name, state.skipped = "rotation", step, name, skipped
             state.side, state.reason, state.counted, state.soon = side, reason, counted or nil, soon
-            state.value, state.expiring = value, expiring
+            state.value, state.expiring, state.missed = value, expiring, missed
             state.id = step and step.id
+            -- Zeile „DoT fehlt auf einem anderen Gegner“: ein Fehler dort nimmt den Vorschlag nicht mit
+            if step then
+                local ok, info = pcall(Rotation.DotsElsewhere, selected)
+                if ok then state.elsewhere = info else ns.Error(info, "Rotation.DotsElsewhere") end
+            end
             if step then
                 state.spell, state.key, state.kind = Rotation.StepSpell(step), Rotation.StepKey(step), Rotation.KindOf(step)
             end
@@ -2207,10 +2643,13 @@ function Rotation.Update()
             prepSkipped = {} }
         ns.Error(problem, "Rotation.Update")
     end
+    -- Geänderte Talente: einmal melden, nachdem „Nach Talentbaum“ neu bewertet hat (hat Assess schon gemeldet, steht
+    -- nichts mehr aus)
+    if announcePending then Rotation.Announce() end
     local before = Rotation.state and Rotation.state.id
     Rotation.state = state
     ShowNext(state.name, state.spell and Spells.Icon(state.spell), state.counted, nil, state.spell, state.soon, state.value,
-        state.expiring)
+        state.expiring, state.missed, state.elsewhere)
     ShowSide(state.side)
     ShowPrep(state.prep)
     if before ~= state.id then
@@ -2227,7 +2666,9 @@ for _, event in ipairs({ "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_DISABLED", "PLAY
     "SPELL_UPDATE_COOLDOWN", "SPELL_UPDATE_USABLE", "ACTIONBAR_UPDATE_USABLE", "SPELLS_CHANGED",
     "BAG_UPDATE_DELAYED", "UPDATE_SHAPESHIFT_FORM", "PLAYER_UPDATE_RESTING", "PLAYER_LEVEL_UP",
     -- tot, wiederbelebt, Flug, Fahrzeug (PlayerUnable): die Anzeige über dem Charakter räumt sofort bzw. kommt zurück
-    "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED" }) do
+    "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED",
+    -- Kontrollverlust beginnt, ändert sich oder endet (Rotation.LockedByControl; Blizzards Rahmen meldet Symbol.ApplyYield)
+    "LOSS_OF_CONTROL_ADDED", "LOSS_OF_CONTROL_UPDATE" }) do
     ns.On(event, updateSoon)
 end
 -- Leisten geändert (Zauber gezogen, Seite gewechselt, Gestalt, Makro): „liegt auf einer Leiste“ neu ansehen.
@@ -2256,10 +2697,11 @@ ns.On("PLAYER_REGEN_DISABLED", function()
     Core.Glow.Clear(OWNER, "prep")
 end)
 -- Talentpunkte umverteilt oder Spezialisierungsgruppe gewechselt: „Nach Talentbaum“ neu bestimmen (Assess setzt den
--- Zustand zurück, wenn dabei eine andere Rotation herauskommt), die Seite nennt den Baum neu.
+-- Zustand zurück, wenn dabei eine andere Rotation herauskommt), die Seite nennt den Baum neu. Gemeldet wird einmal, nach
+-- der Bewertung (announcePending, Rotation.Update).
 Core.Listen("TALENTS_CHANGED", function()
+    announcePending = true
     updateSoon()
-    for _, fn in ipairs(Rotation.listeners) do pcall(fn) end
 end, OWNER)
 -- ezBuff hat neu geprüft (seine Liste ist die eine Stelle für „Dauer-Buff fehlt“, wenn es zuständig ist).
 Core.Listen("EZBUFF_TASKS", function() updateSoon() end, OWNER)
@@ -2272,7 +2714,7 @@ ns.OnSettingChanged(function(key)
     elseif type(key) == "string" and (key:find("^rotation") or key == "showNext" or key == "showExpiring") then
         updateSoon()
         if key == "rotationAoe" or key == "rotationCooldowns" then
-            for _, fn in ipairs(Rotation.listeners) do pcall(fn) end
+            Rotation.Announce()
         end
     end
 end)
@@ -2424,6 +2866,7 @@ ns.AddStatusLine(function()
         local line = L.STATUS_ROTATION_STEP:format(state.name, kind)
         local soon = Rotation.SoonText(state.soon)
         if soon then line = line .. " · " .. soon end
+        if state.missed then line = line .. " · " .. (L["SYMBOL_MISSED_" .. state.missed] or state.missed) end
         -- Liegt der Schritt auf keinem sichtbaren Knopf, kann nichts leuchten: Der Status sagt, wo er dann steht.
         if Rotation.nextOffBar then line = line .. " " .. L.STATUS_ROTATION_OFFBAR end
         return line
@@ -2442,15 +2885,25 @@ ns.AddStatusLine(function()
     return nil
 end)
 -- Vorlauf vor dem Ablauf (Spieltest 23.11.2026): im Kampf nur mit „Mitzählen“ – wer es aus hat, erfährt hier, warum
--- DoTs und HoTs dort erst nach dem Ablauf kommen (Wunsch des Nutzers über die Orchestrierung: „So lassen“, Mitzählen
--- bleibt ab Werk aus). Nur, wenn die gewählte Rotation einen Schritt mit Erneuern hat.
+-- Wirkungen dort erst nach dem Ablauf kommen (Wunsch des Nutzers über die Orchestrierung: „So lassen“, Mitzählen
+-- bleibt ab Werk aus). Eigene DoTs zählt seit dem 15.12.2026 „Eigene DoTs mitzählen“ (ab Werk an, State.CountingDots)
+-- auch ohne „Mitzählen“ samt Vorlauf; dann nennt die Zeile nur Buffs und HoTs (Nachbesserung 15.12.2026: vorher sagte sie
+-- im Standardfall Falsches über DoTs). DoTs von jedem (mine = false) zählt der Schalter nicht. Nur, wenn die gewählte
+-- Rotation einen solchen Schritt mit Erneuern hat.
 ns.AddStatusLine(function()
     if not ns.Enabled("rotation") or State.Estimating() then return nil end
     local rotation = Rotation.Selected()
+    local counting, buffs = State.CountingDots(), false
     for _, step in ipairs(rotation and rotation.steps or {}) do
-        if (step.when == "dot" or step.when == "buff") and step.refresh ~= nil then
-            return L.STATUS_ROTATION_LEAD_OFF:format(ns.PathText("SETTINGS_ADVANCED", "OPT_rotationEstimate"))
+        if step.refresh ~= nil then
+            if step.when == "dot" and not (counting and step.mine ~= false) then
+                return L.STATUS_ROTATION_LEAD_OFF:format(ns.PathText("SETTINGS_ADVANCED", "OPT_rotationEstimate"))
+            end
+            if step.when == "buff" then buffs = true end
         end
+    end
+    if buffs then
+        return L.STATUS_ROTATION_LEAD_OFF_BUFFS:format(ns.PathText("SETTINGS_ADVANCED", "OPT_rotationEstimate"))
     end
     return nil
 end)
@@ -2516,7 +2969,10 @@ ns.AddStatusLine(function()
     return nil
 end)
 ns.AddStatusLine(function()
-    if ns.Enabled("rotation") and Rotation.Aoe() then return L.STATUS_ROTATION_AOE end
+    if not ns.Enabled("rotation") then return nil end
+    if Rotation.AoeManual() then return L.STATUS_ROTATION_AOE end
+    local auto, count = Rotation.AoeCounted()
+    if auto then return L.STATUS_ROTATION_AOE_AUTO:format(count) end
     return nil
 end)
 ns.AddStatusLine(function()
@@ -2630,7 +3086,11 @@ function ns.API.SelectRotation(key)
 end
 
 -- Abschnitte einer Rotation (Schlüssel; ohne Angabe die gewählte; class: Klasse, Standard die eigene):
--- { { key, title, steps = { { key, id, name, kind, rank, enabled, optional, text, condition } } } }
+-- { { key, title, steps = { { key, id, name, kind, rank, enabled, optional, text, condition, when, known, stealth,
+--   applies, race, raceClass } } } } – seit dem 15.12.2026 für ezBars' Leisten-Layout auch: when (Anlass des Schritts,
+--   z. B. "form" für den Wechsel in eine Gestalt, "stealth"), known (gelernt), stealth (braucht Verstohlenheit),
+--   applies (feste Bedingung erfüllt, RotationBook.StaticApplies), race und raceClass (Volksfähigkeit: Volk wie UnitRace,
+--   Klasse nur bei Volksfähigkeiten einer Klasse)
 function ns.API.Sections(key, class)
     local rotation = key and Rotation.Find(key, class) or (key == nil and Rotation.Selected()) or nil
     if not rotation then return {} end
@@ -2639,14 +3099,34 @@ function ns.API.Sections(key, class)
     for _, section in ipairs(Rotation.Sections(rotation, nil, class)) do
         local steps = {}
         for _, entry in ipairs(section.steps) do
+            local step = entry.step
+            local need = type(step.need) == "table" and step.need or {}
             steps[#steps + 1] = { key = entry.key, id = entry.id, name = entry.name, kind = entry.kind,
                 rank = entry.rank, enabled = entry.enabled, optional = entry.optional,
-                text = Rotation.StepText(entry.step),
-                condition = Book and Book.ConditionText and Book.ConditionText(entry.step) or nil }
+                text = Rotation.StepText(step),
+                condition = Book and Book.ConditionText and Book.ConditionText(step) or nil,
+                when = step.when, known = entry.known == true, stealth = need.stealth == true or nil,
+                applies = not (Book and Book.StaticApplies) or Book.StaticApplies(step) ~= false,
+                race = step.race, raceClass = step.race and step.class or nil }
         end
         sections[#sections + 1] = { key = section.key, title = section.title, steps = steps }
     end
     return sections
+end
+
+-- Volksfähigkeiten (RACIAL, eine Stelle; seit dem 15.12.2026 für ezBars' festen Volksplatz und das Gegenstück beim
+-- Laden eines Leisten-Profils eines anderen Volks): { { id, race, class, kind, raceID } } in der Reihenfolge der Daten
+-- (raceID nur, wo sich zwei Völker eine Kennung teilen – Himmelsgeborene 95/96). race
+-- (Kennung wie UnitRace) bzw. class schränken ein (class: Einträge ohne Klasse gelten für jede); ohne Angabe alle.
+function ns.API.Racials(race, class)
+    local list = {}
+    for _, step in ipairs((ns.ROTATIONS or {}).RACIAL or {}) do
+        if (race == nil or step.race == race) and (class == nil or step.class == nil or step.class == class) then
+            list[#list + 1] = { id = step.id, race = step.race, class = step.class, kind = step.kind,
+                raceID = step.raceID }
+        end
+    end
+    return list
 end
 
 -- Nächste Aktion: { id, name, key, kind, source = "rotation" | "blizzard", counted } oder nil.
@@ -2697,4 +3177,377 @@ function ns.API.CheckSpells()
             what = entry.what }
     end
     return copy
+end
+
+---------------------------------------------------------------------------
+-- Prüfschritt /ez debug pruefe verfehlt (Auftrag vom 05.12.2026, Punkt 5): Was hat das Spiel am Ziel gemeldet, und
+-- welcher eigene Zauber gilt als verfehlt?
+---------------------------------------------------------------------------
+
+function Rotation.MissCheck(out)
+    out("Schalter „Verfehltes sofort wieder vorschlagen“", ns.Enabled("rotationRetry") and "an" or "aus", "an")
+    out("Mitzählen", State.Estimating() and "an" or "aus")
+    out("Eigene DoTs mitzählen", State.CountingDots() and "an" or "aus")
+    local info = State.MissInfo()
+    local now = GetTime()
+    local function Age(at) return at and ("vor " .. Core.Seconds(math.max(0, now - at), 1)) or "–" end
+    out("Letzter eigener Zauber mit Wirkung am Ziel", info.cast and (info.cast.name .. ", Schule "
+        .. tostring(info.cast.school or "unbekannt") .. ", " .. Age(info.cast.at))
+        or "keiner offen (oder ein anderer eigener Zauber kam danach)")
+    out("Begleiter da", ns.UnitPresent("pet") == true and "ja (ohne bekannte Schule zählt keine Meldung)" or "nein")
+    out("Letzter eigener Schlag oder Schuss", Age(info.swingAt))
+    out("Wartende Meldung (kam vor dem Zauber)", info.pending and (info.pending.kind .. ", " .. Age(info.pending.at)) or "–")
+    if not info.seen[1] then out("Meldungen am Ziel (UNIT_COMBAT)", "noch keine") end
+    for index, entry in ipairs(info.seen) do
+        out(("Meldung %d am Ziel"):format(index), ("%s, Schule %s, %s, Ergebnis %s"):format(tostring(entry.event),
+            tostring(entry.school), Age(entry.at), tostring(entry.result)))
+    end
+    -- Kommt die Aura an? (RotationState, Abschnitt „verfehlt“: UNIT_AURA am Ziel nach dem eigenen Wurf)
+    local land = State.LandInfo and State.LandInfo()
+    if land then
+        out("UNIT_AURA am Ziel im Kampf gesehen", land.proof and "ja" or "nein", "ja")
+        out("Belegt je Zauber (kam im Kampf schon einmal an – sonst schließt ezCombat für ihn nichts)",
+            land.proven and land.proven[1] and table.concat(land.proven, ", ") or "noch keiner")
+        -- dauerhaft je Charakter und Client-Stand (16.12.2026): gilt auch nach /reload und dem nächsten Einloggen
+        out("Davon gespeichert für diesen Charakter (Client-Stand " .. tostring(land.stand or "unbekannt – nur Sitzung") .. ")",
+            land.stored and land.stored[1] and table.concat(land.stored, ", ") or "keiner")
+        out("Letztes UNIT_AURA am Ziel", Age(land.lastAuraAt))
+        out("Würfe mit Aura: angekommen / nicht angekommen / ohne Beleg / gebremst", ("%d / %d / %d / %d"):format(
+            land.landed, land.missed, land.unproven, land.braked or 0))
+        for _, entry in ipairs(land.strikes or {}) do
+            -- gebremst: ezCombat schließt für ihn hier nichts mehr, ein neuer Wurf gilt wieder als gesetzt
+            out("Auf diesem Ziel: " .. tostring(entry.name), ("%d× in Folge nicht angekommen%s%s"):format(entry.count,
+                entry.immune and ", immun gemeldet" or "", entry.braked and " – gebremst" or ""))
+        end
+        -- Herkunft der Aura (16.12.2026, RotationOrigin.lua): welcher Weg sie offen bestimmt hat
+        local Origin = ns.RotationOrigin
+        local WAYS = Origin and Origin.WAYS or {}
+        local parts = {}
+        for _, way in ipairs(Origin and Origin.ORDER or {}) do
+            if land.ways and land.ways[way] then parts[#parts + 1] = ("%s %d"):format(WAYS[way] or way, land.ways[way]) end
+        end
+        out("Davon sicher deine Aura (Herkunft offen bestimmt)", ("%d%s"):format(land.sure or 0,
+            parts[1] and (" – " .. table.concat(parts, ", ")) or ""))
+        out("Herkunft zuletzt bestimmt über", land.lastWay and (WAYS[land.lastWay] or land.lastWay)
+            or "keinen Weg – jedes UNIT_AURA in der Frist zählt (in der Gruppe gilt ein Beleg nur bis /reload)")
+        out("Sicher fremdes UNIT_AURA in der Frist (zählt nicht)", land.foreign or 0)
+        for index, entry in ipairs(land.pending) do
+            local seen = "noch keins"
+            if entry.seen then
+                seen = entry.way and ("deine Aura kam (" .. tostring(WAYS[entry.way] or entry.way) .. ")")
+                    or "UNIT_AURA kam (Herkunft nicht bestimmbar)"
+            end
+            out(("Wartet auf die Aura %d"):format(index), ("%s, %s, %s"):format(tostring(entry.name), Age(entry.at), seen))
+        end
+    end
+    local name, kind, at = State.Missed(now)
+    out("Gilt als verfehlt", name and (name .. " (" .. tostring(kind) .. ", " .. Age(at) .. ")") or "nichts")
+    local state = Rotation.state or {}
+    out("Vorschlag", tostring(state.name or "–") .. (state.missed and (" mit Hinweis " .. state.missed) or ""))
+end
+
+---------------------------------------------------------------------------
+-- Abklingzeit eines Schritts laut Daten und Prüfschritt /ez debug pruefe schritte (Spieltest vom 06.12.2026: „dots werden
+-- bei ezcombat nicht vorrangig … angezeigt“ und „ezcombat muss bei jeder fähigkeit die cd zeit berücksichtigen“)
+---------------------------------------------------------------------------
+
+-- Abklingzeit eines Schritts laut Daten (Daten-Lint je Klasse in Tests/rotation_lint.lua, Punkt 18, und der Prüfschritt):
+-- eigene Dauer, mit der ezCombat rechnet (State.CooldownSeconds: offen gelesen, laut Client, laut Tabelle, laut Hotfix;
+-- 0 = keine eigene, nur die globale) und die Zauber derselben Kategorie (ns.SharedCooldownSpells samt Hotfix-Kopplungen,
+-- auch ungelernte). → { seconds, source, shared = Anzahl, sharedHotfix } oder nil (Schritt ohne Zauber)
+function Rotation.CooldownInfo(step)
+    if type(step) ~= "table" then return nil end
+    local spell, name = Rotation.StepSpell(step)
+    spell = spell or step.id
+    name = name or ns.SpellName(spell)
+    if type(spell) ~= "number" and type(name) ~= "string" then return nil end
+    local seconds, source = State.CooldownSeconds(name, spell)
+    local others = ns.SharedCooldownSpells and ns.SharedCooldownSpells(spell, true) or {}
+    local hotfix = false
+    for _, other in ipairs(others) do
+        if other.hotfix then hotfix = true end
+    end
+    return { seconds = seconds, source = source, shared = #others, sharedHotfix = hotfix }
+end
+
+local CHECK_WHY = { off = "ausgeschaltet", ["unknown-spell"] = "nicht gelernt", done = "schon gewirkt (einmal)",
+    casting = "wird gerade gewirkt oder ist eingereiht", nopower = "Kraft fehlt", cooldown = "Abklingzeit läuft",
+    control = "vom Spiel wegen Kontrollverlust gesperrt (Blizzards Anzeige steht)",
+    ["cooldown:shared"] = "geteilte Abklingzeit läuft", gate = "nicht in dieser Auswertung",
+    ["secret:cooldown"] = "Abklingzeit unbekannt (gesperrt, nur mit Mitzählen zu erfahren)",
+    secret = "unbekannt (gesperrte Werte)", ["secret:mana"] = "Mana gesperrt (Rückholer)" }
+local CHECK_SOURCE = { read = "offen gelesen", never = "nie gewirkt (gezählt)", cast = "eigener Zauber plus Dauer (gezählt)",
+    forever = "dauerhaft", uncounted = "nur mit Mitzählen zu erfahren",
+    missed = "eigener Zauber kam nicht an (gezählt)", immune = "Ziel ist immun (unbekannt, übersprungen)" }
+local CHECK_CD_SOURCE = { read = "offen gelesen", client = "laut Client", tables = "laut Tabelle", hotfix = "laut Hotfix" }
+
+-- Je Schritt der gewählten Rotation: Art, ob er jetzt dran ist und warum (Rotation.StepDue), bei DoTs der nachgeführte
+-- Zustand am Ziel samt Herkunft, die Abklingzeit laut Daten und was das Spiel offen sagt. Nur lesen (Ausgabe deutsch,
+-- Leitlinie 7); läuft auch im Kampf. Gesperrtes heißt „unbekannt“, nichts wird verglichen.
+function Rotation.StepsCheck(out)
+    local rotation = Rotation.Selected()
+    out("Rotation", rotation and tostring(Rotation.Name(rotation)) or "keine gewählt")
+    out("Mitzählen", State.Estimating() and "an" or "aus")
+    out("Eigene DoTs mitzählen", State.CountingDots() and "an" or "aus")
+    out("Im Kampf", ns.InCombat() and "ja" or "nein")
+    out("Angreifbares Ziel", TargetAttackable() and "ja" or "nein")
+    if not rotation then return end
+    local steps = Rotation.Steps(rotation)
+    local ctx = Context({ rotation = rotation, steps = steps, aoe = Rotation.Aoe() })
+    for index, step in ipairs(steps) do
+        local kind = Rotation.KindOf(step) or "?"
+        local spell, name = Rotation.StepSpell(step)
+        ctx.counted, ctx.refreshLeft, ctx.refreshTotal = nil, nil, nil
+        local ok, due, why = pcall(Rotation.StepDue, step, ctx)
+        local text
+        if not ok then
+            text = "Fehler: " .. tostring(due)
+        else
+            text = due == true and "dran" or (due == false and "nicht dran" or "unbekannt")
+            if why then text = text .. " – " .. (CHECK_WHY[why] or tostring(why)) end
+            if due == true and ctx.counted then text = text .. " (gezählt)" end
+        end
+        if step.when == "dot" and name and step.unit ~= "pettarget" then
+            local state, _, _, _, source = State.OwnAura("target", (Rotation.TrackNames(step.aura or step.id, name)),
+                Rotation.AuraSeconds(DurationID(step)), ctx.now, step.mine == false)
+            text = text .. "; am Ziel: " .. (state == "missing" and "fehlt" or (state == "running" and "liegt" or "unbekannt"))
+                .. " (" .. (CHECK_SOURCE[source] or tostring(source)) .. ")"
+        end
+        local info = Rotation.CooldownInfo(step)
+        if info then
+            local cd = info.seconds == nil and "unbekannt" or (info.seconds > 0
+                and (Core.Seconds(info.seconds, 0) .. " " .. (CHECK_CD_SOURCE[info.source] or tostring(info.source)))
+                or "nur die globale")
+            if info.shared > 0 then
+                cd = cd .. ", geteilt mit " .. info.shared .. (info.sharedHotfix and " (laut Hotfix)" or "")
+            end
+            local game = name and ns.OnCooldown(name)
+            text = text .. "; Abklingzeit: " .. cd .. ", laut Spiel " .. (game == true and "läuft"
+                or (game == false and "bereit" or "unbekannt"))
+        end
+        out(("%d. %s [%s]"):format(index, tostring(name or spell or step.id), kind), text)
+    end
+end
+
+---------------------------------------------------------------------------
+-- Prüfschritte zu Kennungen laut Client (Prüfung aller Module vom 05.12.2026, P3-ezCombat-02): ob das Spiel zeigt, was
+-- die Client-Tabellen sagen – Frontkämpfer (Krieger), Opfer-Auren und Schatten und Flamme (Hexenmeister), Frostige
+-- Macht (Magier). Nur lesen (Ausgabe deutsch, Leitlinie 7); gesperrt heißt „gesperrt“, nichts wird verglichen.
+---------------------------------------------------------------------------
+
+-- Liegt diese Aura auf dir? (C_UnitAuras.GetPlayerAuraBySpellID) → Text
+local function PlayerAuraText(id)
+    local api = rawget(_G, "C_UnitAuras")
+    local get = type(api) == "table" and api.GetPlayerAuraBySpellID
+    if type(get) ~= "function" then return "keine Abfrage im Client" end
+    local ok, aura = pcall(get, id)
+    if not ok then return "gesperrt (Abfrage abgelehnt)" end
+    if Core.IsSecret(aura) then return "gesperrt" end
+    if type(aura) ~= "table" then return "liegt nicht" end
+    local expires = ns.Num(aura.expirationTime)
+    if expires and expires > 0 then
+        return "liegt, noch " .. Core.Seconds(math.max(0, expires - GetTime()), 0)
+    end
+    return "liegt"
+end
+
+local function SpellLine(id)
+    return tostring(ns.SpellName(id) or "?") .. " " .. tostring(id)
+end
+
+local function KnownText(id) return Spells.IsKnown(id) and "gelernt" or "nicht gelernt" end
+
+local function RankText(id)
+    local Talents = Core.Talents
+    local rank, max = nil, nil
+    if Talents and Talents.Rank then rank, max = Talents.Rank(id) end
+    if type(rank) ~= "number" then return "Rang unbekannt (" .. KnownText(id) .. ")" end
+    return ("Rang %d von %s"):format(rank, tostring(max or "?"))
+end
+
+-- Nutzbar laut Spiel (C_Spell.IsSpellUsable) → Text
+local function UsableText(id)
+    local api = rawget(_G, "C_Spell")
+    local fn = type(api) == "table" and api.IsSpellUsable
+    if type(fn) ~= "function" then return "keine Abfrage im Client" end
+    local ok, usable, noPower = pcall(fn, id)
+    if not ok or Core.IsSecret(usable) then return "gesperrt" end
+    if usable == true then return "nutzbar" end
+    if not Core.IsSecret(noPower) and noPower == true then return "nicht nutzbar (Kraft fehlt)" end
+    return "nicht nutzbar"
+end
+
+-- Krieger: Frontkämpfer 1310317 ersetzt die Sturmangriff-Ränge (SpellEffect, Aura 332) – folgt Blizzards Nutzbarkeit?
+function Rotation.VanguardCheck(out)
+    out("Frontkämpfer", SpellLine(1310317) .. ", " .. RankText(1310317))
+    local form = ns.Plain(rawget(_G, "GetShapeshiftForm") and GetShapeshiftForm())
+    out("Haltung laut Spiel (GetShapeshiftForm)", tostring(form or "unbekannt"))
+    local api = rawget(_G, "C_Spell")
+    local override = type(api) == "table" and api.GetOverrideSpell
+    if type(override) == "function" then
+        local ok, id = pcall(override, 100)
+        id = ok and ns.Num(id) or nil
+        out("Ersatz für Sturmangriff 100 laut Spiel (GetOverrideSpell)", id and SpellLine(id) or "unbekannt")
+    end
+    for _, id in ipairs({ 100, 6178, 11578, 1240287, 1240288, 1240289 }) do
+        out(SpellLine(id), KnownText(id) .. ", " .. UsableText(id))
+    end
+end
+
+-- Hexenmeister: Opfer-Auren (Dämonische Opferung) und die Boni aus Schatten und Flamme
+function Rotation.WarlockCheck(out)
+    out("Dämonische Opferung", SpellLine(18788) .. ", " .. KnownText(18788))
+    out("Begleiter da", ns.UnitPresent("pet") == true and "ja" or "nein")
+    for _, id in ipairs(ns.RotationData.SACRIFICE_AURAS or {}) do
+        out("Opfer-Aura " .. SpellLine(id), PlayerAuraText(id))
+    end
+    out("Schatten und Flamme", SpellLine(426316) .. ", " .. RankText(426316))
+    out("Bonus von Feuersbrunst " .. SpellLine(1293816), PlayerAuraText(1293816))
+    out("Bonus von Schattenbrand " .. SpellLine(426311), PlayerAuraText(426311))
+end
+
+-- Magier: Schadensbonus der Eisbarriere (Frostige Macht) neben dem Schild
+function Rotation.FrostPowerCheck(out)
+    out("Eisbarriere (Schild) " .. SpellLine(11426), PlayerAuraText(11426))
+    out("Frostige Macht (Bonus) " .. SpellLine(1326891), PlayerAuraText(1326891))
+end
+
+-- Ein Feld einer Aura als Text: Zahl, „gesperrt“ oder „fehlt“ (Leitlinie 6: erst IsSecret, nie mit nil vergleichen)
+local function AuraField(aura, key)
+    local value = aura[key]
+    if Core.IsSecret(value) then return "gesperrt" end
+    if type(value) == "number" then return tostring(value) end
+    return "fehlt"
+end
+
+-- Magier, Folgepunkt aus P4-ezCombat-18 (16.12.2026): Die Proc-Schritte nennen die Auren Aufheizen 400625 und
+-- Geschosshagel 400589 statt der passiven Talente 400624 und 400588. Laut Client löst 400588 die Aura 400589 aus; gleich
+-- heißen noch 467409 (verborgen) und 1326083. Zeigt je Kennung, ob sie laut Spiel am Spieler liegt, und die Kennung
+-- jedes Buffs dieses Namens – stimmt sie nicht mit 400625 bzw. 400589 überein, trifft der Schritt nur über den Namen
+-- und need.seen (gemerkt je Kennung) gar nicht.
+local PROC_AURAS = {
+    { label = "Aufheizen", talent = 400624, aura = 400625, others = {} },
+    { label = "Geschosshagel", talent = 400588, aura = 400589, others = { 467409, 1326083 } },
+}
+local function BuffIDsNamed(name)
+    local api = rawget(_G, "C_UnitAuras")
+    local get = type(api) == "table" and api.GetBuffDataByIndex
+    if type(get) ~= "function" or type(name) ~= "string" then return "keine Abfrage im Client" end
+    local ids = {}
+    for index = 1, 40 do
+        local ok, aura = pcall(get, "player", index)
+        if not ok then return "gesperrt (Abfrage abgelehnt)" end
+        if Core.IsSecret(aura) then return "gesperrt" end
+        if type(aura) ~= "table" then break end
+        local auraName, id = aura.name, aura.spellId
+        if not Core.IsSecret(auraName) and auraName == name then
+            ids[#ids + 1] = Core.IsSecret(id) and "gesperrt" or tostring(id)
+        end
+    end
+    if not ids[1] then return "kein Buff dieses Namens" end
+    return table.concat(ids, ", ")
+end
+function Rotation.ProcAuraCheck(out)
+    for _, entry in ipairs(PROC_AURAS) do
+        out(entry.label .. ": Talent " .. SpellLine(entry.talent), KnownText(entry.talent))
+        out(entry.label .. ": Aura der Rotation " .. SpellLine(entry.aura), PlayerAuraText(entry.aura))
+        for _, id in ipairs(entry.others) do
+            out(entry.label .. ": gleichnamig " .. SpellLine(id), PlayerAuraText(id))
+        end
+        out(entry.label .. ": Kennung der Buffs dieses Namens laut Spiel", BuffIDsNamed(ns.SpellName(entry.aura)))
+        out(entry.label .. ": need.seen gemerkt (" .. entry.aura .. ")", State.Seen(entry.aura) and "ja" or "nein")
+    end
+    out("Hinweis", "gleich nach einem Proc aufrufen (die Aura liegt 15 bzw. 20 Sek.; im Kampf kann das Spiel sie sperren – "
+        .. "dann kurz nach dem Kampf, solange sie noch liegt)")
+end
+
+-- Prüfung vom 15.12.2026: Was das Spiel zu Zahlen meldet, die die Client-Tabellen nicht führen
+-- Magier, Frost (P4-ezCombat-23): Eisige Finger – laut Client hat die Aura 400669 weder Stapel noch Ladungen
+-- (SpellAuraOptions ohne Zeile), die Eislanze „bei genau einer Ladung“ braucht aber die Zahl. Zeigt Stapel
+-- (applications) und Ladungen (charges, maxCharges) der Aura und des Talents 400647 laut Spiel.
+function Rotation.FingersCheck(out)
+    out("Eisige Finger (Talent)", SpellLine(400647) .. ", " .. RankText(400647))
+    local api = rawget(_G, "C_UnitAuras")
+    local get = type(api) == "table" and api.GetPlayerAuraBySpellID
+    for _, id in ipairs({ 400669, 400647 }) do
+        local text
+        if type(get) ~= "function" then
+            text = "keine Abfrage im Client"
+        else
+            local ok, aura = pcall(get, id)
+            if not ok then
+                text = "gesperrt (Abfrage abgelehnt)"
+            elseif Core.IsSecret(aura) then
+                text = "gesperrt"
+            elseif type(aura) ~= "table" then
+                text = "liegt nicht"
+            else
+                text = ("liegt; Stapel (applications) %s, Ladungen (charges) %s von %s"):format(AuraField(aura, "applications"),
+                    AuraField(aura, "charges"), AuraField(aura, "maxCharges"))
+            end
+        end
+        out("Aura " .. SpellLine(id), text)
+    end
+    out("Hinweis", "nach einem Proc einmal, nach dem ersten Frostblitz noch einmal aufrufen – zählt das Spiel 2, dann 1?")
+end
+
+-- Krieger, Schutz (P4-ezCombat-14): Hinrichten 5308 ist laut Client nur in Kampf- und Berserkerhaltung nutzbar
+-- (SpellShapeshift). Verwunden trägt need.unusable = 5308: Es kommt nur, solange Hinrichten nicht nutzbar ist, das Ziel
+-- also nicht in der Hinrichtungsphase ist. In der Verteidigungshaltung ist die Bedingung dann immer erfüllt – die Phase
+-- wird nie erkannt, Verwunden kommt auch auf das sterbende Ziel. Zeigt Haltung, Nutzbarkeit laut Spiel und was die
+-- Bedingung daraus macht.
+local function ExecuteText(due)
+    if due == true then return "Ziel nicht in der Hinrichtungsphase (Verwunden kann kommen)" end
+    if due == false then return "Hinrichtungsphase erkannt (Verwunden kommt nicht)" end
+    return "unbekannt (Nutzbarkeit gesperrt)"
+end
+function Rotation.ExecuteCheck(out)
+    local form = ns.Plain(rawget(_G, "GetShapeshiftForm") and GetShapeshiftForm())
+    out("Haltung laut Spiel (GetShapeshiftForm)", tostring(form or "unbekannt"))
+    out("Hinrichten " .. SpellLine(5308), KnownText(5308) .. ", " .. UsableText(5308))
+    out("Bedingung an Verwunden (need.unusable = 5308)", ExecuteText(Rotation.CHECKS.unusable(5308)))
+    out("Hinweis", "in der Verteidigungshaltung an einem Ziel über und unter 20 % aufrufen, dann in der Kampfhaltung")
+end
+
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("vorhut", {
+        owner = "ezCombat", combat = true,
+        title = "Krieger: Frontkämpfer, Sturmangriff je Rang gelernt und nutzbar laut Spiel, Haltung",
+        run = function(out) Rotation.VanguardCheck(out) end,
+    })
+    Core.Debug.AddCheck("hexer", {
+        owner = "ezCombat", combat = true,
+        title = "Hexenmeister: Opfer-Auren, Rang von Schatten und Flamme, Boni von Feuersbrunst und Schattenbrand",
+        run = function(out) Rotation.WarlockCheck(out) end,
+    })
+    Core.Debug.AddCheck("frostmacht", {
+        owner = "ezCombat", combat = true,
+        title = "Magier: Schild und Schadensbonus der Eisbarriere laut Spiel",
+        run = function(out) Rotation.FrostPowerCheck(out) end,
+    })
+    Core.Debug.AddCheck("frostfinger", {
+        owner = "ezCombat", combat = true,
+        title = "Magier: Stapel und Ladungen von Eisige Finger laut Spiel",
+        run = function(out) Rotation.FingersCheck(out) end,
+    })
+    Core.Debug.AddCheck("geschosshagel", {
+        owner = "ezCombat", combat = true,
+        title = "Magier: welche Aura-Kennung das Spiel für Aufheizen und Geschosshagel zeigt",
+        run = function(out) Rotation.ProcAuraCheck(out) end,
+    })
+    Core.Debug.AddCheck("hinrichten", {
+        owner = "ezCombat", combat = true,
+        title = "Krieger: Haltung, Hinrichten nutzbar laut Spiel und ob Verwunden die Hinrichtungsphase erkennt",
+        run = function(out) Rotation.ExecuteCheck(out) end,
+    })
+    Core.Debug.AddCheck("verfehlt", {
+        owner = "ezCombat", combat = true,
+        title = "Rotation: verfehlte, widerstandene, an Immunität gescheiterte eigene Zauber",
+        run = function(out) Rotation.MissCheck(out) end,
+    })
+    Core.Debug.AddCheck("schritte", {
+        owner = "ezCombat", combat = true,
+        title = "Rotation: je Schritt dran oder nicht und warum, DoT am Ziel, Abklingzeit laut Daten und Spiel",
+        run = function(out) Rotation.StepsCheck(out) end,
+    })
 end

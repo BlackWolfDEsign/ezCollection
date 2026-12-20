@@ -61,7 +61,8 @@ end
 -- wirkt nur auf ausdrücklichen Wunsch; Blizzards Klick-Zauber und Clique können sich aber auf derselben Taste
 -- überschneiden – das soll der Spieler vor dem Speichern wissen. → Name | nil
 function ClickCast.Other()
-    local name = ns.OtherFor("clickCast")     -- Gerüst: Core.WhoHandles, innen gesichert
+    -- nur Auskunft, der Knopf bleibt (P3-ezCore-43): Core.WhoHandlesInfo zählt kein „gewichen“
+    local name = ns.OtherInfo("clickCast")
     if type(name) == "string" and name ~= "" then return name end
     return nil
 end

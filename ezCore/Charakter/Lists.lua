@@ -24,7 +24,7 @@ local Core = ezCore
       Recipe(recipeID) → { name, icon, product, reagents = { [itemID] = je Herstellung } } | nil
       Needs(liste | nil) → { [itemID] = Bedarf } (nil = alle Listen) · NeedFor(itemID) (alle Listen)
       SearchEntries(liste) → Einträge zum Suchen (Rezepte zu ihrem fehlenden Material bzw. Produkt aufgelöst)
-      Label(eintrag) · Icon(eintrag)
+      Label(eintrag) · Icon(eintrag) · MARK_TEXTURE (Marke „braucht eine Einkaufsliste“ an Taschen- und Warenplätzen)
       SetProvider({ recipe = fn(recipeID), have = fn(itemID) }, owner) – ezCraft liefert Rezepte aus dem offenen
         Berufefenster und „vorhanden“ nach seinen Einstellungen; ohne Anbieter: ezCores Rezept-Wissen, nichts vorhanden
       Nachricht LISTS_CHANGED (Liste | nil, bisheriger Name beim Umbenennen | nil) bei jeder Änderung.
@@ -61,6 +61,10 @@ end
 function Lists.All()
     return Store() or EMPTY
 end
+
+-- Marke „braucht eine Einkaufsliste“ an Taschen- und Warenplätzen: eine Textur für ezBag und ezMerchant (Prüfung vom
+-- 15.12.2026, P4-ezMerchant-02; Leitlinie 2)
+Lists.MARK_TEXTURE = "Interface\\Icons\\INV_Misc_Note_01"
 
 function Lists.Find(name)
     name = Text(name)

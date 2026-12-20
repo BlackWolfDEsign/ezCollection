@@ -117,7 +117,9 @@ Dungeons.WINGWORDS = { ["ost"] = true, ["west"] = true, ["nord"] = true, ["süd"
     ["oberes"] = true, ["unteres"] = true, ["upper"] = true, ["lower"] = true }
 
 -- Gebiet mit dem Eingang (Ersatz, solange der Client keine Eingänge je Dungeon liefert; für ezQuest „Eingang: …“).
--- Schlüssel wie oben (Instanz-ID); neue Forever-Dungeons haben keinen Eintrag.
+-- Schlüssel wie oben (Instanz-ID); neue Forever-Dungeons haben keinen Eintrag. Seit 15.12.2026 (P3-ezCore-46) nur noch
+-- der letzte Rückfall von Dungeons.EntranceLabel – vor ihr stehen der eigene Fund und die Lage laut Client-Tabellen
+-- (Map.Corpse, Client/Areas.lua), und der Text nennt die Liste als Quelle („ezCore-Liste, ungeprüft“).
 Dungeons.ENTRANCES = {
     [389] = { "Orgrimmar", "Orgrimmar" }, [36] = { "Westfall", "Westfall" }, [43] = { "Brachland", "The Barrens" },
     [33] = { "Silberwald", "Silverpine Forest" }, [48] = { "Eschental", "Ashenvale" }, [34] = { "Sturmwind", "Stormwind City" },

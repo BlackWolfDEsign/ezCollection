@@ -4,7 +4,9 @@ local L = ns.L
 -- Verhalten je Lage (Wunsch des Nutzers vom 15.11.2026; eigener Code, Leitlinie 10). Vier Lagen, die erste
 -- zutreffende gilt:
 --   combat    im Kampf
---   instance  in einem Dungeon, Schlachtzug, Szenario, auf einem Schlachtfeld oder in der Arena
+--   instance  in einer Instanz: Dungeon, Schlachtzug, Schlachtfeld (Texte „Instanz“; P3-ezChat-07). Szenario und
+--             Arena erkennt die Liste weiter, falls der Client sie meldet – Build 71309 hat keine (Map.csv: InstanceType
+--             nur 0 bis 3), darum nennen die Texte sie nicht (Leitlinie 12)
 --   away      abwesend oder „nicht stören“ (Blizzards /afk bzw. /dnd)
 --   rest      in einer Stadt oder einem Gasthaus (Erholungsgebiet)
 -- Ohne Lage gilt das gewohnte Verhalten. Je Lage (Einstellungen auf ezChats Seite, Abschnitt „Verhalten je Lage“):
@@ -163,7 +165,7 @@ end
 -- Hinweis am Chatfenster beim Flüstern an andere (ezCores Hinweis-Helfer, einmal je Account; Gesamtreview 18.11.2026,
 -- T1-3, Entscheidung 2 des Nutzers: auch für Abläufe, die nie ab Werk an waren, sofern sie senden). Die automatische
 -- Antwort flüstert ohne Klick zurück; eine Zeile für alle vier Lagen. „Einschalten“ schaltet Kampf und
--- Dungeon/Schlachtzug ein (dort kann der Spieler gerade nicht antworten); Abwesend und Stadt/Gasthaus bleiben eigene
+-- Instanz ein (dort kann der Spieler gerade nicht antworten); Abwesend und Stadt/Gasthaus bleiben eigene
 -- Schalter auf der Einstellungsseite (die Zeile nennt es).
 Situation.REPLY_ON = { "replyCombat", "replyInstance" }
 function Situation.RegisterOptInHint()

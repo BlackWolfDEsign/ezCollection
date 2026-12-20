@@ -13,13 +13,20 @@ local L = Core.L
       Salvage.Exists(art)         → kennt der Client den Zauber der Art?
       Salvage.Known(art)          → kann der gespielte Charakter es? (Zauber gelernt)
       Salvage.For(item)           → Ergebnis oder nil, Grund. item = itemID oder Link (Link: Itemlevel der Variante).
-                                    { kind, spell, known, itemID, quality, ilvl, weapon, unverified,
+                                    { kind, spell, known, itemID, quality, ilvl, weapon, unverified, guess,
                                       materials = { { id, chance (0–1), min, max, avg (Stück je Treffer),
                                                       expected (Stück je Zerlegen) } … häufigstes zuerst } }
+                                    guess = true: das Band ist über die klassische Tabelle hinaus fortgeschrieben (Blau
+                                    66–74, Violett 89–92; SalvageData.lua) – dann ist unverified immer true
                                     Gründe: "item" (unbekannt), "loading" (Daten noch nicht da), "type" (keine
                                     Ausrüstung), "quality" (nicht grün/blau/violett), "level" (Itemlevel außerhalb
-                                    der Tabelle), "missing" (keine Art im Client)
-      Salvage.Disenchant(quality, ilvl, weapon) → Materialliste wie oben (reiner Tabellenzugriff) oder nil, Grund
+                                    der Tabelle), "missing" (keine Art im Client), "nodisenchant" (laut Client nicht
+                                    entzauberbar: ClientData.NoDisenchant, ItemSparse.Flags_0 Bit 0x8000 – PvP-Rang- und
+                                    Rufbelohnungen, Zauberstäbe der Verzauberer …; Prüfung vom 05.12.2026, P3-ezCore-02)
+      Salvage.NoDisenchantText()  → Blizzards Text dafür (ITEM_DISENCHANT_NOT_DISENCHANTABLE, „Cannot be disenchanted“),
+                                    sonst der eigene
+      Salvage.Disenchant(quality, ilvl, weapon) → Materialliste wie oben (reiner Tabellenzugriff), nil, guess (true für
+                                    ein fortgeschriebenes Band) oder nil, Grund
       Salvage.Value(item, anzahl) → erwarteter Wert in Kupfer (über Core.Prices), Einzelheiten { result, parts =
                                     { { id, expected, price, value } }, missing = Anzahl Materialien ohne Preis,
                                     complete = true/false }; nil, Grund, wenn sich nichts zerlegen lässt oder
@@ -60,6 +67,14 @@ function Salvage.Label(kind)
     local k = type(kind) == "string" and Salvage.KINDS[kind] or nil
     if not k then return nil end
     return Core.SpellName(k.spell) or L[k.label]
+end
+
+-- „Nicht entzauberbar“: Blizzards eigener Text in der Sprache des Clients (GlobalStrings ITEM_DISENCHANT_NOT_DISENCHANTABLE,
+-- Build 1.60.1.71309: „Cannot be disenchanted“), sonst der eigene (Kern/Locale.lua)
+function Salvage.NoDisenchantText()
+    local text = rawget(_G, "ITEM_DISENCHANT_NOT_DISENCHANTABLE")
+    if type(text) == "string" and not Core.IsSecret(text) and text ~= "" then return text end
+    return L.SALVAGE_NOT_DISENCHANTABLE
 end
 
 function Salvage.Kinds(all)
@@ -120,7 +135,7 @@ function Salvage.Disenchant(quality, ilvl, weapon)
         for _, m in ipairs(row[3]) do list[#list + 1] = Material(m[1], m[2], m[3], m[4]) end
     end
     table.sort(list, ByChance)
-    return list
+    return list, nil, row.guess == true
 end
 
 ---------------------------------------------------------------------------
@@ -146,6 +161,10 @@ function Salvage.For(item)
     local kind = "disenchant"
     local k = Salvage.KINDS[kind]
     if not (k and k.data and SpellExists(k.spell)) then return nil, "missing" end
+    -- Laut Client nicht entzauberbar – vor jeder Tabellenrechnung, damit kein Modul Wert, Liste, Marke oder Nachfrage
+    -- für etwas zeigt, das sich nicht entzaubern lässt (SSOT: die eine Prüfung steht hier)
+    local CD = Core.ClientData
+    if CD and CD.NoDisenchant and CD.NoDisenchant(itemID) == true then return nil, "nodisenchant" end
     local classID, _, equipLoc = Core.ItemClass(type(item) == "string" and item or itemID)
     if not classID then
         classID, _, equipLoc = Core.ItemClass(itemID)
@@ -158,10 +177,12 @@ function Salvage.For(item)
         return nil, "loading"
     end
     local weapon = classID == Core.ITEM_CLASS.Weapon
-    local materials, reason = Salvage.Disenchant(quality, ilvl, weapon)
+    local materials, reason, guess = Salvage.Disenchant(quality, ilvl, weapon)
     if not materials then return nil, reason end
+    -- ein fortgeschriebenes Band (P3-ezCore-01) bleibt ungeprüft, auch wenn die Art freigegeben ist
     return { kind = kind, spell = k.spell, known = Salvage.Known(kind), itemID = itemID, quality = quality, ilvl = ilvl,
-        weapon = weapon, unverified = k.unverified == true, materials = materials }
+        weapon = weapon, unverified = k.unverified == true or guess == true, guess = guess == true or nil,
+        materials = materials }
 end
 
 -- Erwarteter Wert beim Zerlegen (Kupfer, gerundet), Einzelheiten. Preise aus Core.Prices (Marktwert des Auktionshauses).

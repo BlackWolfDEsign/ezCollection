@@ -153,12 +153,13 @@ function Measure.Stats()
 end
 
 -- Text eines Rangs für die Messung: ohne Farbcodes, Links und Zeilenumbrüche, nicht gekürzt (die Zahlen jedes Satzes
--- zählen). Feld-Trenner „;“ wird zum Leerzeichen.
-local function RankText(configID, entryID, rank)
+-- zählen). Feld-Trenner „;“ wird zum Leerzeichen. Auch für die Spielprüfung „vermerke“ (Templates.OpenHotfixValues).
+function Measure.RankText(configID, entryID, rank)
     local entry = Traits.Entry(configID, entryID, rank)
     local text = type(entry) == "table" and type(entry.text) == "string" and entry.text or ""
     return (Core.Trim(Core.PlainText(text):gsub("[;\r\n]", " "):gsub("%s+", " ")) or "")
 end
+local RankText = Measure.RankText
 
 -- Je Eintrag jedes Knotens aller Talentbäume der Klasse: Lage, Höchstrang, Zauber-ID, Schwelle, Vorgänger, Name und
 -- die Texte aller Ränge (verdichtet) und die Kennzeichen wie in der Erhebung (aside, double, hidden).

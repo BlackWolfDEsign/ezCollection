@@ -18,9 +18,16 @@ local L = Core.L
         Kategorienliste und Zeilen von Blizzards Einstellungen, Knöpfe des Spielmenüs, Lebensbalken der Gruppenrahmen,
         Lage-Daten der Aktionsleisten (TaintScan.BARS: systemInfo, anchorInfo, snappedFrames, settingMap), aktives
         Layout des Bearbeitungsmodus samt Systemen, Wartelisten von SpellEventListener, ItemEventListener und
-        QuestEventListener (Spielbefund vom 23.11.2026: MainActionBar:SetPointBase im Kampf blockiert).
+        QuestEventListener (Spielbefund vom 23.11.2026: MainActionBar:SetPointBase im Kampf blockiert), alle Plätze im
+        Vorrat von Blizzards Taschen (belegte und freie, Core.Panels.BagPoolButtons) und BankFrame.BankPanel (Spielbefund
+        vom 14.12.2026: UseContainerItem beim Rechtsklick in der Tasche gesperrt). Blizzards Taschenzustand
+        (ContainerFrameSettingsManager.bagSetupDirty, bagsShown) prüft die Suche schon als Feld einer globalen Tabelle.
         Dafür ruft die Suche Blizzards Getter GetCategoryList, GetSettingsList, GetFrames/ForEachFrame und
         EnumerateActive auf (sie lesen nur Felder bzw. gehen über eine Liste; geschützt mit pcall).
+    Spielprüfung „taschenklick“ (/ez debug pruefe taschenklick, 14.12.2026): liest genau die Werte, die Blizzards
+    Rechtsklick auf einen Taschenplatz vor C_Container.UseContainerItem liest (TaintScan.BAG_CLICK, an jedem Platz
+    TaintScan.BAG_BUTTON_KEYS, über alle Plätze im Vorrat), dazu den Schutz beim Öffnen der Taschen und Blizzards
+    Taschenzustand (Kern/PanelBags.lua: Core.Panels.BagState). Nur lesen, auch im Kampf.
     Die Suche läuft in Häppchen (TaintScan.BUDGET_MS je Frame) und ändert nichts; am Ende zeigt ein Fenster den Bericht
     zum Kopieren (deutsch, wie alle Diagnose-Berichte, Leitlinie 7). Einzeln stehen nur Funde der ezCollection;
     Einträge in Blizzards Sammellisten für Addons (TaintScan.ALLOWED, Leitlinie 5) und Funde anderer Addons zählt der
@@ -250,7 +257,179 @@ TS.EXTRA = {
         end
         return out
     end },
+    -- Spielbefund vom 14.12.2026 (UseContainerItem beim Rechtsklick in der Tasche gesperrt): Blizzards Taschenplätze haben
+    -- keinen globalen Namen (gepoolte Knöpfe; auch die freien im Vorrat, die ein späterer Aufbau wieder belegt),
+    -- BankPanel liegt zwei Ebenen tief
+    { key = "bags", list = function()
+        local out = {}
+        for _, entry in ipairs(TS.BagSlots()) do
+            local name = Call(entry.frame, "GetName") or "Taschenrahmen"
+            for i, button in ipairs(entry.buttons) do out[#out + 1] = { name .. "-Platz " .. i, button } end
+        end
+        out[#out + 1] = { "BankFrame.BankPanel", Get(rawget(_G, "BankFrame"), "BankPanel") }
+        return out
+    end },
 }
+
+---------------------------------------------------------------------------
+-- Spielprüfung „taschenklick“ (Spielbefund vom 14.12.2026: „[ADDON_ACTION_FORBIDDEN] AddOn 'ezCore' hat versucht die
+-- geschützte Funktion 'UseContainerItem()' aufzurufen“ beim Lernen eines Rezepts aus der Tasche)
+---------------------------------------------------------------------------
+
+-- Was Blizzards Rechtsklick auf einen Taschenplatz liest, bevor er C_Container.UseContainerItem ruft – Zeile für Zeile
+-- aus ContainerFrameItemButtonMixin:OnClick und ContainerFrameItemButton_OnClick (Blizzard_UIPanels_Game/Mainline/
+-- ContainerFrame.lua:1683–1698 und 1503–1611, Forever-Quelle Build 1.60.1.71309), samt dem, was die gerufenen Helfer
+-- lesen (ItemLocation:CreateFromBagAndSlot → CreateFromMixins(ItemLocationMixin) liest jedes Feld; BankFrame:
+-- GetActiveBankType → BankPanel.bankType; ItemButtonUtil.MarkItemSelectionFromBag – dessen Helfer und Konstante sind lokal in
+-- Blizzard_FrameXMLUtil/ItemUtil.lua, kein Addon erreicht sie). Pfad aus globalem Namen und Feldern;
+-- „*“ = jedes Feld der Tabelle. Die Fenster stehen dabei, auch wenn sie nicht geladen sind (dann gibt es nichts zu prüfen).
+TS.BAG_CLICK = {
+    { "IsModifiedClick" }, { "ContainerFrameItemButton_OnClick" }, { "MerchantFrame_ResetRefundItem" },
+    { "MerchantFrame" }, { "MerchantFrame", "selectedTab" }, { "ContainerFrame_GetExtendedPriceString" },
+    { "ItemLocation" }, { "ItemLocation", "CreateFromBagAndSlot" }, { "ItemLocation", "CreateEmpty" },
+    { "ItemLocationMixin" }, { "ItemLocationMixin", "*" }, { "CreateFromMixins" }, { "Mixin" },
+    { "C_AuctionHouse" }, { "C_AuctionHouse", "IsSellItemValid" }, { "C_Item" }, { "C_Item", "DoesItemExist" },
+    { "C_Item", "CanBeRefunded" }, { "AuctionHouseFrame" }, { "AzeriteRespecFrame" }, { "RuneforgeFrame" },
+    { "BankFrame" }, { "BankFrame", "GetActiveBankType" }, { "BankFrame", "BankPanel" },
+    { "BankFrame", "BankPanel", "GetActiveBankType" }, { "BankFrame", "BankPanel", "bankType" },
+    { "GuildBankFrame" }, { "MailFrame" }, { "AuctionFrame" }, { "TradeFrame" }, { "ItemUpgradeFrame" },
+    { "ObliterumForgeFrame" }, { "ChallengesKeystoneFrame" }, { "C_Container" }, { "C_Container", "GetContainerItemInfo" },
+    { "C_Container", "UseContainerItem" }, { "C_ItemSocketInfo" }, { "C_ItemSocketInfo", "IsArtifactRelicItem" },
+    { "C_MountJournal" }, { "C_MountJournal", "IsItemMountEquipment" }, { "BankUtil_IsAccountBankDepositRefundable" },
+    { "Enum" }, { "Enum", "BankType" }, { "Enum", "BankType", "Account" }, { "C_Bank" }, { "C_Bank", "CanUseBank" },
+    { "ItemButtonUtil" }, { "ItemButtonUtil", "MarkItemSelectionFromBag" },
+}
+-- Am Platz selbst: der Klick-Handler (method="OnClick") und self:GetBagID() mit self.bagID (ContainerFrame.lua:1844–1846)
+TS.BAG_BUTTON_KEYS = { "OnClick", "GetBagID", "bagID" }
+
+-- Werte auf dem Klickweg, die nicht sicher sind. → Liste { path, by }, Zahl der geprüften Werte
+function TS.BagClickFinds()
+    local finds, checked = {}, 0
+    for _, path in ipairs(TS.BAG_CLICK) do
+        local n = #path
+        if n == 1 then
+            checked = checked + 1
+            local secure, by = Secure(nil, path[1])
+            if not secure then finds[#finds + 1] = { path = path[1], by = by } end
+        else
+            local tbl = rawget(_G, path[1])
+            for i = 2, n - 1 do tbl = Get(tbl, path[i]) end
+            if type(tbl) == "table" and not Core.IsSecret(tbl) then
+                local keys, label = {}, table.concat(path, ".", 1, n - 1)
+                if path[n] == "*" then
+                    pcall(function()
+                        for key in pairs(tbl) do
+                            if type(key) == "string" and not Core.IsSecret(key) then keys[#keys + 1] = key end
+                        end
+                    end)
+                    table.sort(keys)
+                else
+                    keys[1] = path[n]
+                end
+                for _, key in ipairs(keys) do
+                    checked = checked + 1
+                    local secure, by = Secure(tbl, key)
+                    if not secure then finds[#finds + 1] = { path = label .. KeyText(key), by = by } end
+                end
+            end
+        end
+    end
+    return finds, checked
+end
+
+-- Alle Plätze eines Taschenrahmens: der ganze Vorrat (Core.Panels.BagPoolButtons, belegte und freie), dazu die zuletzt
+-- belegten, falls der Rahmen seine Kinder nicht nennt. → Liste
+local function FrameSlots(frame)
+    local P = Core.Panels
+    if not (type(P) == "table" and type(P.BagButtons) == "function") then return {} end
+    local out, seen = {}, {}
+    for _, button in ipairs(type(P.BagPoolButtons) == "function" and P.BagPoolButtons(frame) or {}) do
+        if not seen[button] then seen[button] = true out[#out + 1] = button end
+    end
+    for _, button in ipairs(P.BagButtons(frame)) do
+        if not seen[button] then seen[button] = true out[#out + 1] = button end
+    end
+    return out
+end
+
+-- Je Taschenrahmen mit Plätzen: { frame, buttons } (für Taint-Suche und Prüfschritt)
+function TS.BagSlots()
+    local out, P = {}, Core.Panels
+    if not (type(P) == "table" and type(P.BagFrames) == "function") then return out end
+    for _, frame in ipairs(P.BagFrames()) do
+        local buttons = FrameSlots(frame)
+        if #buttons > 0 then out[#out + 1] = { frame = frame, buttons = buttons } end
+    end
+    return out
+end
+
+-- Plätze eines Taschenrahmens mit verunreinigtem Feld (TaintScan.BAG_BUTTON_KEYS), über den ganzen Vorrat.
+-- → Zahl, { [Addon] = Zahl }, Feld
+function TS.BagButtonFinds(frame)
+    local bad, by, field = 0, {}, nil
+    for _, button in ipairs(FrameSlots(frame)) do
+        for _, key in ipairs(TS.BAG_BUTTON_KEYS) do
+            local secure, who = Secure(button, key)
+            if not secure then
+                bad = bad + 1
+                who = type(who) == "string" and who ~= "" and who or "?"
+                by[who] = (by[who] or 0) + 1
+                field = field or key
+                break
+            end
+        end
+    end
+    return bad, by, field
+end
+
+local function BagClickCheck(out)
+    if type(rawget(_G, "issecurevariable")) ~= "function" then return out("issecurevariable", "fehlt") end
+    local P = Core.Panels or {}
+    out("Schutz „Taschen nur selbst öffnen (schützt den Rechtsklick auf Gegenstände)“", P.BagGuardActive and (P.BagGuardActive() and "an" or "aus")
+        or "fehlt", "an")
+    local st = P.BagStats and P.BagStats() or {}
+    out("Hook an Blizzards ContainerFrame_GenerateFrame", st.hooked and "ja" or "nein", "ja")
+    out("Taschen von Blizzard aufgebaut (seit /reload)", st.generated or 0)
+    out("davon bei verunreinigtem Taschenzustand", st.taintedBuilds or 0, 0)
+    if (st.taintedBuilds or 0) > 0 then out("  verunreinigt von", tostring(st.taintedBy or "?")) end
+    out("Aufrufe aus ezCollection abgelehnt", st.refused or 0)
+    if st.last then out("zuletzt abgelehnt", ("%s (%s)"):format(tostring(st.last.name), tostring(st.last.mode))) end
+    -- Blizzards Taschenzustand, den jeder Aufbau zuerst liest (Kern/PanelBags.lua, Kopf)
+    for _, entry in ipairs(P.BagState and P.BagState() or {}) do
+        local value = entry.secure == nil and "nicht lesbar" or entry.secure and "sicher"
+            or ("verunreinigt von " .. tostring(entry.by or "?"))
+        out("ContainerFrameSettingsManager." .. entry.key, value, "sicher")
+    end
+    local seen = 0
+    for _, slots in ipairs(TS.BagSlots()) do
+        seen = seen + 1
+        local frame = slots.frame
+        local used = #(P.BagButtons and P.BagButtons(frame) or {})
+        local name = Call(frame, "GetName") or "Taschenrahmen"
+        local bad, by, field = TS.BagButtonFinds(frame)
+        out(("%s: %d Plätze im Vorrat, %d zuletzt belegt, davon verunreinigt"):format(name, #slots.buttons, used), bad, 0)
+        local list = {}
+        for who, n in pairs(by) do list[#list + 1] = ("%s %d"):format(who, n) end
+        table.sort(list)
+        if #list > 0 then out("  verunreinigt von", table.concat(list, ", ") .. " (Feld " .. tostring(field) .. ")") end
+    end
+    if seen == 0 then out("Taschenplätze", "noch keine – Taschen einmal öffnen (Taste B), dann noch einmal prüfen") end
+    local finds, checked = TS.BagClickFinds()
+    out("Werte auf Blizzards Klickweg geprüft", checked)
+    out("davon verunreinigt", #finds, 0)
+    for _, f in ipairs(finds) do out("  verunreinigt", ("%s (von %s)"):format(f.path, tostring(f.by or "?"))) end
+    out("Weiter", "Rezept aus der Tasche lernen, Gegenstand benutzen, Stapel teilen, beim Händler verkaufen; kommt ein "
+        .. "Fehler, sofort noch einmal /ez debug pruefe taschenklick und beide Ausgaben schicken")
+end
+TS.BagClickCheck = BagClickCheck
+
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("taschenklick", {
+        owner = Core.name, combat = true,
+        title = "Taschenklick: Werte, die Blizzards Rechtsklick in der Tasche liest, und Schutz beim Öffnen der Taschen",
+        run = BagClickCheck,
+    })
+end
 
 local function GlobalNames()
     local names = {}

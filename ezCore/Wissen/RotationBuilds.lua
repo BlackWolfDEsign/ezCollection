@@ -64,8 +64,10 @@ RotationBuilds.LINKS = {
         -- hängt aber an der Zweitwaffe.
         { rotations = { "fury", "fury_level" }, builds = { "fury-dual", "sim-fury", "sim-fury-pvp", "sim-fury-2h" } },
         { rotations = { "fury_level", "fury" }, builds = { "sim-fury-survival" } },
+        -- sim-prot-leveling gibt es wieder seit dem 16.12.2026: beim Leveln zählt der eigene Schaden des Tanks voll
+        -- (tools/talent_sim.lua, M.VARIANTS.leveling.profiles.tank) – vorher glich sie der Grundverteilung und entfiel
         { rotations = { "protection", "protection_level" }, builds = { "prot-tank", "sim-prot" } },
-        { rotations = { "protection_level", "protection" }, builds = { "prot-leveling" } },
+        { rotations = { "protection_level", "protection" }, builds = { "prot-leveling", "sim-prot-leveling" } },
     },
     PALADIN = {
         { rotations = { "holy" }, builds = { "holy-vigil" } },
@@ -73,7 +75,10 @@ RotationBuilds.LINKS = {
         { rotations = { "holy", "sim-holy-leveling" }, builds = { "sim-holy-leveling" } },
         { rotations = { "holy", "sim-holy-pvp" }, builds = { "sim-holy-pvp" } },
         { rotations = { "protection" }, builds = { "prot-deep", "sim-prot", "sim-prot-leveling" } },
-        { rotations = { "retribution" }, builds = { "ret-unsealed", "ret-leveling", "sim-ret", "sim-ret-leveling", "sim-ret-pvp" } },
+        -- sim-ret-survival gibt es seit dem 19.12.2026: Turn Evil zählt nicht mehr 0 (tools/talent_sim.lua, M.FIXES), die
+        -- Verteilung „Überleben“ gleicht darum nicht mehr der Grundverteilung
+        { rotations = { "retribution" }, builds = { "ret-unsealed", "ret-leveling", "sim-ret", "sim-ret-leveling", "sim-ret-pvp",
+            "sim-ret-survival" } },
         { rotations = { "retribution_shock" }, builds = { "shockadin" } },
     },
     HUNTER = {
@@ -86,10 +91,12 @@ RotationBuilds.LINKS = {
     ROGUE = {
         { rotations = { "assassination", "assassination_level" }, builds = { "assa-mutilate", "sim-assa", "sim-assa-pvp" } },
         { rotations = { "assassination_level", "assassination" }, builds = { "sim-assa-leveling" } },
-        { rotations = { "combat_level", "combat" }, builds = { "combat-leveling", "sim-combat-leveling", "sim-combat-survival" } },
+        -- seit dem 19.12.2026 (Quick Getaway als Hilfswirkung, tools/talent_sim.lua, M.FIXES) gleicht Kampf – Leveln der
+        -- Grundverteilung und entfällt – vorher stand hier sim-combat-leveling; Täuschung – Leveln kommt dazu
+        { rotations = { "combat_level", "combat" }, builds = { "combat-leveling", "sim-combat-survival" } },
         { rotations = { "combat", "combat_level" }, builds = { "combat-end", "sim-combat", "sim-combat-pvp" } },
         { rotations = { "subtlety", "subtlety_level" }, builds = { "sub-bleed", "sim-sub", "sim-sub-pvp" } },
-        { rotations = { "subtlety_level", "subtlety" }, builds = { "sim-sub-survival" } },
+        { rotations = { "subtlety_level", "subtlety" }, builds = { "sim-sub-survival", "sim-sub-leveling" } },
     },
     PRIEST = {
         { rotations = { "discipline" }, builds = { "disc-shield", "disc-leveling" } },
@@ -123,19 +130,20 @@ RotationBuilds.LINKS = {
     },
     MAGE = {
         { rotations = { "arcane", "arcane_level" }, builds = { "arcane-fire" } },
-        { rotations = { "arcane", "arcane_level", "sim-arcane" }, builds = { "sim-arcane" } },
-        { rotations = { "arcane_level", "arcane", "sim-arcane-leveling" }, builds = { "sim-arcane-leveling" } },
-        { rotations = { "arcane", "arcane_level", "sim-arcane-pvp" }, builds = { "sim-arcane-pvp" } },
-        { rotations = { "arcane_level", "arcane", "sim-arcane-survival" }, builds = { "sim-arcane-survival" } },
+        -- die berechneten Arkan-Rotationen sind seit der Prüfung vom 15.12.2026 zurückgehalten (P4-ezCombat-02:
+        -- Arkanschlag verteuert sich mit jedem Wurf selbst, tools/rotation_sim.lua) – die Vorlagen bleiben
+        { rotations = { "arcane", "arcane_level" }, builds = { "sim-arcane" } },
+        { rotations = { "arcane_level", "arcane" }, builds = { "sim-arcane-leveling" } },
+        { rotations = { "arcane", "arcane_level" }, builds = { "sim-arcane-pvp" } },
+        { rotations = { "arcane_level", "arcane" }, builds = { "sim-arcane-survival" } },
         { rotations = { "fire_deep", "fire_level" }, builds = { "fire-arcane" } },
         { rotations = { "fire_deep", "fire_level", "sim-fire" }, builds = { "sim-fire" } },
-        { rotations = { "fire_level", "fire_deep", "sim-fire-leveling" }, builds = { "sim-fire-leveling" } },
+        -- seit Improved Blizzard als Hilfswirkung zählt (Tempo-Gegenprüfung, 19.12.2026) gleichen Feuer – Leveln, Feuer –
+        -- Überleben, Frost – Leveln und Frost – PvP der Grundverteilung und entfallen samt berechneter Rotation
+        -- (tools/talent_sim.lua) – vorher standen hier sim-fire-leveling, sim-fire-survival, sim-frost-leveling, sim-frost-pvp
         { rotations = { "fire_deep", "fire_level", "sim-fire-pvp" }, builds = { "sim-fire-pvp" } },
-        { rotations = { "fire_level", "fire_deep", "sim-fire-survival" }, builds = { "sim-fire-survival" } },
         { rotations = { "frost" }, builds = { "frost-leveling", "frost-deep", "frost-raid" } },
         { rotations = { "frost", "sim-frost" }, builds = { "sim-frost" } },
-        { rotations = { "frost", "sim-frost-leveling" }, builds = { "sim-frost-leveling" } },
-        { rotations = { "frost", "sim-frost-pvp" }, builds = { "sim-frost-pvp" } },
         { rotations = { "frost", "sim-frost-survival" }, builds = { "sim-frost-survival" } },
     },
     WARLOCK = {
@@ -151,7 +159,9 @@ RotationBuilds.LINKS = {
         { rotations = { "demonology_level", "demonology", "sim-demo-leveling" }, builds = { "sim-demo-leveling" } },
         { rotations = { "demonology", "demonology_level", "sim-demo-pvp" }, builds = { "sim-demo-pvp" } },
         { rotations = { "demonology_level", "demonology", "sim-demo-survival" }, builds = { "sim-demo-survival" } },
-        { rotations = { "destruction" }, builds = { "destro-sacrifice", "destro-sayaad", "sim-destro-succubus" } },
+        -- seit Aftermath das Benommen als Hilfswirkung zählt (Tempo-Gegenprüfung, 19.12.2026) gleicht Zerstörung – Sukkubus
+        -- der Grundverteilung und entfällt – vorher stand hier auch sim-destro-succubus
+        { rotations = { "destruction" }, builds = { "destro-sacrifice", "destro-sayaad" } },
         { rotations = { "destruction", "sim-destro" }, builds = { "sim-destro" } },
         { rotations = { "destruction", "destruction_level", "sim-destro-leveling" }, builds = { "sim-destro-leveling" } },
         { rotations = { "destruction", "sim-destro-pvp" }, builds = { "sim-destro-pvp" } },
@@ -164,8 +174,10 @@ RotationBuilds.LINKS = {
         -- Grundverteilung ab, PvP nicht mehr (tools/talent_sim.lua, M.TREE_HOTFIXES) – vorher stand hier sim-balance-pvp
         { rotations = { "balance", "sim-balance-leveling" }, builds = { "sim-balance-leveling" } },
         { rotations = { "balance", "sim-balance-survival" }, builds = { "sim-balance-survival" } },
-        -- seit Rechenmodell 5 (02.12.2026) gleicht Katze – PvP der Grundverteilung und entfällt – vorher stand hier sim-cat-pvp
-        { rotations = { "feral" }, builds = { "feral-cat", "sim-cat", "sim-cat-survival" } },
+        -- seit Rechenmodell 5 (02.12.2026) glich Katze – PvP der Grundverteilung und entfiel; seit Build 71346
+        -- (Klassen-Abstimmung vom 07.12.2026: Natural Reaction 2/4/6/8/10 % Ausweichen; am 14.12.2026 auf Build 71427 neu
+        -- gerechnet) weicht sie wieder ab und nimmt Natural Reaction (tools/talent_sim.lua, docs/build-71427.md)
+        { rotations = { "feral" }, builds = { "feral-cat", "sim-cat", "sim-cat-pvp", "sim-cat-survival" } },
         { rotations = { "feral", "feral_bear" }, builds = { "feral-leveling" } },
         { rotations = { "feral_bear", "feral" }, builds = { "feral-hybrid" } },
         { rotations = { "feral_bear" }, builds = { "sim-bear" } },

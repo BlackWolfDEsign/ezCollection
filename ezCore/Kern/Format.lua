@@ -239,6 +239,17 @@ function Core.DateText(t, mode, base)
     return date(L.DATE_SHORT, t)
 end
 
+-- Kalendertag aus Daten („JJJJ-MM-TT“, etwa der Tag eines Hotfix-Eintrags) in der Schreibweise der Sprache: deutsch
+-- „04.12.2026“, sonst „2026-12-04“ – ohne Uhrzeit und Zeitzone, darum ohne Umweg über einen Zeitstempel (Core.DateText).
+-- Anderes kommt als Text unverändert zurück, nil (oder gesperrt) als „?“.
+function Core.IsoDayText(iso)
+    if Core.IsSecret(iso) or iso == nil then return "?" end   -- IsSecret zuerst (Leitlinie 6)
+    local y, m, d = tostring(iso):match("^(%d%d%d%d)%-(%d%d)%-(%d%d)")
+    if not y then return tostring(iso) end
+    if Core.IsGerman() then return d .. "." .. m .. "." .. y end
+    return y .. "-" .. m .. "-" .. d
+end
+
 -- Beschriftung einer Zeitbasis (Entscheidung 6 vom 18.11.2026: „jeweils beschriftet“): „Ortszeit“ bzw. „Serverzeit“.
 function Core.Time.Label(base)
     return base == "server" and L.TIME_BASE_SERVER or L.TIME_BASE_LOCAL
@@ -372,11 +383,19 @@ function Core.ClassToken(name)
 end
 
 Core.CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+-- Core.RACES ist eine Auswahl, keine Kopie der Client-Tabelle: die auf Forever spielbaren Völker 1 bis 8 (ChrRaces,
+-- Build 1.60.1.71309), Allianz vor Horde, je Fraktion in der Reihenfolge von Blizzards Charaktererstellung. Ein
+-- belegtes Merkmal dafür führt der Client nicht (PlayableRaceBit tragen auch 9 bis 11, 22 und spätere; die Bedeutung
+-- der Flags 0x600000, die nur 1 bis 8 haben, ist unbelegt). Die Kennungen selbst („Scourge“) und ihre IDs kommen aus
+-- der erzeugten Tabelle (ezCore.ClientData.RACE_IDS, ChrRaces.ClientFileString; P3-ezCore-28) – bausteine1412_test.lua
+-- prüft, dass jede Kennung hier dort steht.
 Core.RACES = { "Human", "Dwarf", "NightElf", "Gnome", "Orc", "Scourge", "Tauren", "Troll" }
-local RACE_IDS = { Human = 1, Orc = 2, Dwarf = 3, NightElf = 4, Scourge = 5, Tauren = 6, Gnome = 7, Troll = 8 }
 
+-- Name eines Volks zur Kennung: Blizzards Name (C_CreatureInfo.GetRaceInfo über die ID aus der Client-Tabelle), sonst
+-- ezCores Text RACE_<Kennung>. ClientData lädt nach dieser Datei – gelesen wird beim Aufruf.
 function Core.RaceName(token)
-    local id = RACE_IDS[token]
+    local data = Core.ClientData
+    local id = data and data.RaceID and data.RaceID(token)
     if id and C_CreatureInfo and C_CreatureInfo.GetRaceInfo then
         local info = C_CreatureInfo.GetRaceInfo(id)
         if info and type(info.raceName) == "string" then return info.raceName end

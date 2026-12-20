@@ -29,6 +29,7 @@ ns.DEFAULTS = {
     shoppingLists = true,       -- Einkaufslisten oben in Blizzards Kategorienliste
     vendorMark = true,          -- „< Händler“ in der Ergebnisliste, wenn der Tiefstpreis unter dem Händlerpreis liegt
     marketCompare = true,       -- „−23 %“ gegenüber dem Marktwert in der Ergebnisliste (Preis-Wissen von ezCore)
+    knownMark = true,           -- Häkchen an schon Bekanntem in der Ergebnisliste (Rezepte, Reittiere, Haustiere, Spielzeug)
     bargainPercent = 20,        -- ab so viel Prozent unter Marktwert (ab fünf Tagen: unter dem Median) ein Schnäppchen
     upgradeArrow = true,        -- Pfeil „besser“ aus ezGear an Blizzards Ergebniszeilen (Upgrade.lua; nur mit ezGear)
     upgradeOnly = false,        -- Filter „Nur Verbesserungen“: übrige Ergebniszeilen ausblenden
@@ -58,7 +59,7 @@ ns.DEFAULTS = {
     -- Preise (ezCore.Prices)
     tooltipPrice = true,        -- Tooltip-Zeile „Auktion: …“ (weicht neben Auctionator oder TSM: Scan.HoldBack)
     tooltipBeside = false,      -- die Tooltip-Zeile auch neben anderen Auktions-Addons zeigen
-    tooltipStackHint = true,    -- graue Hinweiszeile „Umschalt: Stapelpreis“
+    tooltipStackHint = true,    -- Stapelpreis und Marktwert lösen die Hinweiszeile „Umschalt: Einzelheiten“ aus
     scanCoverage = true,        -- „Heute: 82 %“ unter „Preise erfassen“, rechts neben Pfeil und Zahnrad (Anteil der Taschen-Gegenstände mit Preis von heute, AH-16)
     scanOnOpen = false,         -- beim Öffnen des Auktionshauses erfassen (AH-17, ab Werk aus)
     scanOnOpenHours = 6,        -- … frühestens so viele Stunden nach der letzten Erfassung beim Öffnen
@@ -91,6 +92,7 @@ ns.DEFAULTS = {
     auctionSum = true,          -- Summe der laufenden Auktionen
     historyTab = true,          -- Unter-Reiter „Verlauf“ (ezCore.History)
     rivalsButton = true,        -- Knopf „Konkurrenz ansehen“ neben „Unterbotene abbrechen“ (AH-25)
+    accountOwn = true,          -- Auktionen anderer Charaktere des Kontos gelten wie bei Blizzard als eigene (ns.IsOwnRow)
 }
 
 -- „Allem zustimmen“ (ezCore, Werkzeuge/FirstStart.lua: Intro.Registered; Spieltest 20.11.2026): jeder Schalter oben,
@@ -102,6 +104,9 @@ ns.AGREE = {
     sellOtherChars = "on", buySetQuantity = "risk", postNext = "risk", upgradeOnly = "choice",
     tooltipBeside = "choice", floorTrend = "choice", suggestOnly = "choice",
 }
+
+-- Neu seit der letzten Veröffentlichung und ab Werk an (ezCore, Blase „Neu seit dem Update“; tools/Tests/agree_test.lua)
+ns.NEWS = { "accountOwn", "knownMark" }
 
 -- „Prozent unter Tiefstpreis“: höchstens so viel (Einstellungs-Prüfung vom 19.11.2026, Abschnitt 4: bis 50 % war
 -- fragwürdig). Ein gespeicherter höherer Wert wird einmal auf diese Grenze gesetzt (ns.MigrateSettings1911).
@@ -142,6 +147,8 @@ Core.NewModule(ADDON, ns, {
     needs = { "SettingsRows.Refresh", "AskModule", "GearStatus", "History.PERIODS", "History.PeriodLabel", "History.TypeLabel", "CompartmentHandlers", "Style.ColorText",
         -- Gesamtreview 18.11.2026, P19c (ohne neue Versionsnummer): Qualitätsname aus ezCore (T16-6)
         "QualityName",
+        -- 14.12.2026: eigener Takt der Zeile „Kaution nicht rechenbar“ (SellTab.lua) und Satz zur Kampfsperre
+        "Ticker", "CombatText",
         "Style.BUTTON", "Style.ICON",
         -- Welle 17: Helfer und Texte, die ezCore ohne neue Versionsnummer bekam (tools/texte.lua, Regel 4)
         "More", "L.ALL_CHARS",
@@ -167,7 +174,9 @@ Core.NewModule(ADDON, ns, {
     -- Einstellungs-Prüfung vom 19.11.2026: Einmal-Umstellung (Prozent unter Tiefstpreis)
     "MigrateOnce",
     -- Spieltest vom 21.11.2026: Schicht über dem Auktionshaus (ns.StrataAbove)
-    "Plain" },
+    "Plain",
+    -- Tooltip-Breite (03.12.2026, ohne neue Nummer): lange Preiszeilen im Gegenstands-Tooltip brechen um (Prices.lua)
+    "Tooltip.Pair", "Tooltip.Line" },
     db = "ezAuctionDB",
     tables = { "lists", "realms", "ui", "hints", "watch" },
     -- ui.lastList schrieb ezAuction bis Welle 4, gelesen hat es nie jemand (AUC-11, Entscheidung C vom 13.11.2026):
@@ -231,8 +240,18 @@ local function LegacyKey()
     return Core.RealmKey(ns.realm or Core.realm or "?")
 end
 
+-- Steht der Charakter am getrennt geführten neutralen Auktionshaus? Dieselbe Frage wie ezCores Schlüssel
+-- (Core.HouseKey: Keys.AuctionSide() == "N", Schalter „Neutrales Auktionshaus getrennt führen“). → true | false
+function ns.NeutralHouse()
+    local Keys = Core.DB and Core.DB.Keys
+    if not (Keys and type(Keys.AuctionSide) == "function") then return false end
+    return Core.Call(Keys.AuctionSide) == "N"
+end
+
 -- Eigene Verkäufe je Auktionshaus (ns.PostKey): letzter Preis, Dauer und Menge je Gegenstand.
--- Einträge unter dem alten Realm-Schlüssel werden beim ersten Besuch je Fraktion übernommen.
+-- Einträge unter dem alten Realm-Schlüssel werden beim ersten Besuch je Fraktion übernommen – nur am Haus einer
+-- Fraktion: bis 1.0 gab es kein neutrales Haus, der alte Schlüssel trägt also Preise des Fraktionshauses; am neutralen
+-- Haus („Realm-Neutral“) beginnt „Zuletzt“ leer (Prüfung vom 15.12.2026, P4-ezAuction-01).
 function ns.RealmData()
     local realms = ns.db.realms
     local key = ns.PostKey()
@@ -240,7 +259,7 @@ function ns.RealmData()
     if type(data) ~= "table" then
         data = {}
         realms[key] = data
-        local old = realms[LegacyKey()]
+        local old = not ns.NeutralHouse() and realms[LegacyKey()] or nil
         if old ~= data and type(old) == "table" and type(old.posts) == "table" then
             -- RememberPost ersetzt Einträge nur, darum genügt eine flache Kopie.
             data.posts = {}
@@ -251,20 +270,55 @@ function ns.RealmData()
     return data
 end
 
-function ns.LastPost(itemID)
+-- Abwandlung eines Exemplars für „Zuletzt“ (F.1-2b, 19.12.2026): ezCores Schlüssel Keys.Variant(link) – Zufallssuffix
+-- („s…“) oder Bonus-IDs („x…“, so schreibt Forever „des Bären“ in den Link); keine eigene Schlüsselbildung. nil ohne
+-- Link, ohne Abwandlung oder wenn der Link nicht zu itemID gehört.
+function ns.PostVariant(itemID, link)
+    if type(link) ~= "string" or Core.IsSecret(link) or Core.ItemID(link) ~= itemID then return nil end
+    local Keys = Core.DB and Core.DB.Keys
+    if not (Keys and type(Keys.Variant) == "function") then return nil end
+    local key = Core.Call(Keys.Variant, link)
+    return type(key) == "string" and key or nil
+end
+
+-- Der gemerkte letzte Einstellpreis. Ohne link der Eintrag des Gegenstands (der jüngste über alle Abwandlungen, samt
+-- Feld var – so wie er gespeichert ist). Mit link (F.1-2b) der des Exemplars: zuerst der eigene Eintrag seiner
+-- Abwandlung (var[<Keys.Variant>]), sonst der Eintrag des Gegenstands als Rückfall – aber nur, wenn der nicht von einer
+-- ANDEREN Abwandlung stammt (Feld vk = deren Schlüssel; Einträge von früher tragen keines und gelten weiter für alle).
+-- Stammt er von einer anderen, gilt der letzte Eintrag ohne Abwandlung, den RememberPost im Feld base mitführt – so
+-- behält „… des Affen“ den Preis von früher, auch nachdem „… des Wals“ eingestellt wurde.
+-- So wird „Zuletzt 20 S“ von „… des Wals“ nicht mehr für „… des Affen“ vorgeschlagen.
+function ns.LastPost(itemID, link)
     if not (ns.db and itemID) then return nil end
-    return ns.RealmData().posts[itemID]
+    local post = ns.RealmData().posts[itemID]
+    if type(link) ~= "string" or type(post) ~= "table" then return post end
+    local key = ns.PostVariant(itemID, link)
+    local own = key and type(post.var) == "table" and post.var[key]
+    if type(own) == "table" then return own end
+    if post.vk == nil or post.vk == key then return post end
+    if type(post.base) == "table" then return post.base end
+    return nil
 end
 
 -- price je Stück (Waren) bzw. je Auktion (Einzelstücke), duration 1–3 wie Blizzards Auswahl.
 -- AUC-20: die vorigen Einstellpreise bleiben im Feld earlier (jüngster zuerst), zusammen höchstens ns.POST_PRICES –
 -- der Tooltip von „Zuletzt“ nennt sie. Derselbe Preis wie zuletzt schiebt nichts nach (wer zehnmal zum selben
 -- Preis einstellt, behält trotzdem die Preise davor). Einträge von früher ohne earlier gelten als „nur der letzte“.
+-- link (freiwillig, F.1-2b): das eingestellte Exemplar. Trägt es eine Abwandlung, steht der Preis zusätzlich unter
+-- var[<Schlüssel>] (eigene Kette earlier je Abwandlung), und der Eintrag des Gegenstands nennt sie in vk. Der alte
+-- Eintrag wird nie verändert, nur ersetzt (Sell.pending hält ihn für ns.RestorePost fest; RealmData kopiert flach).
+-- base: der letzte Eintrag ohne Abwandlung (von früher oder ohne Link eingestellt), als schlanke Kopie mitgeführt,
+-- solange der Eintrag des Gegenstands von einer Abwandlung stammt – der Rückfall für alle Abwandlungen ohne eigenen
+-- Preis (ns.LastPost). Ein neuer Eintrag ohne Abwandlung ist selbst der Rückfall und trägt kein base.
 ns.POST_PRICES = 3
-function ns.RememberPost(itemID, price, duration, quantity)
+function ns.RememberPost(itemID, price, duration, quantity, link)
     if not (ns.db and itemID and price and price > 0) then return end
     local posts = ns.RealmData().posts
-    local old = posts[itemID]
+    local whole = posts[itemID]
+    local key = ns.PostVariant(itemID, link)
+    -- der Vorgänger desselben Exemplars (mit link: seiner Abwandlung), nicht der einer anderen
+    local old
+    if type(link) == "string" then old = ns.LastPost(itemID, link) else old = whole end
     local earlier = {}
     if type(old) == "table" then
         local before = type(old.earlier) == "table" and old.earlier or {}
@@ -276,13 +330,32 @@ function ns.RememberPost(itemID, price, duration, quantity)
             if type(post) == "table" and Core.Num(post.price) then earlier[#earlier + 1] = post end
         end
     end
-    posts[itemID] = { price = price, duration = duration, qty = quantity, time = time(), earlier = earlier[1] and earlier or nil }
+    local now = time()
+    local var
+    if type(whole) == "table" and type(whole.var) == "table" then
+        var = {}
+        for k, v in pairs(whole.var) do var[k] = v end
+    end
+    local base
+    if key then
+        var = var or {}
+        var[key] = { price = price, duration = duration, qty = quantity, time = now, earlier = earlier[1] and earlier or nil }
+        if type(whole) == "table" then
+            if whole.vk ~= nil then
+                base = type(whole.base) == "table" and whole.base or nil
+            elseif Core.Num(whole.price) then
+                base = { price = whole.price, duration = whole.duration, qty = whole.qty, time = whole.time, earlier = whole.earlier }
+            end
+        end
+    end
+    posts[itemID] = { price = price, duration = duration, qty = quantity, time = now, earlier = earlier[1] and earlier or nil,
+        vk = key, var = var, base = base }
 end
 
 -- Die letzten Einstellpreise eines Gegenstands, jüngster zuerst: { { price, duration, qty, time } … } (höchstens
--- ns.POST_PRICES); leer ohne gemerkten Preis.
-function ns.PostPrices(itemID)
-    local last = ns.LastPost(itemID)
+-- ns.POST_PRICES); leer ohne gemerkten Preis. Mit link die des Exemplars (ns.LastPost).
+function ns.PostPrices(itemID, link)
+    local last = ns.LastPost(itemID, link)
     if type(last) ~= "table" then return {} end
     local out = { last }
     for _, post in ipairs(type(last.earlier) == "table" and last.earlier or {}) do
@@ -448,12 +521,69 @@ function ns.AuctionHouseShown()
     return Core.AuctionHouseOpen() == true
 end
 
--- Zeigt Blizzards Ergebnisliste (z. B. aus der Ansicht eines Gegenstands zurück), wie Blizzards Zurück-Knopf.
+-- Eigene Zeile in Blizzards Suchergebnissen (Prüfung vom 05.12.2026, P3-ezAuction-01)? Blizzards Regel aus
+-- AuctionHouseUtil.IsOwnedAuction (Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseUtil.lua, Forever 71309), mit der
+-- Blizzard Kaufen und Bieten sperrt: ein Verkäufer – eigen, wenn die Zeile ein Stück dieses Charakters
+-- (containsOwnerItem) oder eines anderen Charakters des Kontos (containsAccountItem) enthält; zwei Verkäufer – nur mit
+-- beiden; mehr – fremd. Eine Warenzeile bündelt Anbieter zum selben Preis: ist ein fremder darunter, bleibt sie
+-- Konkurrenz. Zahl der Verkäufer aus totalNumberOfOwners (owners kann gekürzt sein), sonst #owners; ohne beides
+-- (Blizzards Platzhalter „keine verfügbar“ aus GetBestEntry hat weder Verkäufer noch Felder) zählt nur containsOwnerItem
+-- wie vorher. always = true: Blizzards Kaufsperre selbst – das Konto zählt auch bei ausgeschaltetem Schalter (kaufen
+-- lässt Blizzard es nie).
+-- Schalter accountOwn aus (ohne always): die Regel von vor dem Befund, das Konto zählt nicht. Eine Einzelstück-Zeile
+-- (ohne numOwnerItems) ist eigen, sobald sie ein Stück dieses Charakters enthält – gleich, wie viele Verkäufer
+-- (Gegenprüfung: mit Blizzards Zählung galt eine Zeile mit zwei Verkäufern sonst als fremd). Eine Warenzeile ist eigen
+-- nur mit diesem Charakter als einzigem Verkäufer; die Aufrufer prüfen Waren dazu wie vorher an numOwnerItems.
+function ns.IsOwnRow(row, always)
+    if type(row) ~= "table" or Core.IsSecret(row) then return false end
+    local own = row.containsOwnerItem == true
+    local counts = always == true or ns.Enabled("accountOwn") == true
+    if not counts and Core.Num(row.numOwnerItems) == nil then return own end
+    local account = counts and row.containsAccountItem == true
+    local count = Core.Num(row.totalNumberOfOwners)
+    local owners = row.owners
+    if not (count and count > 0) and type(owners) == "table" and not Core.IsSecret(owners) then count = #owners end
+    if not (count and count > 0) then return own end
+    if count == 1 then return own or account end
+    if count == 2 then return own and account end
+    return false
+end
+
+-- Zeigt Blizzards Ergebnisliste (z. B. aus der Ansicht eines Gegenstands zurück), wie Blizzards Zurück-Knopf – beim
+-- Wählen einer Liste, von „Einkaufslisten“, „Schnäppchen“ und „Beobachtet“, beim Suchverlauf und bei „Im Auktionshaus
+-- suchen“ (ezBag). Blizzards SetDisplayMode schreibt Blizzards Ansicht und gewählten Reiter (Blizzard_AuctionHouseFrame.lua
+-- Zeile 541–586, Forever 71309); aus Addon-Code gehört das seit dem 14.12.2026 zur Ausnahme (1) von Leitlinie 5
+-- (P3-ezAuction-03, „Ja, Ausnahme erweitern (Empfohlen)“) – wie dort nur außerhalb des Kampfes und bis /reload aus,
+-- sobald Blizzard ezAuction blockiert (ns.T1Blocked setzt ns.noShowResults). Dann bleibt die Ansicht stehen, ein Hinweis
+-- nennt Blizzards Reiter „Kaufen“ bzw. „Zurück“, und die Suche geht trotzdem hinaus (die Aufrufer senden danach selbst).
+-- → true, wenn die Ergebnisliste danach zu sehen ist (oder schon war); false: nicht umgeschaltet
+ns.noShowResults = false
+ns.SHOW_RESULTS_HINT_GAP = 5   -- Sekunden: höchstens ein Hinweis so oft (eine Liste wählt und sucht in einem Zug)
+local lastShowHint
+local function BlizzardWord(name, own)
+    local word = Core.Word(name)
+    if word == name then return own end
+    return word
+end
 function ns.ShowBrowseResults()
     local frame, modes = AuctionHouseFrame, AuctionHouseFrameDisplayMode
-    if not (frame and modes and frame.SetDisplayMode) then return end
-    local _, browsing = ns.ModeName()
-    if not browsing then frame:SetDisplayMode(modes.Buy) end
+    if not (frame and modes and frame.SetDisplayMode) then return false end
+    local mode, browsing = ns.ModeName()
+    if browsing then return true end
+    local combat = InCombatLockdown and InCombatLockdown()
+    if ns.noShowResults or combat then
+        local now = GetTime()
+        if not lastShowHint or now - lastShowHint >= ns.SHOW_RESULTS_HINT_GAP then
+            lastShowHint = now
+            local where = mode == "buy" and BlizzardWord("AUCTION_HOUSE_BACK_BUTTON", L.WORD_BACK)
+                or BlizzardWord("AUCTION_HOUSE_BUY_TAB", L.WORD_BUY_TAB)
+            local reason = combat and Core.CombatText(L.SHOW_RESULTS_WHAT) or L.SHOW_RESULTS_BLOCKED
+            ns.Print(reason .. " " .. L.SHOW_RESULTS_STILL:format(where))
+        end
+        return false
+    end
+    frame:SetDisplayMode(modes.Buy)
+    return true
 end
 
 -- Die Ansicht melden: AH_MODE mit "buy" | "sell" | "auctions" | "other" (oder nil). Gemerkt wird, was zuletzt
@@ -645,8 +775,8 @@ ns.T1 = { sell = "geht", buy = "kein Block, Fehler nicht wiederholbar" }
 
 function ns.SellSetsValues() return ns.T1.sell == "geht" end
 
--- Blizzard hat eine Aktion von ezAuction blockiert: der Verkaufsbereich fällt für diese Sitzung auf die Anzeige-Fassung
--- zurück, einmal mit Erklärung im Chat. → true, wenn umgestellt
+-- Blizzard hat eine Aktion von ezAuction blockiert: Verkaufs- und Kaufbereich fallen für diese Sitzung auf die
+-- Anzeige-Fassung zurück, einmal mit Erklärung im Chat. → true, wenn der Verkaufsbereich umgestellt wurde
 function ns.T1Blocked(addon, action)
     -- Blizzard kann die Blockade auch ezCore zuschreiben (Ereignisse und Helfer laufen über ezCores Rahmen): dann nur,
     -- wenn die Aktion zum Auktionshaus gehört (Review vom 21.11.2026)
@@ -654,8 +784,14 @@ function ns.T1Blocked(addon, action)
     if not mine then return false end
     -- auch das Abwählen von Blizzards Kategorie (Ausnahme von Leitlinie 5, BuyTab.lua) ruht dann bis /reload
     if ns.Buy then ns.Buy.noCategoryReset = true end
+    -- ebenso das Umschalten auf Blizzards Ergebnisliste (Ausnahme (1), erweitert am 14.12.2026; ns.ShowBrowseResults)
+    ns.noShowResults = true
     -- und „Nur Verbesserungen“ blendet dann wieder nur ab (Ausnahme von Leitlinie 5, Upgrade.lua)
     if ns.Upgrade then ns.Upgrade.Block() end
+    -- und im Kaufbereich setzt ezAuction nichts mehr: „Bedarf: n“ trägt keine Menge ein, nach einem Kauf wird nichts
+    -- vorgewählt (ns.BuyMaySet; Schalter buySetQuantity und buyNextSelect) – auch, wenn der Verkaufsbereich schon
+    -- zurückgefallen war (Fremdbefund #2a vom 17.12.2026: vorher setzte keine Stelle T1.buy)
+    ns.T1.buy = "blockiert"
     if ns.T1.sell ~= "geht" then return false end
     ns.T1.sell = "blockiert"
     ns.Print(L.T1_BLOCKED_SWITCH:format(tostring(action or "?")))
@@ -1061,6 +1197,10 @@ Layout.MARK = { x = 2, gap = 4, text = 6, right = 80 }
 -- Namenszelle beginnt 10 dahinter mit dem Gegenstandssymbol: 24 frei. gap = Abstand zum Symbol, sign = Platz rechts neben
 -- dem Pfeil für ezGears Zeichen der Farbenblind-Hilfe (der Abstand entfällt dann: 16 + 8 = 24).
 Layout.GEAR = { price = 146, priceCopper = 168, cellRight = 14, pad = 10, gap = 4, sign = 8 }
+-- Häkchen „schon bekannt“ (19.12.2026): Blizzards Häkchen (dieselbe Textur wie an erledigten Erfolgen,
+-- Blizzard_AchievementUI.xml, Zweig forever), Mitte rechts unten auf dem Gegenstandssymbol – das Symbol ist 14 groß und
+-- steht links in der Namenszelle (AuctionHouseTableCellItemDisplayTemplate, Blizzard_AuctionHouseTableBuilder.xml).
+Layout.KNOWN = { size = 14, x = 10, y = -3, file = "Interface\\Buttons\\UI-CheckBox-Check" }
 
 local function Rect(l, t, w, h) return { l = l, t = t, r = l + w, b = t - h } end
 Layout.Rect = Rect
@@ -1260,27 +1400,53 @@ function ns.RowOverlay(row)
         end
         if self.dim then self.dim:SetShown(shown == true) end
     end
-    -- Erklärung der Markierung, als Zeile im Tooltip der Zeile (nil = keine).
-    function overlay:SetTip(text, r, g, b)
+    -- Häkchen „schon bekannt“ (19.12.2026, G9-5): Blizzards Häkchen-Textur (Layout.KNOWN) rechts unten auf dem
+    -- Gegenstandssymbol der Zeile, eigene Textur der Auflage, beim ersten Gebrauch angelegt; die Zeile bleibt sichtbar.
+    function overlay:SetKnown(shown)
+        if shown and not self.known then
+            local K = Layout.KNOWN
+            self.known = self:CreateTexture(nil, "OVERLAY", nil, 2)
+            self.known:SetSize(K.size, K.size)
+            self.known:SetTexture(K.file)
+        end
+        if not self.known then return end
+        if shown then
+            local K = Layout.KNOWN
+            self.known:ClearAllPoints()
+            self.known:SetPoint("CENTER", self, "LEFT", Layout.NameLeft(row) + K.x, K.y)
+        end
+        self.known:SetShown(shown == true)
+    end
+    -- Erklärung der Markierung, als Zeile im Tooltip der Zeile (nil = keine), in der Farbe der Marke. head (frei): eine
+    -- Zeile davor in eigener Farbe (Gold), die nicht zur Marke gehört („Schon bekannt: …“).
+    function overlay:SetTip(text, r, g, b, head)
         self.tip = text
         self.tipColor = text and { r or 1, g or 0.82, b or 0 } or nil
+        self.tipHead = type(head) == "string" and head or nil
     end
     overlays[row] = overlay
     return overlay
 end
 
+local TIP_HEAD_COLOR = { 1, 0.82, 0 }
 -- Nach Blizzards Tooltip einer Zeile (OnEnterListLine): erklärt die Markierung (roter Pfeil, „< Händler“, „−23 %“).
--- Hat Blizzard keinen Tooltip gezeigt, steht die Erklärung allein da.
+-- Hat Blizzard keinen Tooltip gezeigt, steht die Erklärung allein da. Die Kopfzeile (SetTip head) steht vorn, in Gold.
 function ns.RowTip(row)
     local overlay = overlays[row]
-    local tip = overlay and overlay.tip
-    if type(tip) ~= "string" then return false end
-    local color = overlay.tipColor or { 1, 0.82, 0 }
-    if GameTooltip:IsShown() and GameTooltip:GetOwner() ~= nil then
-        GameTooltip:AddLine(tip, color[1], color[2], color[3], true)
-    else
-        GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-        GameTooltip:SetText(tip, color[1], color[2], color[3], 1, true)
+    if not overlay then return false end
+    local lines = {}
+    if type(overlay.tipHead) == "string" then lines[#lines + 1] = { overlay.tipHead, TIP_HEAD_COLOR } end
+    if type(overlay.tip) == "string" then lines[#lines + 1] = { overlay.tip, overlay.tipColor or TIP_HEAD_COLOR } end
+    if #lines == 0 then return false end
+    local fresh = not (GameTooltip:IsShown() and GameTooltip:GetOwner() ~= nil)
+    for i, line in ipairs(lines) do
+        local text, color = line[1], line[2]
+        if i == 1 and fresh then
+            GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+            GameTooltip:SetText(text, color[1], color[2], color[3], 1, true)
+        else
+            GameTooltip:AddLine(text, color[1], color[2], color[3], true)
+        end
     end
     GameTooltip:Show()
     return true
@@ -1425,13 +1591,30 @@ end
 -- Zeilen von „/eza status“ und vom Knopf „Status“ (ns.PrintStatus kommt vom Gerüst: Kopf ns.StatusHeader(), diese
 -- Zeilen, eine Meldung von Core.Require). Die Befehle selbst (ns.HandleSlash, ns.PrintHelp, „/ezauction“, „/eza“)
 -- setzt das Gerüst aus opts.slash oben.
+
+-- Gemerkte Preise eines Hauses (Eintrag in ns.db.realms oder nil) → Anzahl
+local function CountPosts(data)
+    local n = 0
+    for _ in pairs(type(data) == "table" and type(data.posts) == "table" and data.posts or {}) do n = n + 1 end
+    return n
+end
+
+-- Zeilen „Gemerkte Preise“ der Statusanzeige → { Text … }. Jede Zeile nennt das Haus, das sie zählt (P4-ezAuction-01):
+-- am getrennt geführten neutralen Haus dieses, sonst – auch bei geschlossenem Auktionshaus – das Haus deiner Fraktion;
+-- hat dann das neutrale Haus eigene Einträge, steht seine Zahl darunter.
+function ns.PostStatusLines()
+    local neutral = ns.NeutralHouse()
+    local lines = { (neutral and L.STATUS_POSTS_NEUTRAL or L.STATUS_POSTS):format(ns.db and CountPosts(ns.RealmData()) or 0) }
+    if ns.db and not neutral then
+        local n = CountPosts(ns.db.realms[Core.HouseKey(nil, "Neutral")])
+        if n > 0 then lines[2] = L.STATUS_POSTS_NEUTRAL:format(n) end
+    end
+    return lines
+end
+
 ns.AddStatusLine(function()
     local lines = { L.STATUS_LISTS:format(#(ns.db and ns.Lists and ns.Lists.All() or {})) }
-    local posts = 0
-    if ns.db then
-        for _ in pairs(ns.RealmData().posts) do posts = posts + 1 end
-    end
-    lines[#lines + 1] = L.STATUS_POSTS:format(posts)
+    for _, line in ipairs(ns.PostStatusLines()) do lines[#lines + 1] = line end
     lines[#lines + 1] = ns.ahReady and L.STATUS_AH_READY or L.STATUS_AH_WAIT
     lines[#lines + 1] = L.STATUS_PRICES:format(ns.Prices() and L.STATUS_PRICES_OK or L.STATUS_PRICES_MISSING)
     -- Neben einem fremden Auktionshaus-Addon: je Teil eine Zeile, dazu die Tooltip-Zeile (Beside.lua)

@@ -15,16 +15,30 @@ local Core = ezCore
     Buch in der Tasche ist):
       Collections.Books()            → { { item, quest, name, done, doneBy, have, haveAlts } … } alle bekannten
       Collections.Book(item)         → Eintrag oder nil
-      Collections.BookProgress(key)  → abgegeben, gesamt (gesamt = 40)
+      Collections.BookProgress(key)  → abgegeben, gesamt (gesamt = C.BOOK_TOTAL)
+      Collections.BookQuests()       → { Quest … } aufsteigend: C.BOOK_QUESTS und die selbst gelernten (bookMap)
+      Collections.LearnBookQuest(quest, titel) → Gegenstand, wenn der Titel einem Buch ohne Quest gehört (gemerkt)
+      Collections.BookTableMissing() → true, wenn die Client-Tabelle itemMarks fehlt (Bücherliste dann leer)
       Nachricht: BOOKS_CHANGED
-    Gegenstand und Quest gehören über den Namen zusammen (Buchname = Quest-Titel, in jeder Sprache); einmal
-    erkannt, merkt ezCore das Paar in ezCoreDB.knowledge.bookMap. Abgegeben: C_QuestLog.IsQuestFlaggedCompleted,
-    je Twink in ezCoreDB.chars[key].books gemerkt. Titel und „erledigt“ fragt die gemeinsame Quest-Abfrage
-    (Core.QuestTitle, Core.QuestDone – Abschnitt unten, Welle 23c).
-    IDs: QuestieDB Forever über den Polestar-Leitfaden „Library Books“ (fitzforge/polestar), Stand 13.11.2026.
-    Zwei der 40 Bücher (A Ludite's Guide …, The Liminal and the Arcane) fehlen dort noch.
+    Gegenstand und Quest gehören über den Namen zusammen (Buchname = Quest-Titel, in jeder Sprache; doppelte Buchstaben
+    zählen einfach, denn der Gegenstand heißt „A Luddite's Guide …“, die Quest laut warcraft.wiki.gg „A Ludite's
+    Guide …“); einmal erkannt, merkt ezCore das Paar in ezCoreDB.knowledge.bookMap. Abgegeben:
+    C_QuestLog.IsQuestFlaggedCompleted, je Twink in ezCoreDB.chars[key].books gemerkt. Titel und „erledigt“ fragt die
+    gemeinsame Quest-Abfrage (Core.QuestTitle, Core.QuestDone – Abschnitt unten, Welle 23c).
+    Bücher: aus den Client-Tabellen des Builds (Core.ClientData.LibraryBooks – ItemSparse, Satz „… addition to any
+    library's collection.“ in der Beschreibung, Klasse 5/0; 40 in Build 1.60.1.71309). C.BOOK_ITEMS ist daraus gebildet
+    ({ [Gegenstand] = true }), C.BOOK_TOTAL ist ihre Zahl; Namen nennt der Client (Core.ItemNameByID).
+    Abgabe-Quests: QuestieDB Forever über den Polestar-Leitfaden „Library Books“ (fitzforge/polestar), Stand 13.11.2026.
+    Dort fehlen zwei; der Client führt keine Quest-Tabelle, darum von Hand ergänzt (auf Forever unbestätigt):
+      79953 „A Ludite's Guide to Caring for Your Demonic Pet“ (Gegenstand 215824) laut
+            https://warcraft.wiki.gg/wiki/A_Ludite%27s_Guide_to_Caring_for_Your_Demonic_Pet_(quest)
+      81951 „The Liminal and the Arcane“ (Gegenstand 220347) laut
+            https://warcraft.wiki.gg/wiki/The_Liminal_and_the_Arcane_(quest)
+    Dazu lernt ezCore Abgabe-Quests selbst: beim Angebot des Bibliothekars (QUEST_DETAIL: GetQuestID, GetTitleText gleich
+    einem Buchnamen) und bei der Abgabe (QUEST_TURNED_IN, Titel laut Client). Gezählt wird über beide (BookQuests).
     Bestätigt werden die IDs im Selbsttest (/ez test, DG-20): läuft QuestieDB, fragt er zuerst dort (Exists), sonst den
-    Client (Gegenstand bekannt bzw. Quest-Titel); eine Zeile je Art, unbekannte IDs nennt die Zeile.
+    Client (Gegenstand bekannt bzw. Quest-Titel); eine Zeile je Art, unbekannte IDs nennt die Zeile. Eine dritte Zeile
+    nennt, wie viele Bücher schon einer Abgabe-Quest zugeordnet sind, und die Bücher ohne Quest.
       Core.Books.From(item, opts) → Herkunft eines Buchs (Core.Sources.WhereFrom: erst „bei dir“, dann „laut
                                      Questie“) – Entdecker-Wissen: nur mit OPT_explorer oder opts.explorer = true,
                                      sonst nil, { reason = "explorer" }; für das Bücher-Menü in ezMap
@@ -42,31 +56,24 @@ local C = Core.Collections
 
 local Num, Plain = Core.Num, Core.Plain
 
-C.BOOK_TOTAL = 40
+-- Buch-Gegenstände laut Client-Tabellen (Kopf oben; Prüfung vom 05.12.2026, P3-ezCore-03 – vorher eine Liste von Hand
+-- mit 38 der 40 Bücher) → { [Gegenstand] = true }, Zahl. Ohne Tabelle leer: kein Buch wird geraten.
+local function ClientBooks()
+    local CD = Core.ClientData
+    local list = CD and type(CD.LibraryBooks) == "function" and CD.LibraryBooks() or nil
+    local set, n = {}, 0
+    for _, id in ipairs(type(list) == "table" and list or {}) do
+        if not set[id] then set[id], n = true, n + 1 end
+    end
+    return set, n
+end
+C.BOOK_ITEMS, C.BOOK_TOTAL = ClientBooks()
 
--- Buch-Gegenstände (Item-ID → englischer Name laut Client, ItemSparse über wago.tools; nur zur Orientierung, erkannt
--- wird über die ID – die wago-Prüfung vergleicht die Namen, Welle 26)
-C.BOOK_ITEMS = {
-    [203754] = "Archmage Antonidas: The Unabridged Autobiography", [203755] = "Archmage Theocritus' Research Journal",
-    [207972] = "The Lessons of Ta'zo", [208185] = "The Apothecary's Metaphysical Primer",
-    [208800] = "Baxtan: On Destructive Magics", [208860] = "Rumi of Gnomeregan: The Collected Works",
-    [209843] = "Nar'thalas Almanac, Vol. 74", [209844] = "The Dalaran Digest, Vol. 23",
-    [209845] = "Bewitchments and Glamours", [209846] = "Secrets of the Dreamers",
-    [209847] = "Arcanic Systems Manual", [209848] = "Goaz Scrolls", [209849] = "Crimes Against Anatomy",
-    [209850] = "Runes of the Sorcerer-Kings", [209851] = "Fury of the Land", [210177] = "Ataeric: On Arcane Curiosities",
-    [213165] = "Basilisks: Should Petrification be Feared?", [215683] = "Geomancy: The Stone-Cold Truth",
-    [215815] = "Defensive Magics 101", [215816] = "A Web of Lies: Debunking Myths and Legends",
-    [215817] = "Demons and You", [215820] = "Mummies: A Guide to the Unsavory Undead", [215822] = "RwlRwlRwlRwl!",
-    [220345] = "Sanguine Sorcery", [220346] = "Legends of the Tidesages", [220348] = "Everyday Etiquette",
-    [220349] = "Stonewrought Design", [220350] = "Venomous Journeys", [220352] = "A Mind of Metal",
-    [220353] = "Conjurer's Codex", [228132] = "Undead Potatoes", [228133] = "Magma or Lava?",
-    [228134] = "Northern Kalimdor - A Comprehensive Guide", [228135] = "A Study of the Light", [228136] = "Ka-Boom!",
-    [228138] = "The Knight and the Lady", [228140] = "Scourge: Undead Menace or Misunderstood?", [228141] = "Necromancy 101",
-}
--- Abgabe-Quests der Bücher (ohne die Belohnungs-Quests „Friend of the Library“ 78150, 79536, 82208)
+-- Abgabe-Quests der Bücher (ohne die Belohnungs-Quests „Friend of the Library“ 78150, 79536, 82208); 79953 und 81951
+-- von Hand ergänzt (Quelle im Kopf, auf Forever unbestätigt)
 C.BOOK_QUESTS = { 78124, 78127, 78142, 78143, 78145, 78146, 78147, 78148, 78149, 79091, 79092, 79093, 79094, 79095,
-    79096, 79097, 79535, 79947, 79948, 79949, 79950, 79951, 79952, 81947, 81949, 81952, 81953, 81954, 81955, 81956,
-    84395, 84396, 84397, 84398, 84399, 84400, 84401, 84402 }
+    79096, 79097, 79535, 79947, 79948, 79949, 79950, 79951, 79952, 79953, 81947, 81949, 81951, 81952, 81953, 81954,
+    81955, 81956, 84395, 84396, 84397, 84398, 84399, 84400, 84401, 84402 }
 
 local LL = Core.NewLocale({
     TAG_collect = "Sammlung", TAG_collected = "schon gesammelt", TAG_uncollected = "noch nicht gesammelt",
@@ -77,6 +84,10 @@ local LL = Core.NewLocale({
     BOOK_TEST_KNOWN = "%d von %d bekannt (%s)", BOOK_TEST_BY_QUESTIE = "laut Questie",
     BOOK_TEST_BY_CLIENT = Core.L.SOURCE_CLIENT,   -- ein Wortlaut für „laut Client“ (Kern/Locale.lua, T10-6)
     BOOK_TEST_MISSING = "unbekannt: %s",
+    BOOK_TEST_MAP = "Bibliotheksbücher (Buch und Abgabe-Quest)",
+    BOOK_TEST_MAPPED = "%d von %d Büchern einer Abgabe-Quest zugeordnet; %d Abgabe-Quests bekannt, davon %d selbst gelernt",
+    BOOK_TEST_UNMAPPED = "ohne Quest: %s",
+    BOOK_TEST_NO_TABLE = "Tabelle itemMarks – Spiel ganz neu starten, /reload genügt nicht",
 }, {
     TAG_collect = "Collection", TAG_collected = "already collected", TAG_uncollected = "not collected yet",
     TAG_otherClass = "other class only", TAG_mount = "Mount", TAG_pet = "Pet", TAG_toy = "Toy",
@@ -86,6 +97,10 @@ local LL = Core.NewLocale({
     BOOK_TEST_KNOWN = "%d of %d known (%s)", BOOK_TEST_BY_QUESTIE = "according to Questie",
     BOOK_TEST_BY_CLIENT = Core.L.SOURCE_CLIENT,
     BOOK_TEST_MISSING = "unknown: %s",
+    BOOK_TEST_MAP = "Library books (book and hand-in quest)",
+    BOOK_TEST_MAPPED = "%d of %d books matched to a hand-in quest; %d hand-in quests known, %d of them learned in game",
+    BOOK_TEST_UNMAPPED = "without quest: %s",
+    BOOK_TEST_NO_TABLE = "table itemMarks – restart the game completely, /reload is not enough",
 })
 C.L = LL
 
@@ -182,6 +197,20 @@ local function Norm(text)
     if type(text) ~= "string" then return nil end
     text = text:lower():gsub("[%p%s]", "")
     return text ~= "" and text or nil
+end
+
+-- Buchname und Quest-Titel (beide schon über Norm): gleich oder einer beginnt mit dem anderen („Nar'thalas Almanac“ /
+-- „…, Vol. 74“); doppelte Zeichen zählen einfach (Gegenstand 215824 „A Luddite's Guide …“, Quest 79953 laut
+-- warcraft.wiki.gg „A Ludite's Guide …“ – Prüfung vom 05.12.2026, P3-ezCore-03)
+local function Squeeze(text)
+    local n
+    repeat text, n = text:gsub("(.)%1", "%1") until n == 0   -- Lua-Muster: hinter %1 wirkt kein „+“
+    return text
+end
+local function SameName(a, b)
+    if type(a) ~= "string" or type(b) ~= "string" then return false end
+    a, b = Squeeze(a), Squeeze(b)
+    return a == b or a:sub(1, #b) == b or b:sub(1, #a) == a
 end
 
 ---------------------------------------------------------------------------
@@ -369,7 +398,7 @@ end
 
 local ItemName = Core.ItemNameByID
 
--- Buch → Quest über den Namen (gleich oder einer beginnt mit dem anderen: „Nar'thalas Almanac“ / „…, Vol. 74“).
+-- Buch → Quest über den Namen (SameName: gleich oder einer beginnt mit dem anderen, doppelte Zeichen einfach).
 local function QuestFor(itemID)
     local kdb = KDB(true)
     local known = kdb and kdb.bookMap[itemID]
@@ -381,7 +410,7 @@ local function QuestFor(itemID)
     for _, questID in ipairs(C.BOOK_QUESTS) do
         if not used[questID] then
             local title = Norm(QuestTitle(questID))
-            if title and (title == name or title:sub(1, #name) == name or name:sub(1, #title) == title) then
+            if title and SameName(title, name) then
                 if kdb then kdb.bookMap[itemID] = questID end
                 return questID
             end
@@ -390,6 +419,45 @@ local function QuestFor(itemID)
     return nil
 end
 C.QuestFor = QuestFor
+
+-- Abgabe-Quest selbst lernen (Prüfung vom 05.12.2026, P3-ezCore-03): gehört der Titel einer Quest zu einem Buch, das
+-- noch keine hat, merkt ezCore das Paar in bookMap → Gegenstand oder nil. Schon zugeordnete Quests bleiben, wie sie sind.
+-- Anders als QuestFor (nur unter den bekannten Buch-Quests) kommt hier jede angebotene oder abgegebene Quest an: darum
+-- nur der ganze Titel (doppelte Zeichen einfach), kein Anfang – sonst gehörte eine Quest „The Knight“ zum Buch „The Knight
+-- and the Lady“.
+function C.LearnBookQuest(questID, title)
+    questID = Num(questID)
+    title = Norm(title)
+    if not (questID and questID > 0 and title) then return nil end
+    local kdb = KDB(true)
+    if not (kdb and type(kdb.bookMap) == "table") then return nil end
+    for _, q in pairs(kdb.bookMap) do
+        if q == questID then return nil end
+    end
+    title = Squeeze(title)
+    for itemID in pairs(C.BOOK_ITEMS) do
+        local name = Norm(ItemName(itemID, true))
+        if not kdb.bookMap[itemID] and name and Squeeze(name) == title then
+            kdb.bookMap[itemID] = questID
+            return itemID
+        end
+    end
+    return nil
+end
+
+-- Alle bekannten Abgabe-Quests: C.BOOK_QUESTS und die in bookMap gemerkten → { Quest … } aufsteigend, Menge
+function C.BookQuests()
+    local set, list = {}, {}
+    for _, q in ipairs(C.BOOK_QUESTS) do set[q] = true end
+    local kdb = KDB(false)
+    for _, q in pairs(kdb and type(kdb.bookMap) == "table" and kdb.bookMap or {}) do
+        q = Num(q)
+        if q and q > 0 then set[q] = true end
+    end
+    for q in pairs(set) do list[#list + 1] = q end
+    table.sort(list)
+    return list, set
+end
 
 -- Abgegeben? true/false laut Client, nil ohne Auskunft (jetzt mit Schutz vor gesperrten Werten, Core.QuestDone)
 local function Completed(questID)
@@ -438,7 +506,7 @@ function C.ScanBooks()
     local me = Core.me
     if not me then return false end
     local books, changed = me.books or {}, false
-    for _, questID in ipairs(C.BOOK_QUESTS) do
+    for _, questID in ipairs(C.BookQuests()) do
         local done = Completed(questID)
         if done and not books[questID] then books[questID], changed = true, true end
     end
@@ -478,7 +546,9 @@ function C.Book(item)
     for key, c in pairs(Core.Chars()) do
         if key ~= Core.charKey then haveAlts = haveAlts + Count(c, itemID) end
     end
-    return { item = itemID, quest = questID, name = ItemName(itemID) or C.BOOK_ITEMS[itemID], done = done,
+    local fallback = C.BOOK_ITEMS[itemID]   -- nur ein Name, wenn jemand (etwa eine Prüfung) einen hinterlegt hat
+    return { item = itemID, quest = questID, name = ItemName(itemID) or (type(fallback) == "string" and fallback or nil),
+        done = done,
         doneBy = questID and DoneBy(questID) or {}, have = Count(me, itemID), haveAlts = haveAlts }
 end
 
@@ -492,7 +562,7 @@ end
 function C.BookProgress(charKey)
     local c = Core.Char(charKey or Core.charKey)
     local n = 0
-    for _, questID in ipairs(C.BOOK_QUESTS) do
+    for _, questID in ipairs(C.BookQuests()) do
         if c and type(c.books) == "table" and c.books[questID] then n = n + 1 end
     end
     return n, C.BOOK_TOTAL
@@ -532,11 +602,18 @@ for _, event in ipairs({ "NEW_MOUNT_ADDED", "NEW_PET_ADDED", "NEW_TOY_ADDED", "T
     "COMPANION_LEARNED", "PET_JOURNAL_LIST_UPDATE" }) do
     ns.On(event, RefreshLater)
 end
+-- Abgabe: bekannte Buch-Quest » neu zählen; sonst über den Titel laut Client lernen (P3-ezCore-03)
 ns.On("QUEST_TURNED_IN", function(_, questID)
     questID = Num(questID)
-    for _, q in ipairs(C.BOOK_QUESTS) do
-        if q == questID then return ScanLater() end
-    end
+    if not questID then return end
+    local _, known = C.BookQuests()
+    if known[questID] or C.LearnBookQuest(questID, Core.QuestTitle(questID)) then return ScanLater() end
+end)
+-- Angebot des Bibliothekars: Titel der angebotenen Quest gleich einem Buchnamen » Paar merken (P3-ezCore-03)
+ns.On("QUEST_DETAIL", function()
+    local id = Num(Core.Call(rawget(_G, "GetQuestID")))
+    local title = Plain(Core.Call(rawget(_G, "GetTitleText")))
+    if C.LearnBookQuest(id, title) then RefreshLater() end
 end)
 Core.Listen("CHARS_READY", function() C_Timer.After(5, ScanLater) end)
 
@@ -586,14 +663,51 @@ local function KnownLine(name, ids, ask, fallback)
     return { kind = "data", name = name, state = "text", note = note, known = known, total = #ids, questie = via }
 end
 
+-- Fehlt die Tabelle itemMarks (neue Datei im Addon, nur /reload statt Neustart), ist die Bücherliste leer und ezMap zeigt
+-- „x von 0“. Der Selbsttest sagt das, statt still „0 von 0“ zu melden (Gegenprüfung P3-ezCore-R1-6). → true | false
+function C.BookTableMissing()
+    local CD = Core.ClientData
+    return not (CD and type(CD.Table) == "function" and CD.Table("itemMarks") ~= nil)
+end
+
 function C.BookSelfTest()
     local items = {}
     for itemID in pairs(C.BOOK_ITEMS) do items[#items + 1] = itemID end
     table.sort(items)
+    local quests, questSet = C.BookQuests()
+    local itemLine
+    if C.BookTableMissing() then
+        itemLine = { kind = "data", name = LL.BOOK_TEST_ITEMS, state = "missing", note = LL.BOOK_TEST_NO_TABLE }
+    else
+        itemLine = KnownLine(LL.BOOK_TEST_ITEMS, items, "Item",
+            function(id) return Core.Sources and Core.Sources.ClientKnowsItem(id) end)
+    end
     return {
-        KnownLine(LL.BOOK_TEST_ITEMS, items, "Item", function(id) return Core.Sources and Core.Sources.ClientKnowsItem(id) end),
-        KnownLine(LL.BOOK_TEST_QUESTS, C.BOOK_QUESTS, "Quest", function(id) return QuestTitle(id) ~= nil end),
+        itemLine,
+        KnownLine(LL.BOOK_TEST_QUESTS, quests, "Quest", function(id) return QuestTitle(id) ~= nil end),
+        C.BookMapLine(items, quests, questSet),
     }
+end
+
+-- Dritte Zeile (Prüfung vom 05.12.2026, P3-ezCore-03): wie viele Bücher schon einer Abgabe-Quest zugeordnet sind, wie
+-- viele Quests bekannt und selbst gelernt sind, und die Bücher ohne Quest – statt eines stillen „38 von 40“. Fragt nur
+-- bookMap, fordert nichts beim Client an.
+function C.BookMapLine(items, quests, questSet)
+    local kdb = KDB(false)
+    local map = kdb and type(kdb.bookMap) == "table" and kdb.bookMap or {}
+    local fixed, learned = {}, 0
+    for _, q in ipairs(C.BOOK_QUESTS) do fixed[q] = true end
+    for q in pairs(questSet or {}) do
+        if not fixed[q] then learned = learned + 1 end
+    end
+    local mapped, open = 0, {}
+    for _, id in ipairs(items) do
+        if Num(map[id]) then mapped = mapped + 1 elseif #open < C.BOOK_TEST_SHOWN then open[#open + 1] = tostring(id) end
+    end
+    local note = LL.BOOK_TEST_MAPPED:format(mapped, #items, #quests, learned)
+    if mapped < #items then note = note .. " – " .. LL.BOOK_TEST_UNMAPPED:format(table.concat(open, ", ")) end
+    return { kind = "data", name = LL.BOOK_TEST_MAP, state = "text", note = note, known = mapped, total = #items,
+        quests = #quests, learned = learned }
 end
 
 -- angemeldet in Diagnose.lua (lädt nach dieser Datei)

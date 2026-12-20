@@ -9,15 +9,19 @@ local Spells = Core.Spells
       Namen        Spells.Name(id) → Name, aus dem Client?   Spells.Icon(id)   (Ersatznamen in SpellData.lua)
                    Spells.Description(id) → Beschreibung aus dem Client oder nil (fragt sie dann an)
       Ränge        Spells.Rank(id) → Zahl oder nil            Spells.ParseRank("Rang 4") → 4
+                   Spells.CastName(id) → „Name“ bzw. bei einem niedrigeren Rang „Name(Rang n)“ für /cast, oder nil
       Bekannt      aus dem Zauberbuch, alle gelernten Ränge – auch die, die das Zauberbuch nicht zeigt (Forever zeigt
                    je Zauber nur den höchsten Rang; einen Haken „Alle Ränge zeigen“ hat es im Spiel nicht, Spieltest 14.11.2026):
                    Spells.IsKnown(id), Spells.Known(nameOderID) → { name, ranks = { [Rang] = id }, maxRank, maxID, level }
                    Spells.Highest(nameOderID) → maxID, maxRank   Spells.IsLowRank(id)   Spells.ForEachKnown(fn)
                    Spells.KnowsRank(name, rang)   Spells.Future() → noch nicht gelernte Zauber aus dem Zauberbuch
       Lehrer       lernt bei jedem Besuch (Name, Rang, Stufe, Kosten), je Sprache und Klasse in ezCoreDB.spells:
-                   Spells.Trainer(art) → Liste   Spells.Available(stufe, art) → Liste, Kosten
-                   Spells.Upcoming(abStufe, bisStufe, art) → Liste, Kosten   Spells.TrainerSeen(art) → Zeit oder nil
-                   Spells.Waiting(stufe, art) → Anzahl, Kosten (nil ohne Lehrerbesuch), "trainer"/"book"/"tables"/"none", Liste
+                   Spells.Trainer(art) → Liste   Spells.Available(stufe, art) → Liste, Kosten, Trainingspunkte
+                   Spells.Upcoming(abStufe, bisStufe, art) → Liste, Kosten, Trainingspunkte   Spells.TrainerSeen(art)
+                   Spells.Waiting(stufe, art) → Anzahl, Kosten (nil ohne Lehrerbesuch), "trainer"/"book"/"tables"/"none",
+                   Liste, Trainingspunkte (nur nach einem Lehrerbesuch)
+                   Einträge aus einem Lehrerfenster vom Typ Pet (P3-ezMerchant-01) tragen tp (Trainingspunkte, cost = 0)
+                   und petLevel = true: ihre Stufe gilt für den Begleiter (Spells.PetLevel), nicht für den Spieler
                    (ohne Lehrerbesuch zählt Spells.BookEntries: Zauberbuch „kommt später“ samt Stufen laut Client und,
                    seit Welle 26, den Klassenzaubern laut Client-Tabellen)
       Begleiter    Spells.PetKind(klasse) → "HUNTER:PET" … (Art für Trainer/Available/Upcoming/Waiting), Spells.PetBook()
@@ -28,7 +32,9 @@ local Spells = Core.Spells
                    (Welle 26), Client geliefert?, Tabellen geliefert? (zwischengespeichert, Welle 27:
                    Spells.ForgetBookEntries() verwirft), Spells.TableEntryOpen(eintrag) → für dich noch offen?,
                    Spells.OpenTableEntries(zeilen) → die offenen Einträge der Client-Tabellen (Welle 27)
-      Klassen      Spells.CLASS, Spells.ClassSpellNames(kind, klasse), Spells.IsExecute(id), Spells.AUTO_SHOT
+      Klassen      Spells.CLASS, Spells.ClassSpellNames(kind, klasse), Spells.IsExecute(id), Spells.AUTO_SHOT;
+                   Spells.ClassSpellIds(kind, klasse) → { Zauber-ID … }, Quelle ("tables" | "list") – die Arten in
+                   Spells.CLASS_FROM_CLIENT (Unterbrechen) laut Client-Tabelle SpellKinds, die übrigen aus Spells.CLASS
       Buffs        Spells.BUFFS (SpellData.lua; Rohtabelle, nur ezCore liest sie – Module über Funktionen, F7),
                    Spells.BuffKey(idOderName) → Gruppe, Spells.ClassBuffs(klasse) → Liste,
                    Spells.BestBuffRank(gruppe, zielStufe) → Zauber-ID, Spells.BuffInfo(gruppe) → Daten (Kopie),
@@ -70,10 +76,17 @@ local Spells = Core.Spells
                    Spells.BuffState(schlüsselOderKind, auren, opts) → "ok" | "missing" | "expiring", Aura, Schlüssel, Zauber-ID,
                    Spells.NoteAura(aura), Spells.AuraSeconds(idOderSchlüssel), Spells.BuffMinutes(schlüssel) → Minuten, Quelle,
                    Spells.IsLongBuff(idOderSchlüssel), Spells.FormActive(id) → true/false/nil, Spells.ActiveForm() → ID, 0, nil,
-                   Spells.FormNames() → { { name, spell } } (Gestaltleiste)
+                   Spells.FormNames() → { { name, spell, index } } (Gestaltleiste, index = Platz)
                    Heilen, Bannen, Wiederbeleben (Welle 8): Spells.HealSpells(klasse, rolle) → Liste, Spells.DispelSpells(klasse,
-                   art), Spells.DispelTypes(klasse) → { magic = true … }, Spells.ResurrectSpells(klasse),
+                   art), Spells.DispelTypes(klasse) → { magic = true … }, Spells.ResurrectSpells(klasse) → Liste
+                   außerhalb des Kampfes, auch im Kampf?, Spells.CombatResurrectSpells(klasse) → Liste im Kampf,
                    Spells.DispelsBySpell(klasse) → je gelerntem Zauber seine Arten, Spells.RescueSpells(klasse) → Rettung,
+                   Bann-Arten (14.12.2026): Spells.DISPEL_KINDS, Spells.DispelKind(dispelName) → "magic" … | nil,
+                   Spells.DispelKindName(art), Spells.DispelKindsText(arten), Spells.DispelKindsOf(id, klasse) → Arten,
+                   Spells.DispelSpellFor(art) → dein Zauber, Grund-ID, Spells.ClassCanDispel(klasse, art, stufe) →
+                   kann?, Grund-ID, Lernstufe, Spells.KnownDispels() → Spells.DispelsBySpell() gemerkt bis zum
+                   nächsten Wechsel im Zauberbuch (Spells.ForgetKnownDispels()), Spells.DispelsText(liste) →
+                   „Zauber (Arten), …“, Spells.DispelsLine(liste) → Satz „Deine Bann-Zauber: …“ für Tooltips,
                    Spells.BestKnown(liste) → höchster gelernter Rang der ersten gelernten ID, Spells.GroupReagent(id) →
                    Gegenstand, Spells.ItemAura(gegenstand) → Zauber-ID der Aura (Fläschchen, Elixier, Rolle),
                    Spells.MacroLogic(klasse) → Makro-Logik (MacroLogic.lua), Spells.MacroCondition(bedingung) → Text,
@@ -87,6 +100,10 @@ local Spells = Core.Spells
                    Spells.IsVariant(zauber) → ist er so eine Abwandlung (Verwandlung: Schildkröte, Schwein; 24.11.2026)?
                    Spells.ClassOf(zauber) → Klasse, Quelle (Klasse eines Zaubers, Welle 26),
                    Spells.Reagents(zauber) → { { item, count } … } (F9), Spells.Tools(zauber) (F9),
+                   Spells.ReagentSpells(gegenstand) → { Zauber-ID … } oder nil (Rückwärts-Suche),
+                   Spells.ToolLines(gegenstand) → { Fertigkeitslinie … } oder nil (Werkzeug der Berufsrezepte),
+                   Spells.KeepsReagent(gegenstand) → braucht ein gelernter Zauber oder ein Beruf dieses Charakters ihn
+                   (ohne Antwort: ja)? Zweiter Wert der Zauber, dritter die Fertigkeitslinie,
                    Spells.ReagentNeeds/MissingReagents(zauber, rückfall), Spells.ReagentList/ReagentText(fehlt),
                    Spells.ReagentSource(quelle) – was für einen Zauber fehlt, mit Text und Quelle (Welle 26),
                    Spells.SharedCooldown(zauber) → { Zauber-ID … } derselben Kategorie (F10),
@@ -336,6 +353,27 @@ function Spells.IsLowRank(id)
     return entry ~= nil and rank ~= nil and rank < entry.maxRank
 end
 
+-- Name für /cast und Makrotexte (Prüfung aller Module vom 05.12.2026): „Name“, bei einem niedrigeren Rang eines
+-- Zaubers, dessen höheren Rang der Spieler kennt (Spells.IsLowRank), „Name(Rang n)“ – das Format der Makros mit Rang,
+-- das Spells.ParseRank versteht und ezMacros „Ränge aktualisieren“ anhebt. /cast ohne Rang wirkt den höchsten gelernten
+-- Rang (Spieltest vom 23.11.2026). Das Wort kommt aus Blizzards Text RANK (GlobalStrings: „Rang“ bzw. „Rank“), sonst
+-- steht der Zusatztext des Clients selbst in der Klammer. Nur ein Name aus dem Client (ein Ersatzname träfe im Makrotext
+-- womöglich nicht). → Text | nil (Name unbekannt)
+function Spells.CastName(id)
+    id = tonumber(id)
+    if not id then return nil end
+    local name, fromClient = Spells.Name(id)
+    if not fromClient or Core.IsSecret(name) or type(name) ~= "string" or name == "" then return nil end
+    if not Spells.IsLowRank(id) then return name end
+    local rank = Core.Num(Spells.Rank(id))
+    local word = Core.Plain(rawget(_G, "RANK"))
+    if rank and type(word) == "string" and word ~= "" then return ("%s(%s %d)"):format(name, word, rank) end
+    local api = rawget(_G, "C_Spell")
+    local sub = Core.PlainCall(type(api) == "table" and api.GetSpellSubtext or nil, id)
+    if type(sub) == "string" and Spells.ParseRank(sub) then return ("%s(%s)"):format(name, sub) end
+    return name
+end
+
 -- Kennt der Spieler diesen Rang (oder einen höheren)? Rang 0/nil: den Zauber überhaupt.
 function Spells.KnowsRank(name, rank)
     local entry = name and Ensure().byName[name]
@@ -366,9 +404,9 @@ end
 function Spells.Waiting(level, kind)
     level = Core.Num(level) or Core.Num(UnitLevel and UnitLevel("player")) or 1
     if Spells.TrainerSeen(kind) then
-        local list, cost = Spells.Available(level, kind)
+        local list, cost, points = Spells.Available(level, kind)
         list = type(list) == "table" and list or {}
-        return #list, cost or 0, "trainer", list
+        return #list, cost or 0, "trainer", list, points or 0
     end
     if Spells.IsPetKind(kind) then
         local P = Core.PetSpells
@@ -392,6 +430,8 @@ function Spells.IsKnown(id)
     if Core.KnowsSpell(id) or Core.SpellInBook(id) or Core.SpellInBook(id, true) or Core.KnowsSpell(id, true) then
         return true
     end
+    -- Klassen-Reittiere (Paladin, Hexenmeister) stehen in der Sammlung, nicht im Zauberbuch.
+    if Core.MountCollected(id) then return true end
     -- Höhere Ränge haben andere IDs: dann über den Namen.
     if Spells.Known(id) then return true end
     local name = Core.SpellName(id)
@@ -457,6 +497,9 @@ function Spells.ScanTrainer()
     if not store then return false end
     local now = time and time() or 0
     local found = 0
+    -- Die Art „:PET“ vergibt TrainerKind nur für ein Fenster vom Typ Pet: dort sind die Kosten Trainingspunkte und die
+    -- Stufe die des Begleiters (P3-ezMerchant-01, wie Discovery.ScanTrainer)
+    local points = Spells.IsPetKind(kind)
     for index = 1, GetNumTrainerServices() or 0 do
         local name, serviceType, icon, reqLevel, subText = GetTrainerServiceInfo(index)
         name, serviceType = Core.Plain(name), Core.Plain(serviceType)
@@ -464,7 +507,8 @@ function Spells.ScanTrainer()
             local rank = Spells.ParseRank(subText) or 0
             local cost = GetTrainerServiceCost and Core.Num((GetTrainerServiceCost(index))) or 0
             store.list[name .. "#" .. rank] = {
-                n = name, r = rank, l = Core.Num(reqLevel) or 1, c = cost or 0, i = Core.Plain(icon), t = now,
+                n = name, r = rank, l = Core.Num(reqLevel) or 1, c = (not points and cost) or 0,
+                tp = points and (cost or 0) or nil, i = Core.Plain(icon), t = now,
             }
             found = found + 1
         end
@@ -482,9 +526,20 @@ function Spells.PetKnowsRank(name, rank)
     return best ~= nil and best >= (tonumber(rank) or 0)
 end
 
+-- tp: Trainingspunkte (Lehrerfenster vom Typ Pet); dann ist cost 0 und die Stufe die des Begleiters (petLevel).
 local function Entry(raw, pet)
-    return { name = raw.n, rank = raw.r, level = raw.l, cost = raw.c, icon = raw.i, pet = pet or nil,
+    local tp = Core.Num(raw.tp)
+    return { name = raw.n, rank = raw.r, level = raw.l, cost = raw.c, tp = tp, petLevel = tp ~= nil or nil,
+             icon = raw.i, pet = pet or nil,
              known = Spells.KnowsRank(raw.n, raw.r) or (pet and Spells.PetKnowsRank(raw.n, raw.r)) or false }
+end
+
+-- Stufe des gerufenen Begleiters (UnitLevel("pet")) oder nil – ohne Begleiter, gesperrt (Leitlinie 6) oder ohne
+-- Schnittstelle. Gilt für Einträge mit petLevel (P3-ezMerchant-01: Blizzard prüft ihre Stufe am Begleiter).
+function Spells.PetLevel()
+    local level = Core.Num(Core.Call(rawget(_G, "UnitLevel"), "pet"))
+    if level and level > 0 then return level end
+    return nil
 end
 
 local function SortEntries(list)
@@ -512,31 +567,51 @@ function Spells.TrainerSeen(kind)
     return store and store.seen or nil
 end
 
--- Jetzt lernbar (Stufe erreicht, noch nicht bekannt): Liste und Summe der Kosten.
-function Spells.Available(level, kind)
-    level = tonumber(level) or PlayerLevel()
-    local list, total = {}, 0
-    for _, entry in ipairs(Spells.Trainer(kind)) do
-        if not entry.known and entry.level <= level then
-            list[#list + 1] = entry
-            total = total + (entry.cost or 0)
-        end
-    end
-    return list, total
+-- Gold und Trainingspunkte eines Eintrags getrennt zusammenzählen. → Gold, Punkte
+local function AddCost(total, points, entry)
+    if entry.tp then return total, points + entry.tp end
+    return total + (entry.cost or 0), points
 end
 
--- Kommt zwischen zwei Stufen dazu (abStufe ausgeschlossen, bisStufe eingeschlossen): Liste und Summe der Kosten.
+-- Jetzt lernbar (Stufe erreicht, noch nicht bekannt): Liste, Summe der Kosten (Gold) und der Trainingspunkte.
+-- Einträge mit petLevel zählen mit der Stufe des Begleiters (ohne gerufenen Begleiter nie „jetzt“), nicht mit level.
+function Spells.Available(level, kind)
+    level = tonumber(level) or PlayerLevel()
+    local list, total, points = {}, 0, 0
+    local petLevel
+    for _, entry in ipairs(Spells.Trainer(kind)) do
+        local at = level
+        if entry.petLevel then
+            if petLevel == nil then petLevel = Spells.PetLevel() or false end
+            at = petLevel or nil
+        end
+        if not entry.known and at and entry.level <= at then
+            list[#list + 1] = entry
+            total, points = AddCost(total, points, entry)
+        end
+    end
+    return list, total, points
+end
+
+-- Kommt zwischen zwei Stufen dazu (abStufe ausgeschlossen, bisStufe eingeschlossen): Liste, Summe der Kosten (Gold)
+-- und der Trainingspunkte. Einträge mit petLevel ab der Stufe des Begleiters (ohne Begleiter: alle bis bisStufe).
 function Spells.Upcoming(fromLevel, toLevel, kind)
     fromLevel = tonumber(fromLevel) or PlayerLevel()
     toLevel = tonumber(toLevel) or Core.MaxLevel()
-    local list, total = {}, 0
+    local list, total, points = {}, 0, 0
+    local petLevel
     for _, entry in ipairs(Spells.Trainer(kind)) do
-        if not entry.known and entry.level > fromLevel and entry.level <= toLevel then
+        local from = fromLevel
+        if entry.petLevel then
+            if petLevel == nil then petLevel = Spells.PetLevel() or 0 end
+            from = petLevel
+        end
+        if not entry.known and entry.level > from and entry.level <= toLevel then
             list[#list + 1] = entry
-            total = total + (entry.cost or 0)
+            total, points = AddCost(total, points, entry)
         end
     end
-    return list, total
+    return list, total, points
 end
 
 ---------------------------------------------------------------------------
@@ -758,7 +833,7 @@ local function ClientKnowsEntry(c)
     return c.known == true
 end
 local function TableKnowsEntry(c)
-    if Core.KnowsSpell(c.id) then return true end
+    if Core.KnowsSpell(c.id) or Core.MountCollected(c.id) then return true end   -- Reittier: in der Sammlung
     return ClientKnowsEntry(c)
 end
 -- Höherer Rang eines Talents, dessen Rang 1 (aus dem Talentbaum) du nicht kannst: die Grund-ID steht nicht in der
@@ -956,11 +1031,33 @@ end
 -- Klassen-Fähigkeiten (vorher ezCombat)
 ---------------------------------------------------------------------------
 
+-- Arten, die der Client selbst führt (Prüfung vom 05.12.2026, P3-ezCore-05; Leitlinien 2 und 11): Art in Spells.CLASS »
+-- Art der Client-Tabelle SpellKinds (Build 1.60.1.71309). Für sie gilt die Client-Tabelle, Spells.CLASS[klasse][art]
+-- nur ohne sie. Vorher stand dort beim Druiden 16979 „Feral Charge (Bear)“ – den lernt er in Forever nie (SkillLineAbility
+-- ClassMask 0, Talentknoten im unbenutzten Baum 1083); sein Unterbrecher ist das Talent 1238122 „Feral Charge“ (Baum
+-- 1089, Knoten 104944), und das Unterbrechen-Leuchten fand keinen Zauber dieses Namens.
+Spells.CLASS_FROM_CLIENT = { interrupt = "interrupt" }
+
+-- IDs der Fähigkeiten einer Art für eine Klasse (Standard: eigene) → { Zauber-ID … } (Kopie), Quelle: "tables" (Client-
+-- Tabelle SpellKinds) | "list" (Spells.CLASS)
+function Spells.ClassSpellIds(kind, class)
+    class = class or PlayerClass()
+    local out = {}
+    local clientKind = Spells.CLASS_FROM_CLIENT[kind]
+    local SK, CD = Core.SpellKinds, Core.ClientData
+    if clientKind and type(class) == "string" and SK and SK.ForClass and CD and CD.Table and CD.Table(SK.KEY) then
+        for i, id in ipairs(SK.ForClass(class)[clientKind] or {}) do out[i] = id end
+        return out, "tables"
+    end
+    local list = Spells.CLASS[class or ""]
+    for i, id in ipairs(list and list[kind] or {}) do out[i] = id end
+    return out, "list"
+end
+
 -- Namen der Fähigkeiten einer Art für eine Klasse (Standard: eigene): { [Name] = spellID }.
 function Spells.ClassSpellNames(kind, class)
-    local list = Spells.CLASS[class or PlayerClass() or ""]
     local result = {}
-    for _, id in ipairs(list and list[kind] or {}) do
+    for _, id in ipairs((Spells.ClassSpellIds(kind, class))) do
         local name = Spells.Name(id)
         if name then result[name] = id end
     end
@@ -1324,7 +1421,9 @@ local announce = Core.Throttle(function()
 end, 0.2, ADDON)
 
 for _, event in ipairs({ "PLAYER_LOGIN", "SPELLS_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_LEVEL_UP" }) do
-    ns.On(event, function() known.dirty = true; levelCache = {}; Spells.ForgetBookEntries(); announce() end)
+    ns.On(event, function()
+        known.dirty = true; levelCache = {}; Spells.ForgetBookEntries(); Spells.ForgetKnownDispels(); announce()
+    end)
 end
 -- nach einem Lehrerbesuch neu zählen (Zwischenspeicher von Spells.BookEntries, Welle 27)
 Core.Listen("SPELLS_TRAINER_CHANGED", function() Spells.ForgetBookEntries() end, ADDON)
@@ -1347,27 +1446,36 @@ local function BuffIndex()
     if buffByID then return end
     buffByID, buffByName = {}, {}
     for key, d in pairs(Spells.BUFFS) do
+        -- Namen nur der Zauber aus byName, wenn die Gruppe das Feld hat (Satt, P3-ezCore-21)
+        local named
+        if type(d.byName) == "table" then
+            named = {}
+            for _, id in ipairs(d.byName) do named[id] = true end
+        end
         local function add(id)
             buffByID[id] = key
-            local pair = Spells.FALLBACK[id]
+            local pair = (not named or named[id]) and Spells.FALLBACK[id]
             if pair then
                 for _, n in ipairs(pair) do buffByName[n:lower()] = key end
             end
         end
         for _, id in ipairs(d.spells or {}) do add(id) end
         for _, id in ipairs(d.group or {}) do add(id) end
+        for _, id in ipairs(d.byName or {}) do add(id) end
     end
 end
 
 -- Name einer Aura in der Client-Sprache → Gruppe. Der Client kennt die Namen erst nach und nach:
--- einmal alle lesen, und nur wenn welche fehlten, frühestens nach 30 Sekunden noch einmal.
+-- einmal alle lesen, und nur wenn welche fehlten, frühestens nach 30 Sekunden noch einmal. Hat eine Gruppe byName
+-- (Satt, P3-ezCore-21), zählen nur die Namen dieser Zauber – „Increased Stamina“ einer anderen Aura ist kein Satt.
 local clientNamesDone, clientNamesAt = false, nil
 local function KeyByClientName(name)
     local now = GetTime and GetTime() or 0
     if clientNamesDone or (clientNamesAt and now - clientNamesAt < 30) then return buffByName[name] end
     clientNamesAt, clientNamesDone = now, true
     for key, d in pairs(Spells.BUFFS) do
-        for _, list in ipairs({ d.spells or {}, d.group or {} }) do
+        local lists = type(d.byName) == "table" and { d.byName } or { d.spells or {}, d.group or {} }
+        for _, list in ipairs(lists) do
             for _, id in ipairs(list) do
                 local clientName = Core.SpellName(id)
                 if type(clientName) == "string" and clientName ~= "" then
@@ -1868,6 +1976,150 @@ function Spells.DispelsBySpell(class)
     return out
 end
 
+-- Bann-Art aus Blizzards dispelName („Magic“, „Curse“, „Poison“, „Disease“) bzw. aus einem eigenen Schlüssel →
+-- "magic" | "curse" | "poison" | "disease" | nil (leer, andere Art wie „Enrage“, unbekannt). Zuerst IsSecret: Ein
+-- gesperrter Wert wird nie verglichen (Leitlinie 6) und gilt als unbekannt (nil).
+function Spells.DispelKind(name)
+    if Core.IsSecret(name) or type(name) ~= "string" or name == "" then return nil end
+    local kind = name:lower()
+    for _, known in ipairs(Spells.DISPEL_KINDS) do
+        if known == kind then return kind end
+    end
+    return nil
+end
+
+-- Name einer Bann-Art in der Sprache des Clients („Fluch“, „Curse“; Texte DISPEL_KIND_<art> in Kern/Locale.lua) | nil
+function Spells.DispelKindName(kind)
+    kind = Spells.DispelKind(kind)
+    if not kind then return nil end
+    local key = "DISPEL_KIND_" .. kind
+    local text = Core.L and Core.L[key]
+    if type(text) == "string" and text ~= key then return text end
+    return nil
+end
+
+-- Namen mehrerer Arten in der festen Reihenfolge (DISPEL_KINDS), mit Komma: „Magie, Gift“; leer: ""
+function Spells.DispelKindsText(kinds)
+    local wanted, parts = {}, {}
+    for _, kind in ipairs(type(kinds) == "table" and kinds or {}) do
+        local key = Spells.DispelKind(kind)
+        if key then wanted[key] = true end
+    end
+    for _, kind in ipairs(Spells.DISPEL_KINDS) do
+        if wanted[kind] then parts[#parts + 1] = Spells.DispelKindName(kind) or kind end
+    end
+    return table.concat(parts, ", ")
+end
+
+-- Welche Arten nimmt ein Zauber laut DISPELS? id: Grund-ID oder höherer Rang (Grund-ID dann laut Client-Tabellen,
+-- Core.ClientData.ClassSpell); Klasse Standard: eigene. → { "magic", … } in der Reihenfolge von DISPEL_KINDS (leer,
+-- wenn der Zauber nichts bannt). Reinigung 4987 des Paladins: Magie, Gift, Krankheit; Läutern 1152: Gift, Krankheit.
+function Spells.DispelKindsOf(id, class)
+    if Core.IsSecret(id) or Core.IsSecret(class) then return {} end
+    id = tonumber(id)
+    if not id then return {} end
+    class = class or PlayerClass() or ""
+    local data = Spells.DISPELS[class]
+    if type(data) ~= "table" then return {} end
+    local CD = Core.ClientData
+    local entry = CD and type(CD.ClassSpell) == "function" and CD.ClassSpell(id, class) or nil
+    local base = entry and Core.Num(entry.base) or id
+    local out = {}
+    for _, kind in ipairs(Spells.DISPEL_KINDS) do
+        for _, spell in ipairs(data[kind] or {}) do
+            if spell == id or spell == base then
+                out[#out + 1] = kind
+                break
+            end
+        end
+    end
+    return out
+end
+
+-- Dein gelernter Bann-Zauber für eine Art → Zauber-ID (höchster gelernter Rang der ersten gelernten Grund-ID aus
+-- DISPELS, wie Spells.BestKnown), Grund-ID | nil (Art unbekannt oder nichts gelernt).
+function Spells.DispelSpellFor(kind)
+    kind = Spells.DispelKind(kind)
+    local data = kind and Spells.DISPELS[PlayerClass() or ""]
+    for _, base in ipairs(data and data[kind] or {}) do
+        if Spells.IsKnown(base) then return Spells.Highest(base) or base, base end
+    end
+    return nil
+end
+
+-- Kann eine Klasse auf einer Stufe eine Art bannen? Für andere Spieler, deren Zauberbuch niemand lesen kann: die Klasse
+-- hat laut DISPELS einen Zauber dafür und lernt ihn laut Client-Tabellen bis zu dieser Stufe (Lernstufe aus
+-- Core.ClientData.ClassSpell; ohne Tabelle Spells.LevelLearned, sonst ohne Stufengrenze). Ohne Stufe zählt nur die
+-- Klasse. → true | false, Zauber (Grund-ID), Lernstufe (nil: unbekannt)
+function Spells.ClassCanDispel(class, kind, level)
+    if Core.IsSecret(class) or type(class) ~= "string" then return false end
+    kind = Spells.DispelKind(kind)
+    local data = kind and Spells.DISPELS[class]
+    local list = data and data[kind]
+    if type(list) ~= "table" or not list[1] then return false end
+    level = Core.Num(level)
+    local CD = Core.ClientData
+    local lowest, lowestBase
+    for _, base in ipairs(list) do   -- in der Reihenfolge der Liste: der bessere Zauber zuerst
+        local entry = CD and type(CD.ClassSpell) == "function" and CD.ClassSpell(base, class) or nil
+        local learn = entry and Core.Num(entry.level) or nil
+        if not learn and class == PlayerClass() then learn = Core.Num((Spells.LevelLearned(base))) end
+        if learn and learn <= 0 then learn = nil end
+        if not level or level <= 0 or not learn or learn <= level then return true, base, learn end
+        if not lowest or learn < lowest then lowest, lowestBase = learn, base end
+    end
+    return false, lowestBase, lowest
+end
+
+-- Bann über den Begleiter (PET_DISPELS, Prüfung vom 15.12.2026, P4-ezBuff-01): Einträge einer Klasse, die eine Art
+-- bannen (ohne Art alle) → { { family, kinds, spells, level } … } (Kopien; leer: keiner). Ob der Begleiter gerufen ist
+-- und zur Familie gehört, prüft der Aufrufer (UnitCreatureFamily; ezCore.PetSpells.Family).
+function Spells.PetDispels(class, kind)
+    if Core.IsSecret(class) or Core.IsSecret(kind) then return {} end
+    class = class or PlayerClass()
+    local wanted = kind ~= nil and Spells.DispelKind(kind) or nil
+    if kind ~= nil and not wanted then return {} end
+    local out = {}
+    for _, e in ipairs(type(class) == "string" and Spells.PET_DISPELS and Spells.PET_DISPELS[class] or {}) do
+        local hit = wanted == nil
+        for _, k in ipairs(e.kinds or {}) do if k == wanted then hit = true end end
+        if hit then
+            out[#out + 1] = { family = e.family, kinds = CopyList(e.kinds), spells = CopyList(e.spells), level = e.level }
+        end
+    end
+    return out
+end
+
+-- Deine gelernten Bann-Zauber (Spells.DispelsBySpell der eigenen Klasse), gemerkt bis zum nächsten Wechsel im
+-- Zauberbuch (Ereignisse oben: PLAYER_LOGIN, SPELLS_CHANGED, LEARNED_SPELL_IN_SKILL_LINE, PLAYER_LEVEL_UP) – EINE Stelle
+-- für ezCombats Bann-Hinweis und ezHeals Bann-Zeichen (Gegenprüfung des Pakets Bannen, 14.12.2026: vorher je ein eigener
+-- Zwischenspeicher in beiden Modulen). Die Liste ist geteilt: nur lesen.
+local knownDispels
+function Spells.KnownDispels()
+    if not knownDispels then knownDispels = Spells.DispelsBySpell() or {} end
+    return knownDispels
+end
+
+function Spells.ForgetKnownDispels() knownDispels = nil end
+
+-- „Magiebannung (Magie), Krankheit aufheben (Krankheit)“: Bann-Zauber mit ihren Arten (Standard: Spells.KnownDispels();
+-- Arten über Spells.DispelKindsText, Muster L.DISPEL_SPELL_ENTRY) – leer: nichts gelernt → ""
+function Spells.DispelsText(list)
+    local parts = {}
+    for _, entry in ipairs(type(list) == "table" and list or Spells.KnownDispels()) do
+        local name = Spells.Name(entry.id) or ("#" .. tostring(entry.id))
+        parts[#parts + 1] = Core.L.DISPEL_SPELL_ENTRY:format(name, Spells.DispelKindsText(entry.kinds))
+    end
+    return table.concat(parts, ", ")
+end
+
+-- Satz für Tooltips der Schalter, die Bann-Zeichen zeigen: „Deine Bann-Zauber: …“ bzw. „noch keiner gelernt – es
+-- erscheint nichts“ (L.DISPEL_SPELLS_KNOWN, L.DISPEL_SPELLS_NONE)
+function Spells.DispelsLine(list)
+    local text = Spells.DispelsText(list)
+    return text ~= "" and Core.L.DISPEL_SPELLS_KNOWN:format(text) or Core.L.DISPEL_SPELLS_NONE
+end
+
 -- Gelernte Rettungszauber einer Klasse (Spells.RESCUES) in der Reihenfolge ihres Vorrangs → { { id, base, target, heal } … };
 -- id: höchster gelernter Rang, heal: die schnelle Heilung der Klasse, auf sich selbst gewirkt (zuletzt).
 function Spells.RescueSpells(class)
@@ -1887,10 +2139,20 @@ function Spells.RescueSpells(class)
     return out
 end
 
--- Wiederbelebungs-Zauber einer Klasse (Liste) und ob einer auch im Kampf geht.
+-- Wiederbelebungs-Zauber einer Klasse außerhalb des Kampfes (Liste) und ob die Klasse auch im Kampf wiederbeleben kann
+-- (dann nennt Spells.CombatResurrectSpells die Zauber). Bis zum 15.12.2026 stand beim Druiden hier nur Wiedergeburt
+-- mit combat = true – Wiederbelebung 437138 fehlte (P3-ezCore-04).
 function Spells.ResurrectSpells(class)
     local data = Spells.RESURRECTS[class or PlayerClass() or ""]
-    return CopyList(data), data ~= nil and data.combat == true
+    local combat = data ~= nil and data.combat or nil
+    return CopyList(data), combat == true or (type(combat) == "table" and combat[1] ~= nil)
+end
+
+-- Wiederbelebungs-Zauber einer Klasse, die auch im Kampf gehen (Liste, Kopie; Druide: Wiedergeburt), sonst leer.
+function Spells.CombatResurrectSpells(class)
+    local data = Spells.RESURRECTS[class or PlayerClass() or ""]
+    local combat = data ~= nil and data.combat or nil
+    return CopyList(type(combat) == "table" and combat or nil)
 end
 
 -- Erste gelernte ID einer Ersatz-Liste, als höchster gelernter Rang: Zauber-ID, Rang; nil, wenn keine gelernt ist.
@@ -1957,8 +2219,9 @@ function Spells.ElixirItems(kind)
     return CD and CD.Consumables and CD.Consumables(kind) or {}
 end
 
--- Reagenzien und Werkzeuge eines Zaubers laut Client-Tabellen (Welle 26, F9; SpellReagents, SpellTotems – nur
--- Klassenzauber). Spells.GroupReagent bleibt die Auswahl für Gruppenfassungen (dieselben Gegenstände).
+-- Reagenzien und Werkzeuge eines Zaubers laut Client-Tabellen (Welle 26, F9; SpellReagents, SpellTotems – die
+-- Klassenzauber und seit dem 05.12.2026 auch die Zauber der Module, etwa das Lagerfeuer). Spells.GroupReagent bleibt die
+-- Auswahl für Gruppenfassungen (dieselben Gegenstände).
 -- → { { item, count } … } bzw. { categories = { Totem-Kategorie … }, items = { Gegenstand … } } oder nil
 function Spells.Reagents(spellID)
     local CD = Core.ClientData
@@ -1970,11 +2233,45 @@ function Spells.Tools(spellID)
     return CD and CD.Tools and CD.Tools(spellID) or nil
 end
 
+-- Rückwärts-Suche (14.12.2026, P3-ezBag-02): Zauber, die diesen Gegenstand als Reagenz oder Werkzeug brauchen, laut
+-- Client-Tabellen (ClientData.ReagentSpells) → { Zauber-ID … } oder nil
+function Spells.ReagentSpells(itemID)
+    local CD = Core.ClientData
+    return CD and CD.ReagentSpells and CD.ReagentSpells(itemID) or nil
+end
+
+-- Rückwärts-Suche der Berufe (15.12.2026): Fertigkeitslinien, deren Rezepte diesen Gegenstand als Werkzeug brauchen,
+-- laut Client-Tabellen (ClientData.ToolLines) → { Linie … } oder nil
+function Spells.ToolLines(itemID)
+    local CD = Core.ClientData
+    return CD and CD.ToolLines and CD.ToolLines(itemID) or nil
+end
+
+-- Braucht ein gelernter Zauber oder ein Beruf dieses Charakters diesen Gegenstand? → true, sobald Core.KnowsSpell für
+-- einen der Zauber aus Spells.ReagentSpells true oder keine Antwort (nil) gibt – ohne Antwort wird geschützt – oder
+-- sobald der Charakter einen Beruf hat, dessen Rezepte ihn als Werkzeug brauchen (Spells.ToolLines,
+-- Core.Professions.HasLine; ohne Auskunft über die Berufe ebenfalls geschützt); sonst false. Für ezBags „Platz
+-- schaffen“ und „Tasche voll“: Reagenzien deiner gelernten Zauber nie zum Zerstören vorschlagen (Entscheidung des
+-- Nutzers vom 14.12.2026, „Die deiner Zauber (Empfohlen)“), ebenso die Werkzeuge deiner Berufe (Schmiedehammer,
+-- Runenrute, Stein der Weisen …; Entscheidung vom 14.12.2026 „Ja, schützen (Empfohlen)“). Zweiter Wert: der Zauber,
+-- der den Ausschlag gab; dritter: die Fertigkeitslinie, wenn ein Beruf den Ausschlag gab.
+function Spells.KeepsReagent(itemID)
+    if Core.IsSecret(itemID) then return false end
+    for _, spellID in ipairs(Spells.ReagentSpells(itemID) or {}) do
+        if Core.KnowsSpell(spellID) ~= false then return true, spellID end
+    end
+    local P = Core.Professions
+    for _, line in ipairs(Spells.ToolLines(itemID) or {}) do
+        if not (P and P.HasLine) or P.HasLine(line) ~= false then return true, nil, line end
+    end
+    return false
+end
+
 -- „Was fehlt für diesen Zauber?“ (Welle 26, Paket kern/ezcore-reste-24; vorher je eine Rechnung in ezBuff
 -- Check.ReagentNeeds/MissingReagents und ezMacro OneKey.MissingReagents – Leitlinie 2). Bedarf laut Client-Tabellen
--- (Spells.Reagents, Spells.Tools; ein Werkzeug als Gegenstand zählt wie ein Reagenz mit Anzahl 1, Totem-Kategorien
--- nennt der Client nicht je Gegenstand), Anzahl über Blizzards API (Core.ItemCount). Kennen die Tabellen den Zauber
--- nicht, gilt der Rückfall: rückfall = Gegenstand des Aufrufers (Quelle „list“, den Text dazu nennt der Aufrufer),
+-- (Spells.Reagents, Spells.Tools; ein Werkzeug als Gegenstand zählt wie ein Reagenz mit Anzahl 1, eine
+-- Totem-Kategorie nicht – sie erfüllt jeder von mehreren Gegenständen), Anzahl über Blizzards API (Core.ItemCount).
+-- Kennen die Tabellen den Zauber nicht, gilt der Rückfall: rückfall = Gegenstand des Aufrufers (Quelle „list“, den Text dazu nennt der Aufrufer),
 -- ohne rückfall ezCores Liste der Gruppenfassungen (Spells.GroupReagent), rückfall = false: keiner.
 --   Spells.ReagentNeeds(zauber, rückfall) → { { item, need, tool } … } (leer, wenn nichts), Quelle "tables" | "list" | nil
 --   Spells.MissingReagents(zauber, rückfall) → { { item, need, have, tool } … } oder nil (nichts fehlt), Quelle
@@ -2330,14 +2627,15 @@ function Spells.ActiveForm()
 end
 
 -- Gestalten, Haltungen und Auren der Gestaltleiste mit Namen (Paket 6 „Wirkung auf dich vollständig“, 30.11.2026: die
--- Bedingung „in Katzengestalt“ eines Talenttexts, ezCore.EffectText.TalentEffects opts.forms) → { { name, spell } };
--- leer ohne lesbare Leiste. Namen laut Client (Spells.Name), gesperrte nicht.
+-- Bedingung „in Katzengestalt“ eines Talenttexts, ezCore.EffectText.TalentEffects opts.forms) → { { name, spell, index } };
+-- index ist der Platz auf der Leiste, die Nummer von [form:n] bzw. [stance:n] (ezMacros Bedingungs-Baukasten, Prüfung
+-- vom 05.12.2026, P3-ezMacro-08). Leer ohne lesbare Leiste. Namen laut Client (Spells.Name), gesperrte nicht.
 function Spells.FormNames()
     local list = {}
-    for _, form in ipairs(Forms() or {}) do
+    for index, form in ipairs(Forms() or {}) do
         local name = form.spell and Spells.Name(form.spell)
         if not Core.IsSecret(name) and type(name) == "string" and name ~= "" then
-            list[#list + 1] = { name = name, spell = form.spell }
+            list[#list + 1] = { name = name, spell = form.spell, index = index }
         end
     end
     return list

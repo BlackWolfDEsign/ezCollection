@@ -44,6 +44,8 @@ local Core = ezCore
     ADDON_ACTION_BLOCKED bzw. ADDON_ACTION_FORBIDDEN an ezMap, die während des Wiederherstellens fällt (Zeitfenster
     Memory.watchUntil, so lang wie die Ruhezeit nach dem eigenen Schalten) oder deren Funktionsname „SetTracking“
     enthält – nicht nur die mit „SetTracking“, denn welchen Namen der Client bei einem Such-Zauber meldet, ist unbelegt.
+    Eine Meldung an ezCore zählt nur mit „SetTracking“ im Namen (der Haken „Alle“ schaltet über ezCores Menü-Baustein;
+    Fremdbefund #7a vom 17.12.2026).
     Nach der ersten Sperre schaltet ezMap Such-Zauber nicht mehr selbst ein, auch nicht nach dem nächsten Einloggen
     (gespeichert, für alle Charaktere: ezMapDB.trackingBlock = { at, func }; der Schalter trackingSpellAuto geht aus),
     und sagt das einmal im Chat. Den gemerkten Such-Zauber bietet es zum Anklicken an: Eintrag „Gemerkten Such-Zauber
@@ -805,9 +807,15 @@ AddToTrackingMenu()
 -- ADDON_ACTION_BLOCKED meldet, was nur im Kampf gesperrt ist, ADDON_ACTION_FORBIDDEN, was Addons nie dürfen – beide
 -- (wie ezCore/Charakter/MailQueue.lua). Als Sperre zählt jede Meldung an ezMap im Zeitfenster des Wiederherstellens
 -- oder mit „SetTracking“ im Namen; nach einem Klick sagt ezMap, dass auch der Klick nicht ging.
+-- Blizzard kann die Sperre auch ezCore zuschreiben (Fremdbefund #7a vom 17.12.2026): Den Haken „Alle“ im Menü
+-- „Aufspüren“ schaltet ezCores Abschluss (Core.Menu.AllToggle, Bausteine/Layout.lua) über Memory.Set. Eine Meldung
+-- an ezCore zählt darum auch, aber nur mit „SetTracking“ im Namen – nie schon im Zeitfenster allein (wie ezAuction
+-- und ezCraft).
 local function OnBlocked(_, addon, func)
-    if Core.IsSecret(addon) or addon ~= ADDON then return end
+    if Core.IsSecret(addon) then return end
     if Core.IsSecret(func) or type(func) ~= "string" then func = nil end
+    local setTracking = func ~= nil and func:find("SetTracking", 1, true) ~= nil
+    if addon ~= ADDON and not (addon == Core.name and setTracking) then return end
     local now = Core.Uptime()
     if now < (Memory.clickUntil or 0) then
         Memory.clickUntil = 0
@@ -815,7 +823,7 @@ local function OnBlocked(_, addon, func)
         Memory.Block(func)
         return
     end
-    if (func and func:find("SetTracking", 1, true)) or now < (Memory.watchUntil or 0) then Memory.Block(func) end
+    if setTracking or now < (Memory.watchUntil or 0) then Memory.Block(func) end
 end
 ns.On("ADDON_ACTION_BLOCKED", OnBlocked)
 ns.On("ADDON_ACTION_FORBIDDEN", OnBlocked)

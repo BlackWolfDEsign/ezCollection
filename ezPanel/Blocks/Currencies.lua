@@ -217,10 +217,12 @@ function block:OnMenu(root)
     end
     table.sort(list, function(a, b) return a.info.name < b.info.name end)
     -- Angeheftete Währungen: der Haken „Alle“ schaltet nur aus (Design-System 2.11 – „alle anheften“ hat keinen Sinn; gemerkt in
-    -- cfg.pinned), danach einmal TrackPinned und neu zeichnen
+    -- cfg.pinned), danach einmal TrackPinned und neu zeichnen. Eigene Erklärung (L.CUR_ALL_TIP): ezCores Tooltip sagte
+    -- „Ein Klick schaltet alle ein …“, obwohl der Haken hier nur löst – derselbe Fehler wie unter ezChats „Partner mit
+    -- Alarm“ (Hinweis zu Runde 3, 15.12.2026). Die Rückgabe (der Eintrag zweimal) reicht der Aufruf nicht weiter.
     ns.MenuAllToggle(bar, list, function(e) return cfg.pinned[e.id] == true end,
         function(e, on) cfg.pinned[e.id] = on or nil end,
-        function() TrackPinned() ns.QueueUpdate(self) end, { on = false })
+        function() TrackPinned() ns.QueueUpdate(self) end, { on = false, tip = L.CUR_ALL_TIP })
     for _, e in ipairs(list) do
         local id = e.id
         bar:CreateCheckbox(Icon(e.info) .. e.info.name, function() return cfg.pinned[id] == true end, function()

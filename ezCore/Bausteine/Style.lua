@@ -103,8 +103,10 @@ Style.COLOR = {
     good      = { object = "GREEN_FONT_COLOR",     code = "GREEN",  r = 0.1,  g = 1,    b = 0.1 },
     bad       = { object = "RED_FONT_COLOR",       code = "RED",    r = 1,    g = 0.1,  b = 0.1 },
     warn      = { object = "YELLOW_FONT_COLOR",    code = "YELLOW", r = 1,    g = 1,    b = 0 },
-    -- Welle 23a (A4; Wunsch aus ezChat, ezAuction, ezMacro, ezPanel, ezTalent): Blizzards Objekte, Rückfall wie dort
-    -- (Blizzard_SharedXMLBase/ColorConstants.lua bzw. ezChats ns.COLOR_OBJECTS)
+    -- Welle 23a (A4; Wunsch aus ezChat, ezAuction, ezMacro, ezPanel, ezTalent): Blizzards Objekte, Rückfall wie dort.
+    -- Quelle (P3-ezCore-31): Client-Tabelle GlobalColor, Build 1.60.1.71309 (BLUE_FONT_COLOR ID 7, ORANGE_FONT_COLOR 13,
+    -- BATTLENET_FONT_COLOR 15, LIGHTBLUE_FONT_COLOR 20); Blizzard legt die Objekte über C_UIColor.GetColors() an
+    -- (Forever-Quelle, Blizzard_SharedXMLBase/Color.lua). Doku: docs/design-system.md, 2.5.
     orange    = { object = "ORANGE_FONT_COLOR",                     r = 1,    g = 0.5,  b = 0.25 },
     blue      = { object = "LIGHTBLUE_FONT_COLOR",                  r = 0.53, g = 0.67, b = 1 },
     bnet      = { object = "BATTLENET_FONT_COLOR",                  r = 0.51, g = 0.773, b = 1 },

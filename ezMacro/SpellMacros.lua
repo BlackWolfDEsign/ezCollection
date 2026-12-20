@@ -25,7 +25,8 @@ local Core = ezCore
       Unterbrechen                             „/stopcasting“ vorweg, dann wie Kontrolle
     Reine Selbst-Zauber, Haltungen, passive, nur ausgelöste Zauber, Wiederbeleben (dafür gibt es Vorlagen),
     Lernzauber für den Begleiter und die Zauber in ns.NO_GENERATE (Data\Classes.lua: Finishing-Moves, Nahkampf aufs Ziel
-    – laut Grund in ns.NO_TEMPLATE wirkt eine Maus- oder Fokus-Fassung dort nicht oder bringt nichts) bekommen keins.
+    – laut Grund in ns.NO_TEMPLATE wirkt eine Maus- oder Fokus-Fassung dort nicht oder bringt nichts) bekommen keins;
+    dort steht auch ein Finishing-Move mit Reichweite (Todesmal, 20 m), den die Nahkampf-Grenze unten nicht erfasst.
     Ebenso keins (Fund des code-reviewers vor dem Merge, 16.11.2026): Schaden, Schaden über Zeit und Kontrolle mit
     Nahkampf-Reichweite (laut Client höchstens SM.MELEE_RANGE Meter – Combo-Aufbauer, Finishing-Moves, Nahkampfschläge:
     eine Maus-Fassung bringt dort nichts, die Combo-Punkte liegen auf dem Ziel) und alles aus ezCores Spells.CLASS der
@@ -52,7 +53,7 @@ local Core = ezCore
       SM.NotSelfText()           → Zeile „Geht nicht auf dich selbst – laut Client-Tabellen …“
       SM.Name(zauber, art, belegt) → Name höchstens 16 Zeichen mit Kürzel (MO) bzw. (F); belegt(name) → true: Zahl davor
       SM.UniqueNames(liste)      → gleiche Kurznamen (untereinander, mit sichtbaren Vorlagen) bekommen eine Zahl
-      SM.Covered()               → { [Zauber-ID und Grund-ID] = true } aller Zauber der Vorlagen
+      SM.Covered()               → { [Zauber-ID und Grund-ID] = true } aller Zauber der Vorlagen deines Charakters
       SM.KnownSpells()           → IDs der gelernten Zauber (ezCore Spells.ForEachKnown, höchster Rang)
       SM.TipLines(eintrag)       → Zeilen für den Tooltip: Art, erzeugtes Makro, Quelle
       SM.HEADER                  Kopfzeile der Gruppe in der Liste (Feld header = true)
@@ -274,18 +275,24 @@ function SM.UniqueNames(list)
     return list
 end
 
--- Zauber der Vorlagen (Klasse, Volk, Allgemein) samt Grund-ID: diese bekommen kein erzeugtes Makro. Einmal gebaut –
--- die Vorlagen stehen nach dem Laden fest.
-local covered
+-- Zauber der Vorlagen (Klasse, Volk, Allgemein) samt Grund-ID: diese bekommen kein erzeugtes Makro. Es zählen nur
+-- Vorlagen, die zu deinem Charakter passen (ns.ForPlayer – dieselben wie in „Für mich“): Eine Vorlage eines anderen
+-- Volkes unterdrückte sonst das Makro eines Zaubers, den du hast, ohne dass du die Vorlage siehst (Prüfung aller Module
+-- vom 05.12.2026, P3-ezMacro-02: Furchtzauberschutz stand nur beim Zwerg). Gebaut je Klasse und Volk – die Vorlagen stehen
+-- nach dem Laden fest.
+local covered, coveredFor
 function SM.Covered()
-    if covered then return covered end
-    covered = {}
+    local key = tostring(ns.playerClass) .. ":" .. tostring(ns.playerRace)
+    if covered and coveredFor == key then return covered end
+    covered, coveredFor = {}, key
     local Base = Core.SpellKinds and Core.SpellKinds.Base
     for _, entry in ipairs(ns.MACROS) do
-        for _, id in ipairs(ns.TemplateSpells(entry.body, true)) do
-            covered[id] = true
-            local base = Base and Base(id)
-            if base then covered[base] = true end
+        if ns.ForPlayer(entry) then
+            for _, id in ipairs(ns.TemplateSpells(entry.body, true)) do
+                covered[id] = true
+                local base = Base and Base(id)
+                if base then covered[base] = true end
+            end
         end
     end
     return covered

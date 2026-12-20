@@ -660,7 +660,8 @@ Core.Tooltip.AddItemSection("ezCraft.shopping", 30, function(tooltip, itemID)
     if need <= 0 then return end
     local have = Data.Have(Data.Stock(itemID))
     Core.Tooltip.Gap(tooltip)   -- ezCores einer Trenner (Spielbefund 18.11.2026 „auch hier fehlender abstand“)
-    ns.TipLine(tooltip, L.TIP_SHOPPING:format(min(have, need), need), have >= need and "good" or "normal")
+    -- über ezCores Breiten-Helfer (03.12.2026): länger als Core.TIP_LINE_CHARS bricht um
+    Core.Tooltip.Line(tooltip, L.TIP_SHOPPING:format(min(have, need), need), have >= need and "good" or "normal")
 end, ADDON)
 
 ---------------------------------------------------------------------------

@@ -28,7 +28,8 @@ local Core = ezCore
                                              nennt nur den Rest bis zur Schwelle – für Planer, Suche und Texte)
       Traits.Nodes(configID, treeID)       → Liste dieser Kopien, von oben nach unten
       Traits.Snapshot(configID, treeID, committed) → { nodes = { [nodeID] = Ränge }, choices = { [nodeID] = entryID } }
-      Traits.Groups(configID, treeID)      → { { id, name, icon, spent } } (Talentbäume 1–3 einer Klasse)
+      Traits.Groups(configID, treeID)      → { { id, name, icon, spent } } (Talentbäume 1–3 einer Klasse), lesbar
+                                             (false: Punkte noch nicht oder gesperrt – dann je Baum 0)
       Traits.PrimaryTree(groups)           → Nummer des Baums mit den meisten Punkten (nil ohne Punkte)
       Traits.Currency(configID, treeID)    → frei, ausgegeben, gesamt
       Traits.HasStaged(configID)
@@ -74,7 +75,24 @@ end
 -- Hauptbaum: liest ezCore (Core.Talents, SSOT seit dem 24.11.2026 – ezCombats „Nach Talentbaum“ braucht dasselbe).
 function Traits.ActiveSpecGroup() return Core.Talents.SpecGroup() end
 function Traits.ClassConfigID() return Core.Talents.ConfigID() end
+-- Talentgruppen („Duale Talente“): Zahl und Konfiguration je Gruppe (P3-ezTalent-09, Twink-Übersicht)
+function Traits.NumSpecGroups() return Core.Talents.NumSpecGroups() end
+function Traits.ConfigIDForGroup(group) return Core.Talents.ConfigIDForGroup(group) end
 function Traits.TreeOfConfig(configID) return Core.Talents.TreeID(configID) end
+
+-- Talentgruppe einer Konfiguration (1 oder 2; für die gemerkte Vorschau je Talentgruppe, Plan.Group) | nil (keine
+-- Gruppe nennt sie, etwa der Baum eines betrachteten Spielers). Gefragt werden mindestens beide Gruppen: Blizzards
+-- Fenster zeigt den Reiter der zweiten (Konfiguration über GetCombatConfigIDForSpecGroup), auch wenn GetNumSpecGroups
+-- nichts liefert.
+Traits.MIN_GROUPS = 2
+function Traits.GroupOfConfig(configID)
+    configID = Num(configID)
+    if not configID then return nil end
+    for group = 1, math.max(Traits.NumSpecGroups(), Traits.MIN_GROUPS) do
+        if Num(Traits.ConfigIDForGroup(group)) == configID then return group end
+    end
+    return nil
+end
 
 -- Vermächtnis-Bäume in Blizzards Reihenfolge (Blizzard_LegacySystemConstants: Berufe, Abenteuer, Einfallsreichtum).
 Traits.LEGACY = {
@@ -115,70 +133,12 @@ end
 -- Knoten
 ---------------------------------------------------------------------------
 
-function Traits.NodeIDs(treeID)
-    local ids = treeID and Call("GetTreeNodes", treeID)
-    local list = {}
-    if type(ids) ~= "table" then return list end
-    for _, id in ipairs(ids) do
-        id = Num(id)
-        if id then list[#list + 1] = id end
-    end
-    return list
-end
-
--- Schlichte Kopie der Knotendaten (nie Blizzards Tabelle weiterreichen). purchased = gekaufte Ränge samt gestaffelten,
--- current = Rang in der Vorschau, active = bestätigter Rang.
-function Traits.Node(configID, nodeID)
-    local info = configID and nodeID and Call("GetNodeInfo", configID, nodeID)
-    if type(info) ~= "table" or Num(info.ID) == 0 then return nil end
-    local entries = {}
-    if type(info.entryIDs) == "table" then
-        for _, e in ipairs(info.entryIDs) do
-            e = Num(e)
-            if e then entries[#entries + 1] = e end
-        end
-    end
-    local groups = {}
-    if type(info.groupIDs) == "table" then      -- Talentbäume (Gruppen), zu denen der Knoten gehört
-        for _, g in ipairs(info.groupIDs) do
-            g = Num(g)
-            if g then groups[#groups + 1] = g end
-        end
-    end
-    local active = type(info.activeEntry) == "table" and Num(info.activeEntry.entryID) or nil
-    local current = Num(info.currentRank) or 0
-    local conditions = {}
-    if type(info.conditionIDs) == "table" then  -- Bedingungen (Schwellen, Stufe …), gelesen über Traits.Condition
-        for _, c in ipairs(info.conditionIDs) do
-            c = Num(c)
-            if c then conditions[#conditions + 1] = c end
-        end
-    end
-    local edges = {}
-    if type(info.visibleEdges) == "table" then  -- Kanten zum Nachfolger (Voraussetzung „erst dieses Talent“)
-        for _, e in ipairs(info.visibleEdges) do
-            local target = type(e) == "table" and Num(e.targetNode)
-            if target then edges[#edges + 1] = { target = target, kind = Num(e.type), active = Core.Plain(e.isActive) == true } end
-        end
-    end
-    return {
-        id = nodeID,
-        purchased = Num(info.ranksPurchased) or current,
-        current = current,
-        active = Num(info.activeRank) or current,
-        max = Num(info.maxRanks) or 1,
-        entry = active or entries[1],
-        entries = entries,
-        choice = #entries > 1,
-        x = Num(info.posX) or 0,
-        y = Num(info.posY) or 0,
-        canPurchase = info.canPurchaseRank == true,
-        visible = info.isVisible ~= false,
-        groups = groups,
-        conditions = conditions,
-        edges = edges,
-    }
-end
+-- Knoten eines Baums und schlichte Kopie der Knotendaten: liest ezCore (Core.Talents.NodeIDs und Core.Talents.Node, seit
+-- dem 15.12.2026 eine Lesung für ezTalent und ezCombats Rang eines Talents, Leitlinie 2). Die Kopie: purchased = gekaufte
+-- Ränge samt gestaffelten, current = Rang in der Vorschau, active = bestätigter Rang, entry = gewählter Eintrag oder der
+-- erste, dazu entries, choice, x, y, canPurchase, visible, groups, conditions (gelesen über Traits.Condition), edges.
+function Traits.NodeIDs(treeID) return Core.Talents.NodeIDs(treeID) end
+function Traits.Node(configID, nodeID) return Core.Talents.Node(configID, nodeID) end
 
 ---------------------------------------------------------------------------
 -- Bedingungen und Kanten (TL-09, TL-10): Schwellen („benötigt 10 Punkte im Baum“), Stufe, Vorgänger
@@ -441,14 +401,39 @@ local function ByPosition(a, b)
 end
 Traits.ByPosition = ByPosition
 
+-- Zwischenspeicher für einen Zeichenlauf (Advice.Pass, 20.12.2026: „script ran too long“ – ein Neuzeichnen las den
+-- ganzen Baum über 80-mal, je Knoten mit Core.IsSecret je Feld). Nur, solange Traits.Remember(true) gilt: im Zeichnen
+-- ändert sich am Baum nichts (gesetzt wird nur per Klick, außerhalb). Jeder Aufruf bekommt eine eigene Liste; die Knoten
+-- selbst teilen sich die Aufrufer – sie werden nirgends geändert.
+local remembered = nil
+
+function Traits.Remember(on)
+    remembered = on and (remembered or {}) or nil
+end
+
+-- Am Baum wurde gesetzt: die gemerkten Knoten vergessen, dazu, was andere Teile im Lauf gemerkt haben (Traits.onWrite,
+-- Advice: Momentaufnahmen, Ränge, Gewichte; Review 20.12.2026)
+function Traits.Written()
+    if remembered then remembered = {} end
+    if type(Traits.onWrite) == "function" then Traits.onWrite() end
+end
+
 function Traits.Nodes(configID, treeID)
-    local list = {}
-    for _, id in ipairs(Traits.NodeIDs(treeID)) do
-        local node = Traits.Node(configID, id)
-        if node then list[#list + 1] = node end
+    local key = remembered and (tostring(configID) .. ":" .. tostring(treeID)) or nil
+    local list = key and remembered[key]
+    if not list then
+        list = {}
+        for _, id in ipairs(Traits.NodeIDs(treeID)) do
+            local node = Traits.Node(configID, id)
+            if node then list[#list + 1] = node end
+        end
+        table.sort(list, ByPosition)
+        if not key then return list end
+        remembered[key] = list
     end
-    table.sort(list, ByPosition)
-    return list
+    local copy = {}
+    for i, node in ipairs(list) do copy[i] = node end
+    return copy
 end
 
 -- Verteilung als Momentaufnahme. committed = true: nur Bestätigtes (ohne Vorschau).
@@ -613,7 +598,9 @@ end
 -- Gruppen (Talentbäume einer Klasse) und Punkte
 ---------------------------------------------------------------------------
 
-function Traits.Groups(configID, treeID) return (Core.Talents.Groups(configID, treeID)) end
+-- Zweiter Wert lesbar (false: der Client nennt die Punkte noch nicht oder ein Wert ist gesperrt – die Liste trägt dann
+-- 0 Punkte je Baum); Roster.Save behält in dem Fall den gemerkten Stand.
+function Traits.Groups(configID, treeID) return Core.Talents.Groups(configID, treeID) end
 
 -- Nummer (1–3) des Baums mit den meisten Punkten; bei Gleichstand der erste, ohne Punkte nil.
 function Traits.PrimaryTree(groups) return Core.Talents.Primary(groups) end
@@ -638,11 +625,10 @@ function Traits.HasStaged(configID) return Core.Talents.HasStaged(configID) end
 -- Texte eines Eintrags (aus dem Client; ezTalent rechnet nichts)
 ---------------------------------------------------------------------------
 
+-- Definition eines Eintrags (nur lesen): über ezCore (Core.Talents.EntryDefinition, dieselbe Lesung wie der Rang eines
+-- Talents)
 local function Definition(configID, entryID)
-    local entry = configID and entryID and Call("GetEntryInfo", configID, entryID)
-    local defID = type(entry) == "table" and Num(entry.definitionID)
-    local def = defID and Call("GetDefinitionInfo", defID)
-    return type(def) == "table" and def or nil
+    return (Core.Talents.EntryDefinition(configID, entryID))
 end
 
 local function DefinitionName(def)
@@ -732,6 +718,7 @@ end
 -- Ein schreibender Aufruf hat geklappt, wenn er ohne Lua-Fehler lief und nicht ausdrücklich false meldete.
 -- (Core.Call gäbe bei einem Fehler nil zurück – das darf nicht als Erfolg zählen.)
 local function Done(name, ...)
+    Traits.Written()        -- geschrieben: der Zwischenspeicher eines Zeichenlaufs gilt nicht mehr
     local api = Api()
     local ok, result = Core.PCall(type(api) == "table" and api[name] or nil, ...)
     return ok and result ~= false
@@ -823,6 +810,7 @@ end
 
 -- Einen Rang eines Knotens gestaffelt setzen (Wahlknoten: die Wahl der Vorlage). → true, wenn der Client ihn nahm
 local function Buy(configID, node, choices)
+    Traits.Written()        -- wie Done
     local choice = tonumber(choices[node.id] or choices[tostring(node.id)])
     if node.choice and choice and (node.purchased == 0 or node.entry ~= choice) then
         return Call("SetSelection", configID, node.id, choice) and true or false

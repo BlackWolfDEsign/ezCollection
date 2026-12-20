@@ -41,9 +41,10 @@ end, "ezPanel")
 
 local Mail = ezCore.Mail   -- Expiring, ExpiringAll, WarnDays, SetWarnDays
 
+-- Ampel aus ezCore (Core.TrafficColor; Prüfung vom 15.12.2026, P4-ezCore-08 – vorher hier von Hand): unter 2 Tagen rot,
+-- unter 7 gelb, sonst grün.
 local function DaysColor(days)
-    if days < 2 then return ns.RED elseif days < 7 then return ns.YELLOW end
-    return ns.GREEN
+    return ezCore.TrafficColor(days, 2, 7)
 end
 
 -- Charaktere mit Post, die innerhalb des gemeinsamen Grenzwerts abläuft: { { key, c, days } }, früheste zuerst.
@@ -170,7 +171,21 @@ function block:OnMenu(root)
     ns.MenuCheck(root, L.MAIL_SHOW_HISTORY, cfg, "history", self)
     -- ein Grenzwert für alle Module (ezCore), auch ezMail liest ihn
     local warn = root:CreateButton(L.MAIL_WARN_DAYS)
-    for _, n in ipairs({ 1, 2, 3, 5, 7 }) do
+    for _, n in ipairs(block:WarnDayChoices()) do
         ezCore.Menu.Radio(warn, L.MAIL_WARN_N:format(n), Mail.WarnDays, Mail.SetWarnDays, n)
     end
+end
+
+-- Kurze Auswahl im Menü „Warnen ab“; ein anderswo gesetzter Wert (ezMails Regler oder /ezm tage, 1 bis 30 laut ezCore)
+-- kommt als eigener, gewählter Eintrag dazu – sonst wäre keiner gewählt.
+local WARN_DAY_CHOICES = { 1, 2, 3, 5, 7 }
+function block:WarnDayChoices()
+    local list, has = {}, {}
+    for i, n in ipairs(WARN_DAY_CHOICES) do list[i], has[n] = n, true end
+    local current = ns.Num(Mail.WarnDays())
+    if current and not has[current] then
+        list[#list + 1] = current
+        table.sort(list)
+    end
+    return list
 end

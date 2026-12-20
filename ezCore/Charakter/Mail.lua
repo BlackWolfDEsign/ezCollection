@@ -9,9 +9,12 @@ local Core = ezCore
       - EIN Erfassen des Posteingangs je Besuch: Anzahl je Gegenstand (vorher ezBag), Stand des
         Briefkastens (vorher ezPanel) und Ablaufzeiten (vorher ezMail) – alles in Core.me
     Nachricht MAILBOX_SCANNED nach jedem Erfassen.
+    Nachladen: Mail.INBOX_MAX (höchstens so viele Briefe zeigt Blizzard), Mail.SecondsUntilCheck() → Sekunden bis zum
+    nächsten erlaubten Abruf beim Server (0 = jetzt) oder nil, wenn der Client nichts sagt.
 
     Ablaufende Post (eine Rechnung für ezMail und ezPanel, vorher zwei mit zwei Grenzwerten):
-      Mail.WarnDays() → Tage (Standard 3)          Mail.SetWarnDays(tage)   (ein Grenzwert für alle Module)
+      Mail.WarnDays() → Tage (Standard 3)          Mail.SetWarnDays(tage)   (ein Grenzwert für alle Module,
+            geklemmt auf Mail.WARN_DAYS_MIN bis Mail.WARN_DAYS_MAX)
       Mail.Expiring(key, tage, alle) → { count, first, deleting, expired, seen, more } oder nil ohne Daten
             nur Briefe mit Inhalt; tage nil = WarnDays(); alle = true: alle noch nicht abgelaufenen
       Mail.ExpiringAll(tage, alle) → { { key, … wie oben } … } nach dem frühesten Ablauf, nur mit count > 0
@@ -40,6 +43,26 @@ function Mail.NumMails()
     if not GetInboxNumItems then return 0, 0 end
     local n, total = GetInboxNumItems()
     return n or 0, total or n or 0
+end
+
+-- So viele Briefe zeigt Blizzards Posteingang höchstens. Liegen so viele dort, holt Blizzard keine weiteren vom Server,
+-- bis es weniger sind (wow-ui-source, Zweig forever, Blizzard_MailFrame/MailFrame.lua: MAX_INBOX_SIZE = 100 und
+-- InboxMixin:Update ruft RefreshInbox nur bei numItems ~= totalItems und numItems < MAX_INBOX_SIZE).
+Mail.INBOX_MAX = 100
+
+-- Sekunden, bis der Client den Posteingang wieder beim Server abrufen darf: 0 = jetzt, sonst secondsUntilAllowed aus
+-- C_Mail.CanCheckInbox; nil, wenn der Client nichts oder nur Gesperrtes liefert. Blizzards Postfenster wartet genau so
+-- lange und ruft dann CheckInbox (wow-ui-source, Zweig forever: Blizzard_APIDocumentationGenerated/
+-- MailInfoDocumentation.lua „CanCheckInbox“ und Blizzard_MailFrame/MailFrame.lua MailMixin:RefreshInbox).
+function Mail.SecondsUntilCheck()
+    local api = rawget(_G, "C_Mail")
+    if type(api) ~= "table" then return nil end
+    local canCheck, seconds = Core.Call(api.CanCheckInbox)
+    canCheck = Core.Bool(canCheck, nil)
+    if canCheck == nil then return nil end
+    if canCheck then return 0 end
+    seconds = Core.Num(seconds)
+    return seconds and math.max(0, seconds) or nil
 end
 
 -- Kopfdaten eines Briefs als Tabelle (nil, wenn der Platz leer ist).
@@ -115,6 +138,57 @@ function Mail.Postage(attachments)
     if price and price > 0 then return price, true end
     local n = Core.Num(attachments) or 0
     return Mail.BASE_POSTAGE * math.max(1, n), false
+end
+
+--[[
+    Lässt sich ein Gegenstand verschicken? EINE Regel für Schnellanhängen, Alt-Klick und andere Module.
+      Mail.CanMailItem(info) → true | false, Grund
+        info   Blizzards ContainerItemInfo (C_Container.GetContainerItemInfo: itemID, isBound) oder eine Gegenstandsnummer
+        Grund  "bound"    gebunden – der Zustand zur Laufzeit (isBound), nicht die Bindungsart: „Beim Anlegen gebunden“
+                          geht, solange es nicht gebunden ist
+               "quest"    Bindungsart Questgegenstand (Enum.ItemBind.Quest). Die Art „Quest“ allein (Klasse 12) zählt
+                          nicht: in den Client-Tabellen 71309 sind 353 davon ungebunden (etwa die Seiten „Green Hills of
+                          Stranglethorn“) und lassen sich handeln
+               "conjured" herbeigezaubert, "duration" mit begrenzter Lebensdauer
+      Mail.UnmailableText(grund) → Blizzards eigene Meldung dazu (GlobalStrings) oder nil
+    Bindungsart und Merkmale kommen aus ezCores Item-Wissen (Core.Knowledge: GetItemInfo und der Tooltip des Clients mit
+    ITEM_CONJURED bzw. ITEM_DURATION_*). Kennt es den Gegenstand noch nicht, gilt er als verschickbar – lehnt der Server
+    ab, merkt sich die Warteschlange das (MailQueue, unmailable).
+    Quelle der Regeln: GlobalStrings.csv 71309 ERR_MAIL_BOUND_ITEM (12355), ERR_MAIL_QUEST_ITEM (11766),
+    ERR_MAIL_CONJURED_ITEM (12875), ERR_MAIL_LIMITED_DURATION_ITEM (20074); ItemSparse.csv 71309: 46 herbeigezauberte
+    Gegenstände ohne Bindung (Flags_0 0x2, etwa 5350 Conjured Water), 14 ungebundene mit DurationInInventory > 0.
+]]
+Mail.UNMAILABLE_ERROR = { bound = "ERR_MAIL_BOUND_ITEM", quest = "ERR_MAIL_QUEST_ITEM",
+    conjured = "ERR_MAIL_CONJURED_ITEM", duration = "ERR_MAIL_LIMITED_DURATION_ITEM" }
+-- Enum.ItemBind.Quest (wow-ui-source, Zweig forever, ItemConstantsDocumentation.lua: Quest = 4)
+local BIND_QUEST = type(Enum) == "table" and type(Enum.ItemBind) == "table" and Core.Num(Enum.ItemBind.Quest) or 4
+local UNMAILABLE_KEYS = { conjured = true, duration = true }
+
+function Mail.CanMailItem(info)
+    local itemID, bound
+    if type(info) == "table" and not Core.IsSecret(info) then
+        itemID = Core.Num(Core.Peek(info, "itemID"))
+        bound = Core.Bool(Core.Peek(info, "isBound"), false)
+    else
+        itemID = Core.Num(info)
+    end
+    if bound then return false, "bound" end
+    local K = Core.Knowledge
+    local facts = itemID and K and Core.Call(K.Get, itemID)
+    if type(facts) ~= "table" then return true end
+    if Core.Num(facts.bindType) == BIND_QUEST then return false, "quest" end
+    local keys = facts.specialKeys
+    for _, key in ipairs(type(keys) == "table" and keys or {}) do
+        if UNMAILABLE_KEYS[key] then return false, key end
+    end
+    return true
+end
+
+function Mail.UnmailableText(reason)
+    local name = Mail.UNMAILABLE_ERROR[reason]
+    local text = name and rawget(_G, name)
+    if type(text) ~= "string" or Core.IsSecret(text) or text == "" then return nil end
+    return text
 end
 
 -- Gelesener Brief ohne Gold, Gegenstände und Nachnahme, den Blizzard löschen lässt.
@@ -270,8 +344,10 @@ function Mail.Scan()
             end
         end
         for attachment = 1, ATTACHMENTS_MAX_RECEIVE or 16 do
-            local _, itemID, _, count, quality = GetInboxItem(index, attachment)
-            if itemID and not Core.IsSecret(itemID) then
+            -- 7. Wert isCurrency: Die Nummer ist dann eine Währungs-, keine Gegenstandsnummer (wie Blizzards
+            -- MailFrame.lua, Forever-Quelle 1.60.1.71309) – Währung zählt nicht zum Post-Bestand der Gegenstände.
+            local _, itemID, _, count, quality, _, isCurrency = GetInboxItem(index, attachment)
+            if itemID and not Core.IsSecret(itemID) and not Core.Bool(isCurrency, false) then
                 count = count or 1
                 counts[itemID] = (counts[itemID] or 0) + count
                 items[#items + 1] = { i = itemID, l = GetInboxItemLink(index, attachment), c = count, q = quality }
@@ -296,16 +372,21 @@ end
 
 local DEFAULT_WARN_DAYS = 3
 
+-- Erlaubter Bereich des Grenzwerts – EINE Stelle für die Klemme hier, ezMails Regler und Befehl und ezPanels Menü.
+-- 30: so weit reichten Klemme und Befehl schon; mehr Restzeit hat ein gewöhnlicher Brief nicht (Annahme ohne Quelle:
+-- weder Blizzards MailFrame.lua noch GlobalStrings 71309 führen den Wert; offen in der Roadmap von ezMail).
+Mail.WARN_DAYS_MIN, Mail.WARN_DAYS_MAX = 1, 30
+
 function Mail.WarnDays()
     local db = Core.db
     local days = type(db) == "table" and type(db.mail) == "table" and Core.Num(db.mail.warnDays)
-    return days and days >= 1 and days or DEFAULT_WARN_DAYS
+    return days and days >= Mail.WARN_DAYS_MIN and days or DEFAULT_WARN_DAYS
 end
 
 function Mail.SetWarnDays(days)
     days = Core.Num(days)
     if not days or type(Core.db) ~= "table" then return end
-    days = math.max(1, math.min(30, floor(days + 0.5)))
+    days = math.max(Mail.WARN_DAYS_MIN, math.min(Mail.WARN_DAYS_MAX, floor(days + 0.5)))
     Core.db.mail = Core.db.mail or {}
     Core.db.mail.warnDays = days
     Core.Fire("MAIL_WARN_DAYS_CHANGED", days)

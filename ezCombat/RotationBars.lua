@@ -4,14 +4,15 @@ local Core = ezCore
 local Rotation = ns.Rotation
 local Book = ns.RotationBook
 local AS, BP = Core.ActionSlots, Core.BarProfiles
+local Planner, BarSteps = Core.BarPlanner, Core.BarSteps
 
 --[[
     Rotation auf die Aktionsleisten 1 und 2 legen (Wunsch des Nutzers vom 24.11.2026, wörtlich: „"rotationsvorlage" für
     sinnvolle aktionsleistenpresets? --> wenn user mag und blizzard erlaubt“, „gerne für aktionsleisten 1-2“).
 
     Nur auf Knopfdruck, nach einer Rückfrage und außerhalb des Kampfes (Blizzard: PickupAction, PlaceAction und
-    C_Spell.PickupSpell sind im Kampf gesperrt); nichts geschieht von selbst. Plätze und Ablegen kommen aus ezCore
-    (Core.ActionSlots, Core.BarProfiles).
+    C_Spell.PickupSpell sind im Kampf gesperrt); nichts geschieht von selbst. Plätze, Planen und Ablegen kommen aus ezCore
+    (Core.ActionSlots, Core.BarPlanner – Arten "fill" und "arrange" –, Core.BarProfiles).
 
     Leiste 1 = die Hauptleiste (in einer Haltung oder Gestalt deren Seite, sonst Seite 1; weitergeblättert oder im Fahrzeug:
     Grund statt Knopf), Leiste 2 = Blizzards Aktionsleiste 2 (Plätze 61–72), solange sie eingeblendet ist.
@@ -19,15 +20,21 @@ local AS, BP = Core.ActionSlots, Core.BarProfiles
     Fläche, Situatives und Vorbereitung. Was nicht passt, rutscht auf die andere Leiste. Nur Gelerntes und Eingeschaltetes;
     Haltungen und Gestalten nicht (dafür hat Blizzard eine eigene Leiste).
 
-    Zurück: Jedes Ablegen ist ein Schritt mit dem Stand davor (nur die geänderten Plätze; je Charakter, höchstens STEPS).
-    „Zurück“ nimmt den letzten Schritt zurück; was der Spieler dort seitdem selbst geändert hat, nennt die Rückfrage.
-    Gespeichert: ezCombatDB.rotationBars[Charakter] = { { time, name, page, group, slots, before, after }, … } (der letzte
-    zuletzt). group: Talentgruppe (Primär/Sekundär) – angeboten werden nur Schritte der aktiven, falls der Client die
-    Aktionsplätze je Gruppe führt.
+    Zurück: Jedes Ablegen ist ein Schritt mit dem Stand davor (nur die geänderten Plätze; je Charakter und Talentgruppe
+    höchstens STEPS). „Zurück“ nimmt den letzten Schritt zurück; was der Spieler dort seitdem selbst geändert hat, nennt
+    die Rückfrage. Die Schritte führt seit dem 19.12.2026 ezCore (Core.BarSteps, Besitzer „ezCombat“, gespeichert in
+    ezCoreDB.barSteps – dieselbe Liste wie ezBars' „Wiederherstellen“, das so auch einen Schritt von hier in der richtigen
+    Reihenfolge zurücknimmt). Schritt: { time, owner, name, page, group, slots, before, after }; group: Talentgruppe
+    (Primär/Sekundär) – angeboten werden nur Schritte der aktiven, falls der Client die Aktionsplätze je Gruppe führt.
+    Altbestand: ezCombatDB.rotationBars[Charakter] = { { time, name, page, group, slots, before, after (Texte) }, … } aus
+    der Zeit davor geht beim Anmelden einmal nach Core.BarSteps (Bars.Ready → Bars.Adopt: Reihenfolge und Talentgruppe
+    bleiben; „Zurück“ und das Ablegen sichern dasselbe ab) – so sehen auch ezBars' und ezMacros „Wiederherstellen“ ihn sofort;
+    die Liste bleibt danach leer stehen und geht wie bisher mit, wenn ezCore den Charakter vergisst.
 
       Bars.Plan(rotation) → { target, entries, unlearned, fill, arrange, … } | nil, Grund (Text)
       Bars.Apply("fill" | "arrange", rotation) → true, wenn die Rückfrage kam
       Bars.UndoInfo() → letzter Schritt | nil      Bars.Undo() → true, wenn die Rückfrage kam
+      Bars.Adopt() → Zahl der übernommenen alten Schritte      Bars.Ready() – beim Anmelden (ns.OnReady): Bars.Adopt
       Bars.Forget() → nächster Plan liest die Leisten neu
 ]]
 
@@ -135,42 +142,16 @@ function Bars.Forget() scan = nil end
 local function Scan(target)
     local now = GetTime()
     if scan and scan.page == target.page and #scan.slots == #target.slots and (now - scan.at < Bars.SCAN_TTL or ns.InCombat()) then return scan end
-    scan = { page = target.page, slots = target.slots, at = now, has = {}, fixed = {}, spellOn = {}, isMacro = {}, id = {},
-        visible = ns.Glow.VisibleNames() }
-    local macros = BP.MacroNames()
-    for _, slot in ipairs(target.slots) do
-        scan.has[slot] = AS.Has(slot)
-        if scan.has[slot] then
-            local info = AS.Info(slot)
-            scan.fixed[slot] = not BP.Movable(slot, macros)
-            scan.spellOn[slot] = ns.Glow.SlotSpellName(slot)
-            scan.isMacro[slot] = info ~= nil and info.kind == "macro"
-            scan.id[slot] = info and info.kind == "spell" and info.id or nil
-        end
-    end
+    -- gelesen von ezCores Planer; der Name je Platz ist der Zauber, den der Knopf zeigt (auch der eines Makros)
+    scan = Planner.Read(target.slots, function(slot) return ns.Glow.SlotSpellName(slot) end)
+    scan.page, scan.slots, scan.at = target.page, target.slots, now
+    scan.spellOn = scan.shown
+    scan.visible = ns.Glow.VisibleNames()
     return scan
 end
 
--- Verteilt die Fähigkeiten auf freie Plätze: free[leiste] = Liste der Plätze in Reihenfolge (wird verbraucht).
--- Erst jede Liste auf ihre Leiste, dann der Rest auf die andere. place(item, platz) merkt die Wahl. → ohne Platz
-local function Distribute(first, second, free, place)
-    local rest = {}
-    local function Put(list, bar)
-        local left = {}
-        for _, item in ipairs(list) do
-            local slot = free[bar] and table.remove(free[bar], 1)
-            if slot then place(item, slot) else left[#left + 1] = item end
-        end
-        return left
-    end
-    local a = Put(first, 1)
-    local b = Put(second, free[2] and 2 or 1)
-    for _, item in ipairs(Put(a, 2)) do rest[#rest + 1] = item end
-    for _, item in ipairs(Put(b, 1)) do rest[#rest + 1] = item end
-    return rest
-end
-
--- Der ganze Plan für eine Rotation; liest nur. entries in der Reihenfolge der Seite:
+-- Der ganze Plan für eine Rotation; liest nur. Gerechnet von ezCores Planer (Core.BarPlanner): Leiste 1 ist die Seite,
+-- Leiste 2 die geteilte Leiste (ausgeblendet: ihr Teil kommt auf Leiste 1). entries in der Reihenfolge der Seite:
 --   { id, name, icon, section, slot, bar, index, now = Platz auf diesen Leisten, elsewhere = auf einer anderen }
 -- fill = { want, new, noRoom = { Namen } }; arrange = { want, new, moved, dropped = { Plätze }, noRoom, same }
 function Bars.Plan(rotation)
@@ -180,118 +161,29 @@ function Bars.Plan(rotation)
     local plan = { target = target, slots = target.slots, unlearned = unlearned, entries = {}, have = 0,
         who = Core.WhoHandlesInfo("actionBars") }
     local state = Scan(target)
-    local has, fixed, spellOn, isMacro = state.has, state.fixed, state.spellOn, state.isMacro
     local barOf, indexOf = {}, {}
     for bar, list in ipairs(target.bars) do
         for index, slot in ipairs(list) do barOf[slot], indexOf[slot] = bar, index end
     end
     -- Wo liegt jede Fähigkeit jetzt? Ein Makro, das sie zeigt, vor genau diesem Zauber, vor einem anderen Rang; sonst anderswo
-    local byName = {}
-    for _, list in ipairs({ first, second }) do
-        for _, item in ipairs(list) do
-            local best = 0
-            for _, slot in ipairs(target.slots) do
-                if spellOn[slot] == item.name then
-                    local score = isMacro[slot] and 3 or (state.id[slot] == item.id and 2 or 1)
-                    if score > best then item.now, best = slot, score end
-                end
-            end
-            item.elsewhere = item.now == nil and state.visible[item.name] or nil
-            if item.now or item.elsewhere then plan.have = plan.have + 1 end
-            plan.entries[#plan.entries + 1] = item
-            byName[item.name] = item
-        end
-    end
+    local located = Planner.Locate({ first, second }, target.slots, state)
+    plan.entries, plan.have = located.entries, located.have
     local function ItemNames(list)
         local out = {}
         for i, item in ipairs(list) do out[i] = item.name end
         return out
     end
-
+    local function Ask(mode)
+        return Planner.Plan({ mode = mode, pages = { { slots = target.bars[1], items = first } },
+            shared = { slots = target.bars[2], items = second }, state = state, located = located })
+    end
     -- 1. Fehlende auf freie Plätze: nichts Vorhandenes wird angefasst
-    do
-        local free, want, new = {}, {}, 0
-        for bar, list in ipairs(target.bars) do
-            free[bar] = {}
-            for _, slot in ipairs(list) do
-                if has[slot] then want[slot] = { from = slot } else table.insert(free[bar], slot) end
-            end
-        end
-        local function Missing(list)
-            local out = {}
-            for _, item in ipairs(list) do
-                if not (item.now or item.elsewhere) then out[#out + 1] = item end
-            end
-            return out
-        end
-        local rest = Distribute(Missing(first), Missing(second), free, function(item, slot)
-            item.fillSlot = slot
-            want[slot] = { spell = item.id }
-            new = new + 1
-        end)
-        plan.fill = { want = want, new = new, noRoom = ItemNames(rest) }
-    end
-
+    local fill = Ask("fill")
+    plan.fill = { want = fill.want, new = fill.new, noRoom = ItemNames(fill.noRoom) }
     -- 2. Beide Leisten nach der Rotation ordnen: Vorhandenes tauscht seinen Platz, Übriges rückt auf freie Plätze
-    do
-        local free, want, used = {}, {}, {}
-        local new, moved, dropped = 0, 0, {}
-        for bar, list in ipairs(target.bars) do
-            free[bar] = {}
-            for _, slot in ipairs(list) do
-                if fixed[slot] then want[slot] = { from = slot } else table.insert(free[bar], slot) end
-            end
-        end
-        local function Open(list)      -- liegt sie auf einem festen Platz, bleibt sie dort
-            local out = {}
-            for _, item in ipairs(list) do
-                if item.now and fixed[item.now] then item.slot = item.now else out[#out + 1] = item end
-            end
-            return out
-        end
-        local rest = Distribute(Open(first), Open(second), free, function(item, slot)
-            item.slot = slot
-            if item.now then
-                want[slot], used[item.now] = { from = item.now }, true
-                if item.now ~= slot then moved = moved + 1 end
-            else
-                want[slot] = { spell = item.id }
-                new = new + 1
-            end
-        end)
-        -- Übriges: bleibt, wo es liegt, sonst der nächste freie Platz derselben, dann der anderen Leiste; genau derselbe
-        -- Zauber noch einmal zuletzt (andere Ränge sind kein Doppel)
-        local homeless, twice = {}, {}
-        for _, slot in ipairs(target.slots) do
-            if has[slot] and not fixed[slot] and not used[slot] then
-                local item = byName[spellOn[slot] or ""]
-                if want[slot] == nil then
-                    want[slot] = { from = slot }
-                elseif item and not isMacro[slot] and state.id[slot] == item.id then
-                    twice[#twice + 1] = slot
-                else
-                    homeless[#homeless + 1] = slot
-                end
-            end
-        end
-        for _, slot in ipairs(twice) do homeless[#homeless + 1] = slot end
-        for _, slot in ipairs(homeless) do
-            local found
-            for _, bar in ipairs({ barOf[slot], 3 - barOf[slot] }) do
-                for _, other in ipairs(target.bars[bar] or {}) do
-                    if not found and want[other] == nil then found = other end
-                end
-            end
-            if found then
-                want[found] = { from = slot }
-                moved = moved + 1
-            else
-                dropped[#dropped + 1] = slot
-            end
-        end
-        plan.arrange = { want = want, new = new, moved = moved, dropped = dropped, noRoom = ItemNames(rest),
-            same = new == 0 and moved == 0 and #dropped == 0 }
-    end
+    local arrange = Ask("arrange")
+    plan.arrange = { want = arrange.want, new = arrange.new, moved = arrange.moved, dropped = arrange.dropped,
+        noRoom = ItemNames(arrange.noRoom), same = arrange.same }
     for _, item in ipairs(plan.entries) do
         if item.slot then item.bar, item.index = barOf[item.slot], indexOf[item.slot] end
         if item.now then item.nowBar, item.nowIndex = barOf[item.now], indexOf[item.now] end
@@ -303,6 +195,8 @@ end
 -- Schritte für „Zurück“ (je Charakter)
 ---------------------------------------------------------------------------
 
+-- Altbestand: die Liste der alten Schritte dieses Charakters in ezCombatDB.rotationBars (bis zum 19.12.2026 der Speicher
+-- von „Zurück“; bleibt als leere Liste stehen).
 local function Steps()
     local db = ns.db
     if not db then return {} end
@@ -312,67 +206,68 @@ local function Steps()
     return db.rotationBars[key]
 end
 
--- Letzter Schritt der aktiven Talentgruppe: { time, name, page, group, slots, before, after } | nil. Unbrauchbares (von
--- Hand verändert) fällt weg. Zweiter Wert: seine Stelle in der Liste.
+-- Ein Eintrag „danach“ des Altbestands (Text wie von Key: "spell:123", "macro:Name", "item:6948", "new:123", "") als
+-- Daten wie von Core.BarProfiles.CaptureSlot. Makros: Bereich (Konto/Charakter) wie beim gleichnamigen Makro davor.
+local OLD_KINDS = { summonmount = "mount", summonpet = "pet", equipmentset = "equipmentset", flyout = "flyout", item = "item" }
+local function OldAfter(text, before)
+    if type(text) ~= "string" or text == "" or text == "?" then return nil end
+    local kind, rest = text:match("^([^:]+):(.*)$")
+    if not kind then return nil end
+    if kind == "spell" or kind == "new" then
+        local id = tonumber(rest)
+        return id and { kind = "spell", id = id, name = (Core.Spells.Name(id)) } or nil
+    elseif kind == "macro" then
+        for _, data in pairs(before) do
+            if type(data) == "table" and data.kind == "macro" and data.name == rest then return data end
+        end
+        return { kind = "macro", name = rest }
+    elseif OLD_KINDS[kind] then
+        return { kind = OLD_KINDS[kind], id = tonumber(rest) or rest }
+    end
+    return { kind = "other", id = tonumber(rest) or rest, type = kind }
+end
+
+-- Übernimmt die alten Schritte dieses Charakters einmal nach Core.BarSteps (Besitzer „ezCombat“): Zeit, Name, Seite,
+-- Talentgruppe, Plätze und der Stand davor bleiben, der Stand danach wird in ezCores Form umgeschrieben. Unbrauchbares
+-- (von Hand verändert) fällt weg. Erst wenn ezCoreDB geladen ist – vorher bleibt der Altbestand liegen. → Zahl
+function Bars.Adopt()
+    local old = Steps()
+    if #old == 0 or type(Core.db) ~= "table" then return 0 end
+    local list = {}
+    for _, step in ipairs(old) do
+        if type(step) == "table" and type(step.slots) == "table" and type(step.before) == "table"
+            and type(step.after) == "table" then
+            local after = {}
+            for slot, text in pairs(step.after) do after[slot] = OldAfter(text, step.before) end
+            list[#list + 1] = { time = step.time, owner = OWNER, name = step.name, page = step.page, group = step.group,
+                slots = step.slots, before = step.before, after = after, tried = step.tried }
+        end
+    end
+    local count = BarSteps.Adopt(list, { owner = OWNER, max = Bars.STEPS })
+    for i = #old, 1, -1 do old[i] = nil end
+    return count
+end
+
+-- Beim Anmelden (ezCoreDB und ezCombatDB sind geladen): den Altbestand gleich übernehmen. Sonst sähen ezBars' und
+-- ezMacros „Wiederherstellen“ einen alten Schritt erst, nachdem die Rotationsseite einmal gezeichnet wurde, und nähmen
+-- bis dahin einen älteren eigenen Stand vor einem jüngeren von hier.
+function Bars.Ready() return Bars.Adopt() end
+ns.OnReady(function() Bars.Ready() end)
+
+-- Letzter Schritt der aktiven Talentgruppe (Core.BarSteps, nur die von ezCombat): { time, owner, name, page, group,
+-- slots, before, after } | nil. Zweiter Wert: seine Stelle in ezCores Liste.
 function Bars.UndoInfo()
-    local steps, group = Steps(), Core.Talents.SpecGroup()
-    for i = #steps, 1, -1 do
-        local step = steps[i]
-        if not (type(step) == "table" and type(step.slots) == "table" and type(step.before) == "table"
-            and type(step.after) == "table") then
-            table.remove(steps, i)
-        elseif (step.group or group) == group then
-            return step, i
-        end
-    end
-    return nil
-end
-
-local function Push(step)
-    local steps, same = Steps(), 0
-    steps[#steps + 1] = step
-    for i = #steps, 1, -1 do
-        if steps[i].group == step.group then
-            same = same + 1
-            if same > Bars.STEPS then table.remove(steps, i) end
-        end
-    end
-end
-
-local function Drop(step)
-    local steps = Steps()
-    for i = #steps, 1, -1 do
-        if steps[i] == step then table.remove(steps, i) end
-    end
-end
-
--- Liegt auf dem Platz noch, was das Ablegen dort hinterließ? Ein neu abgelegter Zauber darf seinen Rang nach oben wechseln.
-local function Untouched(slot, after)
-    if Key(slot) == after then return true end
-    local id = type(after) == "string" and tonumber(after:match("^new:(%d+)$")) or nil
-    local info = id and AS.Info(slot)
-    if not (info and info.kind == "spell") then return false end
-    return info.id == id or (ns.SpellName(info.id) == ns.SpellName(id) and not Core.Spells.IsLowRank(info.id))
+    Bars.Adopt()
+    return BarSteps.Last(OWNER)
 end
 
 -- Was der Spieler auf den Plätzen dieses Schritts seitdem selbst abgelegt hat und was beim Zurück von der Leiste ginge:
--- { Namen }. Was schon dort lag (before), wandert nur und zählt nicht.
+-- { Namen }. Was schon dort lag (before), wandert nur und zählt nicht (Core.BarSteps.OwnChanges; ein neu abgelegter
+-- Zauber darf seinen Rang nach oben wechseln).
 local function OwnChanges(step)
-    local names, used = {}, {}
-    local function Returns(data)
-        for _, slot in ipairs(step.slots) do
-            if not used[slot] and BP.Exact(step.before[slot], data) then
-                used[slot] = true
-                return true
-            end
-        end
-        return false
-    end
-    for _, slot in ipairs(step.slots) do
-        if AS.Has(slot) and not Untouched(slot, step.after[slot]) and not Returns(BP.CaptureSlot(slot)) then
-            names[#names + 1] = SlotName(slot)
-        end
-    end
+    local names = {}
+    local _, slots = BarSteps.OwnChanges(step)
+    for _, slot in ipairs(slots or {}) do names[#names + 1] = SlotName(slot) end
     return names
 end
 
@@ -436,18 +331,19 @@ function Bars.Title(plan)
 end
 
 local function Run(plan, part, changed, name)
-    local step = { time = Core.Now(), name = name, page = plan.target.page, group = Core.Talents.SpecGroup(), slots = changed,
-        before = {}, after = {} }
-    local key, title = {}, {}
-    for _, slot in ipairs(plan.slots) do key[slot], title[slot] = Key(slot), AS.Has(slot) and SlotName(slot) or nil end
-    for _, slot in ipairs(changed) do step.before[slot] = BP.CaptureSlot(slot) end
-    Push(step)      -- vor dem Ablegen: bricht etwas ab, ist der Stand davor schon gemerkt
+    Bars.Adopt()
+    local title = {}
+    for _, slot in ipairs(plan.slots) do title[slot] = AS.Has(slot) and SlotName(slot) or nil end
+    -- vor dem Ablegen sichern (Core.BarSteps): bricht etwas ab, ist der Stand davor schon gemerkt
+    local step = BarSteps.Push(changed, { owner = OWNER, name = name, max = Bars.STEPS })
+    if step then step.page = plan.target.page end
     local moved, placed, removed, _, result = BP.Rearrange(plan.slots, part.want, { owner = OWNER })
     if not moved then
-        Drop(step)
+        if step then BarSteps.Drop(step) end
         ns.Print(L.ROTATION_BARS_CHANGED)
         return false
     end
+    if step then BarSteps.Done(step) end
     local failed = {}
     for _, slot in ipairs(plan.slots) do
         local is, want = result[slot], part.want[slot]
@@ -456,7 +352,6 @@ local function Run(plan, part, changed, name)
         elseif want and want.from and not (is and is.from == want.from) then
             failed[#failed + 1] = title[want.from] or L.ROTATION_BARS_SOMETHING
         end
-        step.after[slot] = is and (is.from and key[is.from] or "new:" .. tostring(is.spell)) or ""
     end
     ns.Print(L.ROTATION_BARS_DONE:format(Bars.Title(plan), placed, moved, removed))
     if #failed > 0 then ns.Print(L.ROTATION_BARS_MISSING:format(Names(failed))) end
@@ -515,17 +410,11 @@ function Bars.Undo()
             Book.Refresh()
             return
         end
-        local placed, removed, missing = BP.Restore(step.slots, step.before, { owner = OWNER })
+        -- Ließ sich etwas nicht ablegen, bleibt der Schritt für einen zweiten Versuch (Core.BarSteps.Restore)
+        local placed, removed, missing = BarSteps.Restore(step, { owner = OWNER })
         if not placed then ns.Print(L.ROTATION_BARS_CHANGED) return end
         ns.Print(L.ROTATION_BARS_UNDONE:format(placed, removed))
-        -- Ließ sich etwas nicht ablegen, bleibt der Schritt für einen zweiten Versuch
         if #missing > 0 then ns.Print(L.ROTATION_BARS_MISSING:format(Names(Bars.BeforeNames(step, missing)))) end
-        if #missing == 0 or step.tried then
-            Drop(step)
-        else
-            step.tried = true
-            for _, slot in ipairs(step.slots) do step.after[slot] = Key(slot) end
-        end
         Settle()
     end)
     return true

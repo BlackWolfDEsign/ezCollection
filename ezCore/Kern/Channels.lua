@@ -3,7 +3,7 @@ local Core = ezCore
 
 --[[
     Chat und Kanäle: Chat-Sperre, Chatfilter, Gruppenkanal, senden, Emotes, Kanal-Namen und -Arten
-    (Core.ChatLocked, Core.AddMessageEventFilter, Core.GroupChannel, Core.SendChat, Core.PerformEmote,
+    (Core.ChatLocked, Core.ChatBlocked, Core.AddMessageEventFilter, Core.GroupChannel, Core.SendChat, Core.PerformEmote,
     Core.ZONE_CHANNELS, Core.CHANNEL_KINDS, Core.ChannelName, Core.ChannelKey, Core.ChannelKind, Core.EmoteCommand).
     Bis Welle 11 in Util.lua (EC-53, V-019); Namen unverändert.
     Welle 23a (A54, A55): Blizzards Emote-Tabellen (EMOTE<n>_TOKEN, EMOTE<n>_CMD<m>, hash_EmoteTokenList) liest nur noch
@@ -20,6 +20,24 @@ function Core.ChatLocked()
     if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown then
         local ok, locked = pcall(C_ChatInfo.InChatMessagingLockdown)
         return ok and locked == true
+    end
+    return false
+end
+
+-- Chat-Sperre für das Lesen (P4-ezPanel-02, P4-ezSocial-01; vorher nur in ezChat als ns.ChatBlocked, jetzt EINE Stelle
+-- für ezChat, ezPanel und ezSocial). Laut Blizzards Forever-Doku (SecretPredicatesDocumentation.lua,
+-- SecretInChatMessagingLockdown) sind Chat-Ereignisse wie CHAT_MSG_SYSTEM und READY_CHECK geheim „when encounter,
+-- challenge mode, or PvP match addon restrictions are in effect, and when the player is on a communication-restricted
+-- map such as a dungeon or raid“. Gesperrt heißt darum: Blizzards InChatMessagingLockdown (Core.ChatLocked) oder eine
+-- der Addon-Sperren in Core.CHAT_LOCK_KINDS (Core.RestrictionActive; „activating“ zählt mit). Die Addon-Sperre „chat“
+-- zählt nicht: Sie sperrt laut Blizzards Forever-Doku (RestrictedActionsConstantsDocumentation.lua,
+-- AddOnRestrictionType.Chat: „addon chat communications are restricted“) nur die Nachrichten von Addons. → true | false
+Core.CHAT_LOCK_KINDS = { "encounter", "challenge", "pvp" }
+function Core.ChatBlocked()
+    if Core.ChatLocked() then return true end
+    if type(Core.RestrictionActive) ~= "function" then return false end
+    for _, kind in ipairs(Core.CHAT_LOCK_KINDS) do
+        if Core.RestrictionActive(kind) == true then return true end
     end
     return false
 end

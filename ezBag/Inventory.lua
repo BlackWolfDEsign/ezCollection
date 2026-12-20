@@ -78,12 +78,13 @@ ns.OnReady(function()
     end
 end)
 
+-- Das ezBag-Fenster zeichnet nur neu, wenn die gezeigte Ansicht betroffen ist (Window.OnDataChanged, P4-ezBag-06).
 Core.Listen("INVENTORY_CHANGED", function()
     Inventory.UpdateBagButton()
-    if ns.Window then ns.Window.OnDataChanged() end
+    if ns.Window then ns.Window.OnDataChanged("inventory") end
 end, ADDON)
 Core.Listen("GUILDBANK_CHANGED", function()
-    if ns.Window then ns.Window.OnDataChanged() end
+    if ns.Window then ns.Window.OnDataChanged("guild") end
 end, ADDON)
 Core.Listen("BANK_OPENED", function()
     if ns.Window then ns.Window.OnBankOpened() end

@@ -68,6 +68,21 @@ local function Speed()
     return run and run / (BASE_MOVEMENT_SPEED or 7) * 100 or nil
 end
 
+-- Trefferchance wie Blizzards Charakterfenster: Zuschlag (Get…HitModifier) plus Wertung der Ausrüstung
+-- (GetCombatRatingBonus(CR_HIT_*); wow-ui-source, forever, Build 1.60.1.71427, Camelot/PaperDollFrameStats.lua:524-527).
+-- Dieselbe Rechnung wie in ezCores PlayerStats.Read (dort lokal, nur im ganzen Abzug zu haben – F2.2a). Jeder Teil zuerst
+-- auf geheim geprüft (PlayerStats.Value); ohne die Konstante oder ohne die Funktion bleibt es beim Zuschlag, eine
+-- gesperrte Wertung macht den Wert unbekannt („–“ statt einer zu kleinen Zahl, wie bei der Angriffskraft).
+local function Hit(modifier, cr)
+    local mod = PlayerStats.Value(modifier, 1)
+    if not mod then return nil end
+    local index = PlayerStats.Constant(cr)
+    if type(index) ~= "number" or type(rawget(_G, "GetCombatRatingBonus")) ~= "function" then return mod end
+    local bonus, hidden = PlayerStats.Value("GetCombatRatingBonus", 1, index)
+    if hidden then return nil end
+    return mod + (bonus or 0)
+end
+
 local function Defense() return PlayerStats.Defense() end   -- UnitDefenseSkill: Forever hat nur diese Fassung (PaperDollFrame.lua)
 
 local function ItemLevel()
@@ -90,8 +105,8 @@ local STATS = {
     { "sp", function() return L.STATS_SP end, function() return Int(SpellPower()) end },
     { "heal", function() return L.STATS_HEAL end, function() return Int(ns.Num(Call(GetSpellBonusHealing))) end },
     { "scrit", function() return L.STATS_SCRIT end, function() return Pct(SpellCrit()) end },
-    { "hit", function() return L.STATS_HIT end, function() return Pct(ns.Num(Call(GetHitModifier))) end },
-    { "shit", function() return L.STATS_SHIT end, function() return Pct(ns.Num(Call(GetSpellHitModifier))) end },
+    { "hit", function() return L.STATS_HIT end, function() return Pct(Hit("GetHitModifier", "CR_HIT_MELEE")) end },
+    { "shit", function() return L.STATS_SHIT end, function() return Pct(Hit("GetSpellHitModifier", "CR_HIT_SPELL")) end },
     { "haste", function() return L.STATS_HASTE end, function() return Pct(ns.Num(Call(GetHaste))) end },
     { "defense", function() return L.STATS_DEFENSE end, function() return Int(Defense()) end },
     { "dodge", function() return L.STATS_DODGE end, function() return Pct(ns.Num(Call(GetDodgeChance))) end },
@@ -150,11 +165,12 @@ function block:OnTooltip(tooltip)
             for _, line in ipairs(lines) do ns.TipDoubleLine(tooltip, line[1], line[2], "highlight", "highlight") end
         end
     end
-    -- Widerstände (Schulen laut ezCore.PlayerStats.RESISTS: Feuer bis Arkan, aus ezCore.Schools)
+    -- Widerstände (Schulen laut ezCore.PlayerStats.RESISTS: Feuer bis Arkan, aus ezCore.Schools). Rückgabe 3 von
+    -- UnitResistance (base, real, effective, bonus) wie Blizzards Charakterfenster (Camelot/PaperDollFrame.lua:718-722,
+    -- Camelot/CharacterFrame.lua:1200) und ezCores Abzug (resist.eff) – F2.2b, vorher Rückgabe 2
     local res = {}
     for _, school in ipairs(PlayerStats.RESISTS) do
-        local _, total = Call(UnitResistance, "player", school)
-        total = ns.Num(total)
+        local total = PlayerStats.Value("UnitResistance", 3, "player", school)
         local name = _G["RESISTANCE" .. school .. "_NAME"]
         if total and total > 0 and name then res[#res + 1] = { name, total } end
     end

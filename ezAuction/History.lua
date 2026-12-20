@@ -744,8 +744,14 @@ local function PostStats(itemID)
     return type(stats) == "table" and stats or nil
 end
 
--- Anzahlung gegen den erwartbaren Gewinn: Quote × (Erlös nach Gebühr − Händlerpreis) je Stück; ohne gemessene Gebühr
--- zählt der volle Preis. Rückgabe: Anzahlung, Gewinn, brutto – nur, wenn die Anzahlung bekannt ist und den Gewinn übersteigt.
+-- Erwarteter Verlust durch die Anzahlung gegen den erwartbaren Gewinn (Prüfung vom 05.12.2026, P3-ezAuction-02).
+-- Blizzard gibt die Anzahlung beim Verkauf mit dem Erlös zurück (Rechnung des Verkäufers: bid + deposit − consignment,
+-- Blizzard_MailFrame/MailFrame.lua, Forever 71309) und behält sie nur beim Abbrechen oder Ablaufen (GlobalStrings 71309:
+-- 13589 CANCEL_AUCTION_CONFIRMATION, 42067 CONFIRM_AUCTION_POSTING_TEXT); was nicht verkauft wird, kommt zurück und geht
+-- weiter an den Händler. Gegenüber dem Händler also: Gewinn = Quote × (Erlös nach Gebühr − Händlerpreis), Verlust =
+-- (1 − Quote) × Anzahlung, je Stück; ohne gemessene Gebühr zählt der volle Preis. Abgebrochene zählen in der Quote als
+-- nicht verkauft (auch sie kosten die Anzahlung). Rückgabe: Anzahlung, erwarteter Verlust, Gewinn, brutto – nur, wenn
+-- die Anzahlung bekannt ist und der erwartete Verlust den Gewinn übersteigt.
 function History.DepositRisk(itemID, price, duration, rate)
     local prices = ns.Prices()
     if not (prices and type(prices.Net) == "function" and price and price > 0 and rate) then return nil end
@@ -756,8 +762,9 @@ function History.DepositRisk(itemID, price, duration, rate)
     local after, gross = net.bekannt.erloes and Core.Num(net.erloes), false
     if not after then after, gross = price, true end
     local gain = math.max(0, math.floor(rate * (after - (Core.VendorPrice(itemID) or 0))))
-    if deposit <= gain then return nil end
-    return deposit, gain, gross
+    local loss = math.max(0, math.floor((1 - rate) * deposit))
+    if loss <= gain then return nil end
+    return deposit, loss, gain, gross
 end
 
 -- quick = true: nur die Quote (für jede Zeile der Taschenliste – ohne Bewertung und Anzahlung, die das Preis-Wissen je
@@ -804,9 +811,11 @@ function History.Advice(itemID, price, quick)
     if rate then
         local last = ns.LastPost(itemID)
         local basis = Core.Num(price) or usual or (type(last) == "table" and Core.Num(last.price)) or nil
-        local deposit, gain, gross = History.DepositRisk(itemID, basis, type(last) == "table" and Core.Num(last.duration) or 2, rate)
+        local deposit, loss, gain, gross = History.DepositRisk(itemID, basis,
+            type(last) == "table" and Core.Num(last.duration) or 2, rate)
         if deposit then
-            lines[#lines + 1] = (gross and L.ADVICE_DEPOSIT_GROSS or L.ADVICE_DEPOSIT):format(ns.Money(deposit), ns.Money(gain), sold, done)
+            lines[#lines + 1] = (gross and L.ADVICE_DEPOSIT_GROSS or L.ADVICE_DEPOSIT):format(ns.Money(loss),
+                ns.Money(deposit), sold, done, ns.Money(gain))
         end
     end
     return out

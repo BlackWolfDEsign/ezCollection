@@ -106,6 +106,24 @@ local function LevelDetail(levelText, cost, sub, name)
     return tries[2][1], tries[2][2]
 end
 
+-- „Stufe n“ – bei einem Eintrag aus einem Lehrerfenster vom Typ Pet (ezCore: petLevel) „Begleiterstufe n“: Blizzard prüft
+-- diese Stufe am Begleiter, nicht am Spieler (P3-ezMerchant-01).
+function U.LevelText(entry, level)
+    if type(entry) == "table" and entry.petLevel then return L.UPCOMING_PET_LEVEL:format(level) end
+    return L.UPCOMING_LEVEL:format(level)
+end
+
+-- Kosten eines Eintrags als Text: Trainingspunkte (tp, Lehrerfenster vom Typ Pet) oder Gold; nil ohne Kosten. Ein
+-- Eintrag mit tp kostet nie Gold (cost 0); 0 TP zeigt Blizzards Lehrerfenster nicht (Forever-Quelle
+-- Blizzard_TrainerUI.lua: Trainingspunkte nur bei moneyCost > 0) – dann auch hier nichts.
+function U.CostOf(entry)
+    if type(entry) ~= "table" then return nil end
+    local tp = ns.Num(entry.tp)
+    if tp then return tp > 0 and ns.Points(tp) or nil end
+    if entry.cost ~= nil then return ns.Money(entry.cost) end
+    return nil
+end
+
 -- Tooltip-Zeilen zur Stufe eines späteren Eintrags: die Stufe und woher sie stammt (Leitlinie 11); weicht der Client
 -- vom Lehrer ab (nur mit Lehrerdaten, trainerData), auch was der Lehrer nannte; ohne Stufe der Grund. pet: Fähigkeit
 -- des Begleiters – deren Stufe stammt nur von seinem Ausbilder (U.EntryLevel fragt den Client nicht), das sagt
@@ -116,7 +134,7 @@ local function LevelTip(tip, entry, level, from, trainerData, pet)
         tip[#tip + 1] = { pet and L.UPCOMING_LEVEL_UNKNOWN_PET_TIP or L.UPCOMING_LEVEL_UNKNOWN_TIP, "hint" }
         return
     end
-    tip[#tip + 1] = L.UPCOMING_LEVEL:format(level)
+    tip[#tip + 1] = U.LevelText(entry, level)
     -- Rang aus einem Buch: die Stufe des Buchs steht in den Tabellen, auch wenn der Client den Rang selbst nennt
     if entry.bookItem and not pet and from == "tables" then
         tip[#tip + 1] = { L.UPCOMING_LEVEL_SRC_TABLES:format(U.TableSource() or "?"), "hint" }
@@ -171,9 +189,10 @@ local function SpellLine(entry, state, withCost, pet, known, shown)
     local tablesNow = now and entry.tables and not withCost and not pet
     local ownBook = entry.bookItem ~= nil and not pet            -- Rang aus einem Buch: kein Preis beim Lehrer
     local rank = tonumber(entry.rank) or 0
-    local cost = withCost and entry.cost ~= nil and ns.Money(entry.cost) or nil
+    -- Gold oder, aus einem Lehrerfenster vom Typ Pet, Trainingspunkte (U.CostOf, P3-ezMerchant-01)
+    local cost = withCost and U.CostOf(entry) or nil
     local books = pet and entry.book == true        -- Grimoire beim Dämonenausbilder (Core.PetSpells)
-    local costText = entry.cost and ns.Money(entry.cost) or (ownBook and L.UPCOMING_BOOK)
+    local costText = U.CostOf(entry) or (ownBook and L.UPCOMING_BOOK)
         or (withCost and not pet and L.UPCOMING_COST_UNSEEN) or nil
     -- Grimoire: der Rang am Namen, der Dämon in der zweiten Zeile („Rang 1 · Teufelsjäger“ passte nicht hinein)
     local name = books and SpellText(entry) or entry.name
@@ -190,10 +209,10 @@ local function SpellLine(entry, state, withCost, pet, known, shown)
         -- Grimoire: nur der Preis („beim Dämonenausbilder · Preis“ kürzte die Ansicht zu „beim…“, Review); der Ort im Tooltip
         local label = books and L.UPCOMING_PET_AT_TRAINER or Trainable()
         detail = costText and (books and costText or (label .. " · " .. costText)) or label
-        if entry.level then tip[#tip + 1] = L.UPCOMING_LEVEL:format(entry.level) end
+        if entry.level then tip[#tip + 1] = U.LevelText(entry, entry.level) end
     else
         if shown then level, from = shown.level, shown.from else level, from = U.EntryLevel(entry, pet, known) end
-        levelText = level and L.UPCOMING_LEVEL:format(level) or L.UPCOMING_LEVEL_UNKNOWN
+        levelText = level and U.LevelText(entry, level) or L.UPCOMING_LEVEL_UNKNOWN
         detail, sub = LevelDetail(levelText, costText, sub, name)
         LevelTip(tip, entry, level, from, withCost, pet)
     end
@@ -201,8 +220,10 @@ local function SpellLine(entry, state, withCost, pet, known, shown)
         local item = entry.item and Core.ItemNameByID(entry.item)
         if item then tip[#tip + 1] = item end
         if entry.cost then tip[#tip + 1] = L.UPCOMING_PET_PRICE:format(ns.Money(entry.cost)) end
-    elseif entry.cost then
-        tip[#tip + 1] = L.UPCOMING_COST:format(ns.Money(entry.cost))
+    elseif U.CostOf(entry) then
+        tip[#tip + 1] = L.UPCOMING_COST:format(U.CostOf(entry))
+        -- Trainingspunkte: Stufe und Kosten gelten für den Begleiter, wie Blizzards Lehrerfenster sie zeigt
+        if (ns.Num(entry.tp) or 0) > 0 then tip[#tip + 1] = { L.UPCOMING_PET_POINTS_TIP, "hint" } end
     elseif not pet and not ownBook then
         tip[#tip + 1] = L.UPCOMING_COST_UNSEEN
         tip[#tip + 1] = { L.UPCOMING_COST_UNSEEN_TIP, "hint" }
@@ -801,7 +822,8 @@ local function PetTableLines(lines, header, res)
     Add(res.now, "now")
     local unknown = U.PetUnknown(res)
     if res.kind ~= "book" then
-        local text = L.UPCOMING_PET_TABLES_HUNTER
+        -- auf die Familie des gerufenen Tiers beschränkt (ezCore.PetSpells, P3-ezCore-57): dann sagt der Text, für wen
+        local text = res.family and L.UPCOMING_PET_TABLES_FAMILY:format(res.family) or L.UPCOMING_PET_TABLES_HUNTER
         if not U.PetPresent() then text = text .. " " .. L.UPCOMING_PET_TABLES_NOPET end
         lines[#lines + 1] = { kind = "text", left = text, pet = true }
         PetBookLine(lines, Spells())
@@ -837,7 +859,9 @@ function U.PetLines(level, lines)
         PetBookLine(lines, S)
         return lines
     end
-    local now, nowTotal = S.Available(level, kind)
+    -- Stufe: ezCore misst Einträge aus einem Lehrerfenster vom Typ Pet an der Stufe des Begleiters (petLevel,
+    -- P3-ezMerchant-01); die Summe der Kopfzeile trennt Gold und Trainingspunkte
+    local now, nowTotal, nowPoints = S.Available(level, kind)
     local later = S.Upcoming(level, Core.MaxLevel(), kind)
     if not U.PetPresent() and (#(now or {}) > 0 or #(later or {}) > 0) then
         -- ohne gerufenen Begleiter: was sein Ausbilder lehrt, grau und ohne „jetzt“ (er kann einiges davon schon)
@@ -846,7 +870,9 @@ function U.PetLines(level, lines)
         for _, entry in ipairs(later or {}) do lines[#lines + 1] = SpellLine(entry, "later", true, true) end
         return lines
     end
-    if (ns.Num(nowTotal) or 0) > 0 then header.right = L.UPCOMING_PET_NOW_SUM:format(ns.Money(nowTotal)) end
+    if (ns.Num(nowTotal) or 0) > 0 or (ns.Num(nowPoints) or 0) > 0 then
+        header.right = L.UPCOMING_PET_NOW_SUM:format(ns.CostText(nowTotal, nowPoints))
+    end
     for _, entry in ipairs(now or {}) do lines[#lines + 1] = SpellLine(entry, "now", true, true) end
     for _, entry in ipairs(later or {}) do lines[#lines + 1] = SpellLine(entry, "later", true, true) end
     if #(now or {}) == 0 and #(later or {}) == 0 then

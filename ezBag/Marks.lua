@@ -166,11 +166,11 @@ end
 
 function ns.ClearCraftNeeds() ezCore.Junk.ClearCraftNeeds() end
 
-local SHOPPING = "Interface\\Icons\\INV_Misc_Note_01"
-
+-- Zettel „Material der Einkaufsliste“: die Textur aus ezCore (Core.Lists.MARK_TEXTURE, dieselbe an ezMerchants
+-- Warenplätzen; 16.12.2026, Leitlinie 2 – vorher führte ezBag den Pfad selbst), beim Zeichnen gelesen
 Marks.Add("ezBag.craft", { order = 40, owner = ADDON, fn = function(itemID)
     if not (ns.S and ns.S.craftMark) then return nil end
-    if ns.CraftNeed(itemID) then return { texture = SHOPPING } end
+    if ns.CraftNeed(itemID) then return { texture = ezCore.Lists.MARK_TEXTURE } end
 end })
 
 local function CraftNeedsChanged() Marks.Refresh() end      -- den Bedarf verwirft ezCore selbst (Lists, Junk)
@@ -183,24 +183,36 @@ for _, event in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_S
 end
 
 -- Von dir (Alt+Rechtsklick, Ziehen, Auswahl) einer Gruppe außer „Plunder“ zugewiesen? Gilt für jede Qualität.
-function ns.HandAssigned(itemID)
+-- link (wenn bekannt): eine als Plunder markierte Abwandlung ist nicht „zugewiesen“, auch wenn das Teil sonst einer
+-- Gruppe gehört (ns.AssignOf, Categories.lua).
+function ns.HandAssigned(itemID, link)
     if not itemID or not ns.db then return false end
-    local assigned = ns.db.assign[itemID]
+    local assigned = ns.AssignOf(itemID, link)
     return assigned ~= nil and assigned ~= "junk"
 end
 
 -- „Nie verkaufen“ mit Symbol und Wirkung auf den Plunder-Verkauf: grau, aber von dir einer anderen Gruppe zugewiesen.
-function ns.NeverSell(itemID, quality)
+function ns.NeverSell(itemID, quality, link)
     if quality ~= 0 then return false end
-    return ns.HandAssigned(itemID)
+    return ns.HandAssigned(itemID, link)
+end
+
+-- Darf ezBag diesen Stapel beim Händler verkaufen? Eine Regel für den Rechtsklick auf zusammengefasste Stapel
+-- (Stacks.lua) und „Auswählen“ → „Verkaufen“ (Select.lua; P4-ezBag-02, Prüfung vom 15.12.2026: die Auswahl verkaufte
+-- auch Stapel mit dem Schloss): mit Händlerwert und ohne das Schloss „nie verkaufen“ (ns.NeverSell).
+-- info: Angaben von C_Container.GetContainerItemInfo. → true | false, Grund ("value": kein Händlerwert, "lock": Schloss)
+function ns.VendorSellable(info, itemID)
+    if type(info) ~= "table" or info.hasNoValue then return false, "value" end
+    if ns.NeverSell(itemID or ns.ItemIDOf(info), info.quality, info.hyperlink) then return false, "lock" end
+    return true
 end
 
 local LOCK = "Interface\\PetBattles\\PetBattle-LockIcon"
 
 -- Immer an seit der Einstellungs-Prüfung vom 19.11.2026 (Abschnitt 4): ohne das Symbol sähe man den selbst gesetzten
 -- Schutz nicht. Die Erklärung steht im Tooltip der Überschrift „Händler und Handel“ (OPT_SECTION_vendor_TIP).
-Marks.Add("ezBag.lock", { order = 60, owner = ADDON, fn = function(itemID, _, _, _, quality)
-    if ns.NeverSell(itemID, quality) then return { texture = LOCK } end
+Marks.Add("ezBag.lock", { order = 60, owner = ADDON, fn = function(itemID, link, _, _, quality)
+    if ns.NeverSell(itemID, quality, link) then return { texture = LOCK } end
 end })
 
 -- „Im Auktionshaus mehr wert“ (AH-26): ezCores Münze (Schlüssel ezCore.auctionWorth). Rechnung, Schwelle, Rangfolge
@@ -228,7 +240,7 @@ ns.On("MERCHANT_SHOW", function() Marks.Refresh() end)
 ns.On("MERCHANT_CLOSED", function() Marks.Refresh() end)
 
 ---------------------------------------------------------------------------
--- Schnittstelle für andere Module (ezCore.API("ezBag"), siehe README)
+-- Schnittstelle für andere Module (ezCore.API("ezBag"); je Funktion beschrieben)
 ---------------------------------------------------------------------------
 
 ns.API = ns.API or {}
@@ -251,7 +263,7 @@ function ns.API.IsLocked(bag, slot)
     local info = C_Container.GetContainerItemInfo(bag, slot)
     local itemID = ns.ItemIDOf(info)
     if not itemID then return false end
-    return ns.HandAssigned(itemID) == true
+    return ns.HandAssigned(itemID, info.hyperlink) == true
 end
 
 -- ezQuest meldet geänderte Quest-Gegenstände: neu einsortieren und Marken zeichnen.

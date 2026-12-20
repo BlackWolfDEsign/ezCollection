@@ -6,9 +6,12 @@ local L = ns.L
     Gegenstände, Wert der grauen Gegenstände, automatisches Reparieren.
     Haltbarkeit und Kosten liest ezCore (ezCore.Durability, eine Quelle für alle Module):
     Summen aus Durability.Summary(), die beschädigten Plätze aus Equipped(), die Twinks aus Of(key).
-    Plunder: Läuft ezBag, entscheidet ezBag (Schlösser, eigene Markierungen) – Wert über
-    ezCore.API("ezBag").IsJunk(bag, slot), Verkaufen über SellJunk(). Ohne ezBag zählt ezPanel die grauen
-    Gegenstände selbst und verkauft sie über ezCores Dienst (Core.Junk.Sell, nie im Kampf; Welle 28).
+    Plunder: Läuft ezBag, entscheidet ezBag (Schlösser, eigene Markierungen) – Verkaufen über ezBags SellJunk().
+    Ohne ezBag verkauft ezCores Dienst (Core.Junk.Sell, nie im Kampf; Welle 28). Den Wert im Tooltip rechnet ezCore
+    (Core.Junk.Value: genau das, was der Verkauf jetzt verkaufen würde – dieselbe Regel, mit ezBag dessen Urteil,
+    ohne gesperrte Plätze und mit „Im Auktionshaus Wertvolles behalten“ wie beim Knopf; P3-ezPanel-05).
+    Händler offen und Reparaturkosten beim Händler liest ezPanel ebenfalls aus ezCore (Durability.MerchantOpen,
+    Durability.RepairCost) statt eines eigenen Merkers.
     Verbesserungen:
       - Ereignisse werden gesammelt und nachgeholt statt verworfen (Werte
         veralten nicht), noch nicht geladene Gegenstände werden nachgeladen.
@@ -55,11 +58,16 @@ local block = ns.RegisterBlock({
 -- Erfassen
 ---------------------------------------------------------------------------
 
-local state = { items = {}, equipCost = 0, bagCost = 0, pct = nil, lowest = nil, grey = 0 }
-local merchantOpen = false
+-- grey: Wert dessen, was „Graue verkaufen“ jetzt verkauft; anyJunk: es gibt Plunder (auch behaltenen)
+local state = { items = {}, equipCost = 0, bagCost = 0, pct = nil, lowest = nil, grey = 0, anyJunk = false }
 local missingInfo = false
 
-local Durability = ezCore.Durability   -- Slot, SlotCost, BagItem, BagItemCost, Of
+local Durability = ezCore.Durability   -- Slot, SlotCost, BagItem, BagItemCost, Of, MerchantOpen, RepairCost
+
+-- Händler offen? ezCore führt den Merker für alle Module (MERCHANT_SHOW bis MERCHANT_CLOSED; P3-ezPanel-05).
+local function MerchantOpen()
+    return Durability.MerchantOpen() == true
+end
 
 -- Der gemeinsame Schaltersatz „Automatisch reparieren“ in ezCore (Core.Junk.RepairSettings, Gruppe vendor).
 local function RepairOn() return (ezCore.Junk.RepairSettings()) == true end
@@ -98,17 +106,15 @@ local function BagFn(name)
     return type(fn) == "function" and fn or nil
 end
 
--- Plunder auf dem Platz? Mit ezBags IsJunk dessen Urteil (Schlösser, Markierungen), sonst grau mit denselben Grenzen wie
--- beim Verkauf (Core.Junk.Limits: nichts von der Einkaufsliste, nichts, was laut ezGear besser ist).
-local function IsJunk(bag, slot, info)
-    local isJunk = BagFn("IsJunk")
-    if isJunk then
-        local ok, junk = pcall(isJunk, bag, slot)
-        return ok and junk and true or false
-    end
-    if info.quality ~= 0 then return false end
-    SellPrice(info.itemID)      -- noch unbekannt: merkt sich, dass nach dem Laden neu zu zählen ist
-    return (ezCore.Junk.Limits(info, false))
+-- Optionen für ezCores Plunder-Dienst – eine Stelle für den Wert im Tooltip (Core.Junk.Value) und den Verkauf
+-- (Core.Junk.Sell): „Im Auktionshaus Wertvolles behalten“ (ezMerchants Schalter über Core.Junk.MerchantKeeps) gilt für
+-- beide, sonst nennte der Tooltip mehr, als „Graue verkaufen“ verkauft (P3-ezPanel-05). extra: weitere Felder.
+local function JunkOpts(extra)
+    local opts = { owner = "ezPanel" }
+    for k, v in pairs(extra or {}) do opts[k] = v end
+    local J = ezCore.Junk
+    if J and J.MerchantKeeps and J.MerchantKeeps() then opts.skipAuctionWorth = true end
+    return opts
 end
 
 local ScheduleScan
@@ -123,7 +129,7 @@ local function Scan()
     state.pending = false
     missingInfo = false
     wipe(state.items)
-    local bagCost, grey = 0, 0
+    local bagCost = 0
 
     -- angelegte Ausrüstung: Summen aus ezCore, die beschädigten Plätze für den Tooltip
     local equipped = Durability.Equipped()
@@ -136,11 +142,22 @@ local function Scan()
         end
     end
 
+    -- Wert des Plunders: was ezCores Dienst jetzt verkaufen würde (Core.Junk.Value; mit ezBag dessen Urteil). Behält
+    -- ezMerchant Wertvolles fürs Auktionshaus, zählt eine zweite Abfrage, ob es überhaupt Plunder gibt: dann bleibt der
+    -- Knopf „Graue verkaufen“, und ezMerchant nennt beim Klick das Behaltene mit „Trotzdem verkaufen“.
+    local J = ezCore.Junk
+    local opts = JunkOpts()
+    local grey = J and J.Value and ns.Num((J.Value(opts))) or 0
+    local anyJunk = grey > 0
+    if not anyJunk and opts.skipAuctionWorth and J and J.Value then
+        anyJunk = (ns.Num((J.Value({ owner = "ezPanel" }))) or 0) > 0
+    end
+
     -- alles, was der Charakter bei sich trägt (eine Taschenliste für alle Module: Core.BagList("carried"))
     ezCore.ForEachBagItem(function(bag, slot, info)
-        if not info.hasNoValue and IsJunk(bag, slot, info) then
-            grey = grey + SellPrice(info.itemID) * (info.stackCount or 1)
-        end
+        -- Händlerpreis eines grauen Gegenstands noch unbekannt: Core.Junk.Value lässt ihn aus – nach dem Laden
+        -- (GET_ITEM_INFO_RECEIVED) neu zählen
+        if not info.hasNoValue and info.quality == 0 then SellPrice(info.itemID) end
         if block.cfg.inventory then
             local c, m = Durability.BagItem(bag, slot)
             if c and c < m then
@@ -154,7 +171,7 @@ local function Scan()
     table.sort(state.items, function(a, b) return a.cur / a.max < b.cur / b.max end)
     local any = #equipped > 0
     state.pct, state.lowest = any and summary.pct or nil, any and summary.low or nil
-    state.equipCost, state.bagCost, state.grey = summary.cost, bagCost, grey
+    state.equipCost, state.bagCost, state.grey, state.anyJunk = summary.cost, bagCost, grey, anyJunk
     ns.QueueUpdate(block)
 end
 
@@ -231,11 +248,10 @@ local function OpenMerchantSettings()
     if not ezCore.OpenModuleSettings("ezMerchant") then ns.Print(L.REPAIR_MERCHANT_NO_SETTINGS) end
 end
 
+-- Kosten beim offenen Händler, der repariert (sonst nil): ezCores Abfrage für alle Module (Durability.RepairCost, mit
+-- Prüfung auf gesperrte Werte; vorher eine eigene Kopie hier – P3-ezPanel-05).
 local function MerchantCost()
-    if not (merchantOpen and CanMerchantRepair and CanMerchantRepair()) then return nil end
-    local cost, canRepair = GetRepairAllCost()
-    if not canRepair or not ns.Num(cost) or cost <= 0 then return nil end
-    return cost
+    return Durability.RepairCost()
 end
 
 -- Reparieren ohne ezMerchant: die eine Ausführung in ezCore (Core.Durability.RepairAll, W-11, PANEL-04) – mit der
@@ -288,7 +304,7 @@ end
 -- der Händler dann noch offen ist und die Bedingungen noch gelten (Schalter an, kein anderes Addon repariert).
 -- → true, wenn repariert wird.
 local function AutoRepair()
-    if not (merchantOpen and RepairOn()) or LeatrixRepairs() or MerchantRepairs() then
+    if not (MerchantOpen() and RepairOn()) or LeatrixRepairs() or MerchantRepairs() then
         return false
     end
     if ns.InCombat() then
@@ -298,15 +314,40 @@ local function AutoRepair()
     return RepairNow(RepairGuild(), true)
 end
 
+-- Auto-Reparatur erst nach dem automatischen Plunder-Verkauf (Folgepunkt der Fix-Runde vom 05.12.2026; dieselbe Lücke
+-- wie P3-ezMerchant-05): Mit wenig Gold scheiterte sie sonst neben ezBags Verkauf („zu wenig Gold“), weil der Erlös
+-- erst danach gebucht ist. Den Dienst führt ezCore für alle Module: Core.Junk.AfterSale(fn, wait, owner) ruft fn nach
+-- dem Verkauf dieses Händlerbesuchs; läuft nach Core.Junk.SALE_WAIT (0,5 s) keiner, ohne ihn; schließt der Händler
+-- vorher, nie. Ob überhaupt ein Verkauf ansteht, beantwortet ezCore für ezMerchant und ezPanel an einer Stelle
+-- (Core.Junk.AutoComing: ezBags Schalter bzw. ezMerchants Automatik, Shift, Kampf, Verkäufliches in den Taschen).
+-- Steht keiner an, repariert ezPanel wie bisher nach 0,2 s; ein ezCore ohne AutoComing oder AfterSale ebenso. Nur aus
+-- MERCHANT_SHOW rufen. → "sale" oder "timer"
+ns.AUTO_REPAIR_DELAY = 0.2
+
+function ns.ScheduleAutoRepair()
+    local J = ezCore.Junk
+    local coming = false
+    if type(J) == "table" and type(J.AutoComing) == "function" then
+        local ok, answer = pcall(J.AutoComing)
+        if not ok then ns.Error(answer, "Core.Junk.AutoComing") end
+        coming = ok and answer == true
+    end
+    if coming and type(J.AfterSale) == "function" and J.AfterSale(AutoRepair, nil, "ezPanel") == true then
+        return "sale"
+    end
+    C_Timer.After(ns.AUTO_REPAIR_DELAY, AutoRepair)
+    return "timer"
+end
+
+-- Den Merker „Händler offen“ führt ezCore (MerchantOpen oben); die Zuhörer bleiben für Anzeige, Auto-Reparatur und die
+-- Meldung einer Gildenreparatur.
 ns.On("MERCHANT_SHOW", function()
-    merchantOpen = true
     ns.QueueUpdate(block)
     if RepairOn() and not LeatrixRepairs() and not MerchantRepairs() then
-        C_Timer.After(0.2, AutoRepair)
+        ns.ScheduleAutoRepair()
     end
 end)
 ns.On("MERCHANT_CLOSED", function()
-    merchantOpen = false
     ReportPendingGuild()
     ScheduleScan(0.5)
 end)
@@ -343,7 +384,7 @@ ns.RegisterRepairOptInHint()
 -- Graue Gegenstände verkaufen (nur auf Knopfdruck, nur beim Händler). Läuft ezBag, verkauft ezBag
 -- (SellJunk achtet auf Schlösser und Markierungen); ohne dessen Schnittstelle verkauft ezPanel dann nichts.
 local function SellGrey()
-    if not merchantOpen then return ns.Print(L.REPAIR_NEED_MERCHANT) end
+    if not MerchantOpen() then return ns.Print(L.REPAIR_NEED_MERCHANT) end
     if ns.IsLoaded("ezBag") then
         local sell = BagFn("SellJunk")
         if not sell then return ns.Print(L.REPAIR_JUNK_EZBAG) end
@@ -362,14 +403,12 @@ local function SellGrey()
     -- was liegen bleibt, nennt ezMerchant (Core.Junk.ShowKept) – nie still weniger verkaufen.
     local J = ezCore.Junk
     if not (J and J.Sell) then return end
-    local opts = { owner = "ezPanel", quiet = true, byHand = true, onDone = function(sold, gained, _, kept)
+    J.Sell(JunkOpts({ quiet = true, byHand = true, onDone = function(sold, gained, _, kept)
         sold, gained = tonumber(sold) or 0, tonumber(gained) or 0
         if sold > 0 then ns.Print(ezCore.Plural(sold, L.REPAIR_SOLD_ONE, L.REPAIR_SOLD_MANY, ns.Money(gained))) end
         if J.ShowKept then J.ShowKept(kept, "ezPanel") end
         ScheduleScan(1)
-    end }
-    if J.MerchantKeeps and J.MerchantKeeps() then opts.skipAuctionWorth = true end
-    J.Sell(opts)
+    end }))
 end
 
 ---------------------------------------------------------------------------
@@ -575,12 +614,12 @@ function block:OnMenu(root)
     SharedCheck(auto, L.REPAIR_USE_GUILD, "repairGuild", RepairGuild)
     SharedCheck(auto, L.REPAIR_REPORT, "repairReport", RepairReport)
 
-    if merchantOpen then
+    if MerchantOpen() then
         root:CreateDivider()
         if MerchantCost() then
             root:CreateButton(L.REPAIR_NOW, RepairByHand)
         end
-        if state.grey > 0 then
+        if state.grey > 0 or state.anyJunk then   -- auch nur Behaltenes: der Klick lässt ezMerchant es nennen
             if not ns.IsLoaded("ezBag") then
                 root:CreateButton(L.REPAIR_SELL_GREY, SellGrey)
             elseif BagFn("SellJunk") then

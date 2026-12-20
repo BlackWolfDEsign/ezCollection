@@ -14,6 +14,8 @@ local L = ns.L
         { seen, list = { { kind = "sale" | "expired" | "cancelled", item, n, price, taken, t } … } } – was beim letzten
         Briefkastenbesuch im Briefkasten lag (seen) und was in dieser Sitzung abgeholt wurde (taken). price ist beim
         Verkauf der Erlös, beim Rückläufer der letzte Stückpreis der Einstellung.
+    Neu gezeichnet wird auch bei ezAuctions Nachricht EZAUCTION_AUCTIONS_CHANGED (eigene Auktionen oder Unterbieten-
+    Prüfung geändert, gesammelt) – so stimmt die Zahl auch bei offenem Auktionshaus (P3-ezPanel-06).
     Leiste: laufende Auktionen, dazu (abwählbar) unterbotene und Verkäufe bzw. Rückläufer im Briefkasten.
     Tooltip: beide Teile mit Summe, Stand und Quelle; ohne Daten ein erklärender Text.
     Klick öffnet nichts Geschütztes: Linksklick ezAuctions Einstellungen, Umschalt+Linksklick ezAuctions Verlauf im
@@ -248,3 +250,6 @@ local function Refresh() ns.QueueUpdate(block) end
 Core.Listen("MAILBOX_SCANNED", Refresh, "ezPanel")
 Core.Listen("HISTORY_ADDED", function(kind) if kind == "auction" then Refresh() end end, "ezPanel")
 Core.Listen("HISTORY_CLEARED", function(kind) if kind == nil or kind == "auction" then Refresh() end end, "ezPanel")
+-- ezAuction: eigene Auktionen oder „unterboten“ geändert (nach der Prüfung, Abbrechen, Einstellen) – über ezCores
+-- Nachrichten, nicht über events (die nehmen nur WoW-Ereignisse; P3-ezPanel-06)
+Core.Listen("EZAUCTION_AUCTIONS_CHANGED", Refresh, "ezPanel")

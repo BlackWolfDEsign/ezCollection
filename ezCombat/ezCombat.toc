@@ -3,7 +3,7 @@
 ## Notes: Combat helpers that look like the original: ability ready glow, expiring DoTs/HoTs, combo bar, reactive abilities, swing timer extras, energy tick, five-second rule, interrupt, totem and weapon enchant timers (poisons, oils, stones). Part of ezCollection.
 ## Notes-deDE: Kampfhilfen im Originalstil: Leuchten bei bereiter Fähigkeit, auslaufende DoTs/HoTs, Combo-Leiste, reaktive Fähigkeiten, Schlagtimer-Extras, Energie-Tick, 5-Sekunden-Regel, Unterbrechen, Totem- und Waffen-Timer (Gifte, Öle, Steine). Teil der ezCollection.
 ## Author: BlackWolf-Design
-## Version: 1.19.1
+## Version: 1.20.0
 ## Category: ezCollection
 ## IconTexture: Interface\Icons\Ability_DualWield
 ## RequiredDeps: ezCore
@@ -45,8 +45,10 @@ RotationData\PALADIN.lua
 RotationData\SHAMAN.lua
 RotationData\DRUID.lua
 RotationComputed.lua
+RotationOrigin.lua
 RotationState.lua
 Rotation.lua
+PlateDots.lua
 RotationChecks.lua
 RotationValue.lua
 RotationEdit.lua
@@ -59,4 +61,6 @@ Meter.lua
 MeterFrames.lua
 MeterTop.lua
 MeterSummary.lua
+Aggro.lua
 Options.lua
+Pruefschritte.lua

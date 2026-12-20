@@ -189,6 +189,9 @@ local function Register()
         GlowTip("showNext", "next"))
     Slider("sizeNext", Pixels)
     page:Dropdown("showExpiring", places, GlowTip("showExpiring", "dot"))
+    -- eine Warnzeit für DoTs, HoTs und Buffs (Spieltest vom 15.12.2026; bis dahin je ein Regler in „Eigene DoTs“ und
+    -- „Eigene Buffs“)
+    Slider("dotWarn", Seconds)
     Slider("sizeExpiring", Pixels)
     page:Dropdown("showReady", places, GlowTip("showReady", "ready"))
     Slider("sizeReady", Pixels)
@@ -198,6 +201,8 @@ local function Register()
     page:Checkbox("symbolCenter", nil, {
         parentLabel = L.OPT_symbolCenter_NEEDS:format(L.OPT_showExpiring, L.OPT_showReady),
         enabledWhen = function() return ns.ShowAt("expiring", "center") or ns.ShowAt("ready", "center") end })
+    -- Blizzards Anzeige des Kontrollverlusts geht vor (Spieltest vom 15.12.2026, Symbol.YieldsToBlizzard)
+    page:Checkbox("symbolLossOfControl")
     -- Text unter dem Symbol (S-1811-Symboltext): aus (ab Werk), nur Name, ausführlich
     page:Dropdown("symbolText", Choices("symbolText", function(value) return L["OPT_symbolText_" .. value] end))
     -- Schadensvergleich unter dem Symbol: eigener Schalter statt „Text unter dem Symbol: ausführlich“ (Spieltest
@@ -208,14 +213,22 @@ local function Register()
 
     -- Fast tot oder vergiftet: Trank im mittigen Symbol (Potions.lua, Wunsch des Nutzers vom 23.11.2026), dazu seit dem
     -- 24.11.2026 Rettungsfähigkeit (Rescue.lua), Leuchten am Spielerfenster (Danger.lua) – ein Regler für alle drei – und
-    -- der Bann-Zauber am Rahmen (Dispel.lua)
+    -- der Bann-Zauber am Rahmen (Dispel.lua); seit dem 05.12.2026 ein eigener Regler für den Manatrank
     page:Header(L.OPT_HEADER_DANGER)
     page:Checkbox("potions")
     page:Checkbox("rescue", ns.Rescue.Tip)
     page:Checkbox("dangerGlow")
     Slider("potionBelow", Percent)
+    Slider("manaPotionBelow", Percent)
     page:Checkbox("dispelHint", ns.Dispel.Tip)
     page:Button(L.OPT_PREVIEW, L.OPT_PREVIEW_BUTTON, Show("danger"), L.OPT_PREVIEW_DANGER_TIP)
+
+    -- Aggro in der Gruppe (Aggro.lua, Entscheidungen vom 05.12.2026): je Rolle ein Schalter, dazu der Ton
+    page:Header(L.OPT_HEADER_AGGRO)
+    page:Checkbox("aggroTank", function() return ns.Aggro.Tip("aggroTank") end)
+    page:Checkbox("aggroHealer", function() return ns.Aggro.Tip("aggroHealer") end)
+    page:Checkbox("aggroSound", function() return ns.Aggro.Tip("aggroSound") end)
+    page:Button(L.OPT_PREVIEW, L.OPT_PREVIEW_BUTTON, Show("aggro"), L.OPT_PREVIEW_AGGRO_TIP)
 
     -- Ob „wieder bereit“ erscheint, sagt nur noch die Auswahl oben (Einstellungs-Prüfung 19.11.2026, Nr. 70/71);
     -- „Zahlen auf Abklingzeiten“ steht nur noch in Blizzards Optionen (Abschnitt 4), /ezk status nennt Stand und Ort.
@@ -231,12 +244,10 @@ local function Register()
 
     page:Header(L.OPT_HEADER_DOTS)
     page:Checkbox("dots", GlowTip("dots", "dot"))
-    Slider("dotWarn", Seconds)
     page:Button(L.OPT_PREVIEW, L.OPT_PREVIEW_BUTTON, Show("dots"), L.OPT_PREVIEW_DOTS_TIP)
 
     page:Header(L.OPT_HEADER_BUFFS)
     page:Checkbox("buffs", GlowTip("buffs", "missing"))
-    Slider("buffWarn", Seconds)
     page:Button(L.OPT_PREVIEW, L.OPT_PREVIEW_BUTTON, Show("buffs"), L.OPT_PREVIEW_BUFFS_TIP)
 
     -- Rotation (Rotation.lua): nächste Aktion vorschlagen, Wahl je Charakter, Leuchten, Blizzards Assistent zuerst;
@@ -259,7 +270,39 @@ local function Register()
     -- Flächenmodus: auch per Taste (ezCore.Keys „combatAoe“) und Klick auf das Symbol in der Mitte; das Kästchen
     -- bleibt als Spiegel (Einstellungs-Prüfung 19.11.2026, Nr. 100)
     page:Checkbox("rotationAoe", nil, rot())
-    page:Checkbox("rotationSide", GlowTip("rotationSide", "next"), rot())
+    -- Flächenmodus nach der Gegnerzahl aus den Plaketten (V-2, 20.12.2026, ab Werk aus); die Schwelle nur mit dem Schalter
+    page:Checkbox("rotationAoeAuto", nil, rot())
+    Slider("rotationAoeCount", function(value) return L.UNIT_ENEMIES:format(value) end, { parent = "rotationAoeAuto",
+        enabledWhen = function() return ns.Enabled("rotation") and ns.Enabled("rotationAoeAuto") end })
+    -- Nebenher-Schritte leuchten nur am Aktionsknopf (Rotation.lua, ShowSide): grau mit Grund, solange die nächste
+    -- Fähigkeit nicht (auch) am Knopf leuchtet – vorher blieb der Schalter anklickbar und tat nichts (Prüfung vom
+    -- 19.12.2026, Lücke g)
+    page:Checkbox("rotationSide", GlowTip("rotationSide", "next"), { parent = "rotation",
+        parentLabel = L.OPT_rotationSide_NEEDS:format(L.OPT_rotation, L.OPT_showNext),
+        enabledWhen = function() return ns.Enabled("rotation") and ns.ShowAt("next", "glow") end })
+    -- Verfehlt, widerstanden, immun: sofort wieder vorn (05.12.2026)
+    page:Checkbox("rotationRetry", nil, rot())
+    -- Eigene DoTs ab dem eigenen Wurf mit der Dauer laut Client zählen, auch ohne „Mitzählen“ (15.12.2026, ab Werk an)
+    page:Checkbox("rotationCountDots", nil, rot())
+    -- Eigene Buffs nur auf dich ab dem eigenen Wurf zählen (V-3, 20.12.2026, ab Werk an)
+    page:Checkbox("rotationCountBuffs", nil, rot())
+    -- Deine DoTs an den Namensplaketten anderer Gegner (V-1, 20.12.2026, ab Werk an; PlateDots.lua)
+    -- Tooltip nennt den Grund, wenn sich ezCombat zurückhält – ein Namensplaketten-Addon (ezCores „Übernimmt schon“) bzw.
+    -- Blizzards Debuffs; PlateDots.Tip fragt bei jedem Anzeigen neu (opts.feature wirkt nur bei festem Text)
+    page:Checkbox("rotationPlateDots", function() return ns.PlateDots.Tip() end, { parent = "rotation" })
+    -- Zeile „DoT fehlt auf einem anderen Gegner“ unter „Als Nächstes“ (20.12.2026, ab Werk an; Rotation.DotsElsewhere)
+    page:Checkbox("rotationDotMissing", nil, rot())
+    -- Blizzards Namensplaketten der Gegner (20.12.2026, „Ja, Knopf im Hinweis“): im Dungeon der einzige Weg, ein früheres
+    -- Ziel wiederzuerkennen (RotationState, Abschnitt „Plaketten“)
+    CVarCheckbox("ENEMY_PLATES", ns.RotationState.ENEMY_PLATES_CVAR, function()
+        local on = ns.RotationState.EnemyPlatesOn()
+        if on == false then
+            ns.RotationState.TurnOnEnemyPlates()
+        elseif on == true then
+            local ok, why = Core.SwitchCVar(ns.RotationState.ENEMY_PLATES_CVAR, "0")
+            if not ok and why == "combat" then Core.CombatNotice(ns, L.OPT_ENEMY_PLATES) end
+        end
+    end)
     -- Welle 27: Vorwarnung vor Ablauf einer Abklingzeit (0 = aus)
     Slider("rotationWarn", Seconds, rot())
     -- Werte abwägen (23.11.2026): Füller gegen Zauberstab; die Reserve gilt nur mit eingeschaltetem Abwägen
@@ -274,8 +317,12 @@ local function Register()
     end
     -- Reiter „Rotation“ folgt „Nächste Aktion vorschlagen“, berechnete Rotationen stehen immer in der Liste
     -- (Einstellungs-Prüfung 19.11.2026, Nr. 33 und 34)
-    -- Anpassungen der gewählten Rotation (aus/an, Reihenfolge) verwerfen – derselbe Knopf steht im Zauberbuch.
+    -- Anpassungen der gewählten Rotation (aus/an, Reihenfolge) verwerfen – derselbe Knopf steht im Zauberbuch. Im Kampf
+    -- gesperrt wie dort (P4-ezCombat-05, Nachbesserung: eine offene Einstellungsseite bleibt im Kampf bedienbar, und
+    -- ResetEdits setzt über Changed den Motor zurück); Book.Locked nennt den Grund im Chat. Seit dem 16.12.2026 steht der
+    -- Knopf im Kampf grau, der Tooltip nennt den Grund (ezCores opts.protected; combatWhat: derselbe Satz wie Book.Locked).
     page:Button(L.OPT_rotationReset, L.ROTATION_BOOK_RESET, function()
+        if ns.RotationBook and ns.RotationBook.Locked(true) then return end
         local rotation = ns.Rotation.Selected()
         local name = ns.Rotation.Name(rotation)
         if rotation and ns.Rotation.ResetEdits(rotation) then
@@ -283,7 +330,7 @@ local function Register()
         else
             ns.Print(L.ROTATION_RESET_NOTHING:format(name))
         end
-    end, L.OPT_rotationReset_TIP)
+    end, L.OPT_rotationReset_TIP, { protected = true, combatWhat = L.ROTATION_STEP_EDIT_WHAT })
     page:Button(L.OPT_PREVIEW, L.OPT_PREVIEW_BUTTON, Show("rotation"), L.OPT_PREVIEW_ROTATION_TIP)
 
     -- Entscheidung des Nutzers vom 23.11.2026 („Ziel aus, ein Regler“): die Leiste unter dem Spielerfenster, Blizzards
@@ -300,6 +347,7 @@ local function Register()
         ns.Swing.SetGameTimer(not ns.Swing.GameTimerOn())
     end)
     page:Checkbox("swingExtras")
+    page:Checkbox("swingRow")
     page:Button(L.OPT_PREVIEW, L.OPT_PREVIEW_BUTTON, Show("swing"), L.OPT_PREVIEW_SWING_TIP)
 
     page:Header(L.OPT_HEADER_POWER)
@@ -339,6 +387,8 @@ local function Register()
     page:Checkbox("meterFramesInterrupts", ns.MeterFrames.Tooltip("meterFramesInterrupts"))
     page:Checkbox("meterFramesDispels", ns.MeterFrames.Tooltip("meterFramesDispels"))
     page:Checkbox("meterFramesDeaths", ns.MeterFrames.Tooltip("meterFramesDeaths"))
+    page:Checkbox("meterFramesTaken", ns.MeterFrames.Tooltip("meterFramesTaken"))
+    page:Checkbox("meterFramesAvoidable", ns.MeterFrames.Tooltip("meterFramesAvoidable"))
     page:Checkbox("meterFramesThreat", ns.MeterFrames.Tooltip("meterFramesThreat"))
     -- Höhe der Zeilen unter den klassischen Gruppenrahmen (Spieltest 15.11.2026); die Erklärung im Tooltip der Rahmen
     -- ist fest an, solange eine Art an ist (Einstellungs-Prüfung 19.11.2026, Nr. 36).

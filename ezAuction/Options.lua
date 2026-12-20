@@ -33,6 +33,7 @@ function ns.FillSettings(target)
     target:Checkbox("shoppingLists", ns.Beside.Tip("shoppingLists"))
     target:Checkbox("vendorMark")
     target:Checkbox("marketCompare")
+    target:Checkbox("knownMark")
     target:Checkbox("upgradeArrow")
     -- „Nur Verbesserungen“ steht seit der Einstellungs-Prüfung vom 19.11.2026 nur als Häkchen am Auktionsfenster
     -- (Upgrade.lua); Filter und Höchstpreis der Listen, Bestand und Stückpreis sind immer an
@@ -89,6 +90,8 @@ function ns.FillSettings(target)
 
     target:Header(L.OPT_HEADER_AUCTIONS)
     target:Checkbox("undercutCheck")
+    -- P3-ezAuction-01: wirkt auf „unterboten“, die Preisregel und die Wahl der günstigsten Auktion (ns.IsOwnRow)
+    target:Checkbox("accountOwn")
     target:Checkbox("cancelButton", ns.Beside.Tip("cancelButton"))
     target:Checkbox("auctionSum")
     target:Checkbox("rivalsButton")

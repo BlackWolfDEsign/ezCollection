@@ -628,6 +628,39 @@ function Tree.Migrate()
     return done
 end
 
+--[[
+    Dasselbe für einen älteren Sicherungstext („Alles übernehmen“, ns.ImportLegacy; 16.12.2026, Rest von P4-ezMap-01):
+    Die Schalter der Einstellungen stellt ns.ImportLegacy in den Werten um, ezCore setzt sie. Was nicht in den
+    Einstellungen steht – die dynamischen Blätter (Berufslehrer prof:<Titel>) und der Standard ihrer Gruppe (trainerProf*
+    in ezMapDB.mapFilter) –, schaltet Tree.ImportOff aus, wie Tree.Migrate mit SetDynDefaults. Nur im echten Übernehmen
+    (ezCore sagt ns.ImportLegacy, ob es ein Probelauf ist). Eine Mischung merkt sich ezMap dabei nicht (der Text sagt
+    „alles aus“, die Schalter der Gruppe setzt erst ezCore danach).
+    Tree.ImportOff(gruppe, dryRun) → Anzahl der Änderungen: angeschaltete dynamische Blätter und Standards dynamischer
+    Gruppen, die nicht schon aus sind. Mit dryRun nur gezählt, nichts geschrieben – ezCores Probelauf zählt sie mit
+    (Nachprüfung R5-ezCore-R1-1: sonst „nichts geändert“, wenn nur die Berufslehrer abwichen).
+]]
+local function ImportOffNow(group, dryRun)
+    if not index[group] then return 0 end
+    local n = 0
+    for _, leaf in ipairs(Tree.Leaves(group)) do
+        if not leaf.key and leaf.id and LeafValue(leaf) then
+            if not dryRun then SetLeafValue(leaf, false) end
+            n = n + 1
+        end
+    end
+    for _, default in pairs(DynDefaultsOf(group)) do
+        if default ~= false then n = n + 1 end   -- true oder „default“ (noch nie für alle gesetzt; erst hier „aus“)
+    end
+    if dryRun then return n end
+    SetDynDefaults(group, false)
+    Tree.Changed(group)
+    return n
+end
+function Tree.ImportOff(group, dryRun)
+    if dryRun then return ImportOffNow(group, true) end
+    return Batched(ImportOffNow, group)
+end
+
 ---------------------------------------------------------------------------
 -- Menü: dieselbe Gliederung als Untermenüs (Blizzards Menü-API über Core.Menu)
 ---------------------------------------------------------------------------

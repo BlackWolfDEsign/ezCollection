@@ -373,12 +373,12 @@ end
 local function EmoteTooltip(option)
     return function()
         GameTooltip:SetText(Label(option))
-        -- Emote ohne Ziel im Client (Spucken): mit Ziel der Satz, der hinausgeht – im Modus „Animation + Text“ mit
-        -- dem Hinweis auf die Animation davor; dazu immer der Grund (auch für „Angriff!“ mit Ziel)
+        -- Emote ohne Ziel im Client (Spucken): mit Ziel der Satz, der hinausgeht; dazu immer der Grund (auch für
+        -- „Angriff!“ mit Ziel)
         local line = ns.Emote.Preview(option.token)
         if line then
             -- Rollen statt Farbzahlen (Gesamtreview 18.11.2026, T9-6)
-            Core.TipLine(GameTooltip, L[ns.Emote.Mode() == "both" and "BAR_TIP_BOTH" or "BAR_TIP_TEXT"]:format(line), "highlight", true)
+            Core.TipLine(GameTooltip, L.BAR_TIP_TEXT:format(line), "highlight", true)
         else
             local target = ns.Emote.TargetName()
             Core.TipLine(GameTooltip, target and L.BAR_TIP_TARGET:format(target) or L.BAR_TIP_NOTARGET, "highlight")

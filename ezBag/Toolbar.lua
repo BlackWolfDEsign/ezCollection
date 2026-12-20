@@ -367,15 +367,20 @@ function Bar:OpenFocusMenu(owner)
                 if bag.total and bag.total > 0 then
                     text = text .. " " .. ezCore.Grey(ezCore.FreeSpaceText(bag.free))
                 end
+                -- grauer Zusatz, warum das Fach gerade nicht zu sehen ist (Bank: andere Seite, P3-ezBag-06)
+                if bag.note then text = text .. " " .. ezCore.Grey(bag.note) end
+                local entry
                 if self.opts.pickBag then
-                    -- Gildenbank: ein Fach wählen heißt dorthin wechseln (wie Blizzards Reiter).
-                    sub:CreateRadio(text, function() return bag.checked == true end,
+                    -- Gildenbank: der Eintrag hebt Blizzards Reiter des Fachs hervor, gewechselt wird mit dem Klick
+                    -- des Spielers auf den Reiter (GuildBank.lua, PickTab; P3-ezBag-05).
+                    entry = sub:CreateRadio(text, function() return bag.checked == true end,
                         function() self.opts.pickBag(bag) end, "bag:" .. tostring(bag.id))
                 else
-                    sub:CreateRadio(text, Is, function()
+                    entry = sub:CreateRadio(text, Is, function()
                         self:SetFocus({ kind = "bag", bag = bag.id, icon = bag.icon })
                     end, "bag:" .. tostring(bag.id))
                 end
+                if bag.tip then ezCore.Menu.Tip(entry, bag.name, bag.tip) end
             end
         end
 

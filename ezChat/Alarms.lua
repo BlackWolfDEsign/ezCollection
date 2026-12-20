@@ -164,9 +164,41 @@ local function Toggle(key)
     return function() return ns.S[key] == true end, function() ns.SetSetting(key, not ns.S[key]) end
 end
 
+-- Haken eines Teils für Dungeon und Schlachtzug (Alarm „Instanz“; ns.CHAT_LOCK_OPTIONS, P3-ezChat-04): Der Tooltip
+-- nennt die Chat-Sperre, während der Sperre ist der Haken grau. Mit whileLocked (die übrigen Alarme: Gilde, Gruppe,
+-- Schlachtzug …, die Kanäle, die Partner und „Alarm“ im Gespräch; ns.CHAT_LOCK_ALARMS, Entscheidung des Nutzers vom
+-- 15.12.2026 „Ja, nur während der Sperre (Empfohlen)“) bleibt der Haken außerhalb der Sperre, wie er ist; während der
+-- Sperre ist er grau mit demselben Hinweis. tip: die eigene Erklärung des Eintrags, über dem Hinweis – Menu.Tip ersetzt
+-- einen Tooltip, den der Eintrag schon hat (Blizzards SetTooltip setzt OnEnter neu, Blizzard_Menu/Menu.lua SetOnEnter),
+-- darum kommen Titel und Erklärung hier mit (Haken „Alle“, LockAll unten). → der Eintrag
+function Alarms.LockAware(entry, label, whileLocked, tip)
+    if type(entry) ~= "table" then return entry end
+    local locked = ns.ChatBlocked()
+    if whileLocked and not locked then return entry end
+    if locked and type(entry.SetEnabled) == "function" then entry:SetEnabled(false) end
+    local text = L.CHAT_LOCK_NOTE
+    if type(tip) == "string" and tip ~= "" then text = tip .. "\n\n" .. text end
+    ezCore.Menu.Tip(entry, label, text, locked and L.CHAT_LOCK_NOW or nil)
+    return entry
+end
+
+-- Haken „Alle“ (ezCore.Menu.AllToggle) im Menü „Alarme“: während der Sperre grau, im Tooltip Titel und Erklärung wie
+-- außerhalb der Sperre, darunter der Hinweis auf die Sperre. tip: die eigene Erklärung, die der Haken über opts.tip
+-- bekommen hat; ohne sie die von ezCore (ohne opts.text, opts.tip, onTip und offTip nimmt AllToggle L.ALL_TOGGLE und
+-- L.ALL_TOGGLE_TIP). AllToggle gibt den Eintrag zweimal zurück – nur ein Text zählt als Erklärung. → der Eintrag
+local function LockAll(entry, tip)
+    if type(tip) ~= "string" or tip == "" then tip = ezCore.L.ALL_TOGGLE_TIP end
+    return Alarms.LockAware(entry, ezCore.L.ALL_TOGGLE, true, tip)
+end
+
 function Alarms.FillMenu(root)
     root:CreateTitle(L.ALARM_MENU_TITLE)
-    for _, key in ipairs(Alarms.GROUPS) do Check(root, L["OPT_" .. key], Toggle(key)) end
+    for _, key in ipairs(Alarms.GROUPS) do
+        local entry = Check(root, L["OPT_" .. key], Toggle(key))
+        if ns.CHAT_LOCK_OPTIONS[key] or ns.CHAT_LOCK_ALARMS[key] then
+            Alarms.LockAware(entry, L["OPT_" .. key], ns.CHAT_LOCK_ALARMS[key])
+        end
+    end
 
     local channels = Alarms.Channels()
     if #channels > 0 then
@@ -174,12 +206,13 @@ function Alarms.FillMenu(root)
         root:CreateTitle(L.ALARM_CHANNELS)
         -- Design-System 2.11 (Welle 22): ab drei Kanälen ein Haken „Alle“ vor den Haken (seit 21.11.2026 einer)
         if #channels >= 3 and ezCore.Style then
-            ezCore.Menu.AllToggle(root, channels, function(channel) return ns.db.alarmChannels[channel.key] == true end,
-                function(channel, on) ns.db.alarmChannels[channel.key] = on or nil end)
+            LockAll((ezCore.Menu.AllToggle(root, channels,
+                function(channel) return ns.db.alarmChannels[channel.key] == true end,
+                function(channel, on) ns.db.alarmChannels[channel.key] = on or nil end)))
         end
         for _, channel in ipairs(channels) do
-            Check(root, channel.label, function() return ns.db.alarmChannels[channel.key] == true end,
-                function() Alarms.ToggleChannel(channel.key) end)
+            Alarms.LockAware(Check(root, channel.label, function() return ns.db.alarmChannels[channel.key] == true end,
+                function() Alarms.ToggleChannel(channel.key) end), channel.label, true)
         end
     end
 
@@ -192,22 +225,29 @@ function Alarms.FillMenu(root)
         root:CreateDivider()
         root:CreateTitle(L.ALARM_PARTNERS)
         -- Design-System 2.11: eingeschaltet wird im Gespräch, darum schaltet der Haken „Alle“ hier ab drei Partnern
-        -- nur aus (on = false; angehakt, solange alle gezeigten Partner Alarm haben)
+        -- nur aus (on = false; angehakt, solange alle gezeigten Partner Alarm haben). Der Tooltip sagt genau das
+        -- (L.ALARM_PARTNERS_ALL_TIP als opts.tip, auch in der Sperre über LockAll; bis zum 15.12.2026 stand dort ezCores
+        -- „Ein Klick schaltet alle ein …“ – Roadmap ezChat, „Erledigt (15.12.2026, „Alle“ unter „Partner mit Alarm“)“)
         if #partners >= 3 and ezCore.Style then
-            ezCore.Menu.AllToggle(root, partners, function(item) return item.convo.alarm == true end,
+            local allTip = L.ALARM_PARTNERS_ALL_TIP:format(L.PARTNER_ALARM)
+            LockAll((ezCore.Menu.AllToggle(root, partners, function(item) return item.convo.alarm == true end,
                 function(item, on) Conv.SetFlag(item.key, "alarm", on) end,
-                { on = false })
+                { on = false, tip = allTip })), allTip)
         end
         for _, item in ipairs(partners) do
-            Check(root, Conv.Display(item.convo), function() return item.convo.alarm == true end,
-                function() Conv.SetFlag(item.key, "alarm", not item.convo.alarm) end)
+            local label = Conv.Display(item.convo)
+            Alarms.LockAware(Check(root, label, function() return item.convo.alarm == true end,
+                function() Conv.SetFlag(item.key, "alarm", not item.convo.alarm) end), label, true)
         end
     end
 
     root:CreateDivider()
+    -- „Ton bei Hervorhebung“ während der Sperre grau mit Grund (ns.CHAT_LOCK_HIGHLIGHT, Entscheidung des Nutzers vom
+    -- 15.12.2026 „Ja, während der Sperre (Empfohlen)“); Blinken und Ton bleiben – sie gelten auch für Briefe
     local other = ns.Other("highlightSound")
-    Check(root, other and (L.OPT_highlightSound .. " " .. ezCore.Grey("(" .. L.OTHER_SHORT:format(other) .. ")"))
-        or L.OPT_highlightSound, Toggle("highlightSound"))
+    local soundLabel = other and (L.OPT_highlightSound .. " " .. ezCore.Grey("(" .. L.OTHER_SHORT:format(other) .. ")"))
+        or L.OPT_highlightSound
+    Alarms.LockAware(Check(root, soundLabel, Toggle("highlightSound")), L.OPT_highlightSound, true)
     Check(root, L.OPT_alarmFlash, Toggle("alarmFlash"))
     local tone = root:CreateButton(L.ALARM_TONE_MENU:format(L["TONE_" .. tostring(ns.S.alarmTone)] or "?"))
     for _, name in ipairs(ns.TONES) do

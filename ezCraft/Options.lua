@@ -14,6 +14,13 @@ function ns.CostsOptionTip()
     return costOther and (L.OPT_costs_TIP .. "\n\n" .. L.OPT_COSTS_OTHER:format(costOther)) or nil
 end
 
+-- Tooltip der Einstellung „Chance als Zahl“: Läuft SkillUp Forever oder ForeverArtisan, nennt er es (P3-ezCraft-01).
+-- nil = Standard-Tooltip.
+function ns.ChanceOptionTip()
+    local other = ns.Skill and ns.Skill.Other()
+    return other and (L.OPT_chanceNumber_TIP .. "\n\n" .. L.OPT_CHANCE_OTHER:format(other)) or nil
+end
+
 local function Register()
     if page then return end
     page = Core.NewSettingsPage(ns)
@@ -41,7 +48,8 @@ local function Register()
     page:Checkbox("missingTab")
     page:Checkbox("recipeWhere")
     page:Checkbox("recipeWaypoint")
-    page:Checkbox("chanceNumber")
+    -- grau, solange SkillUp Forever oder ForeverArtisan die Chance zeigt; der Tooltip nennt es (Filter.lua Skill.Other)
+    page:Checkbox("chanceNumber", ns.ChanceOptionTip(), { enabledWhen = function() return not ns.Skill.Other() end })
     page:Checkbox("rowArrow", Core.API("ezGear") == nil and (L.OPT_rowArrow_TIP .. "\n\n" .. L.OPT_rowArrow_NOGEAR) or nil)
     page:Checkbox("rowLevel")
     page:Checkbox("rowWide")
@@ -72,6 +80,10 @@ local function Register()
     local salvageOther = ns.Salvage.Other()
     page:Checkbox("tooltipSalvage", salvageOther and (L.OPT_tooltipSalvage_TIP .. "\n\n" .. L.OPT_OTHER_ACTIVE:format(salvageOther)) or nil)
     page:Checkbox("salvageTab")
+    page:Checkbox("processTab", nil, { parent = "salvageTab" })   -- grau ohne den Reiter (Process.lua)
+    -- Abschnitt „Weiterverarbeiten“ (Process.lua): grau, solange der Reiter oder „passt sich dem Beruf an“ aus ist
+    page:Checkbox("processChain", nil, { parent = "processTab",
+        enabledWhen = function() return ns.Enabled("salvageTab") and ns.Enabled("processTab") end })
     page:Checkbox("salvageMark")
     page:Checkbox("salvageAsk")
     page:Button(L.OPT_SALVAGE_RESET, L.OPT_SALVAGE_RESET_BUTTON, function()

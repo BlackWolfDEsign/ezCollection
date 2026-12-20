@@ -61,7 +61,21 @@ D.UNCOMMON = {
 D.UNCOMMON_MAJOR = 0.75        -- Anteil des häufigen Stoffs (Rüstung: Staub, Waffe: Essenz), wenn es einen Splitter gibt
 D.UNCOMMON_MAJOR_ALONE = 0.80  -- … ohne Splitter
 
--- Rar (blau), Qualität 3 – für Rüstung und Waffen gleich. Zeile: { von, bis, { { Material, Anteil, min, max } … } }
+--[[
+    Bänder über die bisherige Tabelle hinaus (15.12.2026, Prüfung aller Module vom 05.12.2026, P3-ezCore-01): Die Tabelle
+    endete bei Blau mit 65 und bei Violett mit 88 – für die blauen Teile aus AQ20 und vom Zirkel des Cenarius (66–74) und
+    die violetten aus Naxxramas (89–92) gab Salvage.For nil, "level" zurück. Laut den Client-Tabellen ItemSparse und Item
+    (wowf 1.60.1.71427; Waffen und Rüstung, InventoryType ≠ 0, ohne Flags_0-Bit 0x8000 „nicht entzauberbar“) liegt der
+    höchste Itemlevel entzauberbarer Teile bei Blau bei 74 und bei Violett bei 92 – die Obergrenzen unten decken das ab.
+    Ihr Inhalt schreibt die klassischen Werte des jeweils obersten Bandes fort (Blau: Large Brilliant Shard 14344, selten
+    Nexus Crystal 20725; Violett: 1–2 Nexus Crystal). Ein solches Band trägt `guess = true`: Salvage.For meldet es immer als
+    ungeprüft (unverified = true, guess = true), auch wenn die Art einmal freigegeben ist. Der Client führt keine
+    Entzauber-Tabelle, die wago.tools herausgibt (ItemDisenchantLoot: 403) – ob die Bänder stimmen, zeigt nur das Spiel.
+    Nicht abgedeckt: 38 grüne Teile mit Itemlevel 90 („90 Green Warrior Axe“ …, Testgegenstände der Entwickler).
+]]
+
+-- Rar (blau), Qualität 3 – für Rüstung und Waffen gleich. Zeile: { von, bis, { { Material, Anteil, min, max } … },
+-- guess = true für ein fortgeschriebenes Band }
 D.RARE = {
     { 11, 25, { { SHARD.smallGlimmering, 1, 1, 1 } } },
     { 26, 30, { { SHARD.largeGlimmering, 1, 1, 1 } } },
@@ -71,6 +85,7 @@ D.RARE = {
     { 46, 50, { { SHARD.largeRadiant, 1, 1, 1 } } },
     { 51, 55, { { SHARD.smallBrilliant, 1, 1, 1 } } },
     { 56, 65, { { SHARD.largeBrilliant, 0.995, 1, 1 }, { NEXUS, 0.005, 1, 1 } } },
+    { 66, 74, { { SHARD.largeBrilliant, 0.995, 1, 1 }, { NEXUS, 0.005, 1, 1 } }, guess = true },
 }
 
 -- Episch (violett), Qualität 4 – für Rüstung und Waffen gleich.
@@ -80,6 +95,7 @@ D.EPIC = {
     { 51, 55, { { SHARD.smallBrilliant, 1, 2, 4 } } },
     { 56, 60, { { NEXUS, 1, 1, 1 } } },
     { 61, 88, { { NEXUS, 1, 1, 2 } } },
+    { 89, 92, { { NEXUS, 1, 1, 2 } }, guess = true },
 }
 
 -- Qualität → Tabelle (Entzaubern)

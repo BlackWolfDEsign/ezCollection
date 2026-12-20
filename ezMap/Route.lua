@@ -83,12 +83,6 @@ local function Pins()
     return nil
 end
 
-local function Yards(map)
-    local D = Core.Discovery
-    if D and type(D.MapYards) == "function" then return D.MapYards(map) end
-    return nil
-end
-
 -- gemerkte Route der Karte oder nil
 function Route.Get(map)
     map = ns.Num(map)
@@ -258,8 +252,13 @@ local function Finish(current, result)
     end
     local pts = {}
     for i, g in ipairs(m.points) do pts[i] = { x = g.x, y = g.y, n = ns.Num(g.n) or 1, what = Route.What(g.members) } end
-    Store()[current.map] = { pts = pts, kinds = current.kinds, len = ns.Num(m.length) or 0, units = m.units,
+    local old = Store()[current.map]
+    local r = { pts = pts, kinds = current.kinds, len = ns.Num(m.length) or 0, units = m.units,
         t = time(), at = 1, merged = m.merged, capped = m.capped, input = m.input, sig = current.sig }
+    Store()[current.map] = r
+    -- neu gerechnet, still (Route.Refilter, P4-ezMap-03) oder von Hand („Route neu berechnen“; Sammelfrage nach Runde 4,
+    -- Punkt 4, 16.12.2026 – vorher folgte nur die still gerechnete weiter): wer der alten Route folgte, folgt der neuen
+    if old then Route.KeepFollowing(current.map, old, r) end
     if not current.quiet then
         ns.Print(L.ROUTE_DONE:format(ns.MapName(current.map), #pts, Route.LengthText(Store()[current.map])))
     end
@@ -384,6 +383,31 @@ function Route.OwnsWaypoint()
     return r ~= nil and r.following == true and OwnWaypoint(m, r)
 end
 
+-- Folgen nach einem Neurechnen übernehmen – still (Route.Refilter: Farbe „Nach Farbe“ oder „Rot – noch nicht abbaubar“
+-- umgeschaltet) und seit dem 16.12.2026 auch von Hand („Route neu berechnen“ im Kartenmenü) – P4-ezMap-03, Prüfung
+-- vom 15.12.2026: Die neue Route der Karte map hatte vorher kein following, rückte nach der nächsten Ernte still nicht mehr weiter, und die alte Markierung „Punkt k von n“ blieb
+-- stehen, womöglich auf einem inzwischen herausgefilterten Fundort. Folgte der Spieler der alten Route old und hielt sie
+-- die Markierung, folgt er der neuen new: die Markierung geht auf ihren Punkt at (1 = vom Spieler aus berechnet), wie
+-- beim Weiterrücken nach einer Ernte (still, Pfeil nur mit wayTrack). Hält ein anderer Besitzer die Markierung
+-- (Route.Paused, etwa ezQuests Leveling-Route), wartet die neue Route wie die alte. Ohne Punkte räumt Route.Forget die
+-- eigene Markierung ab (Finish). → true, wenn die neue Route folgt
+function Route.KeepFollowing(map, old, new)
+    if not (type(old) == "table" and old.following == true and type(old.pts) == "table" and type(new) == "table"
+        and type(new.pts) == "table" and #new.pts > 0) then
+        return false
+    end
+    if OwnWaypoint(map, old) then
+        new.following = true
+        SetPoint(map, new, math.max(1, math.min(#new.pts, ns.Num(new.at) or 1)), nil, true, true)
+        return true
+    end
+    if Route.Paused() then
+        new.following = true
+        return true
+    end
+    return false
+end
+
 function Route.Next(map, verbose)
     map = ns.Num(map)
     local r = Route.Get(map)
@@ -404,11 +428,8 @@ function Route.Advance(map)
     return r.at
 end
 
-local function Dist(map, ax, ay, bx, by)
-    local w, h = Yards(map)
-    if w and h then return math.sqrt(((ax - bx) * w) ^ 2 + ((ay - by) * h) ^ 2), "yards" end
-    return math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2), "map"
-end
+-- Abstand und Einheit ("yards" | ohne Kartengröße "map"): ezMaps eine Stelle ns.MapDistance (P4-ezMap-06)
+local function Dist(map, ax, ay, bx, by) return ns.MapDistance(map, ax, ay, bx, by) end
 
 -- Route am Ort des Spielers → Karte, Route oder nil. Zuerst die Karte, auf der er steht (eine Route lässt sich auch
 -- auf einer Kleinkarte wie einer Mine oder Höhle berechnen), dann die Zone darüber.
@@ -1074,3 +1095,27 @@ function Route.StatusText()
 end
 
 ns.AddStatusLine(function() return Route.StatusText() end)
+
+-- Spielprüfung „kartenlinien“ (Prüfung aller Module vom 05.12.2026, P3-uebergreifend-01: statt einer langen
+-- /dump-Zeile in docs/roadmap/ezMap.md, „Linien der Routen“ f): Sind die Linienebenen bei offener Weltkarte sichtbar,
+-- und auf welcher Rahmenstufe liegen sie gegen ezCores Punkte? Liest nur, auch im Kampf.
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("kartenlinien", {
+        owner = "ezMap", combat = true,
+        title = "Weltkarte: Linien der Leveling- und der Sammel-Route sichtbar, Rahmenstufen gegen ezCores Punkte",
+        run = function(out)
+            local map = rawget(_G, "WorldMapFrame")
+            out("Weltkarte offen", map ~= nil and map.IsShown ~= nil and map:IsShown() or false, true)
+            for _, name in ipairs({ "ezMapRouteLines", "ezMapPathLines", "ezCoreMapPins" }) do
+                local frame = rawget(_G, name)
+                if type(frame) ~= "table" then
+                    out(name, "nicht angelegt")
+                else
+                    out(name, ("sichtbar %s, Rahmenstufe %s"):format(tostring(frame:IsVisible()),
+                        tostring(frame:GetFrameLevel())))
+                end
+            end
+            out("Status", Route.StatusText())
+        end,
+    })
+end

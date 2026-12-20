@@ -23,6 +23,8 @@ local _, ns = ...
 --     s = nur eigene: "q" wartet auf Zustellung, "x" abgebrochen/nicht zustellbar,
 --     d = Zeitpunkt der späteren Zustellung,
 --     a = true bei der automatischen Antwort (Situation.lua): markiert das Gespräch nicht als gelesen,
+--     cl = true: von Blizzard zensiert, der Link „[Show Message]“ galt nur in seiner Sitzung und ist entfernt – der
+--          Text ist nicht mehr abrufbar (Conv.DropDeadCensorLinks, P3-ezChat-10),
 --     nur wartende eigene Nachrichten (s = "q"; Delivery.lua, Prüfung auf Blizzards Regeln vom 17.11.2026, Risiko 9,
 --     Welle 28):
 --     n = Zahl der Zustellversuche, f = Zeit des ersten Versuchs (time()),
@@ -159,15 +161,25 @@ function Conv.QueuedKeys()
     return keys
 end
 
+-- Trägt das Gespräch eigene Schalter des Spielers – Stumm, Alarm oder eine eigene Aufbewahrung (auch „nie kürzen“)?
+-- Solche Gespräche bleiben beim Ausloggen (Conv.Keeps) und fallen nie der Obergrenze zum Opfer (Conv.Prune;
+-- P3-ezChat-03, Prüfung aller Module vom 05.12.2026: vorher löschte die Obergrenze sie samt Stumm und Verlauf).
+function Conv.HasOwnSettings(convo)
+    return convo ~= nil and (convo.muted == true or convo.alarm == true or convo.keepDays ~= nil)
+end
+
 -- Höchstens MAX_CONVOS Gespräche mit Verlauf; die ältesten ohne wartende Nachrichten fallen weg.
 -- Leere Gespräche (nur geöffnet, noch nichts geschrieben) zählen nicht mit und verdrängen keinen
--- Verlauf; sie fallen beim Ausloggen weg. keepKey: das Gespräch, das gerade eine Nachricht bekommt –
--- es bleibt, auch wenn sein Zeitstempel alt ist (früher geöffnet, alter Brief).
+-- Verlauf; sie fallen beim Ausloggen weg. Gespräche mit eigenen Schaltern (Conv.HasOwnSettings) zählen auch nicht
+-- mit und bleiben – sie entstehen nur durch eine Wahl des Spielers. keepKey: das Gespräch, das gerade eine
+-- Nachricht bekommt – es bleibt, auch wenn sein Zeitstempel alt ist (früher geöffnet, alter Brief).
+Conv.MAX_CONVOS = MAX_CONVOS
 function Conv.Prune(keepKey)
     local keep = keepKey and ns.C.convos[keepKey]
-    local filled = (keep and #keep.msgs > 0) and 1 or 0   -- zählt vorab mit, damit dafür ein anderes weicht
+    -- zählt vorab mit, damit dafür ein anderes weicht
+    local filled = (keep and #keep.msgs > 0 and not Conv.HasOwnSettings(keep)) and 1 or 0
     for _, item in ipairs(Conv.Sorted()) do
-        if item.key ~= keepKey and #item.convo.msgs > 0 then
+        if item.key ~= keepKey and #item.convo.msgs > 0 and not Conv.HasOwnSettings(item.convo) then
             filled = filled + 1
             if filled > MAX_CONVOS and not Conv.FirstQueued(item.convo) then ns.C.convos[item.key] = nil end
         end
@@ -472,15 +484,204 @@ end
 -- GUID je Gespräch, nur im Arbeitsspeicher: für Blizzards Spieler-Menü im Gesprächskopf (Window.PlayerMenu).
 Conv.guids = {}
 
-ns.On("CHAT_MSG_WHISPER", function(_, text, sender, _, _, _, flags, _, _, _, _, _, guid)
-    if not ns.C or not ns.Usable(text, sender) or type(text) ~= "string" then return end
+---------------------------------------------------------------------------
+-- Flüstern während der Chat-Sperre (P3-ezChat-05, Prüfung aller Module vom 05.12.2026)
+---------------------------------------------------------------------------
+-- Während der Chat-Sperre (ns.ChatBlocked: Bosskampf, Mythisch+, PvP-Match, Dungeon, Schlachtzug) kommen Flüstern und
+-- Battle.net-Flüstern mit geheimem Text und Absender (ChatInfoDocumentation.lua: CHAT_MSG_WHISPER,
+-- CHAT_MSG_BN_WHISPER – SecretInChatMessagingLockdown). ezChat kann sie weder speichern noch einem Gespräch zuordnen;
+-- Blizzard schreibt sie nur in sein Chatfenster. Auslöser ist das Ereignis selbst, keine vermutete Lage: Jedes
+-- eingehende Flüstern mit geheimem Text oder Absender zählt seit dem Einloggen mit (/ezchat status, Prüfschritt). Verdeckt
+-- die Gesprächsansicht Blizzards Chatfenster gerade, zählt es zusätzlich ein Zähler, den der Reiter „Gespräche“, das
+-- Symbol „Gesprächsfenster“ in der Chat-Knopfleiste und der Kopf der Gesprächsansicht zeigen (ChatView.lua, ChatBar.lua);
+-- ohne Ansicht steht das Flüstern sichtbar in Blizzards Chatfenster, dann bleiben Zahl und Leuchten weg. Zurück auf 0
+-- geht der Zähler, sobald du Blizzards Chatfenster wieder siehst (Klick auf einen Chat-Reiter, Ansicht schließen). Nur
+-- Zahlen, nie ein Inhalt; nichts davon wird gespeichert.
+local locked = 0                                     -- verdeckt von der Gesprächsansicht, seit dem letzten Blick ins Chatfenster
+local seen = { whisper = { 0, 0 }, bn = { 0, 0 } }   -- seit dem Einloggen: { lesbar, gesperrt }
+
+-- Eingehendes Flüstern zählen. → true, wenn es gesperrt war (dann nichts weiter damit tun).
+function Conv.NoteWhisper(bn, ...)
+    local count = seen[bn and "bn" or "whisper"]
+    if ns.Usable(...) then
+        count[1] = count[1] + 1
+        return false
+    end
+    count[2] = count[2] + 1
+    if ns.ChatView and ns.ChatView.Active() then
+        locked = locked + 1
+        Conv.Changed(nil)   -- Reiter, Chat-Knopfleiste und Kopf der Gesprächsansicht nennen es
+    end
+    return true
+end
+
+-- Gesperrtes Flüstern, das die Gesprächsansicht verdeckt (Reiter, Chat-Knopfleiste, Kopf der Ansicht)
+function Conv.LockedWhispers() return locked end
+-- Gesperrtes Flüstern seit dem Einloggen, mit Battle.net (/ezchat status)
+function Conv.LockedSinceLogin() return seen.whisper[2] + seen.bn[2] end
+
+-- Blizzards Chatfenster ist wieder zu sehen: Zähler zurück auf 0.
+function Conv.ClearLocked()
+    if locked == 0 then return false end
+    locked = 0
+    Conv.Changed(nil)
+    return true
+end
+
+-- Prüfschritt „/ez debug pruefe chatsperre“ (Entwicklerwerkzeug, nur deutsch, nur lesend, auch im Kampf): welche
+-- Sperre gilt laut Blizzard und ezCore, ob Addon-Nachrichten gesperrt sind und wie viele Flüsternachrichten seit dem
+-- Einloggen lesbar bzw. gesperrt ankamen – je Lage einmal ausführen (Dungeon ohne Kampf, im Kampf, am Boss,
+-- Schlachtfeld). Nie ein Inhalt, nie ein Name.
+function Conv.CheckLocks(out)
+    out("Chat-Sperre (InChatMessagingLockdown)", ns.InLockdown() == true)
+    for _, kind in ipairs(ezCore.RESTRICTIONS or {}) do
+        out("Sperre " .. kind, ezCore.RestrictionState(kind) or "unbekannt")
+    end
+    local api = rawget(_G, "C_ChatInfo")
+    local outgoing = api and ezCore.Call(api.AreOutgoingAddonChatMessagesRestricted)
+    out("Addon-Nachrichten gesperrt (AreOutgoingAddonChatMessagesRestricted)", outgoing == nil and "unbekannt" or outgoing)
+    out("Im Kampf", ns.InCombat() == true)
+    local inside, kind = ezCore.InInstance()
+    out("In einer Instanz", inside == true and tostring(kind or "?") or false)
+    out("ezChat sieht die Sperre (graue Schalter, liest nichts)", ns.ChatBlocked())
+    out("Flüstern seit dem Einloggen: lesbar / gesperrt", seen.whisper[1] .. " / " .. seen.whisper[2])
+    out("Battle.net-Flüstern seit dem Einloggen: lesbar / gesperrt", seen.bn[1] .. " / " .. seen.bn[2])
+    out("Zähler am Reiter „Gespräche“", locked)
+end
+if ezCore.Debug and ezCore.Debug.AddCheck then
+    ezCore.Debug.AddCheck("chatsperre", { owner = "ezChat", combat = true, run = Conv.CheckLocks,
+        title = "Chat-Sperre: Sperren des Spiels und lesbares bzw. gesperrtes Flüstern" })
+end
+
+---------------------------------------------------------------------------
+-- Von Blizzard zensierte Flüsternachrichten (P3-ezChat-10, Prüfung aller Module vom 05.12.2026)
+---------------------------------------------------------------------------
+-- Mit Blizzards Echtzeit-Chatfilter (Optionen → Soziales, GlobalStrings CENSOR_SOURCE_EXCLUDE, CVar
+-- excludedCensorSources; Forever-Quelle Blizzard_SettingsDefinitions_Frame/Mainline/SocialOverrides.lua, Build 71309)
+-- kommt eine beanstandete Nachricht als Platzhalter
+-- mit Link „[Show Message]“ (Client-Tabelle GlobalStrings, CENSORED_MESSAGE_HIDDEN: „|Hcensoredmessage:<lineID>|h“;
+-- Blizzards Chatfenster zeigt dann Argument 1 unverändert, ChatFrameOverrides.lua). Erst ein Klick darauf hebt die
+-- Zensur auf (C_ChatInfo.UncensorChatLine), den Text liefert danach C_ChatInfo.GetChatLineText(lineID)
+-- (ItemRefHandlersShared.lua). ezChat merkt sich die lineID (Argument 11) nur im Arbeitsspeicher und ersetzt den
+-- Platzhalter nach dem Klick – in Blizzards Fenstern wie in ezChats Verlauf, der den Link über SetItemRef an Blizzard
+-- gibt – durch den Text. Beide Abfragen nehmen ein geheimes Argument nur ungetaintet an (AllowedWhenUntainted),
+-- GetChatLineText ist während der Chat-Sperre geheim: dann wird der Text nach dem Ende der Sperre nachgetragen.
+-- Dasselbe gilt für Flüstern im Bereich „Gefiltert“ (Spam.Keep); „Doch zeigen“ nimmt die gemerkte Zeile ins Gespräch
+-- mit (Conv.MoveCensored). Nach /reload gilt keine lineID mehr: der tote Link fällt beim Laden weg, in Gesprächen wie
+-- unter „Gefiltert“ (Merkmal cl, grauer Vermerk).
+local CENSOR_LINK = "|Hcensoredmessage:"
+Conv.censored = {}         -- [lineID] = Eintrag eines Gesprächs oder des Bereichs „Gefiltert“ (nur diese Sitzung)
+local uncensorLater = {}   -- [lineID] = true: Text war geheim, nach dem Ende der Sperre nachtragen
+
+local function CensoredLine(lineID, text)
+    if ns.IsSecret(lineID) or type(lineID) ~= "number" then return false end
+    if not ns.IsSecret(text) and type(text) == "string" and text:find(CENSOR_LINK, 1, true) then return true end
+    local api = rawget(_G, "C_ChatInfo")
+    local censored = api and ezCore.Call(api.IsChatLineCensored, lineID)
+    return not ns.IsSecret(censored) and censored == true
+end
+
+-- Zensierte Zeile merken (aus den Flüster-Ereignissen). → true, wenn gemerkt
+function Conv.NoteCensored(lineID, text, msg)
+    if type(msg) ~= "table" or not CensoredLine(lineID, text) then return false end
+    Conv.censored[lineID] = msg
+    return true
+end
+
+-- Eintrag zieht um („Doch zeigen“ holt Gefiltertes ins Gespräch, Spam.Release): eine gemerkte zensierte Zeile zeigt
+-- danach auf den neuen Eintrag. → true, wenn eine gemerkt war
+function Conv.MoveCensored(from, to)
+    if type(from) ~= "table" or type(to) ~= "table" then return false end
+    for lineID, msg in pairs(Conv.censored) do
+        if msg == from then
+            Conv.censored[lineID] = to
+            return true
+        end
+    end
+    return false
+end
+
+-- Zensur aufgehoben (Blizzards Link-Klick, aus Blizzards Fenstern wie aus ezChats Verlauf): Text nachtragen.
+-- → true, wenn der Eintrag jetzt den Text trägt
+function Conv.Uncensor(lineID)
+    if ns.IsSecret(lineID) or type(lineID) ~= "number" then return false end
+    local msg = Conv.censored[lineID]
+    if not msg then return false end
+    local api = rawget(_G, "C_ChatInfo")
+    local text = api and ezCore.Call(api.GetChatLineText, lineID)
+    if ns.IsSecret(text) or type(text) ~= "string" or text == "" then
+        uncensorLater[lineID] = true   -- Chat-Sperre: nichts vergleichen, nach dem Ende der Sperre noch einmal
+        return false
+    end
+    msg.m = text
+    Conv.censored[lineID] = nil
+    uncensorLater[lineID] = nil
+    Conv.Changed(nil)
+    return true
+end
+
+-- Nach dem Ende der Chat-Sperre: liegen gebliebene Texte nachtragen. → Zahl der nachgetragenen
+function Conv.UncensorLater()
+    local done = 0
+    for lineID in pairs(uncensorLater) do
+        if Conv.Uncensor(lineID) then done = done + 1 end
+    end
+    return done
+end
+ns.OnChatUnlocked(Conv.UncensorLater)
+
+-- Toter Link eines Eintrags (nicht aus dieser Sitzung gemerkt): entfernen, Merkmal cl. → true, wenn entfernt
+local function DropDeadLink(msg)
+    local text = type(msg) == "table" and msg.m
+    if type(text) ~= "string" or not text:find(CENSOR_LINK, 1, true) then return false end
+    local lineID = tonumber(text:match("|Hcensoredmessage:(%d+)"))
+    if lineID and Conv.censored[lineID] == msg then return false end
+    msg.m = (text:gsub("|Hcensoredmessage:[^|]*|h.-|h", ""))
+    msg.cl = true
+    return true
+end
+
+-- Nach /reload bzw. dem Einloggen: Links auf zensierte Zeilen, die nicht aus dieser Sitzung stammen, führen ins Leere.
+-- Sie fallen weg – in Gesprächen wie im Bereich „Gefiltert“ –, der Eintrag bekommt das Merkmal cl (grauer Vermerk
+-- L.CENSORED_LOST). → Zahl der Einträge
+function Conv.DropDeadCensorLinks()
+    if not ns.C then return 0 end
+    local dropped = 0
+    for _, convo in pairs(ns.C.convos) do
+        for _, msg in ipairs(convo.msgs) do
+            if DropDeadLink(msg) then dropped = dropped + 1 end
+        end
+    end
+    for _, entry in ipairs(type(ns.C.filtered) == "table" and ns.C.filtered or {}) do
+        if DropDeadLink(entry) then dropped = dropped + 1 end
+    end
+    if dropped > 0 then Conv.Changed(nil) end
+    return dropped
+end
+ns.OnReady(Conv.DropDeadCensorLinks)
+
+-- Nach Blizzards Aufheben der Zensur nachziehen: nur hooksecurefunc (Leitlinie 5), einmal je Sitzung. → true, wenn
+-- jetzt eingehängt
+local uncensorHooked = false
+function Conv.HookUncensor()
+    local api = rawget(_G, "C_ChatInfo")
+    if uncensorHooked or type(api) ~= "table" or type(api.UncensorChatLine) ~= "function" then return false end
+    uncensorHooked = true
+    hooksecurefunc(api, "UncensorChatLine", function(lineID) ns.Try("UncensorChatLine", Conv.Uncensor, lineID) end)
+    return true
+end
+Conv.HookUncensor()
+
+ns.On("CHAT_MSG_WHISPER", function(_, text, sender, _, _, _, flags, _, _, _, _, lineID, guid)
+    if not ns.C or Conv.NoteWhisper(false, text, sender) or type(text) ~= "string" then return end
     ns.NoteRaw("whisper", sender)
     local full = WhisperName(sender)
     if not full then return end
     -- Spam (Spam.lua): still in den Bereich „Gefiltert“ – kein Gespräch, kein Ton, keine automatische Antwort
     local reason = ns.Spam and ns.Spam.Check(text, sender, guid, flags)
-    if reason then return ns.Spam.Keep(full, text, reason) end
-    local _, key = Conv.Add(full, false, { m = text })
+    if reason then return ns.Spam.Keep(full, text, reason, lineID) end
+    local _, key, msg = Conv.Add(full, false, { m = text })
+    Conv.NoteCensored(lineID, text, msg)
     Conv.NoteClass(key, guid)
     if key and not ns.IsSecret(guid) and type(guid) == "string" then Conv.guids[key] = guid end
     if ns.Delivery then ns.Delivery.Online(Conv.KeyOf(full)) end
@@ -502,11 +703,12 @@ ns.On("CHAT_MSG_WHISPER_INFORM", function(_, text, target, _, _, _, _, _, _, _, 
 end)
 
 -- Battle.net: Absender kommt als Konto-ID (Argument 13), gespeichert wird der BattleTag.
-ns.On("CHAT_MSG_BN_WHISPER", function(_, text, _, _, _, _, _, _, _, _, _, _, _, bnSenderID)
-    if not ns.C or not ns.Usable(text) or type(text) ~= "string" then return end
+ns.On("CHAT_MSG_BN_WHISPER", function(_, text, _, _, _, _, _, _, _, _, _, lineID, _, bnSenderID)
+    if not ns.C or Conv.NoteWhisper(true, text, bnSenderID) or type(text) ~= "string" then return end
     local tag = ns.BNTagOf(bnSenderID)
     if not tag then return end
-    local _, key = Conv.Add(tag, true, { m = text, v = "b" })
+    local _, key, msg = Conv.Add(tag, true, { m = text, v = "b" })
+    Conv.NoteCensored(lineID, text, msg)
     if ns.Delivery then ns.Delivery.Online(Conv.KeyOf(tag, true)) end
     if ns.Situation then ns.Situation.OnWhisper(key, tag, true, bnSenderID) end
 end)
@@ -546,7 +748,7 @@ end)
 -- Bleibt ein Gespräch ohne Nachrichten erhalten? Ja, wenn es eigene Schalter trägt: Stumm, Alarm oder eine eigene
 -- Aufbewahrung (sonst wären sie nach „Verlauf dieses Partners löschen“ oder der Aufbewahrung beim Ausloggen weg).
 function Conv.Keeps(convo)
-    return convo ~= nil and (#convo.msgs > 0 or convo.muted == true or convo.alarm == true or convo.keepDays ~= nil)
+    return convo ~= nil and (#convo.msgs > 0 or Conv.HasOwnSettings(convo))
 end
 
 -- Beim Ausloggen: Flüstern nur behalten, wenn "speichern" an ist – auch die gefilterten im Bereich „Gefiltert“.
@@ -569,3 +771,34 @@ function Conv.Purge()
     end
 end
 ns.OnLogout(Conv.Purge)
+
+-- Spielprüfung „chatlast“ (Prüfung aller Module vom 05.12.2026, P3-uebergreifend-01: statt zweier langer /run-Zeilen
+-- in docs/roadmap/ezChat.md, „Im Spiel messen“): Rechenzeit von ezCore, ezChat und ezSocial laut Blizzards
+-- Addon-Profiler und die Zahl der Chatfenster, die Kanäle zeigen (so oft läuft ezChats Filter je Kanalzeile). Liest nur.
+if ezCore.Debug and ezCore.Debug.AddCheck then
+    ezCore.Debug.AddCheck("chatlast", {
+        owner = "ezChat", combat = true,
+        title = "Rechenzeit von ezCore, ezChat und ezSocial (Addon-Profiler) und Chatfenster mit Kanälen",
+        run = function(out)
+            local P = rawget(_G, "C_AddOnProfiler")
+            local M = Enum and Enum.AddOnProfilerMetric
+            if type(P) == "table" and type(M) == "table" then
+                out("Profiler an", ezCore.Call(P.IsEnabled))
+                for _, addon in ipairs({ "ezCore", "ezChat", "ezSocial" }) do
+                    out(addon, ("Schnitt %s ms, Spitze %s ms, über 1 ms: %s"):format(
+                        tostring(ezCore.Call(P.GetAddOnMetric, addon, M.RecentAverageTime)),
+                        tostring(ezCore.Call(P.GetAddOnMetric, addon, M.PeakTime)),
+                        tostring(ezCore.Call(P.GetAddOnMetric, addon, M.CountTimeOver1Ms))))
+                end
+            else
+                out("C_AddOnProfiler", "fehlt")
+            end
+            local n = 0
+            for i = 1, ns.NumChatWindows() do
+                local frame = rawget(_G, "ChatFrame" .. i)
+                if frame and frame.IsEventRegistered and frame:IsEventRegistered("CHAT_MSG_CHANNEL") then n = n + 1 end
+            end
+            out("Chatfenster mit Kanälen", n)
+        end,
+    })
+end

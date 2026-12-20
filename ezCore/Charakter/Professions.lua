@@ -5,10 +5,21 @@ local Core = ezCore
     Berufe und Berufs-Abklingzeiten aller Twinks als eine Quelle (vorher ezPanel `c.profs` und
     Item-Wissen `charProfs` getrennt erfasst; Abklingzeiten gewünscht von ezPanel und ezCraft).
 
-      Professions.Read()          → { { slot, name, icon, rank, max, line, mod, primary } … }  (jetzt, dieser Charakter)
-      Professions.Of(charKey)     → gemerkte Liste eines Twinks (ezCoreDB.chars[key].profs, gleiche Felder; Einträge
-                                    aus der Fertigkeitenliste tragen dazu key und src = "skill" – Entwurf 1.6, sie
-                                    ersetzen knowledge.charProfs; ohne icon, max und line)
+      Professions.Read()          → { { slot, name, icon, rank, max, line, mod, primary } … }  (jetzt, dieser Charakter):
+                                    GetProfessions (Professions.ReadSlots), danach die Klassen-Berufe Gifte (Schurke)
+                                    und Comprehension (Magier) aus der Fertigkeitenliste (Professions.ReadClass, ohne
+                                    slot, mit key, src = "skill", classProf = true, primary = false; P4-ezCore-07).
+                                    Professions.Save merkt beide für die Twinks.
+      Professions.BarSpells()     → { { id, name, line, slot } … } aktive Zauber der Berufe aus dem Zauberbuch (wie
+                                    Blizzards Berufebuch: spellOffset und numSpells aus GetProfessionInfo); für das
+                                    Leisten-Layout (ezBars, Leiste 5)
+      Professions.HasLine(linie)  → hat dieser Charakter den Beruf der Fertigkeitslinie (164 Schmiedekunst …)? true |
+                                    false | nil (keine Auskunft); live, sonst die gemerkten Berufe
+      Professions.Of(charKey)     → gemerkte Liste eines Twinks (ezCoreDB.chars[key].profs, gleiche Felder samt mod
+                                    und slot; mod ist der Stand vom letzten Einloggen – ein Bonus durch einen Gegenstand
+                                    kann inzwischen weg sein; ältere Einträge haben noch kein mod, also mit (p.mod or 0)
+                                    rechnen). Einträge aus der Fertigkeitenliste tragen dazu key und src = "skill" –
+                                    Entwurf 1.6, sie ersetzen knowledge.charProfs; ohne icon, max, line, mod und slot)
       Professions.Cooldowns(charKey, withReady, merged)  → { { id, name, readyAt, left, group } … } laufende
                                     Abklingzeiten, früheste zuerst
       Professions.AllCooldowns(withReady, merged)  → { { char, id, name, readyAt, left, ready, group } … } über alle
@@ -91,7 +102,10 @@ end
 
 local Now = Core.Now
 
-function Professions.Read()
+-- Nur Blizzards GetProfessions (Plätze 1–6), ohne Klassen-Berufe: für die Stellen, an denen „GetProfessions liefert
+-- nichts“ den Rückfall auf die gemerkten Berufe auslöst (Professions.Save, HasLine, Knowledge). → Liste wie Read,
+-- dazu spells und offset (numSpells, spellOffset aus GetProfessionInfo – nur live, Save merkt sie nicht; Professions.BarSpells)
+function Professions.ReadSlots()
     local list = {}
     if not (GetProfessions and GetProfessionInfo) then return list end
     local okAll, a, b, c, d, e, f = pcall(GetProfessions)
@@ -100,15 +114,90 @@ function Professions.Read()
     for slot = 1, 6 do
         local index = Core.Num(slots[slot])
         if index then
-            local ok, name, icon, rank, maxRank, _, _, skillLine, modifier = pcall(GetProfessionInfo, index)
+            local ok, name, icon, rank, maxRank, numSpells, offset, skillLine, modifier = pcall(GetProfessionInfo, index)
             name, rank = ok and Core.Plain(name), ok and Core.Num(rank)
             if name and rank then
                 list[#list + 1] = { slot = slot, name = name, icon = Core.Plain(icon), rank = rank,
                     max = Core.Num(maxRank) or rank, line = Core.Num(skillLine), mod = Core.Num(modifier) or 0,
-                    primary = slot <= 2 }
+                    primary = slot <= 2, spells = Core.Num(numSpells) or 0, offset = Core.Num(offset) }
             end
         end
     end
+    return list
+end
+
+-- Zauber der Berufe für die Aktionsleisten (19.12.2026; Entscheidung des Nutzers vom 19.12.2026 zu den Berufen im
+-- Leisten-Layout, wörtlich: „Leiste 5, Rest 6–8“). Quelle wie Blizzards Forever-Berufebuch
+-- (Blizzard_ProfessionsBook/Camelot/Blizzard_ProfessionsBook.lua:55; Knöpfe ab Zeile 85): GetProfessionInfo liefert
+-- numSpells und spellOffset, die Zauber des Berufs liegen im Zauberbuch auf den Plätzen spellOffset + 1 … + numSpells
+-- (Bank Player). Nur aktive Zauber (Art Spell, nicht passiv – wie Blizzards Knopf, der passive Einträge nicht wirkt);
+-- jede Kennung einmal. Reihenfolge: Plätze von GetProfessions (Hauptberufe, dann Nebenberufe), darin die des Buchs.
+-- Je Beruf höchstens MAX_BAR_SPELLS Zauber (Blizzards Buch hat zwei Knöpfe je Beruf und meldet mehr als Fehler).
+-- → { { id, name, line, slot } … } (leer, wenn der Client keine Berufe liefert – auf Forever liefert GetProfessions
+-- teils nichts; dann gibt es keine Quelle für die Zauber, gemerkte Berufe führen keine)
+Professions.MAX_BAR_SPELLS = 10
+function Professions.BarSpells()
+    local out, seen = {}, {}
+    local book = rawget(_G, "C_SpellBook")
+    if type(book) ~= "table" or type(book.GetSpellBookItemInfo) ~= "function" then return out end
+    local enum = rawget(_G, "Enum")
+    local bank = type(enum) == "table" and type(enum.SpellBookSpellBank) == "table" and enum.SpellBookSpellBank.Player or 0
+    local spellType = type(enum) == "table" and type(enum.SpellBookItemType) == "table" and enum.SpellBookItemType.Spell or 1
+    for _, p in ipairs(Professions.ReadSlots()) do
+        for i = 1, p.offset and math.min(p.spells, Professions.MAX_BAR_SPELLS) or 0 do
+            local okInfo, info = pcall(book.GetSpellBookItemInfo, p.offset + i, bank)
+            if okInfo and type(info) == "table" and not Core.IsSecret(info) then
+                -- jedes Feld einzeln geprüft: ein geheimes Feld gilt als unbekannt, der Eintrag fällt weg (Leitlinie 6)
+                local id, name = Core.Num(info.spellID), Core.Plain(info.name)
+                if id and name and Core.Num(info.itemType) == spellType and not Core.IsSecret(info.isPassive) and info.isPassive ~= true
+                    and not seen[id] then
+                    seen[id] = true
+                    out[#out + 1] = { id = id, name = name, line = p.line, slot = p.slot }
+                end
+            end
+        end
+    end
+    return out
+end
+
+-- Klassen-Berufe des gespielten Charakters (Prüfung vom 15.12.2026, P4-ezCore-07; Entscheidung „Alle nach Empfehlung“:
+-- Nebenberufe mit Rang aus der Fertigkeitenliste): Gifte (Schurke, Linie 40) und Comprehension (Magier, Linie 3012)
+-- liefert GetProfessions nicht. Welche es gibt, sagt KnowledgeData.PROFESSIONS (Feld class, Core.Knowledge.ClassProfessions);
+-- den Rang liest Core.SkillLines (C_SkillInfo: skillID, sonst der Name). Gesperrte Werte gelten als unbekannt.
+-- → { { key, name, icon, rank, max, line, mod, primary = false, src = "skill", classProf = true } … }, complete (false,
+-- wenn die Fertigkeitenliste Lücken haben kann – dann fehlt ein Beruf vielleicht nur dort)
+function Professions.ReadClass(class)
+    local out = {}
+    local K = Core.Knowledge
+    if not (K and K.ClassProfessions) then return out, true end
+    class = class or (Core.PlayerClass and Core.PlayerClass())
+    if not class then return out, false end
+    local defs = K.ClassProfessions(class)
+    if type(defs) ~= "table" or #defs == 0 then return out, true end
+    local lines, complete = Core.SkillLines(500)
+    if type(lines) ~= "table" then return out, false end
+    for _, def in ipairs(defs) do
+        for _, l in ipairs(lines) do
+            local hit = not l.header and l.rank ~= nil and (l.id == def.skillLine
+                or (l.id == nil and l.name ~= nil and K.ProfessionOfName and K.ProfessionOfName(l.name) == def.key))
+            if hit then
+                -- der Name des Clients gilt auch für Tooltips („Benötigt … (175)“)
+                if l.name and K.NoteProfessionName then K.NoteProfessionName(def.key, l.name) end
+                out[#out + 1] = { key = def.key, name = l.name or (K.ProfessionName and K.ProfessionName(def.key)) or def.key,
+                    icon = def.icon, rank = l.rank, max = l.max or l.rank, line = def.skillLine, mod = l.mod or 0,
+                    primary = false, src = "skill", classProf = true }
+                break
+            end
+        end
+    end
+    return out, complete == true
+end
+
+-- Berufe des gespielten Charakters: GetProfessions (Plätze), danach die Klassen-Berufe (Professions.ReadClass).
+function Professions.Read()
+    local list = Professions.ReadSlots()
+    local ok, extra = pcall(Professions.ReadClass)
+    for _, p in ipairs(ok and type(extra) == "table" and extra or {}) do list[#list + 1] = p end
     return list
 end
 
@@ -117,22 +206,99 @@ function Professions.Of(charKey)
     return c and c.profs or nil
 end
 
+-- Hat dieser Charakter den Beruf der Fertigkeitslinie line (Hauptlinie wie GetProfessionInfo: Schmiedekunst 164 …)?
+-- Zuerst live (Professions.Read), sonst die gemerkten Berufe samt Rückfall aus der Fertigkeitenliste
+-- (Core.Knowledge.CharProfs – auf Forever liefert GetProfessions teils nichts) wie Gathering.OwnRank.
+-- → true | false | nil (keine Auskunft: weder Blizzards Antwort noch gemerkte Berufe). Für ezBags Schutz der Werkzeuge
+-- der Berufsrezepte (Spells.KeepsReagent, 15.12.2026).
+-- Sind Blizzards Antwort und die gemerkten Berufe beide leer, gilt das als keine Auskunft (nil), nicht als „kein Beruf“:
+-- SaveProfessions schreibt eine leere Antwort von GetProfessions über einen gemerkten Stand, wenn der nicht nur aus der
+-- Fertigkeitenliste stammt (Review vom 15.12.2026). Im Zweifel geschützt – ein Charakter ganz ohne Beruf behält seine
+-- Werkzeuge also ebenfalls.
+function Professions.HasLine(line)
+    line = Core.Num(line)
+    if not line then return nil end
+    -- Klassen-Berufe (P4-ezCore-07) zählen mit, entscheiden aber nicht, ob GetProfessions geantwortet hat
+    local okC, classList = pcall(Professions.ReadClass)
+    for _, prof in ipairs(okC and type(classList) == "table" and classList or {}) do
+        if prof.line == line then return true end
+    end
+    local ok, list = pcall(Professions.ReadSlots)
+    list = ok and type(list) == "table" and list or {}
+    for _, prof in ipairs(list) do
+        if prof.line == line then return true end
+    end
+    if #list > 0 then return false end
+    local K = Core.Knowledge
+    local map = K and K.CharProfs and Core.charKey and K.CharProfs(Core.charKey)
+    if type(map) ~= "table" or next(map) == nil then return nil end
+    for key in pairs(map) do
+        if K.ProfessionLine and K.ProfessionLine(key) == line then return true end
+    end
+    return false
+end
+
+-- Klassen-Berufe für die gemerkte Liste (P4-ezCore-07): live aus der Fertigkeitenliste; kann die Liste Lücken haben,
+-- bleiben gemerkte Einträge stehen, die live fehlen. → Liste
+local function ClassEntries(stored)
+    local okC, live, complete = pcall(Professions.ReadClass)
+    live = okC and type(live) == "table" and live or {}
+    local out, have = {}, {}
+    for _, p in ipairs(live) do
+        out[#out + 1] = { key = p.key, name = p.name, icon = p.icon, rank = p.rank, max = p.max, line = p.line, mod = p.mod,
+            primary = false, src = "skill", classProf = true }
+        have[p.key] = true
+    end
+    if not (okC and complete) then
+        for _, p in ipairs(type(stored) == "table" and stored or {}) do
+            if type(p) == "table" and p.classProf and p.key and not have[p.key] then out[#out + 1] = p end
+        end
+    end
+    return out
+end
+
+local function SameList(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" or #a ~= #b then return false end
+    for i = 1, #a do
+        local x, y = a[i], b[i]
+        if type(x) ~= "table" or type(y) ~= "table" or x.key ~= y.key or x.rank ~= y.rank or x.name ~= y.name
+            or x.max ~= y.max or x.mod ~= y.mod then return false end
+    end
+    return true
+end
+
 local function SaveProfessions()
     local me = Core.me
     if not me then return end
-    local list = Professions.Read()
+    local list = Professions.ReadSlots()
     if #list == 0 and not GetProfessions then return end
+    local classes = ClassEntries(me.profs)
     -- Entwurf 1.6: Berufe aus der Fertigkeitenliste (src = "skill", Knowledge.lua) nicht mit einer leeren Antwort
-    -- von GetProfessions überschreiben – auf Forever liefert es teils nichts
+    -- von GetProfessions überschreiben – auf Forever liefert es teils nichts. Die Klassen-Berufe darin zieht nach.
     if #list == 0 and type(me.profs) == "table" and #me.profs > 0 then
         local onlySkill = true
         for _, p in ipairs(me.profs) do if type(p) ~= "table" or p.src ~= "skill" then onlySkill = false end end
-        if onlySkill then return end
+        if onlySkill then
+            local kept, old = {}, {}
+            for _, p in ipairs(me.profs) do
+                if p.classProf then old[#old + 1] = p else kept[#kept + 1] = p end
+            end
+            if SameList(old, classes) then return end
+            for _, p in ipairs(classes) do kept[#kept + 1] = p end
+            me.profs = kept
+            Core.Fire("PROFESSIONS_CHANGED", kept)
+            return
+        end
     end
+    -- dieselben Felder wie Read() (Prüfung aller Module vom 05.12.2026, P3-ezCore-35: vorher fehlten mod und slot bei
+    -- den Twinks); mod ist der Stand vom letzten Einloggen (ein Bonus durch einen Gegenstand kann inzwischen weg sein)
     local out = {}
     for _, p in ipairs(list) do
-        out[#out + 1] = { name = p.name, icon = p.icon, rank = p.rank, max = p.max, primary = p.primary, line = p.line }
+        out[#out + 1] = { slot = p.slot, name = p.name, icon = p.icon, rank = p.rank, max = p.max, line = p.line,
+            mod = p.mod, primary = p.primary }
     end
+    -- danach die Klassen-Berufe (Gifte, Comprehension; P4-ezCore-07) – auch für die Twink-Übersicht
+    for _, p in ipairs(classes) do out[#out + 1] = p end
     me.profs = out
     Core.Fire("PROFESSIONS_CHANGED", out)
 end

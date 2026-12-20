@@ -669,6 +669,11 @@ function Discovery.StatusLines(full)
         local where = ms.where == "carrier" and L.DB_MARKET_CARRIER or (ms.where == "memory" and L.DB_MARKET_MEMORY or L.DB_MARKET_CORE)
         if ms.adopting then where = where .. ", " .. L.DB_MARKET_ADOPTING end
         lines[#lines + 1] = L.DB_MARKET_LINE:format(ms.items, ms.areas, where)
+        -- geschätzte Größe der Preise und die Warnschwelle (P4-ezMarket-01)
+        if M.LimitState then
+            local bytes, limit = M.LimitState()
+            lines[#lines + 1] = L.DB_MARKET_SIZE:format(SizeText(bytes), SizeText(limit))
+        end
     end
     if full then
         for _, t in ipairs(st.tables) do
@@ -732,6 +737,21 @@ function Discovery.AskPrune()
     end, { alert = true })
 end
 
+-- Preise, die seit LIMITS.PRICE_TRIM_DAYS niemand erfasst hat (P4-ezMarket-01: das Angebot zum Aufräumen, wenn die
+-- Preise die Warnschwelle erreichen; von selbst entfallen sie erst nach Prices.MAX_AGE)
+function Discovery.AskPrunePrices()
+    local P, days = Core.Prices, DB.LIMITS.PRICE_TRIM_DAYS
+    if not (P and P.Prune) then return nil end
+    local n = P.Prune(days * 86400, true)
+    if n == 0 then
+        ns.Print(L.DB_MARKET_PRUNE_NONE:format(days))
+        return nil
+    end
+    return Core.Confirm(L.DB_MARKET_PRUNE_ASK:format(n, days), function()
+        ns.Print(L.DB_MARKET_PRUNE_DONE:format(P.Prune(days * 86400)))
+    end, { alert = true })
+end
+
 function Discovery.AskResetCache()
     return Core.Confirm(L.DB_CACHE_ASK, function()
         ns.Print(L.DB_CACHE_DONE:format(DB.Reset("cache")))
@@ -764,6 +784,8 @@ function Discovery.AddSettings(page)
     if type(page) ~= "table" or type(page.Button) ~= "function" then return false end
     page:Button(L.DB_STATUS_LABEL, L.DB_STATUS_BUTTON, function() Discovery.PrintStatus() end, L.DB_STATUS_TIP)
     page:Button(L.DB_PRUNE_LABEL, L.DB_PRUNE_BUTTON, function() Discovery.AskPrune() end, L.DB_PRUNE_TIP:format(DB.LIMITS.PRUNE_DAYS))
+    page:Button(L.DB_MARKET_PRUNE_LABEL, L.DB_MARKET_PRUNE_BUTTON, function() Discovery.AskPrunePrices() end,
+        L.DB_MARKET_PRUNE_TIP:format(DB.LIMITS.PRICE_TRIM_DAYS))
     page:Button(L.DB_CACHE_LABEL, L.DB_CACHE_BUTTON, function() Discovery.AskResetCache() end, L.DB_CACHE_TIP)
     page:Button(L.DB_DROPS_LABEL, L.DB_DROPS_BUTTON, function() Discovery.AskResetDrops() end, L.DB_DROPS_TIP)
     -- Beitragen (DB-N1): fester Eintrag „Mithelfen“, Knopf „Beitrag vorbereiten“, Schalter für den Hinweis
@@ -772,6 +794,10 @@ function Discovery.AddSettings(page)
 end
 
 -- Warnschwelle und verlorener Träger: eine deutliche Meldung im Chat (Entwurf 9.1 und 10)
-Core.Listen("DB_LIMIT", function(_, bytes) ns.Print(L.DB_LIMIT_WARN:format(SizeText(bytes))) end, "ezCore.Discovery")
+-- Preise (P4-ezMarket-01): eigener Text mit der Datei und dem Knopf „Preise: lange nicht Gesehenes“
+Core.Listen("DB_LIMIT", function(carrier, bytes)
+    if carrier == DB.CARRIERS.world then return ns.Print(L.DB_LIMIT_WARN:format(SizeText(bytes))) end
+    ns.Print(L.DB_MARKET_LIMIT_WARN:format(tostring(carrier), SizeText(bytes)))
+end, "ezCore.Discovery")
 Core.Listen("DB_CARRIER_LOST", function(name) ns.Print(L.DB_CARRIER_LOST_WARN:format(tostring(name), tostring(name))) end,
     "ezCore.Discovery")

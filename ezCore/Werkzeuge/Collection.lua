@@ -319,6 +319,8 @@ local SHARED_ROWS = {
     { "vendor", "repairReport", "vendorRepairReport", { "ezMerchant", "ezPanel" }, parent = "vendor.repairAuto" },
     { "itemMarks", "itemLevel", "markItemLevel", { "ezBag", "ezLoot" } },
     { "itemMarks", "boe", "markBoe", { "ezBag", "ezLoot" } },
+    -- Bann-Zeichen: ezCombat am Spielerfenster und an den klassischen Gruppenrahmen, ezHeal im Raidstil (15.12.2026)
+    { "dispel", "marks", "dispelMarks", { "ezCombat", "ezHeal" } },
 }
 Core.SHARED_ROWS = SHARED_ROWS
 
@@ -367,6 +369,11 @@ local function BuildOverview()
         local okIntro, errIntro = pcall(Core.Intro.AddPage, page)
         if not okIntro then Core.Error(ADDON, errIntro, "Intro") end
         page:Button(L.INTRO_LABEL, L.INTRO_BUTTON, function() Core.Intro.Open() end, L.INTRO_TIP)
+    end
+    -- Von ezCollection angepasste Spiel-Optionen (GameOptions.lua, 19.12.2026): nur zu sehen, solange etwas umgestellt ist
+    if Core.GameOptions then
+        local okGO, errGO = pcall(Core.GameOptions.AddSection, page)
+        if not okGO then Core.Error(ADDON, errGO, "GameOptions") end
     end
     if CreateSettingsListSectionHeaderInitializer then
         Add(CreateSettingsListSectionHeaderInitializer(L.OVERVIEW_HEADER, L.OVERVIEW_HEADER_TIP))
@@ -453,13 +460,31 @@ local function BuildOverview()
         -- teilt die eigenen Schalter der Seite (own: Zurücksetzen, Core.ApplyOwnSetting) und bekommt wie sie die
         -- Hinweis-Schalter (isParent, Page:Advanced). Ohne Unterseiten-API bleibt alles auf der Seite.
         if Core.RegisterErrorListPage then Core.RegisterErrorListPage() end
+        -- „Für Fehlerberichte“ als eigene Unterseite (Antwort des Nutzers vom 19.12.2026, Nr. 11: „Unterseite „Für
+        -- Fehlerberichte“ (Empfohlen)“): Mitschnitt, Selbsttest, Suche nach der Ursache von „Aktion blockiert“, „Zauber
+        -- prüfen“, Entwicklerschalter und Daten-Probe standen ohne Überschrift zwischen den Spieler-Schaltern von
+        -- „Erweitert“. Gebaut wie „Erweitert“ (Blizzards Unterkategorie über page:Sub – ein Klapp-Abschnitt ginge nur
+        -- über AddShownPredicate, Leitlinie 5) und davor angemeldet, damit „Erweitert“ die letzte Unterseite bleibt.
+        -- Jedes Werkzeug behält seinen Knopf (Leitlinie 3); die eigenen Schalter teilt sie mit der Seite (own), damit
+        -- /ez debug entwickler das Kästchen findet. Ohne Unterseiten-API bleibt alles, wo es war.
+        page.own = page.own or {}
+        local reports = page:Sub(L.SETTINGS_REPORTS)
+        if reports then
+            reports.own = page.own
+            reports:Header(L.SETTINGS_REPORTS, L.SETTINGS_REPORTS_TIP)
+        end
         local adv = page:Sub(L.SETTINGS_ADVANCED)
         if adv then adv.own, adv.isParent = page.own, true else adv = page end
+        local tools = reports or adv
         adv:Advanced()
         adv:Button(L.OVERVIEW_STATUS, L.OVERVIEW_STATUS_BUTTON, Core.PrintStatus, L.OVERVIEW_STATUS_TIP)
         -- Fehlerliste: als Unterseite in Blizzards Einstellungen (V-024, angemeldet vor „Erweitert“), sonst das Fenster
         adv:Button(L.OVERVIEW_ERRORLIST, L.OVERVIEW_ERRORLIST_BUTTON, function() Core.ShowErrorList() end, L.OVERVIEW_ERRORLIST_TIP)
         adv:Button(L.OVERVIEW_ERRORS, L.OVERVIEW_ERRORS_BUTTON, function() Core.AskClearErrors() end, L.OVERVIEW_ERRORS_TIP)
+        -- sichtbarer Weg zur Unterseite „Für Fehlerberichte“ (Blizzards Liste links zeigt Unterseiten nur eingerückt)
+        if reports then
+            adv:Button(L.REPORTS_OPEN_LABEL, L.REPORTS_OPEN_BUTTON, function() reports:Open() end, L.REPORTS_OPEN_TIP)
+        end
         -- Zurücksetzen der eigenen Schalter (V-018): Komfort, Tooltip, Leucht-Zeichen
         adv:ResetButton({ label = L.RESET_OWN_LABEL, ask = L.RESET_OWN_ASK, tip = L.RESET_OWN_TIP })
         if Core.Backup then
@@ -469,36 +494,55 @@ local function BuildOverview()
         if Core.ResetAllTours then
             adv:Button(L.TOURS_ALL_LABEL, L.TOURS_ALL_BUTTON, function() Core.AskResetAllTours() end, L.TOURS_ALL_TIP)
         end
-        if Core.Debug then
-            adv:Button(L.DEBUG_LABEL, L.DEBUG_BUTTON, function() Core.Debug.Toggle() end, L.DEBUG_TIP)
-            -- eigener Knopf für den Bericht: „Starten / Stoppen“ würde nach dem Selbststopp neu starten und ihn verwerfen
-            adv:Button(L.DEBUG_REPORT_LABEL, L.DEBUG_REPORT_BUTTON, function() Core.Debug.Show() end, L.DEBUG_REPORT_TIP)
+        -- Taschen nur selbst öffnen (Kern/PanelBags.lua, Spielbefund vom 14.12.2026)
+        if Core.Panels and Core.Panels.AddBagSettings then
+            local okBags, errBags = pcall(Core.Panels.AddBagSettings, adv)
+            if not okBags then Core.Error(ADDON, errBags, "BagGuard") end
         end
-        if Core.RunSelfTest then
-            adv:Button(L.SELFTEST_LABEL, L.SELFTEST_BUTTON, function() Core.RunSelfTest() end, L.SELFTEST_TIP)
-        end
-        -- Taint-Suche (TaintScan.lua, Spielbefund vom 22.11.2026): welche Werte in Blizzards Tabellen ein Modul verunreinigt hat
-        if Core.TaintScan then
-            adv:Button(L.TAINT_LABEL, L.TAINT_BUTTON, function() Core.TaintScan.Run() end, L.TAINT_TIP)
-        end
-        if Core.RunSpellCheck then
-            adv:Button(L.SPELLCHECK_LABEL, L.SPELLCHECK_BUTTON, function() Core.RunSpellCheck() end, L.SPELLCHECK_TIP)
-        end
-        -- Entwicklerschalter (Gesamtreview 18.11.2026, Entscheidung 1): die Zeile baut Diagnose.lua; den Testschalter für
-        -- den Taint-Test (Frage 32) darunter hat der Nutzer am 22.11.2026 gestrichen
-        if Core.Debug and Core.Debug.AddDeveloperRows then
-            local okDev, errDev = pcall(Core.Debug.AddDeveloperRows, adv)
-            if not okDev then Core.Error(ADDON, errDev, "Developer") end
-        end
-        -- Daten-Probe (Probe.lua): Probe an dieser Stelle, Mitschnitt, Tempo, Dokumentation, Sonderproben, Stand, Leeren
-        if Core.Probe then
-            local okProbe, errProbe = pcall(Core.Probe.AddSettings, adv)
-            if not okProbe then Core.Error(ADDON, errProbe, "Probe") end
+        -- Neutrales Auktionshaus getrennt führen (Datenbank/DBKeys.lua, P3-ezCore-23)
+        local Keys = Core.DB and Core.DB.Keys
+        if Keys and Keys.AddNeutralHouseSetting then
+            local okHouse, errHouse = pcall(Keys.AddNeutralHouseSetting, adv)
+            if not okHouse then Core.Error(ADDON, errHouse, "NeutralHouse") end
         end
         -- Entdecker-Datenbank (DiscoveryView.lua): Sammeln, Entdecker-Wissen, Größe, Aufräumen (DG-10)
         if Core.Discovery and Core.Discovery.AddSettings then
             local okDB, errDB = pcall(Core.Discovery.AddSettings, adv)
             if not okDB then Core.Error(ADDON, errDB, "Discovery") end
+        end
+        -- Ab hier die Werkzeuge der Unterseite „Für Fehlerberichte“ (tools; ohne Unterseiten-API weiter „Erweitert“)
+        if Core.Debug then
+            tools:Button(L.DEBUG_LABEL, L.DEBUG_BUTTON, function() Core.Debug.Toggle() end, L.DEBUG_TIP)
+            -- eigener Knopf für den Bericht: „Starten / Stoppen“ würde nach dem Selbststopp neu starten und ihn verwerfen
+            tools:Button(L.DEBUG_REPORT_LABEL, L.DEBUG_REPORT_BUTTON, function() Core.Debug.Show() end, L.DEBUG_REPORT_TIP)
+        end
+        if Core.RunSelfTest then
+            tools:Button(L.SELFTEST_LABEL, L.SELFTEST_BUTTON, function() Core.RunSelfTest() end, L.SELFTEST_TIP)
+        end
+        -- Ursache für „Aktion blockiert“ suchen (TaintScan.lua, Spielbefund vom 22.11.2026): welche Werte in Blizzards
+        -- Tabellen ein Modul verunreinigt hat
+        if Core.TaintScan then
+            tools:Button(L.TAINT_LABEL, L.TAINT_BUTTON, function() Core.TaintScan.Run() end, L.TAINT_TIP)
+        end
+        if Core.RunSpellCheck then
+            tools:Button(L.SPELLCHECK_LABEL, L.SPELLCHECK_BUTTON, function() Core.RunSpellCheck() end, L.SPELLCHECK_TIP)
+        end
+        -- Entwicklerschalter (Gesamtreview 18.11.2026, Entscheidung 1): die Zeile baut Diagnose.lua; den Testschalter für
+        -- den Taint-Test (Frage 32) darunter hat der Nutzer am 22.11.2026 gestrichen. Er steht bei den Werkzeugen, die er
+        -- freischaltet (Spielprüfungen, Sonderproben der Daten-Probe).
+        if Core.Debug and Core.Debug.AddDeveloperRows then
+            local okDev, errDev = pcall(Core.Debug.AddDeveloperRows, tools)
+            if not okDev then Core.Error(ADDON, errDev, "Developer") end
+        end
+        -- Spielprüfungen (03.12.2026, „/ez debug pruefe“): Knopf nur mit Entwicklerschalter, darunter
+        if Core.Debug and Core.Debug.AddCheckButton then
+            local okChecks, errChecks = pcall(Core.Debug.AddCheckButton, tools)
+            if not okChecks then Core.Error(ADDON, errChecks, "Checks") end
+        end
+        -- Daten-Probe (Probe.lua): Probe an dieser Stelle, Mitschnitt, Tempo, Dokumentation, Sonderproben, Stand, Leeren
+        if Core.Probe then
+            local okProbe, errProbe = pcall(Core.Probe.AddSettings, tools)
+            if not okProbe then Core.Error(ADDON, errProbe, "Probe") end
         end
         if Core.AddCompanionButtons then
             local okComp, errComp = pcall(Core.AddCompanionButtons, adv.layout or layout, "ezCore", adv.category or cat)

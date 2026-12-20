@@ -75,39 +75,79 @@ end
 ---------------------------------------------------------------------------
 -- Blizzards Cooldown-Manager (Blizzard_CooldownViewer, lädt auf Forever): Dort kann man je Zauber einen
 -- Hinweis „Bereit“ einstellen (Ton, Vorlesen, Rand oder Blinken am Symbol). Meldet der Manager einen Zauber
--- selbst, schweigt ezCombat dafür – kein doppelter Hinweis. ezCombat liest dabei nur (Felder und Getter der
--- angezeigten Einträge) und ruft nichts auf, das Blizzards Daten neu aufbaut.
+-- selbst, schweigt ezCombat dafür – kein doppelter Hinweis. Seit der Prüfung vom 15.12.2026 (P4-ezCombat-19) gilt das
+-- auch für „läuft aus“: der Hinweis „Pandemie“ für eigene DoTs (Auras.lua) und Buffs, „Aura entfernt“ für einen
+-- ausgelaufenen eigenen Buff (Buffs.lua). Blizzard wertet die Restzeit dabei auch im Kampf aus. ezCombat liest dabei
+-- nur (Felder und Getter der angezeigten Einträge) und ruft nichts auf, das Blizzards Daten neu aufbaut.
 ---------------------------------------------------------------------------
 
 local VIEWERS = { "EssentialCooldownViewer", "UtilityCooldownViewer", "BuffIconCooldownViewer", "BuffBarCooldownViewer" }
 
-local function AlertEvent()
+-- Arten der Hinweise (Enum.CooldownViewerAlertEventType laut Blizzards Forever-Quelle,
+-- CooldownViewerConstantsDocumentation.lua, Build 1.60.1.71427): Available 1, PandemicTime 2, OnAuraRemoved 6. Ohne
+-- Enum gelten diese Zahlen.
+Ready.ALERT_EVENTS = { Available = 1, PandemicTime = 2, OnAuraRemoved = 6 }
+-- Blizzards eigene Beschriftung der Hinweise im Cooldown-Manager (CooldownViewerAlert.lua, alertWhenText); fehlt sie,
+-- ezCombats eigener Text.
+Ready.ALERT_LABELS = { Available = "COOLDOWN_VIEWER_SETTINGS_ALERT_WHEN_AVAILABLE",
+    PandemicTime = "COOLDOWN_VIEWER_SETTINGS_ALERT_WHEN_PANDEMIC", OnAuraRemoved = "COOLDOWN_VIEWER_SETTINGS_ALERT_WHEN_AURA_REMOVED" }
+
+local function EventValue(key)
     local enum = Enum and Enum.CooldownViewerAlertEventType
-    return enum and enum.Available or 1
+    local value = type(enum) == "table" and enum[key] or nil
+    if type(value) == "number" then return value end
+    return Ready.ALERT_EVENTS[key]
+end
+
+-- Beschriftung einer Art („Bereit“, „Pandemie“, „Aura entfernt“) – Blizzards Text, sonst ezCombats eigener
+-- (Schlüssel MANAGER_EVENT_<Art>).
+function Ready.AlertLabel(key)
+    local global = Ready.ALERT_LABELS[key] and rawget(_G, Ready.ALERT_LABELS[key])
+    if type(global) == "string" and not ns.IsSecret(global) and global ~= "" then return global end
+    return L["MANAGER_EVENT_" .. tostring(key)] or tostring(key)
+end
+
+local function AlertEvent()
+    return EventValue("Available") or 1
+end
+
+-- Zauber-IDs eines Eintrags: spellID und overrideSpellID, je für sich (P4-ezCombat-22: vorher bricht ipairs ab, wenn
+-- spellID fehlt oder gesperrt ist – die offene overrideSpellID blieb ungeprüft, und „wieder bereit“ kam doppelt).
+local function InfoIDs(info)
+    local ids = {}
+    for _, field in ipairs({ "spellID", "overrideSpellID" }) do
+        local id = ns.Plain(info[field])
+        if type(id) == "number" then ids[#ids + 1] = id end
+    end
+    return ids
+end
+
+local function ItemInfo(item, event)
+    local alerts = type(item.alertsByEvent) == "table" and item.alertsByEvent[event]
+    if type(alerts) ~= "table" or next(alerts) == nil then return nil end
+    local info = type(item.GetCooldownInfo) == "function" and item:GetCooldownInfo()
+    if type(info) ~= "table" then return nil end
+    return info
 end
 
 local function ItemAnnounces(item, name, event)
-    local alerts = type(item.alertsByEvent) == "table" and item.alertsByEvent[event]
-    if type(alerts) ~= "table" or next(alerts) == nil then return false end
-    local info = type(item.GetCooldownInfo) == "function" and item:GetCooldownInfo()
-    if type(info) ~= "table" then return false end
-    for _, id in ipairs({ ns.Plain(info.spellID), ns.Plain(info.overrideSpellID) }) do
-        if type(id) == "number" and ns.SpellName(id) == name then return true end
+    local info = ItemInfo(item, event)
+    if not info then return false end
+    for _, id in ipairs(InfoIDs(info)) do
+        if ns.SpellName(id) == name then return true end
     end
     return false
 end
 
--- Meldet Blizzards Cooldown-Manager diesen Zauber gerade selbst, wenn er bereit ist?
-function Ready.ManagerAnnounces(name)
-    if type(name) ~= "string" then return false end
-    local event = AlertEvent()
+-- Jeden angezeigten Eintrag der Viewer an fn(item) geben (lesend, unter pcall); fn → true bricht ab. → true, wenn abgebrochen
+local function EachItem(fn)
     for _, key in ipairs(VIEWERS) do
         local viewer = rawget(_G, key)
         local pool = type(viewer) == "table" and viewer.itemFramePool
         if pool and viewer:IsShown() and type(pool.EnumerateActive) == "function" then
             local ok, found = pcall(function()
                 for item in pool:EnumerateActive() do
-                    if ItemAnnounces(item, name, event) then return true end
+                    if fn(item) then return true end
                 end
                 return false
             end)
@@ -115,6 +155,39 @@ function Ready.ManagerAnnounces(name)
         end
     end
     return false
+end
+
+-- Meldet Blizzards Cooldown-Manager diesen Zauber gerade selbst? event: Art des Hinweises (Schlüssel aus
+-- Ready.ALERT_EVENTS), ohne Angabe "Available" (wieder bereit).
+function Ready.ManagerAnnounces(name, event)
+    if type(name) ~= "string" then return false end
+    local value = event and EventValue(event) or AlertEvent()
+    if not value then return false end
+    return EachItem(function(item) return ItemAnnounces(item, name, value) end)
+end
+
+-- Namen aller Zauber, für die der Manager gerade selbst einen Hinweis dieser Art meldet: { [Name] = true } (Prüfung
+-- vom 15.12.2026, P4-ezCombat-19: „läuft aus“ schweigt bei „Pandemie“, „ist weg“ bei „Aura entfernt“ – wie „wieder
+-- bereit“ bei „Bereit“). Ein Durchgang je Prüfung statt einer Suche je Name.
+function Ready.ManagerNames(event)
+    local names = {}
+    local value = EventValue(event or "Available")
+    if not value then return names end
+    EachItem(function(item)
+        local info = ItemInfo(item, value)
+        for _, id in ipairs(info and InfoIDs(info) or {}) do
+            local name = ns.SpellName(id)
+            if type(name) == "string" then names[name] = true end
+        end
+        return false
+    end)
+    return names
+end
+
+-- „Läuft aus“ bzw. „ist weg“ geschwiegen, weil der Manager den Zauber selbst meldet (/ezk status): { when, name, event }
+function Ready.NoteManagerSkip(name, event)
+    if type(name) ~= "string" then return end
+    Ready.managerSkipped = { when = GetTime(), name = name, event = event }
 end
 
 -- Warum zuletzt nichts kam (/ezk status): Grund und Zauber einer echten Abklingzeit, die nicht gemeldet wurde.
@@ -237,9 +310,23 @@ ns.AddStatusLine(Ready.StatusText)
 ns.AddStatusLine(function()
     for _, key in ipairs(VIEWERS) do
         local viewer = rawget(_G, key)
-        if type(viewer) == "table" and viewer.IsShown and viewer:IsShown() then return L.STATUS_COOLDOWN_MANAGER end
+        if type(viewer) == "table" and viewer.IsShown and viewer:IsShown() then
+            return L.STATUS_COOLDOWN_MANAGER:format(Ready.AlertLabel("Available"), Ready.AlertLabel("PandemicTime"),
+                Ready.AlertLabel("OnAuraRemoved"))
+        end
     end
 end)
+
+-- Was „läuft aus“ bzw. „ist weg“ zuletzt dem Cooldown-Manager überließ (P4-ezCombat-19). Blizzard wertet die Restzeit
+-- auch im Kampf aus, wenn das Spiel sie ezCombat sperrt. Der Satz folgt der Art: „Aura entfernt“ heißt „ist weg“, sonst
+-- „läuft aus“ (Nachbesserung: vorher stand auch ein ausgelaufener Buff als „läuft aus“ da).
+function Ready.ManagerSkipText()
+    local skipped = Ready.managerSkipped
+    if not skipped then return nil end
+    local text = skipped.event == "OnAuraRemoved" and L.STATUS_GONE_SKIP_MANAGER or L.STATUS_EXPIRING_SKIP_MANAGER
+    return text:format(skipped.name, Ago(skipped.when), Ready.AlertLabel(skipped.event))
+end
+ns.AddStatusLine(Ready.ManagerSkipText)
 
 -- Methoden aller Cooldown-Rahmen einmal einhängen (gemeinsame Methodentabelle der Cooldown-Rahmen), sonst je Rahmen.
 local function HookMethods(cooldown)

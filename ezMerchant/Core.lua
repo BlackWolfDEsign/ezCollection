@@ -31,6 +31,8 @@ ns.DEFAULTS = {
     -- ein gespeicherter Wert markKnown bleibt unbeachtet liegen)
     markMissing = true,     -- Stern: fehlt der Sammlung (Item-Wissen „Sammlungen“ von ezCore)
     markUpgrade = true,     -- Pfeil: besser als angelegt (Bewertung und Pfeil von ezGear; ohne ezGear ohne Wirkung)
+    -- Einkaufslisten-Marke: Ware, die eine Einkaufsliste braucht (Prüfung vom 15.12.2026, P4-ezMerchant-02)
+    markList = true,
     stackButton = true,
     vendorTip = true,       -- Tooltip des Händlers: Sortiment laut deinem letzten Besuch (VendorTip.lua, Vorschlag V3)
     -- Filter der Warenliste: nur im Menü am Knopf „Filter“ des Händlerfensters (seit der Einstellungs-Prüfung vom
@@ -50,6 +52,7 @@ ns.DEFAULTS = {
     -- Vorrat (Restock.lua)
     restock = true,         -- Knopf „Vorrat auffüllen (Kosten)“ und Sollmengen
     restockAuto = false,    -- beim Öffnen des Händlers von selbst auffüllen (ab Werk aus)
+    restockSuggest = true,  -- Vorschläge für Sollmengen aus den Client-Tabellen (P3-ezMerchant-07; der Spieler bestätigt)
 
     -- Lehrer
     learnAll = true,        -- Knopf „Alles lernen (Kosten)“ im Lehrerfenster
@@ -76,7 +79,8 @@ ns.AGREE = {
 -- Neu seit v1.0.0-beta3 und ab Werk an; Einträge bleiben stehen (ezCore, Werkzeuge/ConsentNews.lua: Intro.NewsOnRows;
 -- Nutzer am 24.11.2026): Die Blase „Neu seit dem Update“ nennt sie einmal mit gesetztem Häkchen. tools/Tests/agree_test.lua
 -- ist rot, wenn ein neuer Schalter mit true hier fehlt.
-ns.NEWS = { "where" }
+-- restockSuggest (14.12.2026, P3-ezMerchant-07): nur mit eingeschaltetem „Vorrat auffüllen“ wirksam (needs)
+ns.NEWS = { "where", { "restockSuggest", needs = "restock" }, { "markList", needs = "merchant" } }
 
 ns.LIMITS = { columns = { 2, 5 }, rows = { 5, 7 } }
 
@@ -139,7 +143,22 @@ Core.NewModule(ADDON, ns, {
     -- Gesamtreview 18.11.2026 (P19a, kern/ssot-helfer; ohne neue Nummer): gemeinsame Helfer statt Kopien
     "PlaySound", "AtlasTexCoord",
     -- Einstellungs-Prüfung 19.11.2026 (ezCore ohne neue Versionsnummer): gemeinsame Schalter mehrerer Module
-    "ShareSettings", "AdoptModuleShared", "SharedOn", "Junk.AdoptPanelRepair" },
+    "ShareSettings", "AdoptModuleShared", "SharedOn", "Junk.AdoptPanelRepair",
+    -- Prüfung aller Module vom 05.12.2026 (ezCore ohne neue Versionsnummer): erst Plunder verkaufen, dann reparieren
+    -- und auffüllen (P3-ezMerchant-05); Ruf-Bedingung einer Ware laut Client für den Händler-Tooltip (P3-ezMerchant-04)
+    "Junk.AfterSale", "Knowledge.RepRequirement",
+    -- Prüfung vom 15.12.2026 (P4-ezMerchant-01, ohne neue Nummer): Ruf-Bedingung aus einer Quelle mit ezCraft
+    "Knowledge.Requirement",
+    -- dieselbe Prüfung (P4-ezMerchant-02): Einkaufslisten und Rezeptzutaten für die Vorschläge und die Marke
+    "Lists.NeedFor", "Lists.MARK_TEXTURE", "Knowledge.RecipesUsing", "Knowledge.KnowsRecipe",
+    -- 16.12.2026 (ohne neue Nummer): beim Löschen einer Einkaufsliste fragen, ob ihre Sollmengen mitgehen
+    "Lists.Find", "Confirm", "confirmCancel",
+    -- Prüfung aller Module vom 05.12.2026, Paket vom 14.12.2026: Stufe des Begleiters für Einträge aus einem
+    -- Lehrerfenster vom Typ Pet (P3-ezMerchant-01); Munitionsart der Fernkampfwaffe für die Vorschläge der Sollmengen
+    -- (P3-ezMerchant-07)
+    "Spells.PetLevel", "AmmoType",
+    -- 15.12.2026 (ohne neue Versionsnummer): Munition der angelegten Waffe und einer Ware als eine Regel mit ezBag
+    "WeaponAmmo", "AmmoOf" },
     db = "ezMerchantDB", tables = { "migrated", "hints", "restock" }, login = true,
     -- alte Werte der gemeinsamen Schalter einmal an ezCore (ns.SHARED unten; ein „an“ bleibt an)
     onLoad = function(db) Core.AdoptModuleShared(ns, db) end,
@@ -162,6 +181,24 @@ ns.SHARED = Core.ShareSettings(ns, {
 })
 
 ns.Money = Core.Money
+
+-- Trainingspunkte als Text wie in Blizzards Lehrerfenster („8 TP“: TRAINING_POINTS_ABBREV des Clients, Forever-Quelle
+-- Blizzard_TrainerUI.lua; fehlt er, ezMerchants eigener Text) – P3-ezMerchant-01: beim Fenster vom Typ Pet kostet ein
+-- Eintrag Trainingspunkte des Begleiters, kein Gold.
+function ns.Points(points)
+    local fmt = rawget(_G, "TRAINING_POINTS_ABBREV")
+    if type(fmt) ~= "string" or ns.IsSecret(fmt) or not fmt:find("%s", 1, true) then fmt = L.POINTS_ABBREV end
+    return fmt:format(tostring(ns.Num(points) or 0))
+end
+
+-- Kosten als Text: Gold und Trainingspunkte getrennt (beide über 0: „1 s 20 k · 8 TP“), nur Punkte, sonst das Gold.
+function ns.CostText(gold, points)
+    gold, points = ns.Num(gold) or 0, ns.Num(points) or 0
+    if points > 0 and gold > 0 then return ns.Money(gold) .. " · " .. ns.Points(points) end
+    if points > 0 then return ns.Points(points) end
+    return ns.Money(gold)
+end
+
 -- ns.Enabled(key), ns.Throttle(fn, delay), ns.WhenAddOnLoaded(addon, fn) und die Abkürzungen ns.IsSecret, ns.Num,
 -- ns.InCombat, ns.OtherFor(funktion) kommen aus Core.NewModule (scaffoldHelpers).
 

@@ -42,16 +42,60 @@ end
     Nie, was eine Einkaufsliste braucht (ns.CraftNeed, Marks.lua), und nie Ausrüstung, die laut ezGear besser ist als das
     Angelegte – jetzt oder sobald gelernt bzw. die Stufe reicht (grüner und gelber Pfeil; Durchsicht 24.11.2026). Lädt
     ezGear noch, fehlt der Link oder scheitert die Frage, bleibt das Teil ebenfalls draußen (zerstört ist zerstört).
+    Nie ein Reagenz oder Werkzeug eines gelernten Zaubers (Seelensplitter, Leichte Feder, Symbol der Könige, Spitzhacke
+    und Kürschnermesser …; laut Client-Tabellen über ezCores Spells.KeepsReagent, Werkzeuge auch über ihre
+    Totem-Kategorie, ohne Antwort des Clients ebenfalls draußen; P3-ezBag-02, Entscheidung des Nutzers vom 14.12.2026:
+    „Die deiner Zauber (Empfohlen)“) und nie ein Werkzeug der Rezepte deiner Berufe (Schmiedehammer, Werkzeuge der
+    Ingenieure, Runenruten, Stein der Weisen, Feuerstein und Zunder …), sobald du den Beruf hast – auch Werkzeuge, die laut
+    TotemCategory eine andere Art mit erfüllen (Feld totemFits, seit 15.12.2026 aus dem Build 1.60.1.71427: das Gnomische
+    Armeemesser als Hammer, Spitzhacke und Kürschnermesser, höhere Runenruten für niedrigere) (Entscheidung des Nutzers
+    vom 14.12.2026: „Ja, schützen (Empfohlen)“).
+    Nie, was ezMerchants „Vorrat auffüllen“ als Sollmenge führt (Wasser, Essen, Reagenzien …; über die Schnittstelle
+    ezCore.API("ezMerchant").RestockTarget, ohne ezMerchant nichts), und nie Munition, die die angelegte Fernkampfwaffe
+    verschießt (ezCore: Core.WeaponAmmo und Core.AmmoOf, dieselbe Regel wie ezMerchants Vorschläge) – sonst kaufte
+    „Vorrat auffüllen“ nach, was „Platz schaffen“ im selben Händlerfenster zum Verkauf vorschlägt (P4-ezBag-03, Prüfung
+    vom 15.12.2026).
+    „Tasche voll“ (LootSpace.lua) erbt die Regel. Prüfschritte: „reagenzschutz“, „vorratschutz“.
     Ausnahme: von dir als Plunder markiert – das hast du entschieden.
 ]]
-local function WorthKeeping(info)
-    if ns.db.assign[info.itemID] == "junk" then return false end
-    return ezCore.GearProtects(ns, info.itemID, info.hyperlink)
+
+-- Sollmenge des Gegenstands in ezMerchants „Vorrat auffüllen“ (dieser Charakter) oder nil – ohne ezMerchant, ohne die
+-- Auskunft oder bei einem Fehler nil (ezCore.AskModule; ein Fehler steht in ezBags Fehlerliste).
+function Space.RestockTarget(itemID)
+    local target = ezCore.AskModule(ns, "ezMerchant", "RestockTarget", itemID)
+    target = ezCore.Num(target)
+    return target and target > 0 and target or nil
+end
+
+-- Munitionsart der angelegten Fernkampfwaffe (2 Pfeile, 3 Kugeln) oder nil – ezCores Regel (Core.WeaponAmmo), dieselbe
+-- wie für ezMerchants Vorschläge.
+function Space.WeaponAmmo()
+    if type(ezCore.WeaponAmmo) ~= "function" then return nil end
+    return ezCore.WeaponAmmo()
+end
+
+-- Verschießt die Waffe (ammo: Space.WeaponAmmo) diesen Gegenstand? Geschosse der passenden Unterart (ezCore:
+-- Core.AmmoOf, dieselbe Regel wie für ezMerchants Vorschläge).
+function Space.FiresAmmo(itemID, ammo)
+    if not ammo or type(ezCore.AmmoOf) ~= "function" then return false end
+    return ezCore.AmmoOf(itemID) == ammo
+end
+
+-- ammo: Munitionsart der angelegten Waffe (einmal je Durchgang über Space.WeaponAmmo gerechnet).
+-- → behalten, Grund ("reagent", "restock", "ammo", "gear") – der Grund nur für den Prüfschritt „vorratschutz“
+local function WorthKeeping(info, ammo)
+    if ns.AssignOf(info.itemID, info.hyperlink) == "junk" then return false end
+    if ezCore.Spells.KeepsReagent(info.itemID) then return true, "reagent" end
+    if Space.RestockTarget(info.itemID) then return true, "restock" end
+    if Space.FiresAmmo(info.itemID, ammo) then return true, "ammo" end
+    if ezCore.GearProtects(ns, info.itemID, info.hyperlink) then return true, "gear" end
+    return false
 end
 
 function Space.Candidates()
     local list = {}
     if ns.ClearCraftNeeds then ns.ClearCraftNeeds() end   -- die Einkaufsliste frisch lesen (wie beim Plunder-Verkauf)
+    local ammo = Space.WeaponAmmo()
     -- ezCores Schleife über die Taschen zum Verkaufen (ohne Schlüsselbund), nur belegte Plätze.
     ezCore.ForEachBagItem(function(bag, slot, info)
         if ns.ItemIDOf(info) and not info.isLocked then
@@ -62,12 +106,12 @@ function Space.Candidates()
             if junk then
                 ok = quality < 3
             else
-                ok = quality <= 1 and value > 0 and not ns.db.assign[info.itemID]
+                ok = quality <= 1 and value > 0 and not ns.AssignOf(info.itemID, info.hyperlink)
                     and not IsQuest(bag, slot, info.itemID, info.hyperlink) and not InSet(bag, slot)
             end
             -- Material für eine Einkaufsliste nie vorschlagen (CRAFT-14, dieselbe Auskunft wie beim Plunder)
             if ok and ns.CraftNeed(info.itemID) then ok = false end
-            if ok and WorthKeeping(info) then ok = false end
+            if ok and WorthKeeping(info, ammo) then ok = false end
             if ok then
                 list[#list + 1] = { bag = bag, slot = slot, itemID = info.itemID, link = info.hyperlink,
                     quality = quality, count = info.stackCount or 1, value = value, junk = junk }
@@ -81,6 +125,81 @@ function Space.Candidates()
         return a.bag * 1000 + a.slot < b.bag * 1000 + b.slot
     end)
     return list
+end
+
+-- Spielprüfung „reagenzschutz“ (14.12.2026, P3-ezBag-02 samt Nachbesserung): Antwort des Clients (Core.KnowsSpell) für
+-- Bergbau und Kürschnern – deren Werkzeuge (Spitzhacke, Kürschnermesser) nennen die Tabellen nur über Rang 1 – und je
+-- Gegenstand der Taschen, den ein Zauber oder ein Berufsrezept laut Tabellen braucht: geschont oder nicht, mit den
+-- Antworten je Zauber und je Beruf (Core.Professions.HasLine, seit 15.12.2026). Rein lesend, auch im Kampf.
+-- out(beschriftung, wert) wie bei ezCore.Debug.AddCheck.
+local function Answer(value)
+    if ezCore.IsSecret(value) then return "gesperrt" end
+    if value == true then return "ja" end
+    if value == false then return "nein" end
+    return "keine Antwort"
+end
+
+function Space.CheckReagents(out)
+    for _, spell in ipairs({ 2575, 8613 }) do
+        local name = ezCore.Spells.Name and ezCore.Spells.Name(spell) or nil
+        out(("Zauber %d %s gelernt"):format(spell, type(name) == "string" and name or ""), Answer(ezCore.KnowsSpell(spell)))
+    end
+    local P, K = ezCore.Professions, ezCore.Knowledge
+    local function LineText(line)
+        local key = K and K.ProfessionOfLine and K.ProfessionOfLine(line)
+        return "Beruf " .. line .. (type(key) == "string" and (" " .. key) or "")
+    end
+    local seen, shown = {}, 0
+    ezCore.ForEachBagItem(function(_, _, info)
+        local id = ns.ItemIDOf(info)
+        local fresh = id and not seen[id]
+        local spells = fresh and ezCore.Spells.ReagentSpells(id)
+        local lines = fresh and ezCore.Spells.ToolLines and ezCore.Spells.ToolLines(id)
+        if id then seen[id] = true end
+        if not spells and not lines then return end
+        shown = shown + 1
+        local parts = {}
+        for i, spell in ipairs(spells or {}) do
+            if i > 6 then parts[#parts + 1] = "…" break end
+            parts[#parts + 1] = spell .. " " .. Answer(ezCore.KnowsSpell(spell))
+        end
+        for _, line in ipairs(lines or {}) do
+            parts[#parts + 1] = LineText(line) .. " " .. Answer(P and P.HasLine and P.HasLine(line))
+        end
+        local keep, by, line = ezCore.Spells.KeepsReagent(id)
+        local why = keep and (by and ("Zauber " .. tostring(by)) or LineText(line))
+        local link = info.hyperlink
+        out(("%s (%d)"):format(not ezCore.IsSecret(link) and type(link) == "string" and link or "?", id),
+            (keep and ("geschont (" .. why .. ")") or "nicht geschont") .. "; " .. table.concat(parts, ", "))
+    end, CarriedBags())
+    if shown == 0 then out("Hinweis", "kein Reagenz und kein Werkzeug eines Zaubers oder Berufs in den Taschen") end
+end
+
+-- Spielprüfung „vorratschutz“ (P4-ezBag-03): ob ezMerchant läuft, die Munitionsart der angelegten Waffe und je
+-- Gegenstand der Taschen mit einer Sollmenge in ezMerchant oder passender Munition: geschont oder nicht, mit Grund.
+-- Rein lesend, auch im Kampf. out(beschriftung, wert) wie bei ezCore.Debug.AddCheck.
+function Space.CheckStock(out)
+    local ammo = Space.WeaponAmmo()
+    out("ezMerchant geladen", ezCore.API("ezMerchant") ~= nil)
+    out("Munitionsart der Fernkampfwaffe", ammo and (ezCore.ItemClassName(ezCore.ITEM_CLASS.Projectile, ammo)
+        or tostring(ammo)) or "keine")
+    local seen, shown = {}, 0
+    ezCore.ForEachBagItem(function(_, _, info)
+        local id = ns.ItemIDOf(info)
+        if not id or seen[id] then return end
+        seen[id] = true
+        local target, fires = Space.RestockTarget(id), Space.FiresAmmo(id, ammo)
+        if not target and not fires then return end
+        shown = shown + 1
+        local keep = WorthKeeping(info, ammo)
+        local parts = {}
+        if target then parts[#parts + 1] = "Sollmenge " .. target .. " laut ezMerchant" end
+        if fires then parts[#parts + 1] = "Munition der angelegten Waffe" end
+        local link = info.hyperlink
+        out(("%s (%d)"):format(not ezCore.IsSecret(link) and type(link) == "string" and link or "?", id),
+            (keep and "geschont" or "nicht geschont (als Plunder markiert)") .. "; " .. table.concat(parts, ", "))
+    end, CarriedBags())
+    if shown == 0 then out("Hinweis", "kein Gegenstand mit Sollmenge und keine passende Munition in den Taschen") end
 end
 
 function Space.Free()
@@ -368,3 +487,16 @@ ns.OnReady(function()
         end)
     end
 end)
+
+if ezCore.Debug and ezCore.Debug.AddCheck then
+    ezCore.Debug.AddCheck("reagenzschutz", {
+        owner = "ezBag", combat = true,
+        title = "Platz schaffen: welche Reagenzien und Werkzeuge deiner Taschen geschont werden",
+        run = function(out) Space.CheckReagents(out) end,
+    })
+    ezCore.Debug.AddCheck("vorratschutz", {
+        owner = "ezBag", combat = true,
+        title = "Platz schaffen: Sollmengen von ezMerchant und Munition der angelegten Waffe werden geschont",
+        run = function(out) Space.CheckStock(out) end,
+    })
+end

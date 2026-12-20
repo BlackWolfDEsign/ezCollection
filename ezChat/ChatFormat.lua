@@ -3,8 +3,10 @@ local L = ns.L
 
 -- Blizzards Chatfenster verfeinern – nur über offizielle Wege:
 -- * Nachrichtenfilter (ChatFrameUtil.AddMessageEventFilter): Internetadressen werden zu Links, der
---   eigene Name und Stichwörter farbig, Kanalnamen ohne Gebiet. Geheime Nachrichten (Kampf in Instanzen)
---   reicht Blizzard gar nicht erst an Filter weiter; ezChat prüft trotzdem selbst.
+--   eigene Name und Stichwörter farbig, Kanalnamen ohne Gebiet. Geheime Nachrichten (Chat-Sperre für Addons laut
+--   Blizzards Doku: Bosskampf, Mythisch+, PvP-Match und Karten mit Kommunikationssperre wie Dungeon und Schlachtzug;
+--   SecretPredicatesDocumentation.lua, ns.ChatBlocked) reicht Blizzard gar nicht erst an Filter weiter
+--   (ChatFrameFilters.lua); ezChat prüft trotzdem selbst.
 -- * Links vom Typ „addon“ leitet Forevers SetItemRef an EventRegistry „SetItemRef“ weiter
 --   (Blizzard_UIPanels_Game/Shared/ItemRefHandlersShared.lua); ein Klick zeigt die Adresse zum Kopieren.
 -- * Kopieren und Ausblenden: Blizzards ScrollingMessageFrameSecureMixin (SetTextCopyable, SetFading) ist
@@ -349,6 +351,13 @@ end)
 
 ns.On("PLAYER_ENTERING_WORLD", function() C_Timer.After(1, SafeApply) end)
 ns.On("UPDATE_CHAT_WINDOWS", SafeApply)
+-- Ein fremdes Addon sagt erst später, was es übernimmt (ezCore: OTHER_ADDONS_CHANGED, heute Forever++ nach READY,
+-- MODULE_TOGGLED, OPTION_CHANGED, PROFILE_CHANGED). Dann den Merker von ns.Other leeren – sonst gälte der Stand vom
+-- Einloggen weiter – und die Schalter sofort neu anwenden, nicht erst nach /reload (P3-ezChat-08).
+ezCore.Listen("OTHER_ADDONS_CHANGED", function()
+    ns.ResetOther()
+    SafeApply()
+end, "ezChat")
 
 ns.OnSettingChanged(function(key)
     if key == "copyChat" or key == "noFade" or key == "arrowKeys" then SafeApply() end

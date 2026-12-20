@@ -3,7 +3,9 @@ local _, ns = ...
 --[[
     Questbelohnung (Questgeber und Questlog): grüner Pfeil auf jeder Belohnung, die „besser“ ist (roter Pfeil nach
     unten, wenn tragbar und schlechter; Schalter downArrows), und das Gold-Symbol
-    auf der Wahl-Belohnung mit dem höchsten Verkaufswert.
+    auf der Wahl-Belohnung mit dem höchsten Wert: bei handelbaren Belohnungen ezCores gesicherter Auktionswert, sonst der
+    Händlerpreis, je × Anzahl (Score.RewardValue; P3-uebergreifend-06). Die Quelle merkt sich das Gold-Symbol
+    (Marks.SetValue), die Tooltip-Zeile nennt sie (Tooltip.lua, Tip.ValueLine).
 
     Hook hinter QuestInfo_Display, nicht hinter QuestInfo_ShowRewards: Blizzards Vorlagen (QUEST_TEMPLATE_*) halten
     die ursprüngliche Funktion fest, ein Hook am globalen Namen käme dort nie an. Die Knöpfe sind Blizzards
@@ -72,10 +74,10 @@ function Quest.Update(tries, gen)
         end
     end
     if ns.Active("questCoin") and n >= 2 then
-        local _, valueIndex, pending = ns.Score.BestOf(choices, counts, n)
+        local _, valueIndex, pending, valueInfo = ns.Score.BestOf(choices, counts, n)
         -- solange eine Wahl noch keinen Link hat, steht das wertvollste nicht fest: kein Gold-Symbol
         local button = valueIndex and not missing and choiceButtons[valueIndex]
-        if button then ns.Marks.SetValue(button, true, button.Icon) end
+        if button then ns.Marks.SetValue(button, true, button.Icon, valueInfo) end
         if pending then waiting = true end
     end
     tries = tries or 0
@@ -94,6 +96,43 @@ local function Install()
     if type(QuestInfo_Display) ~= "function" then return false end
     hooksecurefunc("QuestInfo_Display", function() ns.Try("Quest", OnDisplay) end)
     return true
+end
+
+-- Spielprüfung „questwert“ (P3-uebergreifend-06): je Wahl der offenen Questbelohnung Händlerpreis, Bindungsart,
+-- ezCores Auktionswert (oder warum keiner gilt) und der Wert, nach dem das Gold-Symbol wählt. Liest nur.
+function Quest.CheckWorth(out)
+    local links, counts, total = ns.Score.RewardChoices()
+    out("Wahl-Belohnungen", total)
+    if total < 1 then return out("Weiter", "erst eine Quest mit mehreren Belohnungen beim Questgeber öffnen") end
+    local P = ezCore.Prices
+    for i = 1, total do
+        local link, count = links[i], math.max(1, tonumber(counts[i]) or 1)
+        if type(link) ~= "string" then
+            out(("Wahl %d"):format(i), "lädt noch")
+        else
+            local bind = select(14, ns.Call(C_Item and C_Item.GetItemInfo, link))
+            local w, why
+            if P and P.AuctionWorth then w, why = P.AuctionWorth(link) end
+            local value, source = ns.Score.RewardValue(link, count)
+            out(("Wahl %d %s ×%d"):format(i, link, count), ("Händler %s, Bindungsart %s, handelbar %s"):format(
+                tostring(ns.Stats.SellPrice(link)), tostring(ns.Num(bind)),
+                tostring(P and P.TradeableFresh and P.TradeableFresh(link))))
+            out(("  Auktionswert %d"):format(i), w and ("%s je Stück, %s Tage gesehen"):format(tostring(w.value),
+                tostring(w.days)) or ("keiner (" .. tostring(why) .. ")"))
+            out(("  zählt %d"):format(i), ("%s (%s)"):format(tostring(value), tostring(source)))
+        end
+    end
+    local _, valueIndex, pending, info = ns.Score.BestOf(links, counts, total)
+    out("Gold-Symbol auf Wahl", valueIndex or "keine")
+    out("Quelle", info and info.source or "–")
+    out("Daten fehlen noch", pending == true, false)
+end
+if ezCore.Debug and ezCore.Debug.AddCheck then
+    ezCore.Debug.AddCheck("questwert", {
+        owner = "ezGear", combat = true,
+        title = "Questbelohnung: Händlerpreis, Bindungsart und gesicherter Auktionswert je Wahl, Wahl des Gold-Symbols",
+        run = function(out) Quest.CheckWorth(out) end,
+    })
 end
 
 ns.OnReady(function()

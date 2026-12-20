@@ -98,9 +98,9 @@ end
 
 local function Changed(rotation)
     Tidy(rotation)
-    State.Reset("all")
+    State.Reset("all", "Rotation angepasst")
     ns.Try("Rotation", Rotation.Update)     -- ein Fehler hält die Zuhörer nicht auf (T7-NE2)
-    for _, fn in ipairs(Rotation.listeners) do pcall(fn) end
+    Rotation.Announce()                     -- eigene Zuhörer und ezCores Nachricht (Rotation.lua)
 end
 
 local function TemplateKeys(rotation)
@@ -117,17 +117,28 @@ end
 -- Ein und aus
 ---------------------------------------------------------------------------
 
--- Wird der Schritt bewertet? false, wenn der Nutzer ihn ausgeschaltet hat, oder wenn er in der Vorlage optional
--- ist und nicht eingeschaltet wurde. Ohne Rotation (einzelner Schritt) gilt nur die Vorlage.
+-- Ab Werk aus? Ein optionaler Schritt der Vorlage (optional = true) und ein Schritt, den eine eigene Rotation beim
+-- Speichern ausgeschaltet mitbekam (off = true, RotationOwn.lua). Beide gehen nur über die Anpassungen (edits.on) an.
+-- Bis zur Prüfung vom 15.12.2026 (P4-ezCombat-07) zählte off = true nicht: RotationOwn schrieb ausgeschaltete Schritte
+-- beim Speichern als Anpassung (edits.off) – die eigene Rotation galt gleich als „Geändert seit dem Speichern“, und
+-- „Zurück zum gespeicherten Stand“ schaltete diese Schritte ein.
+local function OffByDefault(step)
+    return step.optional == true or step.off == true
+end
+Rotation.OffByDefault = OffByDefault
+
+-- Wird der Schritt bewertet? false, wenn der Nutzer ihn ausgeschaltet hat, oder wenn er ab Werk aus ist (optional in
+-- der Vorlage, off in einer eigenen Rotation) und nicht eingeschaltet wurde. Ohne Rotation (einzelner Schritt) gilt nur
+-- die Vorlage.
 function Rotation.StepEnabled(rotation, step)
     local key = Rotation.StepKey(step)
     local edits = rotation and Edits(rotation, false)
     if edits then
         if type(edits.off) == "table" and edits.off[key] then return false end
-        if step.optional then return type(edits.on) == "table" and edits.on[key] == true end
+        if OffByDefault(step) then return type(edits.on) == "table" and edits.on[key] == true end
         return true
     end
-    return step.optional ~= true
+    return not OffByDefault(step)
 end
 
 -- Schritt ein- oder ausschalten; der Eintrag entfällt, wenn er der Vorlage entspricht. → true, wenn geändert
@@ -140,7 +151,7 @@ function Rotation.SetStepEnabled(rotation, step, on)
     local key = Rotation.StepKey(step)
     edits.off = type(edits.off) == "table" and edits.off or {}
     edits.on = type(edits.on) == "table" and edits.on or {}
-    if step.optional then
+    if OffByDefault(step) then
         edits.on[key] = on or nil
         edits.off[key] = nil
     else

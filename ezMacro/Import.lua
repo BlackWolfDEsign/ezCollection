@@ -33,9 +33,11 @@ function Import.DefaultPerChar(entry)
     local mode = ns.S.scopeMode
     if mode == "char" then return true end
     if mode == "account" then return false end
-    -- Ein-Klick: der beste Gegenstand hängt an den Taschen des Charakters; „Aus deinen Fähigkeiten“: an seinem Zauberbuch
+    -- Ein-Klick: der beste Gegenstand hängt an den Taschen des Charakters; „Aus deinen Fähigkeiten“: an seinem Zauberbuch,
+    -- ebenso eine Folge, deren Schritte erst mit der Stufe kommen (ns.LevelSequence, etwa die Eröffnung unter „Allgemein“;
+    -- Entscheidung des Nutzers vom 14.12.2026). Der Haken „Nur für diesen Charakter“ ist damit nur vorbelegt, abwählbar.
     return entry.category == "class" or entry.category == "race" or entry.category == "oneclick"
-        or entry.category == "spells"
+        or entry.category == "spells" or ns.LevelSequence(entry)
 end
 
 function Import.ScopeLabel(perChar)
@@ -164,6 +166,12 @@ function Import.FindEntry(entry, name)
     if other and other ~= name and name == Import.CleanName(ns.EntryName(entry)) then
         index, perChar = Import.Find(other)
         if index and not ClickBound(index, other) then return index, perChar, other end
+    end
+    -- Früherer Name einer umgebauten Vorlage (ns.FormerName, P3-ezMacro-04: „Tot-Falle“ heißt jetzt „Fallen“)
+    local former = ns.FormerName(entry)
+    if former and former ~= name and name == Import.CleanName(ns.EntryName(entry)) then
+        index, perChar = Import.Find(former)
+        if index then return index, perChar, former end
     end
     return nil
 end

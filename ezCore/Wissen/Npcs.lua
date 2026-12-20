@@ -256,6 +256,8 @@ local function NpcFaction()
     if raw == "Alliance" or raw == "Horde" then return raw end
     return false
 end
+-- Dieselbe Abfrage für die Probe E1 und den Prüfschritt „gebuehr“ (P3-ezCore-17: Fraktion des Auktionators)
+Npcs.Faction = NpcFaction
 
 -- Merkt den NPC, mit dem gerade gesprochen wird. kind = "trainer" | "vendor". → npcID oder nil.
 function Npcs.Learn(kind)

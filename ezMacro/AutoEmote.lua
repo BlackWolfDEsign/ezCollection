@@ -98,9 +98,6 @@ local ChatLocked = ns.ChatLocked
 -- Über ezCores Sende-Helfer (V-102): Forever/Retail-Weiche und Chat-Sperre an einer Stelle.
 local function SendTextEmote(kind, target)
     local text = (kind == "thank" and L.AUTO_THANK_TEXT or L.AUTO_SPIT_TEXT):format(target)
-    -- „Spucken mit Ziel: Animation + Text“ gilt auch für den eigenen Text: erst Blizzards Spucken ohne Ziel
-    -- (während der Chat-Sperre lehnen Core.PerformEmote und Core.SendChat beide ab)
-    if kind == "spit" and ns.Emote.Mode() == "both" then Core.PerformEmote("SPIT") end
     return Core.SendChat(text, "EMOTE") == true
 end
 

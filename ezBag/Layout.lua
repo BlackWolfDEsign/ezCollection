@@ -33,6 +33,9 @@ local hiddenByUs = setmetatable({}, { __mode = "k" })
 local overlays = setmetatable({}, { __mode = "k" })
 local clickHooked = setmetatable({}, { __mode = "k" })
 local baseHeight              -- Höhe, die Blizzard der Tasche zuletzt gegeben hat
+local baseWidth               -- Breite, die Blizzard der Tasche zuletzt gegeben hat (UpdateFrameSize)
+-- Größe der letzten vollen Anordnung samt Blizzards Größe, für die sie galt: { baseW, baseH, w, h } (P4-ezBag-05)
+local sized
 local dirty = false
 local applying = false
 local lastSignature
@@ -368,7 +371,10 @@ local customApplied = false
 -- Eigene Position (verschoben oder angedockt) nach Blizzards Anordnung setzen.
 local function ApplyPosition()
     if not bagFrame or not bagFrame:IsShown() or ns.ClassicUIBagsActive() then return false end
-    if ns.InCombat() and bagFrame:IsProtected() then return false end
+    if ezCore.FrameLocked(bagFrame) then   -- im Kampf geschützt oder anchor-restricted: nach dem Kampf nachholen
+        ns.AfterCombat(Layout.Reposition, "reposition")
+        return false
+    end
     if moving == bagFrame then return true end
     customApplied = false
     local target = DockTarget()
@@ -403,7 +409,9 @@ local function ApplyBagFrames()
     for frame in pairs(bagFrameMovers) do
         local id = frame:IsShown() and frame ~= section and frame:GetID()
         local pos = id and ezCore.StoredPosition(ns.BagFrameKey(id))
-        if pos and pos.point and frame ~= moving then
+        if pos and pos.point and frame ~= moving and ezCore.FrameLocked(frame) then
+            ns.AfterCombat(Layout.Reposition, "reposition")   -- gesperrt: nach dem Kampf nachholen
+        elseif pos and pos.point and frame ~= moving then
             SetQuadrantPos(frame, pos)
             frame:SetClampedToScreen(true)
         end
@@ -447,7 +455,12 @@ end
 local function ApplyPanel(frame)
     local name = frame and frame:GetName()
     local pos = name and ezCore.StoredPosition(ns.PanelKey(name))
-    if pos and pos.point and frame:IsShown() and frame ~= moving then SetQuadrantPos(frame, pos) end
+    if not (pos and pos.point and frame:IsShown() and frame ~= moving) then return end
+    if ezCore.FrameLocked(frame) then
+        ns.AfterCombat(Layout.Reposition, "reposition")   -- gesperrt: nach dem Kampf nachholen
+        return
+    end
+    SetQuadrantPos(frame, pos)
 end
 
 -- Nach dem Öffnen/Schließen von Bank oder Gildenbank und wenn die Tasche wächst.
@@ -498,7 +511,7 @@ function Layout.ResetPanel(name)
 end
 
 local function StartMoving(frame)
-    if ns.InCombat() and frame:IsProtected() then return end
+    if ezCore.FrameLocked(frame) then return end   -- im Kampf geschützt oder anchor-restricted
     moving = frame
     frame:SetMovable(true)
     frame:StartMoving()
@@ -942,6 +955,8 @@ local function DoLayout(frame, fromBlizzard)
         newHeight = BlizzardBaseHeight(frame) - gridH + contentH + sectionH - TOP_TRIM
     end
     newHeight = math.max(newHeight, 120)
+    -- für Layout.OnFrameSize: dieselbe Größe von Blizzard → dieselbe Größe von ezBag (P4-ezBag-05)
+    sized = { baseW = baseWidth, baseH = baseHeight, w = newWidth, h = newHeight }
     local sizeChanged = math.abs((frame:GetHeight() or 0) - newHeight) > 0.5
         or math.abs((frame:GetWidth() or 0) - newWidth) > 0.5
 
@@ -1077,6 +1092,7 @@ local function RestoreGrid(frame, reposition)
     view.focus = nil
     if toolbar then toolbar.frame:Hide() end
     lastSignature = nil
+    sized = nil
     -- Suchfeld und Sortierknopf wieder an Blizzards Stellen.
     local box, sort = _G.BagItemSearchBox, _G.BagItemAutoSortButton
     if box and box.anchorBag == frame then
@@ -1112,13 +1128,26 @@ end
 -- Öffentliche Funktionen
 ---------------------------------------------------------------------------
 
+-- Gruppiert ezBag die Tasche gerade nicht? Schalter aus, ClassicUI gestaltet die Taschen oder die Gamepad-Oberfläche
+-- läuft (P4-ezBag-04: dort liegen Blizzards Taschenknöpfe des Gamepads und die Reagenzientasche mit im Raster – Blizzards
+-- Raster bleibt, der Grund steht im Tooltip des Fenster-Knopfs an der Tasche, in „Status“ und einmal im Chat).
 function Layout.Blocked()
-    return not ns.S or not ns.S.grouping or ns.ClassicUIBagsActive()
+    return not ns.S or not ns.S.grouping or ns.ClassicUIBagsActive() or ns.GamepadUI()
 end
 
 function Layout.Apply(frame, fromBlizzard)
     if applying or not frame or not view then return end
+    -- Im Kampf nichts bewegen oder in der Größe ändern, wenn die Tasche oder das Reagenzien-Fenster, das in den
+    -- Abschnitt soll, geschützt oder anchor-restricted ist – auch nicht beim Zurücksetzen (RestoreGrid). Nach dem
+    -- Kampf holt das OnUpdate des Halters es nach; kam der Anstoß von Blizzard (neu angeordnet), vollständig neu.
+    local reagent = ezCore.InCombat() and ns.Reagent and ns.Reagent.Wanted() and ns.Reagent.Frame() or nil
+    if ezCore.FrameLocked(frame) or ezCore.FrameLocked(reagent) then
+        if fromBlizzard then lastSignature = nil end
+        dirty = true
+        return
+    end
     if Layout.Blocked() then
+        dirty = false   -- nichts mehr anzuordnen (sonst fragte das OnUpdate des Halters bis zum Schließen weiter)
         ReleaseSection(true)
         if next(hiddenByUs) or #view.entries > 0 or lastSignature then
             RestoreGrid(frame, not fromBlizzard and frame:IsShown())
@@ -1128,14 +1157,40 @@ function Layout.Apply(frame, fromBlizzard)
     end
     if grip then grip:Show() end
     if not fromBlizzard and not frame:IsShown() then return end
-    if ns.InCombat() and frame:IsProtected() then
-        dirty = true
-        return
-    end
     applying = true
     local ok, err = pcall(DoLayout, frame, fromBlizzard)
     applying = false
     if not ok then geterrorhandler()(err) end
+end
+
+--[[
+    Nach Blizzards UpdateFrameSize bzw. UpdateItemLayout (Haken in Install, P4-ezBag-05, Prüfung vom 15.12.2026).
+    Blizzard ruft beide nacheinander – beim Öffnen (ContainerFrameCombinedBagsMixin:OnShow), in
+    ContainerFrame_GenerateFrame noch einmal, bei OnTokenWatchChanged und beim Wechsel der Gamepad-Oberfläche (Forever
+    ContainerFrame.lua). UpdateFrameSize setzt nur die Größe (SetSize, Eckenzuschnitt) und verschiebt keine Knöpfe;
+    UpdateItemLayout setzt die Knöpfe zurück in Blizzards Raster. Darum ordnet ezBag nur nach UpdateItemLayout voll an
+    (Gruppen bauen, zeichnen); nach UpdateFrameSize genügt ezBags letzte Größe, solange Blizzard dieselbe Größe gesetzt
+    hat wie vor der letzten vollen Anordnung (sonst – etwa eine neue Zeile mit Währungen – voll wie bisher). Beim Öffnen
+    laufen so zwei volle Anordnungen statt vier.
+]]
+local function ResizeOnly(frame)
+    if applying or not sized or not (sized.baseW and sized.baseH) or Layout.Blocked() then return false end
+    if ezCore.FrameLocked(frame) then return false end   -- Layout.Apply merkt es für nach dem Kampf vor
+    if math.abs(sized.baseW - (baseWidth or -1)) > 0.5 or math.abs(sized.baseH - (baseHeight or -1)) > 0.5 then
+        return false
+    end
+    frame:SetSize(sized.w, sized.h)
+    return true
+end
+
+function Layout.OnFrameSize(frame)
+    baseHeight, baseWidth = frame:GetHeight(), frame:GetWidth()
+    if ResizeOnly(frame) then return end
+    Layout.Apply(frame, true)
+end
+
+function Layout.OnItemLayout(frame)
+    Layout.Apply(frame, true)
 end
 
 -- Neu ordnen, sobald es niemanden stört (Maus nicht über der Tasche,
@@ -1244,13 +1299,8 @@ local function Install()
         end)
     end)
 
-    hooksecurefunc(bagFrame, "UpdateFrameSize", function(self)
-        baseHeight = self:GetHeight()
-        Layout.Apply(self, true)
-    end)
-    hooksecurefunc(bagFrame, "UpdateItemLayout", function(self)
-        Layout.Apply(self, true)
-    end)
+    hooksecurefunc(bagFrame, "UpdateFrameSize", function(self) Layout.OnFrameSize(self) end)
+    hooksecurefunc(bagFrame, "UpdateItemLayout", function(self) Layout.OnItemLayout(self) end)
     if bagFrame.UpdateItems then
         hooksecurefunc(bagFrame, "UpdateItems", OnItemsUpdated)
     end
@@ -1328,9 +1378,46 @@ ns.OnSettingChanged(function(key)
         end
     elseif key == "itemLevel" or key == "boe" then
         Layout.RefreshOverlays()
+    elseif key == "reagentOpen" then
+        -- eingeschaltet bei offener Tasche: die Reagenzientasche gleich mitöffnen (wie beim Abschnitt oben)
+        if ns.S.reagentOpen and bagFrame and bagFrame:IsShown() then ns.Reagent.OnBagShown() end
     elseif key == "dockBank" then
         Layout.Reposition()
     elseif key == "dockWindow" then
         if ns.Window and ns.Window.Redock then ns.Window.Redock() end
     end
 end)
+
+--[[
+    Spielprüfung „taschenanordnung“ (Spieltest vom 15.12.2026, wörtlich „bild tasche --> wieso soviel freiraum
+    aufeinmal?“): die Anordnung der kombinierten Tasche je Gruppe – Reihe, Spalte, Breite je Reihe, Titelreihe, Lücke
+    davor samt Grund – und die freien Plätze je Reihe (Render.Describe); mit Abschnitt Reagenzientasche auch dessen
+    Gruppen. Rein lesend, darum auch im Kampf. out(beschriftung, wert) wie bei ezCore.Debug.AddCheck.
+]]
+function Layout.CheckArrangement(out)
+    if not (bagFrame and bagFrame:IsShown()) then
+        out("Tasche", "zuerst die kombinierte Tasche öffnen")
+        return
+    end
+    if Layout.Blocked() then
+        local _, text = ns.LoginNotice()
+        out("Tasche", "nicht gruppiert" .. (not (ns.S and ns.S.grouping) and " (Schalter „Tasche automatisch gruppieren“ aus)"
+            or (text and (" – " .. text) or "")))
+        return
+    end
+    out("Spalten", ("%d (Blizzard %d%s)"):format(CurrentCols(), geo.blizzCols or 0,
+        ns.db.bagCols and ", mit dem Griff eingestellt" or ""))
+    ns.Render.Describe(view.out, out)
+    if sectionFrame and rview and rview.out then
+        out("Abschnitt Reagenzientasche", "darunter")
+        ns.Render.Describe(rview.out, out)
+    end
+end
+
+if ezCore.Debug and ezCore.Debug.AddCheck then
+    ezCore.Debug.AddCheck("taschenanordnung", {
+        owner = "ezBag", combat = true,
+        title = "Tasche: Anordnung der Gruppen – Reihe, Spalte, Breite und freie Plätze",
+        run = function(out) Layout.CheckArrangement(out) end,
+    })
+end

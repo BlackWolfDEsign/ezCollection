@@ -22,17 +22,25 @@ local Core = ezCore
       Durability.RepairCost()        → Kosten beim offenen Händler oder nil (nichts zu tun, Händler repariert nicht)
       Durability.GuildFunds()        → was die Gildenbank hergibt: das kleinere aus Tageslimit (-1 = unbegrenzt) und
                                        Guthaben; ist das Guthaben nicht lesbar, zählt nur das Limit
-      Durability.RepairAll(useGuild, onDone) → ok, zahler, kosten, grund
+      Durability.RepairAll(useGuild, onDone) → ok, zahler, kosten, grund, gildenanteil
           zahler = "guild" | "self" | nil, grund = nil | "merchant" (kein Händler, der repariert) | "nothing" |
-          "money" (zu wenig Gold) | "pending" (Gilde zahlt, Nachprüfung läuft). Mit der Gilde ist das Ergebnis erst
-          nach Durability.GUILD_CHECK_DELAY sicher: Ist dann noch etwas zu reparieren (Bank leer, Limit verbraucht),
-          zahlt der Spieler den Rest selbst. onDone(ok, zahler, kosten, grund) kommt genau einmal mit dem
-          endgültigen Ergebnis – sofort oder nach der Nachprüfung (nur, solange derselbe Händler offen ist).
-      Durability.ReportText(ok, zahler, kosten, grund, melden, geld) → Text für den Chat oder nil (Gesamtreview
-          18.11.2026, T16-12; vorher je eine Kopie in ezMerchant und ezPanel samt Texten): Erfolg und „nichts zu
-          reparieren“ nur mit melden, „zu wenig Gold“ immer, „pending“ nie (das Ergebnis kommt erst mit onDone). Texte in
-          Core.L. geld (frei): Funktion Kupfer → Text, etwa ezPanels ns.Money mit dessen Einstellung „Geldformat“
-          (Gegenprüfung P19c); ohne geld Core.Money.
+          "money" (zu wenig Gold) | "pending" (Gilde zahlt, Nachprüfung läuft). Die Gilde zahlt wie Blizzards
+          Gildenknopf (RepairAllItems(true), Tooltip in MerchantFrame.xml der Forever-Quelle): was Tageslimit und
+          Gildenbank hergeben (GuildFunds), den Rest der Spieler – nur wenn die Gilde etwas gibt (> 0) und das eigene Gold
+          für den Rest reicht, sonst zahlt der Spieler gleich alles selbst bzw. bekommt „money“ (P3-ezCore-48; vorher
+          zahlte die Gilde nur, wenn sie alles trug). gildenanteil = was die Gilde dabei trägt (min(GuildFunds, kosten));
+          kleiner als kosten heißt geteilt. Mit der Gilde ist das Ergebnis erst nach Durability.GUILD_CHECK_DELAY sicher:
+          Ist dann noch etwas zu reparieren (Bank leer, Limit verbraucht), zahlt der Spieler den Rest selbst.
+          onDone(ok, zahler, kosten, grund, gildenanteil) kommt genau einmal mit dem endgültigen Ergebnis – sofort oder
+          nach der Nachprüfung (nur, solange derselbe Händler offen ist).
+      Durability.ReportText(ok, zahler, kosten, grund, melden, geld, gildenanteil) → Text für den Chat oder nil
+          (Gesamtreview 18.11.2026, T16-12; vorher je eine Kopie in ezMerchant und ezPanel samt Texten): Erfolg und
+          „nichts zu reparieren“ nur mit melden, „zu wenig Gold“ immer, „pending“ nie (das Ergebnis kommt erst mit
+          onDone). Hat die Gilde nur einen Teil getragen, nennt der Text beide Anteile (REPAIR_DONE_SPLIT). Ohne
+          gildenanteil gilt der Anteil, den RepairAll bei der letzten Gildenreparatur mit diesen Kosten gemerkt hat – so
+          nennen auch Aufrufer, die nur die ersten vier Werte weiterreichen, beide Anteile. Texte in Core.L. geld (frei):
+          Funktion Kupfer → Text, etwa ezPanels ns.Money mit dessen Einstellung „Geldformat“ (Gegenprüfung P19c); ohne
+          geld Core.Money.
 ]]
 
 Core.Durability = Core.Durability or {}
@@ -145,20 +153,30 @@ local function CanGuild()
     return inGuild and can and true or false
 end
 
-local function Done(onDone, ok, payer, cost, reason)
+local function Done(onDone, ok, payer, cost, reason, guildPart)
     if type(onDone) == "function" then
-        local okCall, err = pcall(onDone, ok, payer, cost, reason)
+        local okCall, err = pcall(onDone, ok, payer, cost, reason, guildPart)
         if not okCall then Core.Error(Core.name, err, "Durability.RepairAll") end
     end
-    return ok, payer, cost, reason
+    return ok, payer, cost, reason, guildPart
 end
 
-function Durability.ReportText(ok, payer, cost, reason, report, money)
+-- Anteil der Gilde bei der letzten Gildenreparatur: { cost, guild } (P3-ezCore-48). ReportText liest ihn, wenn der
+-- Aufrufer den Anteil nicht mitgibt (ezMerchant und ezPanel reichen nur ok, zahler, kosten, grund weiter).
+local lastGuild
+
+function Durability.ReportText(ok, payer, cost, reason, report, money, guildPart)
     local L = Core.L
     local format = type(money) == "function" and money or Core.Money
     if ok then
         if not report or reason == "pending" then return nil end
-        return (payer == "guild" and L.REPAIR_DONE_GUILD or L.REPAIR_DONE):format(format(Core.Num(cost) or 0))
+        cost = Core.Num(cost) or 0
+        guildPart = Core.Num(guildPart)
+        if payer == "guild" and not guildPart and lastGuild and lastGuild.cost == cost then guildPart = lastGuild.guild end
+        if payer == "guild" and guildPart and guildPart > 0 and guildPart < cost then
+            return L.REPAIR_DONE_SPLIT:format(format(cost), format(guildPart), format(cost - guildPart))
+        end
+        return (payer == "guild" and L.REPAIR_DONE_GUILD or L.REPAIR_DONE):format(format(cost))
     elseif reason == "money" then
         return L.REPAIR_NO_MONEY:format(format(Core.Num(cost) or 0))
     elseif (reason == "nothing" or reason == "merchant") and report then
@@ -181,19 +199,26 @@ function Durability.RepairAll(useGuild, onDone)
         local can = Core.Call(rawget(_G, "CanMerchantRepair"))
         return Done(onDone, false, nil, nil, can and "nothing" or "merchant")
     end
-    if useGuild and CanGuild() and Durability.GuildFunds() >= cost then
+    -- Gilde: alles, wenn Limit und Guthaben reichen; sonst ihren Teil und der Spieler den Rest wie bei Blizzards
+    -- Gildenknopf – nur wenn die Gilde etwas gibt (bei leerer Bank oder verbrauchtem Limit gleich selbst, statt Blizzards
+    -- Fehlermeldung) und das eigene Gold für den Rest reicht (sonst wie bisher selbst bzw. „money“)
+    local funds = useGuild and CanGuild() and Core.Num(Durability.GuildFunds()) or 0
+    local guildPart = math.min(funds, cost)
+    local money = Core.Num((Core.Call(rawget(_G, "GetMoney")))) or 0
+    if guildPart > 0 and (guildPart >= cost or money >= cost - guildPart) then
+        lastGuild = { cost = cost, guild = guildPart }
         RepairAllItems(true)
         local atVisit = visit
         C_Timer.After(Durability.GUILD_CHECK_DELAY, function()
             if not merchantOpen or atVisit ~= visit then return end   -- Händler zu: keine Aussage mehr
             local rest = Durability.RepairCost()
             if not rest then
-                Done(onDone, true, "guild", cost, nil)
+                Done(onDone, true, "guild", cost, nil, guildPart)
             else
                 PaySelf(rest, onDone)
             end
         end)
-        return true, "guild", cost, "pending"
+        return true, "guild", cost, "pending", guildPart
     end
     return PaySelf(cost, onDone)
 end

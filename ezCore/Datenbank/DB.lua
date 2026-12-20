@@ -86,6 +86,8 @@ DB.LIMITS = {
     VISIT_SECONDS = 300,      -- SAM-01: so lange zählt weitere Beute aus derselben Objekt-GUID zum Ertrag, nicht als Ernte
     PRUNE_DAYS = 180,         -- „Lange nicht Gesehenes entfernen“: Vorgabe in Tagen
     WARN_BYTES = 8 * 1024 * 1024,   -- Warnschwelle für ezWorldDB (geschätzt): DB_LIMIT, gesammelt wird weiter
+    PRICE_WARN_BYTES = 8 * 1024 * 1024,   -- … und für die Preise in ezMarketDB (DB.Market.CheckLimit, P4-ezMarket-01)
+    PRICE_TRIM_DAYS = 14,     -- „Preise: lange nicht Gesehenes“ » „Aufräumen …“: Preise, die so lange niemand erfasst hat
     SIGHTINGS = 8,            -- Sichtungen je seltenem Gegner (Ring, die älteste weicht)
     OFFER_AT = 8,             -- Lehrer je Angebot (offer.at, die älteste Zuordnung weicht)
     SPOT = { object = 200, npc = 12, entrance = 8, book = 8, vignette = 12, fishing = 100 },   -- Orte je Karte und Ding
@@ -659,15 +661,18 @@ function DB.Put(name, key, fields, ctx) return Write("put", name, key, fields, c
 function DB.Observe(name, key, fields, ctx) return Write("observe", name, key, fields, ctx) end
 function DB.Adopt(name, key, fields, ctx) return Write("under", name, key, fields, ctx) end
 
+-- Jeder Eintrag läuft geschützt (P3-ezCore-29): Wirft einer (spec.trim, list.match/shrink/cap einer Tabelle), steht der
+-- Fehler mit Stapel in der Fehlerliste, die übrigen kommen trotzdem an, und DB.Attach erreicht DB_READY.
 local function Replay()
     if not ready or InCombat() then return end
     local q = queue
     queue = {}
+    local owner = Core.name or "ezCore"
     for _, e in ipairs(q) do
         if e[1] == "text" then
-            DB.SetText(e[2], e[3], e[4], e[5])
+            Core.Try(owner, "DB.Replay text " .. tostring(e[2]), DB.SetText, e[2], e[3], e[4], e[5])
         else
-            Apply(e[1], e[2], e[3], e[4], e[5], e[6])
+            Core.Try(owner, "DB.Replay " .. tostring(e[2]), Apply, e[1], e[2], e[3], e[4], e[5], e[6])
         end
     end
 end
@@ -1527,7 +1532,16 @@ RunSteps = function(name, spec, entry)
         return row
     end
     if (Num(entry.rows) or Recount(name)) <= LIMITS.SYNC_ROWS then
-        EachRow(name, function(row, parent, key, path) parent[key] = Convert(row, path) end)
+        -- geschützt (P3-ezCore-29): Wirft ein Schritt, bleibt entry.v, die Tabelle ist für die Sitzung nur lesbar
+        -- (readonly "steps", wie "newer"), und DB.Attach hängt den Träger trotzdem an. Schon umgesetzte Sätze schaden
+        -- nicht: Ein Schritt lässt einen neuen Satz unverändert, beim nächsten Laden laufen die Schritte erneut.
+        local ok, err = Core.PCallStack(EachRow, name, function(row, parent, key, path) parent[key] = Convert(row, path) end)
+        if not ok then
+            Core.Error(Core.name or "ezCore", err, "DB.Steps " .. name, nil, Core.TakeErrorStack())
+            readonly[name] = "steps"
+            indexes[name] = nil
+            return
+        end
         entry.v = target
         indexes[name] = nil
         return
@@ -1674,10 +1688,14 @@ ns.On("SAVED_VARIABLES_TOO_LARGE", function(_, addon) DB.OnTooLarge(addon) end)
 ns.On("ADDON_LOADED", function(_, name)
     if name == ADDON or name == DB.CARRIERS.world then TryCarrier() end
 end)
-ns.On("PLAYER_LOGIN", function()
-    TryCarrier()
-    if not ready then DB.Attach({}, false) end   -- ohne Träger: nur im Arbeitsspeicher, /ez status sagt es
-end)
+-- Beim Anmelden (auch für die Prüfungen): Träger anhängen, sonst nur im Arbeitsspeicher (/ez status sagt es). Geschützt
+-- (P3-ezCore-29): Auch wenn das Anhängen des Trägers wirft, ist die Datenbank danach bereit.
+function DB.AttachAtLogin()
+    Core.Try(Core.name or "ezCore", "DB.TryCarrier", TryCarrier)
+    if not ready then DB.Attach({}, false) end
+    return ready
+end
+ns.On("PLAYER_LOGIN", function() DB.AttachAtLogin() end)
 ns.On("PLAYER_REGEN_ENABLED", function()
     if #queue > 0 then Replay() end
     if Pending() then DB.RunJobs() end
@@ -1687,5 +1705,5 @@ Core.RegisterMessage("DB_READY", "DB.lua", "Die Entdecker-Datenbank ist bereit (
 Core.RegisterMessage("DB_CHANGED", "DB.lua", "Eine Tabelle der Entdecker-Datenbank hat sich geändert (gesammelt höchstens einmal je Bild).", "name")
 Core.RegisterMessage("DB_JOB_PROGRESS", "DB.lua", "Ein Auftrag der Datenbank ist eine Scheibe weiter.", "auftrag, fertig, gesamt")
 Core.RegisterMessage("DB_RESOLVED", "DB.lua", "Ein Notschlüssel ist über den ganzen Schlüsselraum aufgelöst bzw. verknüpft.", "raum, notschlüssel, id")
-Core.RegisterMessage("DB_LIMIT", "DB.lua", "Das Weltwissen hat die Warnschwelle erreicht (gesammelt wird weiter; Angebot zum Aufräumen).", "träger, byte")
+Core.RegisterMessage("DB_LIMIT", "DB.lua", "Das Weltwissen (ezWorld) oder die Preise (ezMarket, im Rückfall ezCore; DBMarket.lua) haben die Warnschwelle erreicht (gesammelt wird weiter; Angebot zum Aufräumen).", "träger, byte")
 Core.RegisterMessage("DB_CARRIER_LOST", "DB.lua", "Ein Träger konnte nicht geladen werden (SAVED_VARIABLES_TOO_LARGE): nichts wird für ihn geschrieben.", "träger")

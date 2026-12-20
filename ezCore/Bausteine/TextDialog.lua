@@ -18,6 +18,9 @@ local L = Core.L
         select = true,                     Text markieren (zum Kopieren)
         readOnly = true,                   Text lässt sich markieren und kopieren, aber nicht ändern
         maxLetters = 4000,                 0 = unbegrenzt (Standard)
+        noFocus = true,                    ohne Tastaturfokus öffnen – für Fenster, die nicht auf einen Klick hin
+                                           aufgehen (die Tasten bleiben beim Spiel); ins Feld klicken oder „Alles
+                                           markieren“ gibt ihn
         owner = "ezMacro",                 Modul für die Fehlerliste
         option = { text, tip, checked, onChange = fn(an) }   ein Häkchen unten links neben „Alles markieren“
                                            (EC-45: „Positionen mitnehmen“); onChange darf frame:SetText(text) rufen
@@ -30,6 +33,7 @@ local L = Core.L
     Es gibt EINEN Dialog: ein neuer Aufruf ersetzt den offenen (dessen onCancel läuft dann nicht).
     Core.TextDialogFrame() → der Rahmen (nil, solange keiner gebaut wurde); frame.edit, frame.accept, frame.cancel,
     frame.hint, frame.option, frame.optionLabel, frame:GetText(), frame:SetText(text), frame:Accept(), frame:Cancel().
+    Core.TextDialogCurrent() → die opts des offenen Dialogs oder nil (keiner offen).
 ]]
 
 local dialog
@@ -273,13 +277,19 @@ function Core.TextDialog(opts)
     local placed = PlaceAt(opts.anchor)
     if not placed and dialog.ezPlaced and dialog.RestorePosition then dialog:RestorePosition() end   -- zurück zur gemerkten Lage
     dialog.ezPlaced = placed
-    dialog.edit:SetFocus()
+    if not opts.noFocus then dialog.edit:SetFocus() end
     if opts.select then dialog.edit:HighlightText() end
     return dialog
 end
 
 function Core.TextDialogFrame()
     return dialog
+end
+
+-- opts des offenen Dialogs (nil, wenn keiner offen ist) – etwa um einen offenen nicht ungefragt zu ersetzen
+function Core.TextDialogCurrent()
+    if not (dialog and current and dialog:IsShown()) then return nil end
+    return current
 end
 
 ---------------------------------------------------------------------------

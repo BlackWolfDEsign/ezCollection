@@ -38,8 +38,12 @@ local Core = ezCore
     gerade zeigst, ist Nachschlage-Wissen (Vorgabe des Auftrags vom 22.11.2026) – er steht ohne den Schalter
     „Entdecker-Wissen“ da.
     Nie oder nur leer geöffnet, unstimmige Zählung, gesperrte ID, ein Objekt-Name, den mehrere bekannte Objekte tragen,
-    Ausrüstung, Erz und Kräuter (Ziele von Entzaubern, Sondieren, Mahlen – verpasst ezCore den Zauber, landete ihr
-    Ergebnis sonst als „Inhalt“ beim Ausgangsgegenstand; Review vom 22.11.2026): keine Zeile, auch keine Leerzeile.
+    Ausrüstung (Ziel von Entzaubern – verpasst ezCore den Zauber, landete das Ergebnis sonst als „Inhalt“ beim
+    Ausgangsgegenstand; Review vom 22.11.2026): keine Zeile, auch keine Leerzeile. Erz und Kräuter (Ziele von Sondieren
+    und Mahlen) nur, wenn der Client diese Zauber kennt – Forever 71309 kennt sie nicht (SkillLine ohne Juwelierskunst
+    755 und Inschriftenkunde 773; SpellEffect 99 „Entzaubern“ nur bei 13262 und 10694). Handwerkswaren sind darum
+    nicht ausgeschlossen: Muscheln (Klasse 7, Unterklasse 11 laut Item.csv: 5523, 5524, 7973) zeigen ihren Inhalt
+    (Prüfung vom 05.12.2026, P3-ezLoot-02).
     Schalter „itemContents“ (ab Werk an) für beide, /ezl inhalt bzw. /ezl contents, Zeile in /ezl status. Plätze
     „contents“ in Core.Tooltip.ORDER (hinter „loot“) und Core.Tooltip.OBJECT_ORDER (hinter „quest“), mit Abstand davor.
 
@@ -60,8 +64,11 @@ ns.Contents = C
 
 C.ITEM_KIND, C.OBJECT_KIND = "container", "object"   -- Arten in ezCores Entdecker-Datenbank (DBKeys.lua, Keys.KINDS)
 C.OBJECT_KINDS = { chest = true, container = true }  -- Kisten und neutrale Behälter (Discovery.LootKind)
--- Gegenstandsklassen, die kein Behälter sind, aber Ziel eines Zerlege-Zaubers: Waffe 2, Rüstung 4, Handwerkswaren 7
-C.NOT_CONTAINER = { [2] = true, [4] = true, [7] = true }
+-- Gegenstandsklassen, die kein Behälter sind, aber Ziel eines Zerlege-Zaubers: Waffe 2, Rüstung 4 (Entzaubern)
+C.NOT_CONTAINER = { [2] = true, [4] = true }
+-- Unterklassen, die nur dann kein Behälter sind, wenn der Client den Zerlege-Zauber kennt (Art in ezCores
+-- Core.Salvage): Handwerkswaren 7 » Erz 7 (Sondieren), Kräuter 9 (Mahlen). Muscheln (7/11) nie.
+C.SALVAGE_SUBCLASS = { [7] = { [7] = "prospect", [9] = "mill" } }
 C.LIMITS = { short = 3, long = 8, rest = true }       -- Gegenstände ohne bzw. mit Shift; Rest-Zeile auch ohne Shift
 C.CACHE_TIME = 60           -- Sekunden (Sicherheitsnetz; ein neuer Stand der Datenbank macht den Eintrag alt)
 C.CACHE_MAX = 200           -- Einträge im Zwischenspeicher; darüber wird er geleert (wie ItemLoot.lua)
@@ -141,11 +148,25 @@ local function Cached(kind, id)
     return s, q
 end
 
--- Ausrüstung, Erz, Kräuter: nie ein Behälter (siehe Kopf). Unbekannte Klasse: kein Ausschluss.
+-- Kennt der Client den Zerlege-Zauber dieser Art („prospect“, „mill“)? Frage an ezCore (eine Quelle für die Arten).
+function C.SalvageExists(kind)
+    local S = Core.Salvage
+    if not (type(S) == "table" and type(S.Exists) == "function") then return false end
+    local ok, exists = pcall(S.Exists, kind)
+    return ok and exists == true
+end
+
+-- Ausrüstung: nie ein Behälter; Erz und Kräuter nur nicht, solange der Client Sondieren bzw. Mahlen kennt (siehe
+-- Kopf). Unbekannte Klasse: kein Ausschluss.
 function C.IsContainerItem(itemID)
-    local _, _, _, _, _, classID = Core.ItemInstant(itemID, rawget(_G, "C_Item"))
+    local _, _, _, _, _, classID, subclassID = Core.ItemInstant(itemID, rawget(_G, "C_Item"))
     classID = not ns.IsSecret(classID) and Num(classID) or nil
-    return not (classID and C.NOT_CONTAINER[classID])
+    if not classID then return true end
+    if C.NOT_CONTAINER[classID] then return false end
+    local kinds = C.SALVAGE_SUBCLASS[classID]
+    subclassID = kinds and not ns.IsSecret(subclassID) and Num(subclassID) or nil
+    local kind = subclassID and kinds[subclassID]
+    return not (kind and C.SalvageExists(kind))
 end
 
 function C.Get(itemID)
@@ -206,11 +227,14 @@ local function Show(tooltip, lines)
     if #lines == 0 then return 0 end
     local T = Core.Tooltip
     if type(T) == "table" and type(T.Gap) == "function" then T.Gap(tooltip) end   -- eigene Gruppe: immer Abstand
+    -- Tooltip-Breite (Spielbefund vom 03.12.2026): über Core.Tooltip.Pair und Line in den Rollen der Zeilen (Drops.Line,
+    -- rechts ab Werk weiß) – eine lange Doppelzeile wird EINE umbrochene Zeile „links · rechts“, eine lange Zeile bricht
+    -- um; kurze bleiben wie vorher
     for _, line in ipairs(lines) do
         if line.right then
-            tooltip:AddDoubleLine(line.left, line.right, line.r, line.g, line.b, line.rr or 1, line.rg or 1, line.rb or 1)
+            Core.Tooltip.Pair(tooltip, line.left, line.right, line.role or "highlight", line.rrole or "highlight")
         else
-            tooltip:AddLine(line.left, line.r, line.g, line.b, line.wrap == true)   -- wie der Gegner-Tooltip
+            Core.Tooltip.Line(tooltip, line.left, line.role or "highlight")
         end
     end
     return #lines

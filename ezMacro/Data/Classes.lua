@@ -59,6 +59,60 @@ local _, ns = ...
 --   20066  Buße (Repentance), Paladin, Talent
 --   5570   Insektenschwarm (Insect Swarm), Druide, Talent
 -- 15487 Stille (Silence, Priester) führt ezCore/SpellData.lua schon mit Ersatznamen.
+--
+-- Prüfung aller Module vom 05.12.2026 (P3-ezMacro-02): Furchtzauberschutz lernen laut Client Priester aller Völker
+-- (SkillLineAbility, Spell 6346: ClassMask 16, RaceMask -1; ezCore/Wissen/Client/ClassSpells.lua ohne Volksmaske; Build
+-- 1.60.1.71309). Die Vorlage stand bis dahin nur beim Zwerg (Data\Races.lua) und steht jetzt beim Priester; ihre Kennung
+-- „dwarf_fearward“ bleibt, weil gespeicherte Anpassungen (ezMacroDB.edits, ezMacroDB.mouseover) an ihr hängen.
+-- Ersatzname in ezCore/Wissen/SpellData.lua:
+--   6346   Furchtzauberschutz (Fear Ward), Priester
+--
+-- Regel für need (P3-ezMacro-03): Eine Vorlage gilt erst als nutzbar (hell, nicht ausgeblendet von „Nur gelernte“), wenn
+-- der Zauber gelernt ist, den der Druck ohne Taste wirkt – in der letzten /cast-Zeile jeder Teil ohne „mod:“, bei
+-- /castsequence jeder Schritt. Steht ein früher gelernter Zauber hinter Shift oder davor (Heiliges Licht, Welle der
+-- Heilung), zeigt need auf den späteren. need ist eine ID oder eine Liste, die ganz gelernt sein muss (Talent davor und
+-- Hauptzauber danach, z. B. Innerer Fokus und Großes Heilen). Lernstufen laut ezCore/Wissen/Client/ClassSpells.lua;
+-- Talente gibt es erst ab Stufe 10. Tests/pruefung0512.lua hält die Regel fest; begründete Ausnahmen stehen dort und
+-- als Kommentar bei der Vorlage.
+--
+-- Siegel & Urteil (Prüfung aller Module vom 05.12.2026, P3-ezMacro-01; Client-Tabellen Build 1.60.1.71309): Richturteil
+-- verbraucht das Siegel auf Forever nicht (Spell 20271: „Does not consume the Seal.“, deDE „Verbraucht das Siegel
+-- nicht.“) und hat 10 s Abklingzeit ohne globale Abklingzeit (SpellCooldowns: RecoveryTime 10000, StartRecoveryTime 0);
+-- Siegel der Rechtschaffenheit 21084 hält 30 s (Dauer laut tools/daten/wago/zauber.lua). Darum hält die Vorlage das
+-- Siegel und wirkt Richturteil nach Abklingzeit, statt bei jedem Druck zu wechseln. Ohne Siegel geht Richturteil nicht
+-- (SpellAuraRestrictions: CasterAuraState 5, das tragen nur Richturteil 20271 und Schnelles Richturteil 1310994; Text
+-- „Entfesselt die Energie eines Siegelzaubers gegen einen Gegner“). Zwei Richturteile je Siegel (Nachbesserung
+-- P2-ezMacro-R1-1): Drückt man immer wieder, beginnt die Abklingzeit des ersten Richturteils einer Runde schon mit dem
+-- letzten der Runde davor; eine Runde dauert so Zahl der Richturteile × 10 s. Bei dreien sind das 30 s, so lang wie das
+-- Siegel – das dritte käme mit dessen Ablauf, und ohne Siegel hinge die Reihe dort. Bei zweien kommt das Siegel nach 20 s
+-- neu, 10 s vor dem Ablauf.
+--
+-- Fallen statt „Tot-Falle“ (P3-ezMacro-04; Client-Tabellen Build 1.60.1.71309): Fallen gehen auf Forever auch im Kampf –
+-- SpellMisc.Attributes_0 der Fallen 1499, 13795, 13809 und 13813 ist 0x10000, ohne das Bit 0x10000000 „nur außerhalb des
+-- Kampfes“ (das Reittier 5784 trägt es). Alle vier teilen sich eine Abklingzeit von 30 s (SpellCategories Kategorie 411,
+-- SpellCooldowns CategoryRecoveryTime 30000). Ersatznamen in ezCore/Wissen/SpellData.lua (SpellName enUS und deDE
+-- desselben Builds):
+--   13795  Feuerbrandfalle (Immolation Trap), Jäger
+--   13809  Frostfalle (Frost Trap), Jäger
+--   13813  Sprengfalle (Explosive Trap), Jäger
+--
+-- Forever-Zauber mit eigener Vorlage (19.12.2026, B2-a der Prüfung vom 15.12.2026): nur dort, wo ein Makro mehr kann als
+-- das von „Aus deinen Fähigkeiten“ erzeugte (SpellMacros.lua) oder wo keins erzeugt wird. Alle übrigen Forever-Zauber
+-- bleiben bei „Aus deinen Fähigkeiten“. Wirkung laut Client-Tabellen des Builds 1.60.1.71427 (wago-roh; SpellEffect,
+-- SpellTargetRestrictions, SpellCooldowns): Zauberflamme ist ein Bodenziel (Targets 64 = Zielort wie Leuchtfeuer 1543
+-- und Ablenken 1725, ImplicitTarget 87 wie Leuchtfeuer), darum [@cursor]; Schattenwort: Tod und Umleiten treffen das
+-- gegnerische Ziel (ImplicitTarget 6), Umleiten ohne globale Abklingzeit und mit Nahkampf-Reichweite; Totemischer Ruf
+-- wirkt am eigenen Ort (ImplicitTarget 18, Text „Bewegt Eure aktiven Totems zu Eurer Position.“). Aspekt des Gerfalken
+-- (Stufe 60) gibt die Angriffskraft des höchsten Rangs von Aspekt des Falken und mehr (Text), Aspekt der Viper gibt Mana;
+-- laut Text ist nur ein Aspekt zugleich aktiv.
+-- Lernstufen laut ezCore/Wissen/Client/ClassSpells.lua. Ersatznamen in ezCore/Wissen/SpellData.lua (SpellName enUS und
+-- deDE desselben Builds):
+--   1221404 Zauberflamme (Enchanted Flare), Jäger, Stufe 32
+--   469145 Aspekt des Gerfalken (Aspect of the Falcon), Jäger, Stufe 60
+--   415423 Aspekt der Viper (Aspect of the Viper), Jäger, Stufe 1
+--   1309595 Schattenwort: Tod (Shadow Word: Death), Priester, Stufe 32
+--   438040 Umleiten (Redirect), Schurke, Stufe 1
+--   437009 Totemischer Ruf (Totemic Call), Schamane, Stufe 22
 
 -- Zauberstab ohne Abbrechen (Priester, Magier, Hexenmeister; Welle 2b, eigener Text): „!“ schaltet das Schießen nur ein, nie aus; [nochanneling] lässt einen kanalisierten Zauber weiterlaufen.
 local function Wand(class)
@@ -153,6 +207,8 @@ ns.AddMacros("class", "WARRIOR", {
                     "Switch stance first, then press Charge or Intercept – two different keys." },
         rec = true,
         logic = "charge",
+        -- Ausnahme zur Regel für need (Kopf): Abfangen (Stufe 30 laut ClassSpells) steht nur im Teil der
+        -- Berserkerhaltung, die man ebenfalls erst mit 30 lernt – der Teil wirkt also nie ungelernt.
         body = Logic("WARRIOR", "charge"),
     },
     {
@@ -167,6 +223,10 @@ ns.AddMacros("class", "WARRIOR", {
         rec = true,
         logic = "interrupt",
         body = Logic("WARRIOR", "interrupt"),
+        -- Ausnahme zur Regel für need (Kopf): Zuschlagen lernt man mit 38, die Berserkerhaltung schon mit 30 (ClassSpells).
+        -- Ohne Berserkerhaltung wirkt Schildhieb ab 12; in der Berserkerhaltung gibt es vor 38 kein Unterbrechen, das das
+        -- Makro wirken könnte (SpellShapeshift 71309: Schildhieb nur in Kampf- und Verteidigungshaltung, Maske 196608).
+        -- need = Zuschlagen versteckte Schildhieb von 12 bis 37.
         need = 72,
     },
     {
@@ -273,7 +333,7 @@ ns.AddMacros("class", "WARRIOR", {
         why = { "Weitreichende Stöße und Spalten mit einem Druck – gut gegen Gruppen, spart eine Taste.",
                 "Sweeping Strikes and Cleave in one press – good against groups, saves a key." },
         body = "#showtooltip {s:12292}\n/cast [stance:1] {s:12292}; {s:2457}\n/cast [stance:1] {s:845}",
-        need = 12292,
+        need = { 12292, 845 },   -- Spalten ab Stufe 20 (ClassSpells) – Regel im Kopf, P3-ezMacro-03
     },
     {
         id = "warrior_disarm",
@@ -319,7 +379,8 @@ ns.AddMacros("class", "PALADIN", {
         rec = true,
         logic = "heal",
         body = Logic("PALADIN", "heal"),
-        need = 635,
+        -- ohne Taste Lichtblitz (Stufe 20 laut ClassSpells), Heiliges Licht (1) nur mit Shift – Regel im Kopf (P3-ezMacro-03)
+        need = 19750,
     },
     {
         id = "paladin_blessing",
@@ -401,13 +462,20 @@ ns.AddMacros("class", "PALADIN", {
         body = Logic("PALADIN", "layOnHands"),
     },
     {
+        -- Siegel halten, Richturteil nach Abklingzeit (P3-ezMacro-01, Quellen und Zeitrechnung im Kopf der Datei): Wer
+        -- nach jedem Richturteil gleich weiterdrückt, hat das Siegel die ganze Zeit – nach zwei Richturteilen kommt es
+        -- 10 s vor dem Ablauf neu (Nachbesserung P2-ezMacro-R1-1; mit dreien käme das dritte mit dem Ablauf). Wer selten
+        -- drückt, hält es nicht: Jeder Druck startet die 15 s von reset= neu (Blizzards CastSequenceManager), die Reihe
+        -- beginnt also nicht von selbst mit dem Siegel. Während Richturteil abklingt, wirkt der Druck nichts: Der
+        -- CastSequenceManager schaltet erst nach einem gewirkten Schritt weiter.
         id = "paladin_sealjudge",
         name = { "Siegel & Urteil", "Seal & Judge" },
-        desc = { "Startet den Angriff und wechselt bei jedem Druck zwischen Siegel der Rechtschaffenheit und Richturteil. Beginnt bei neuem Ziel oder nach 15 s von vorn.",
-                 "Starts attacking and alternates between Seal of Righteousness and Judgement on each press. Restarts on a new target or after 15 sec." },
-        why = { "Eine Taste fürs Leveln: wechselt bei jedem Druck Siegel der Rechtschaffenheit und Richturteil.",
-                "One key for leveling: alternates Seal of Righteousness and Judgement on each press." },
-        body = "#showtooltip\n/startattack\n/castsequence reset=target/15 {s:21084}, {s:20271}",
+        desc = { "Startet den Angriff: zuerst Siegel der Rechtschaffenheit, danach Richturteil, sobald seine Abklingzeit um ist (dazwischen tut der Druck nichts) – Richturteil verbraucht das Siegel nicht. Nach zwei Richturteilen kommt das Siegel neu: Drückst du nach jedem Richturteil gleich weiter, liegt es die ganze Zeit. Beginnt bei neuem Ziel oder nach 15 s ohne Druck von vorn. Bleibt Richturteil zusammen länger als etwa 10 s unwirkbar (etwa außer Reichweite), läuft das Siegel vorher aus; ohne Siegel geht Richturteil nicht, und der Druck tut nichts, bis du das Ziel wechselst oder 15 s nicht drückst.",
+                 "Starts attacking: Seal of Righteousness first, then Judgement once its cooldown is up (presses in between do nothing) – Judgement does not consume the seal. After two Judgements the seal is renewed: keep pressing right after each Judgement and it stays up the whole time. Restarts on a new target or after 15 sec without a press. If Judgement stays unusable for more than about 10 sec in total (e.g. out of range), the seal runs out first; Judgement needs a seal, so presses do nothing until you change target or stop pressing for 15 sec." },
+        why = { "Eine Taste fürs Leveln: hält das Siegel und wirkt Richturteil, sobald es bereit ist.",
+                "One key for leveling: keeps your seal up and uses Judgement whenever it is ready." },
+        body = "#showtooltip\n/startattack\n/castsequence reset=target/15 {s:21084}, {s:20271}, {s:20271}",
+        need = 20271,   -- Richturteil ab Stufe 4 (ClassSpells): erst dann ist die Reihe ganz (P3-ezMacro-03)
     },
     {
         id = "paladin_shield",
@@ -495,7 +563,8 @@ ns.AddMacros("class", "HUNTER", {
                 "Call Pet, Revive Pet or Mend Pet – one key picks whatever fits right now." },
         logic = "petCare",
         body = Logic("HUNTER", "petCare"),
-        need = 883,
+        -- mit lebendem Tier ohne Taste Tier heilen (Stufe 12 laut ClassSpells; Tier rufen ab 10) – P3-ezMacro-03
+        need = 136,
     },
     {
         id = "hunter_feign",
@@ -507,13 +576,20 @@ ns.AddMacros("class", "HUNTER", {
         body = "#showtooltip {s:5384}\n/petfollow [nogroup]\n/stopattack\n/cast {s:5384}",
     },
     {
+        -- Fallen statt „Tot-Falle“ (P3-ezMacro-04, Quellen im Kopf der Datei): Fallen gehen laut Client auch im Kampf,
+        -- Totstellen davor ist unnötig und hat seine eigene Vorlage (hunter_feign). Alle Fallen teilen sich eine
+        -- Abklingzeit, darum liegen sie wie die Aspekte auf einer Taste; ohne Taste die Eiskältefalle wie bisher. Die
+        -- Kennung bleibt wegen gespeicherter Anpassungen (ezMacroDB.edits); über formerName findet der Browser ein schon
+        -- übernommenes „Tot-Falle“ (Vorlage geändert, „Aktualisieren“ benennt es um).
         id = "hunter_feigntrap",
-        name = { "Tot-Falle", "Feign Trap" },
-        desc = { "Erster Druck: Totstellen. Zweiter Druck innerhalb von 5 s: Eiskältefalle. Fallen lassen sich nur außerhalb des Kampfes legen.",
-                 "First press: Feign Death. Second press within 5 sec: Freezing Trap. Traps can only be laid out of combat." },
-        why = { "Totstellen und gleich danach Eiskältefalle auf derselben Taste – einfach zweimal drücken.",
-                "Feign Death, then Freezing Trap on the same key – just press it twice." },
-        body = "#showtooltip {s:1499}\n/castsequence reset=5 {s:5384}, {s:1499}",
+        name = { "Fallen", "Traps" },
+        formerName = { "Tot-Falle", "Feign Trap" },
+        desc = { "Legt die Eiskältefalle direkt, auch im Kampf. Shift: Feuerbrandfalle, Strg: Frostfalle, Alt: Sprengfalle. Alle Fallen teilen sich eine Abklingzeit von 30 s. Totstellen hat eine eigene Vorlage.",
+                 "Places Freezing Trap right away, in combat too. Shift: Immolation Trap, Ctrl: Frost Trap, Alt: Explosive Trap. All traps share one 30 sec cooldown. Feign Death has its own template." },
+        why = { "Alle Fallen auf einer Taste – sie teilen sich ohnehin eine Abklingzeit.",
+                "All traps on one key – they share one cooldown anyway." },
+        body = "#showtooltip\n/cast [mod:alt] {s:13813}; [mod:ctrl] {s:13809}; [mod:shift] {s:13795}; {s:1499}",
+        -- ohne Taste Eiskältefalle (Stufe 20 laut ClassSpells; Feuerbrandfalle schon ab 16) – Regel im Kopf der Datei
         need = 1499,
     },
     {
@@ -625,6 +701,30 @@ ns.AddMacros("class", "HUNTER", {
                 "Send a second beast away with fear (focus) without switching your target." },
         body = "#showtooltip\n/cast [@focus,harm,nodead][] {s:1513}",
     },
+    -- Forever-Zauber (19.12.2026, B2-a; Wirkung laut Client-Tabellen im Kopf der Datei), eigene Texte
+    {
+        id = "hunter_flare",
+        name = { "Zauberflamme", "Enchanted Flare" },
+        desc = { "Wirft Zauberflamme sofort dorthin, wo die Maus zeigt – deckt verborgene und unsichtbare Gegner auf.",
+                 "Throws Enchanted Flare right where your mouse points – reveals hidden and invisible enemies." },
+        why = { "Zauberflamme landet sofort unter deiner Maus – kein zweiter Klick zum Zielen.",
+                "Enchanted Flare lands right under your mouse – no second click to aim." },
+        body = "#showtooltip\n/cast [@cursor] {s:1221404}",
+    },
+    {
+        id = "hunter_aspectswap",
+        name = { "Aspekt-Wechsel", "Aspect Swap" },
+        desc = { "Aspekt des Falken (mit Stufe 60 Aspekt des Gerfalken), mit Shift Aspekt der Viper. Ein aktiver Aspekt geht dabei nie aus.",
+                 "Aspect of the Hawk (at level 60 Aspect of the Falcon), with Shift Aspect of the Viper. An active aspect is never turned off." },
+        why = { "Schaden und Mana auf einer Taste: Falke, mit Shift Viper – keiner geht aus Versehen aus.",
+                "Damage and mana on one key: Hawk, Viper with Shift – none is turned off by mistake." },
+        -- Umschalttaste statt /castsequence: Blizzards CastSequenceManager (Blizzard_ChatFrameBase/Shared) beginnt eine
+        -- Reihe immer bei Schritt 1 (auch nach /reload) und rückt nur nach einem gewirkten Schritt weiter; „!“ wirkt einen
+        -- schon aktiven Aspekt nicht – mit aktivem Falken bliebe die Reihe auf Schritt 1 stehen.
+        -- need: Aspekt des Falken (Stufe 10) ist der Teil ohne Taste; Aspekt der Viper gibt es ab Stufe 1 (ClassSpells).
+        body = "#showtooltip\n/cast [mod:shift] !{s:415423}; !{s:469145|13165}",
+        need = 13165,
+    },
 })
 
 ns.AddMacros("class", "ROGUE", {
@@ -664,7 +764,8 @@ ns.AddMacros("class", "ROGUE", {
         why = { "Verstohlenheit, Fieser Trick, Hinterhalt (Shift) und Finsterer Stoß auf einer Taste – spart Plätze.",
                 "Stealth, Cheap Shot, Ambush (Shift) and Sinister Strike on one key – saves bar slots." },
         body = "#showtooltip\n/cast [nostealth,nocombat] {s:1784}; [stealth,mod:shift] {s:8676}; [stealth] {s:1833}; {s:1752}",
-        need = 1784,
+        -- verstohlen ohne Taste Fieser Trick (Stufe 26 laut ClassSpells; Verstohlenheit ab 1) – P3-ezMacro-03
+        need = 1833,
     },
     {
         id = "rogue_blind",
@@ -739,6 +840,16 @@ ns.AddMacros("class", "ROGUE", {
         rec = true,
         body = "#showtooltip\n/startattack\n/use 13\n/use 14\n/cast [mod:shift] {s:13750}; {s:13877}",
         need = 13877,
+    },
+    -- Forever-Zauber (19.12.2026, B2-a; Wirkung laut Client-Tabellen im Kopf der Datei), eigener Text
+    {
+        id = "rogue_redirect",
+        name = { "Umleiten (F)", "Redirect (F)" },
+        desc = { "Umleiten auf deinen Fokus, sonst aufs Ziel: nimmt die Combopunkte vom Fokus mit, der nächste Treffer auf einen anderen Gegner (kein Spieler) bekommt sie. Braucht Nahkampfreichweite, ohne globale Abklingzeit.",
+                 "Redirect on your focus, otherwise your target: takes the combo points off your focus, your next hit on another enemy (not a player) gets them. Needs melee range, no global cooldown." },
+        why = { "Hol deine Combopunkte vom Fokus, während du schon den nächsten Gegner im Ziel hast.",
+                "Take your combo points off your focus while you already have the next enemy targeted." },
+        body = "#showtooltip\n/cast [@focus,harm,nodead][] {s:438040}",
     },
 })
 
@@ -816,7 +927,22 @@ ns.AddMacros("class", "PRIEST", {
         -- Umschalt in ezCores Kurzform „exists,noharm“: mit den langen Gruppen-Glieder in beiden Schritten wäre der Text
         -- länger als Blizzards 255 Zeichen (Spieltest 15.11.2026, kein Durchrutschen auf das Ziel)
         body = "#showtooltip\n/cast [mod:shift,@mouseover,exists,noharm][mod:shift,help,nodead][mod:shift,@player] {s:528}; [@mouseover,help,nodead][help,nodead][@player] {s:552}",
-        need = 528,
+        -- ohne Taste Krankheit aufheben (Stufe 32 laut ClassSpells), Krankheit heilen (14) nur mit Shift – P3-ezMacro-03
+        need = 552,
+    },
+    {
+        -- Bis 05.12.2026 Volks-Vorlage des Zwergs (Data\Races.lua); laut Client lernen Priester aller Völker Furchtzauberschutz
+        -- (Kopf der Datei, P3-ezMacro-02). Die Kennung bleibt, gespeicherte Anpassungen hängen an ihr.
+        id = "dwarf_fearward",
+        name = { "Furchtschutz MO", "Fear Ward (MO)" },
+        desc = { "Furchtzauberschutz (Priester) auf den Spieler unter der Maus, sonst aufs freundliche Ziel, sonst auf dich – z. B. auf den Tank.",
+                 "Fear Ward (priest) on the player under your mouse, otherwise your friendly target, otherwise you – e.g. on the tank." },
+        why = { "Furchtzauberschutz auf den Tank, ohne dein Ziel zu wechseln: Maus auf ihn, Taste drücken.",
+                "Fear Ward on the tank without changing your target: point your mouse at him, press the key." },
+        without = { "Tank anklicken, Furchtzauberschutz wirken, dann deinen Gegner wieder ins Ziel nehmen.",
+                    "Click the tank, cast Fear Ward, then target your enemy again." },
+        rec = true,
+        body = "#showtooltip\n/cast [@mouseover,help,nodead][help,nodead][@player] {s:6346}",
     },
     {
         id = "priest_pain",
@@ -845,7 +971,9 @@ ns.AddMacros("class", "PRIEST", {
         why = { "Innerer Fokus und Großes Heilen ohne Manakosten mit einem Druck statt zwei.",
                 "Inner Focus and a free Greater Heal with one press instead of two." },
         body = "#showtooltip {s:2060}\n/cast {s:14751}\n/cast [@mouseover,help,nodead][] {s:2060}",
-        need = 14751,
+        -- Innerer Fokus (Talent, ab 10) und Großes Heilen (Stufe 40 laut ClassSpells): vorher verbrauchte der Druck den Fokus
+        -- ohne Heilung – P3-ezMacro-03
+        need = { 14751, 2060 },
     },
     {
         id = "priest_res",
@@ -877,7 +1005,7 @@ ns.AddMacros("class", "PRIEST", {
                     "Press Inner Focus, both trinkets and Prayer of Healing one by one – four keys." },
         rec = true,
         body = "#showtooltip {s:596}\n/cast {s:14751}\n/use 13\n/use 14\n/cast {s:596}",
-        need = 14751,
+        need = { 14751, 596 },   -- Gebet der Heilung ab Stufe 30 (ClassSpells), sonst wie Fokus-Heilung – P3-ezMacro-03
     },
     {
         id = "priest_burstshadow",
@@ -927,6 +1055,16 @@ ns.AddMacros("class", "PRIEST", {
                 "Interrupt a casting enemy (focus), even in the middle of your own cast, without switching target." },
         body = "#showtooltip\n/stopcasting\n/cast [@focus,harm,nodead][] {s:15487}",
     },
+    -- Forever-Zauber (19.12.2026, B2-a; Wirkung laut Client-Tabellen im Kopf der Datei), eigener Text
+    {
+        id = "priest_swd",
+        name = { "SW: Tod (MO)", "SW: Death (MO)" },
+        desc = { "Bricht deinen eigenen Zauber ab und wirkt Schattenwort: Tod auf den Gegner unter der Maus, sonst aufs Ziel – auch mitten im Gedankenschinden.",
+                 "Stops your own cast and casts Shadow Word: Death on the enemy under your mouse, otherwise your target – even in the middle of Mind Flay." },
+        why = { "Erledige einen fast toten Gegner sofort, ohne erst deinen laufenden Zauber abzuwarten.",
+                "Finish off a nearly dead enemy right away instead of waiting for your current cast." },
+        body = "#showtooltip\n/stopcasting\n/cast [@mouseover,harm,nodead][] {s:1309595}",
+    },
 })
 
 ns.AddMacros("class", "SHAMAN", {
@@ -957,7 +1095,8 @@ ns.AddMacros("class", "SHAMAN", {
         rec = true,
         logic = "wave",
         body = Logic("SHAMAN", "wave"),
-        need = 331,
+        -- ohne Taste Geringe Welle der Heilung (Stufe 20 laut ClassSpells), Welle der Heilung (1) nur mit Shift – P3-ezMacro-03
+        need = 8004,
     },
     {
         id = "shaman_chainheal",
@@ -996,10 +1135,13 @@ ns.AddMacros("class", "SHAMAN", {
     {
         id = "shaman_totems",
         name = { "Totem-Reihe", "Totem Sequence" },
-        desc = { "Jeder Druck setzt das nächste Totem: Erdstärke, Heilender Fluss, Verbrennung, Windzorn. Beginnt nach dem Kampf oder nach 30 s von vorn. Totems im Text nach Bedarf tauschen.",
-                 "Each press drops the next totem: Strength of Earth, Healing Stream, Searing, Windfury. Restarts after combat or 30 sec. Swap totems in the text as you like." },
+        desc = { "Jeder Druck setzt das nächste Totem: Erdstärke, Heilender Fluss, Verbrennung, Windzorn. Beginnt nach dem Kampf oder nach 30 s von vorn. Totems, die du noch nicht kennst, fehlen in der Reihe – nach dem Lernen neu übernehmen. Totems im Text nach Bedarf tauschen.",
+                 "Each press drops the next totem: Strength of Earth, Healing Stream, Searing, Windfury. Restarts after combat or 30 sec. Totems you have not learned yet are left out – add it again after learning them. Swap totems in the text as you like." },
         why = { "Vier Totems nacheinander auf einer Taste – du drückst trotzdem viermal, sparst nur Plätze.",
                 "Four totems in a row on one key – you still press four times, it only saves bar slots." },
+        -- Ausnahme zur Regel für need (Kopf): Die Reihe wächst mit den gelernten Totems – ns.Resolve lässt ungelernte Schritte
+        -- weg (Heilender Fluss ab 20, Windzorn ab 32 laut ClassSpells), sonst hinge sie dort bis zum Zurücksetzen
+        -- (P3-ezMacro-03). Nutzbar ab dem ersten Totem (Erdstärke und Verbrennung ab 10).
         body = "#showtooltip\n/castsequence reset=combat/30 {s:8075}, {s:5394}, {s:3599}, {s:8512}",
     },
     {
@@ -1033,7 +1175,7 @@ ns.AddMacros("class", "SHAMAN", {
                     "Press Elemental Mastery, both trinkets and Chain Lightning one by one – four keys." },
         rec = true,
         body = "#showtooltip {s:421}\n/cast {s:16166}\n/use 13\n/use 14\n/cast [@mouseover,harm,nodead][] {s:421}",
-        need = 16166,
+        need = { 16166, 421 },   -- Kettenblitzschlag ab Stufe 32 (ClassSpells) – Regel im Kopf, P3-ezMacro-03
     },
     {
         id = "shaman_emergency",
@@ -1057,6 +1199,16 @@ ns.AddMacros("class", "SHAMAN", {
         why = { "Verteile Flammenschock auf mehrere Gegner: Maus drüber halten und drücken, ohne Zielwechsel.",
                 "Spread Flame Shock on several enemies: mouse over each and press, no target switching." },
         body = "#showtooltip\n/cast [@mouseover,harm,nodead][] {s:8050}",
+    },
+    -- Forever-Zauber (19.12.2026, B2-a; Wirkung laut Client-Tabellen im Kopf der Datei), eigener Text
+    {
+        id = "shaman_totemcall",
+        name = { "Totemischer Ruf", "Totemic Call" },
+        desc = { "Bricht deinen eigenen Zauber ab und holt mit Totemischer Ruf deine aktiven Totems an deinen Platz.",
+                 "Stops your own cast and brings your active totems to where you stand with Totemic Call." },
+        why = { "Nimm deine Totems mit, sobald du den Platz wechselst – auch mitten in einer Heilung.",
+                "Take your totems along as soon as you move – even in the middle of a heal." },
+        body = "#showtooltip\n/stopcasting\n/cast {s:437009}",
     },
 })
 
@@ -1150,13 +1302,16 @@ ns.AddMacros("class", "MAGE", {
         need = 10,
     },
     {
+        -- Langsamer Fall wirkt laut Client-Tabellen 1.60.1.71309 nur auf dich (SpellEffect 678963: ImplicitTarget 1;
+        -- SpellMisc 314116: RangeIndex 1 „Self Only“) – vorher zielte die Vorlage auf den Spieler unter der Maus
+        -- (Prüfung aller Module vom 05.12.2026, Beleg bei ezCores Spells.HELPERS)
         id = "mage_slowfall",
-        name = { "Lgs. Fall (MO)", "Slow Fall (MO)" },
-        desc = { "Langsamer Fall auf den Spieler unter der Maus, sonst aufs freundliche Ziel, sonst auf dich.",
-                 "Slow Fall on the player under your mouse, otherwise your friendly target, otherwise you." },
-        why = { "Langsamer Fall auf den Spieler unter der Maus oder dich – praktisch an Klippen, selten nötig.",
-                "Slow Fall on the player under your mouse or yourself – handy at cliffs, rarely needed." },
-        body = "#showtooltip\n/cast [@mouseover,help,nodead][help,nodead][@player] {s:130}",
+        name = { "Lgs. Fall", "Slow Fall" },
+        desc = { "Langsamer Fall auf dich – der Zauber wirkt laut Client nur auf dich selbst.",
+                 "Slow Fall on yourself – according to the client the spell only works on you." },
+        why = { "Langsamer Fall auf dich – praktisch an Klippen, selten nötig.",
+                "Slow Fall on yourself – handy at cliffs, rarely needed." },
+        body = "#showtooltip\n/cast {s:130}",
     },
     {
         id = "mage_burstarcane",
@@ -1279,6 +1434,9 @@ ns.AddMacros("class", "WARLOCK", {
         why = { "Teufelsbeherrschung und sofort ein Dämon – ein Knopf statt zwei; Shift, Strg, Alt wählen ihn.",
                 "Fel Domination and a demon in one press instead of two; Shift, Ctrl or Alt picks the demon." },
         body = "#showtooltip\n/cast {s:18708}\n/cast [mod:shift] {s:697}; [mod:ctrl] {s:712}; [mod:alt] {s:688}; {s:691}",
+        -- ohne Taste Teufelsjäger (Stufe 30 laut ClassSpells); vorher verbrauchte der Druck Teufelsbeherrschung ohne Dämon
+        -- (P3-ezMacro-03)
+        need = { 18708, 691 },
     },
     {
         id = "warlock_deathcoil",
@@ -1516,7 +1674,7 @@ ns.AddMacros("class", "DRUID", {
         why = { "Schleichen und danach Anspringen auf einem Knopf – du deckst dich nicht aus Versehen auf.",
                 "Prowl, then Pounce on the same key – you can't break your own stealth by pressing twice." },
         body = "#showtooltip\n/cast [nostealth] {s:5215}; {s:9005}",
-        need = 5215,
+        need = 9005,   -- der zweite Druck Anspringen erst ab Stufe 36 (ClassSpells; Schleichen ab 20) – P3-ezMacro-03
     },
     {
         id = "druid_moonfire",
@@ -1578,12 +1736,12 @@ ns.NO_TEMPLATE = {
     -- Jäger
     [19306] = "Gegenangriff: nur nach deiner Parade und im Nahkampf aufs Ziel – ein Makro bringt nichts dazu.",
     [3674] = "Schwarzer Pfeil: Schuss mit eigener Abklingzeit aufs Ziel; die Maus-Fassung bietet „Aus deinen Fähigkeiten“ an.",
-    [24118] = "Aufschlitzen (Jäger, neu auf Forever): Wirkung im Spiel unbelegt; „Aus deinen Fähigkeiten“ bietet die Maus-Fassung an.",
+    [24118] = "Aufschlitzen (Jäger, neu auf Forever): Blutung im Nahkampf aufs Ziel (Reichweite 5 m laut Client) – eine Maus-Fassung bringt nichts, „Aus deinen Fähigkeiten“ bietet keine an.",
     -- Schurke
     [408] = "Nierenhieb: Finishing-Move – die Combopunkte liegen auf dem Ziel, auf einem anderen Gegner wirkt er nicht.",
     [703] = "Erdrosseln: Eröffnung aus der Verstohlenheit hinter dem Ziel – eine Vorlage brächte keinen Mehrwert gegenüber dem Zauber.",
     [1943] = "Blutung: Finishing-Move – die Combopunkte liegen auf dem Ziel, auf einem anderen Gegner wirkt er nicht.",
-    [1316709] = "Todesmal (neu auf Forever): Wirkung im Spiel unbelegt; „Aus deinen Fähigkeiten“ bietet die Maus-Fassung an.",
+    [1316709] = "Todesmal (neu auf Forever): Finishing-Move (20 m laut Client) – die Combopunkte liegen auf dem Ziel, auf einem anderen Gegner wirkt er nicht.",
     -- Priester
     [10797] = "Sternensplitter: Volkszauber der Nachtelfen-Priester; „Aus deinen Fähigkeiten“ bietet ihn an, wer ihn hat.",
     [1277331] = "Züchtigung: Volkszauber der Zwergen-Priester; „Aus deinen Fähigkeiten“ bietet ihn an, wer ihn hat.",
@@ -1594,7 +1752,7 @@ ns.NO_TEMPLATE = {
     [401502] = "Frostfeuerblitz: Hauptzauber mit kurzem Nachbrennen aufs Ziel; die Maus-Fassung bietet „Aus deinen Fähigkeiten“ an.",
     -- Hexenmeister
     [1098] = "Dämon unterwerfen: beherrscht einen Dämon dauerhaft, ohne Eile; die Fokus-Fassung bietet „Aus deinen Fähigkeiten“ an.",
-    [1316697] = "Zermürben (Talent, neu auf Forever): Wirkung im Spiel unbelegt; „Aus deinen Fähigkeiten“ bietet die Maus-Fassung an.",
+    [1316697] = "Zermürben (Talent, neu auf Forever): kanalisierter Schattenschaden über Zeit (30 m laut Client), beschleunigt dabei deine Zauber über Zeit auf dem Ziel; „Aus deinen Fähigkeiten“ bietet die Maus-Fassung an.",
     -- Druide
     [5211] = "Hieb: Nahkampf-Betäubung in Bärengestalt aufs Ziel vor dir – eine Vorlage brächte keinen Mehrwert gegenüber dem Zauber.",
     [1079] = "Zerfetzen: Finishing-Move in Katzengestalt – die Combopunkte liegen auf dem Ziel.",
@@ -1603,6 +1761,10 @@ ns.NO_TEMPLATE = {
     [1238122] = "Wilde Attacke: Ansturm in Bärengestalt aufs Ziel; die Fokus-Fassung mit /stopcasting bietet „Aus deinen Fähigkeiten“ an.",
 }
 
+-- Prüfung aller Module vom 05.12.2026 (P3-ezMacro-07): Gründe für Aufschlitzen (Jäger), Todesmal und Zermürben laut Client
+-- (Spell.csv, SpellMisc/SpellRange des Builds 1.60.1.71309; tools/daten/wago/zauber.lua) statt „Wirkung im Spiel unbelegt“.
+-- „Bietet … an“ steht nur bei Zaubern, zu denen „Aus deinen Fähigkeiten“ wirklich ein Makro erzeugt (nicht in
+-- ns.NO_GENERATE, nicht SM.CLASS_SKIP, nicht Nahkampf laut SM.Melee); Tests/pruefung0512.lua hält das fest.
 -- Welle 27, Gegenprüfung: Ausnahmen, zu denen auch „Aus deinen Fähigkeiten“ kein Makro anbietet – ihr Grund oben sagt,
 -- dass eine Maus- oder Fokus-Fassung nicht wirkt (Finishing-Moves: die Combopunkte liegen auf dem Ziel), nichts bringt
 -- (Nahkampf aufs Ziel vor dir, nur nach einer Parade) oder von einer Vorlage abgedeckt wird. Die übrigen Ausnahmen
@@ -1615,6 +1777,7 @@ ns.NO_GENERATE = {
     [408] = true,     -- Nierenhieb
     [703] = true,     -- Erdrosseln
     [1943] = true,    -- Blutung
+    [1316709] = true, -- Todesmal: Finishing-Move mit 20 m Reichweite – SM.Melee filtert ihn nicht (Grenze 5 m)
     [28270] = true,   -- Verwandlung: Kuh (Vorlage „Verwandlung (F)“)
     [28271] = true,   -- Verwandlung: Schildkröte
     [28272] = true,   -- Verwandlung: Schwein
@@ -1626,13 +1789,13 @@ ns.NO_GENERATE = {
 -- Paket modul/ezmacro-reste (17.11.2026; Fund c des Reviews vor dem Merge von Welle 27): Klassenzauber für Mitspieler,
 -- die nicht auf dich selbst gehen. Für sie endet ein Makro aus „Aus deinen Fähigkeiten“ nicht auf „[@player]“, sondern
 -- auf dem Ziel (SpellMacros.lua). Merkmal laut Client-Tabelle SpellMisc, Feld Attributes_1, Bit 0x80000 („Exclude
--- Caster“, nicht auf den Zaubernden) des Produkts „wowf“, Build ns.NOT_SELF_BUILD (wago.tools, im Rohordner nachgesehen am 01.12.2026 – dieselben 251 Zeilen (248 Zauber) mit dem Bit wie in 1.60.1.71037, unverändert seit 1.60.1.70938, erstmals am
+-- Caster“, nicht auf den Zaubernden) des Produkts „wowf“, Build ns.NOT_SELF_BUILD (wago.tools, im Rohordner nachgesehen am 14.12.2026 – 283 Zeilen (280 Zauber) mit dem Bit; die 32 neuen seit 1.60.1.71309 sind keine Klassenzauber der drei Arten, die 251 Zeilen von 1.60.1.70938 bis 71309 sind alle noch da; erstmals am
 -- 17.11.2026, docs/wago-tools.md); geprüft über alle Grund-IDs der Arten Heilung, Stärkung und Ziel beliebig in ezCores
 -- Client-Tabelle SpellKinds – genau diese vier tragen das Bit. Namen laut SpellName (deDE, enUS) derselben Tabellen.
 -- Begründete Liste von Hand, weil ezCores ausgelieferte Tabellen das Merkmal nicht führen (Folgepunkt in
 -- docs/roadmap/ezCore.md unter „Offen“: das Merkmal in SpellKinds aufnehmen, dann liest ezMacro es dort). Tests/reste27.lua
 -- hält die Liste an ezCores Tabelle fest (nur Zauber dieser Arten, ns.NOT_SELF_BUILD gleich dem Build der Tabelle).
-ns.NOT_SELF_BUILD = "1.60.1.71139"
+ns.NOT_SELF_BUILD = "1.60.1.71427"
 ns.NOT_SELF = {
     [6940] = true,    -- Segen der Opferung (Blessing of Sacrifice), Paladin, Stärkung
     [19752] = true,   -- Göttliches Eingreifen (Divine Intervention), Paladin, Stärkung

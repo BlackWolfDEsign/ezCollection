@@ -19,6 +19,10 @@ local Core = ezCore
      - Jede Blizzard-Funktion wird erst gesucht (fehlt sie: die nächste aus der Liste) und über pcall gerufen.
      - Unbekannter Name oder unbekannte Variante → false, "unknown"; kein Weg im Client → false, "missing".
      - Nur Aufrufe von Blizzards eigenen Funktionen; nichts wird in Blizzards Tabellen geschrieben.
+     - Taschen (bagGuard, seit 14.12.2026): mit dem Schutz ruft ezCore keine von Blizzards Taschen-Funktionen – Öffnen,
+       Umschalten und Schließen geben false, "taint" und ohne quiet den Hinweis, die Taschen selbst zu öffnen bzw. zu
+       schließen; ist schon alles wie gewünscht, true ohne Aufruf (Kern/PanelBags.lua: aus Addon-Code geöffnet oder
+       geschlossen, laufen Blizzards Taschen verunreinigt, und das Benutzen per Rechtsklick wird gesperrt).
      - Fenster mit selfOnly (Zauberbuch, Talente, Klick-Zauber) schließt der Spieler selbst: Schließen und Umschalten geben
        false, "self" und einen Hinweis mit dem Weg (Panels.SelfHint). Öffnen ist seit dem Versuch vom 23.11.2026 wieder
        frei (Panels.OPEN_SELF_ONLY = false); mit true ist auch das Öffnen gesperrt (Stand von PR 732). Das Neu-Öffnen
@@ -272,7 +276,9 @@ Panels.LIST = {
         toggle = { Fn("ToggleCharacter", CharacterTab) },
     },
     -- arg: das Fenster, das die Taschen braucht (wie Blizzards OpenAllBags(frame)); bei toggle ohne Bedeutung
+    -- bagGuard: mit dem Schutz keine von Blizzards Taschen-Funktionen aus Addon-Code (Kern/PanelBags.lua, Panels.BagGuard)
     bags = {
+        bagGuard = true,
         frames = { "ContainerFrameCombinedBags", "ContainerFrame1" },
         toggle = { Fn("ToggleAllBags", NoArgs) },
         open = { Fn("OpenAllBags") },
@@ -283,10 +289,15 @@ Panels.LIST = {
     -- in der Tasche und öffnet bzw. schließt sie mit (23.11.2026). Ohne angelegte Reagenzientasche: "missing".
     -- Schlüssel klein geschrieben wie alle (Core.OpenPanel sucht name:lower()); Aufruf als "reagentBag" geht.
     reagentbag = {
+        bagGuard = true,
         shown = function()
             local id = ReagentBagID()
+            if not id then return nil end
+            -- Mit dem Schutz nicht über Blizzards IsBagOpen: das legt Blizzards Liste der Taschenrahmen im Code des
+            -- Aufrufers an, wenn sie gerade ungültig ist (Kern/PanelBags.lua, Kopf) – Panels.BagOpen liest nur
+            if Panels.BagGuardActive and Panels.BagGuardActive() and Panels.BagOpen then return Panels.BagOpen(id) end
             local isOpen = rawget(_G, "IsBagOpen")
-            if not id or type(isOpen) ~= "function" then return nil end
+            if type(isOpen) ~= "function" then return nil end
             local ok, open = pcall(isOpen, id)
             if not ok or Core.IsSecret(open) then return nil end
             return open ~= nil and open ~= false
@@ -669,25 +680,27 @@ function Panels.SelfOpen(name)
     return top and own and "own" or "other"
 end
 
+-- „Taste N“ aus Blizzards Tastenbelegung (GetBindingKey, GetBindingText) für eine Bindung wie "TOGGLESPELLBOOK" oder
+-- "OPENALLBAGS" (Hinweis der Taschen, Kern/PanelBags.lua). → Text | nil (keine Taste belegt)
+function Panels.KeyWay(binding)
+    local getKey = rawget(_G, "GetBindingKey")
+    if type(binding) ~= "string" or type(getKey) ~= "function" then return nil end
+    local ok, value = pcall(getKey, binding)
+    if not ok or type(value) ~= "string" or Core.IsSecret(value) or value == "" then return nil end
+    local text = rawget(_G, "GetBindingText")
+    local okText, shown = false, nil
+    if type(text) == "function" then okText, shown = pcall(text, value) end
+    local key = okText and shown or value
+    if type(key) ~= "string" or Core.IsSecret(key) then key = value end
+    return Core.L.PANEL_SELF_KEY:format(key)
+end
+
 -- Wie der Spieler das Fenster selbst öffnet: „Taste N“ aus Blizzards Tastenbelegung, ohne Taste „über das Mikromenü“.
 -- → Text | nil (kein Fenster mit selfOnly)
 function Panels.SelfWay(name)
     local def = Definition(name)
     if not (def and def.selfOnly) then return nil end
-    local key
-    local getKey = rawget(_G, "GetBindingKey")
-    if type(getKey) == "function" then
-        local ok, value = pcall(getKey, def.selfOnly)
-        if ok and type(value) == "string" and not Core.IsSecret(value) and value ~= "" then
-            local text = rawget(_G, "GetBindingText")
-            local okText, shown = false, nil
-            if type(text) == "function" then okText, shown = pcall(text, value) end
-            key = okText and shown or value
-            if type(key) ~= "string" or Core.IsSecret(key) then key = value end
-        end
-    end
-    local L = Core.L
-    return key and L.PANEL_SELF_KEY:format(key) or L.PANEL_SELF_NOKEY
+    return Panels.KeyWay(def.selfOnly) or Core.L.PANEL_SELF_NOKEY
 end
 
 -- Hinweis für Fenster, die der Spieler selbst öffnet, mit dem Weg (Panels.SelfWay). → Text | nil
@@ -703,7 +716,9 @@ end
 
 -- Blizzard-Fenster öffnen. opts: nil | "open" | "toggle" | "close" | true (ohne Hinweis) | { mode, quiet }.
 -- Rückgabe: true, oder false und der Grund: "unknown" (Name/Variante), "combat", "missing" (der Client
--- hat keinen Weg dafür), "error" (Blizzards Funktion meldete einen Fehler; steht in der Fehlerliste).
+-- hat keinen Weg dafür), "error" (Blizzards Funktion meldete einen Fehler; steht in der Fehlerliste), "taint" (Taschen
+-- mit dem Schutz: ezCore ruft dafür keine von Blizzards Taschen-Funktionen, Kern/PanelBags.lua; ohne quiet der Hinweis,
+-- sie selbst zu öffnen bzw. zu schließen).
 function Core.OpenPanel(name, arg, opts)
     local mode, quiet = "open", false
     if type(opts) == "string" then
@@ -739,6 +754,16 @@ function Core.OpenPanel(name, arg, opts)
     if def.selfOnly then
         for _, frameName in ipairs(def.panel or def.frames or {}) do
             if FrameOpen(frameName) == true and FrameVisible(frameName) ~= true then return true end
+        end
+    end
+    -- Taschen (Spielbefund vom 14.12.2026): aus Addon-Code geöffnet oder geschlossen, liefen Blizzards Taschen danach
+    -- verunreinigt, und ein Rechtsklick zum Benutzen (Rezept, Trank) bliebe bis /reload gesperrt – mit dem Schutz öffnet
+    -- und schließt der Spieler sie selbst (nil: Schutz aus, ezCore ruft wie sonst)
+    if def.bagGuard and Panels.BagGuard then
+        local done, why = Panels.BagGuard(name, mode, arg)
+        if done ~= nil then
+            if why == "taint" and not quiet then Core.Print(Core.TITLE, Panels.BagsHint()) end
+            return done, why
         end
     end
     local ok, result = pcall(action, def, arg)

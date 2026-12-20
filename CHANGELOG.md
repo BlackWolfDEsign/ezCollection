@@ -3,6 +3,457 @@
 Written by hand before every release; it describes what each module can do, not every commit. English first, German below each entry.
 Von Hand vor jeder Veröffentlichung gepflegt; beschreibt, was jedes Modul kann, nicht jeden Commit. Englisch zuerst, Deutsch darunter.
 
+## v1.5.0
+
+Update for WoW Forever: in dungeons ezCombat now recognises earlier targets by their nameplate, shows your DoTs on other enemies' nameplates and can switch to AoE mode by enemy count; ezHeal and ezBuff keep counting your own HoTs and buffs while the game hides auras; ezBars places your rotation on Blizzard's action bars 1–5 with one click and a confirmation; ezGear shows gear goals and a hunt list at the character window; ezQuest plans a shortest loop and can share the quests of the dungeon you enter; ezMap can put Blizzard's queue eye on the minimap ring. Please restart the game completely after updating – this version brings new files, `/reload` is not enough. Much of it has not been tested in the game yet – please report errors with the copyable error list (Esc » Options » AddOns » ezCollection » Advanced) in the comments or as a GitHub issue.
+Update für WoW Forever: Im Dungeon erkennt ezCombat frühere Ziele jetzt an ihrer Namensplakette, zeigt deine DoTs an den Plaketten anderer Gegner und kann den Flächenmodus nach der Gegnerzahl schalten; ezHeal und ezBuff zählen deine eigenen HoTs und Buffs weiter, solange das Spiel die Auren sperrt; ezBars legt deine Rotation mit einem Klick und einer Bestätigung auf Blizzards Aktionsleisten 1–5; ezGear zeigt Ausrüstungsziele und eine Jagdliste am Charakterfenster; ezQuest plant einen kürzesten Rundweg und kann die Quests des betretenen Dungeons teilen; ezMap kann Blizzards Auge der Warteschlange auf den Ring der Minikarte setzen. Nach dem Update das Spiel bitte ganz neu starten – diese Fassung bringt neue Dateien, `/reload` genügt nicht. Vieles ist im Spiel noch ungetestet – Fehler bitte mit der Fehlerliste zum Kopieren (Esc » Optionen » AddOns » ezCollection » Erweitert) in den Kommentaren oder als GitHub-Issue melden.
+
+### ezCombat
+
+- Dungeons: the game hides who your target is there, so switching from enemy A to B and back used to make the rotation ask for every DoT on A again. ezCombat now recognises A by its nameplate and keeps its DoTs. This needs Blizzard's enemy nameplates; without them, `/ezk status` and, once per session, a chat line after combat say so, with a button “Turn on enemy nameplates”.
+- Dungeons: Im Dungeon verrät das Spiel nicht, wer dein Ziel ist – nach einem Wechsel von Gegner A zu B und zurück verlangte die Rotation auf A darum alle DoTs neu. ezCombat erkennt A jetzt an seiner Namensplakette und behält seine DoTs. Dafür braucht es Blizzards Namensplaketten der Gegner; ohne sie sagen es `/ezk status` und einmal je Sitzung eine Chatzeile nach dem Kampf, mit dem Knopf „Namensplaketten der Gegner einschalten“.
+- New switch “Your DoTs on other enemies' nameplates” (on by default): small icons of your running DoTs with their time left on the nameplates of other enemies you are fighting, marked “counted” when ezCombat counted the time itself. DoTs that Blizzard's own debuff list on that nameplate already shows are left out – ezCombat reads this from the game and remembers it per client build; unknown spells, crowd control and full lists are still drawn. ezCombat holds back while Kui Nameplates or Plater is running.
+- Neuer Schalter „Deine DoTs an den Namensplaketten anderer Gegner“ (ab Werk an): kleine Symbole deiner laufenden DoTs mit Restzeit an den Plaketten anderer Gegner, mit denen du kämpfst, mit „gezählt“, wenn ezCombat die Zeit selbst gezählt hat. DoTs, die Blizzards eigene Debuff-Liste an dieser Plakette schon zeigt, lässt ezCombat weg – das liest es aus dem Spiel und merkt es je Client-Stand; Unbekanntes, Kontrollzauber und volle Listen werden weiter gezeichnet. Läuft Kui Nameplates oder Plater, hält sich ezCombat zurück.
+- New line “DoT missing on another enemy” (switch, on by default): a line under “Next up” tells you when one of your rotation's DoTs is missing or about to run out on another enemy you are fighting. Text only – it never switches targets.
+- Neue Zeile „DoT fehlt auf einem anderen Gegner“ (Schalter, ab Werk an): Eine Zeile unter „Als Nächstes“ sagt, wenn einer der DoTs deiner Rotation auf einem anderen Gegner, mit dem du kämpfst, fehlt oder bald ausläuft. Nur Text – sie wechselt nie das Ziel.
+- New switch “AoE mode by enemy count” (off by default) with “From this many enemies” (2–8, default 3): the rotation's AoE mode turns on by itself once that many enemies with a nameplate are fighting you. Your own AoE switch and its key work as before.
+- Neuer Schalter „Flächenmodus nach Gegnerzahl“ (ab Werk aus) mit „Ab so vielen Gegnern“ (2–8, ab Werk 3): Der Flächenmodus der Rotation schaltet sich selbst ein, sobald so viele Gegner mit Namensplakette mit dir kämpfen. Dein eigener Schalter für Flächenschaden und seine Taste wirken wie gehabt.
+- New switches “Count your own DoTs” and “Count your own buffs” (both on by default): when the game hides your own DoTs or self-only buffs in combat, ezCombat counts them from your own cast with the duration from the game's tables, so a missing DoT comes before the filler again and a buff is renewed in time. Even without counting, a DoT that was not on the target at the last reading counts as missing.
+- Neue Schalter „Eigene DoTs mitzählen“ und „Eigene Buffs mitzählen“ (beide ab Werk an): Gibt das Spiel im Kampf deine eigenen DoTs oder deine Buffs, die nur auf dich wirken, nicht heraus, zählt ezCombat sie ab deinem eigenen Wurf mit der Dauer laut den Tabellen des Spiels – ein fehlender DoT kommt dann wieder vor den Füller, ein Buff wird rechtzeitig erneuert. Auch ohne Mitzählen gilt ein DoT, der beim letzten Lesen nicht am Ziel lag, als fehlend.
+- New switch “Suggest missed abilities again at once” (on by default): a spell that missed, was resisted, hit an immune target or failed is at the front again at once, with a hint under the icon; on an immune target at most twice in a row.
+- Neuer Schalter „Verfehltes sofort wieder vorschlagen“ (ab Werk an): Ein verfehlter, widerstandener, an Immunität oder anders gescheiterter Zauber steht sofort wieder vorn, mit Hinweis unter dem Symbol; auf einem immunen Gegner höchstens zweimal in Folge.
+- “Running out”: DoTs and buffs now warn by one rule with one setting, “Warn from time left” (default 3 s), so a 30-second seal no longer warns 9 seconds early. Where Blizzard's Cooldown Manager already alerts “Pandemic” or “Aura removed” for a spell, ezCombat stays silent.
+- „Läuft aus“: DoTs und Buffs warnen jetzt nach einer Regel mit einer Einstellung, „Warnen ab Restzeit“ (ab Werk 3 s) – ein Siegel mit 30 Sekunden meldet sich nicht mehr 9 Sekunden zu früh. Meldet Blizzards Cooldown-Manager für einen Zauber schon „Pandemie“ oder „Aura entfernt“, schweigt ezCombat dazu.
+- New switch “Give way to Blizzard's loss of control display” (on by default): while you are silenced, disarmed or locked out, only the slots whose spell the game locks step back, and the rotation suggests the next step you can still use.
+- Neuer Schalter „Bei Kontrollverlust Blizzards Anzeige den Vortritt lassen“ (ab Werk an): Solange du zum Schweigen gebracht, entwaffnet oder gesperrt bist, tritt nur der Platz zurück, dessen Zauber das Spiel sperrt, und die Rotation schlägt den nächsten Schritt vor, der noch geht.
+- Aggro in the group: new switches “Aggro alert as tank”, “Aggro alert as healer” and “Sound on aggro change” (all on by default). As a tank, the frame of anyone else who has aggro lights up in Blizzard's threat outline; as a healer, anyone but the tank.
+- Aggro in der Gruppe: neue Schalter „Aggro-Hinweis als Tank“, „Aggro-Hinweis als Heiler“ und „Ton beim Aggro-Wechsel“ (alle ab Werk an). Als Tank leuchtet der Rahmen jedes anderen mit Aggro in Blizzards Bedrohungs-Umriss, als Heiler jeder außer dem Tank.
+- Group frames: new switches “Damage taken on group frames” and “Avoidable damage on group frames” (both off by default), from Blizzard's damage meter. Poisons with charges warn “almost used up” and “used up”.
+- Gruppenrahmen: neue Schalter „Erlittener Schaden an Gruppenrahmen“ und „Vermeidbarer Schaden an Gruppenrahmen“ (beide ab Werk aus), aus Blizzards Schadensanzeige. Gifte mit Aufladungen melden „fast aufgebraucht“ und „aufgebraucht“.
+- Mana and potions: if a step lacks only mana, a mana-return spell (such as Life Tap or Evocation) or a free filler such as the wand goes first. New slider “Mana potion threshold” (default 15 %), separate from “Near-death threshold”; potion icons glow while ready, also in combat.
+- Mana und Tränke: Fehlt einem Schritt nur das Mana, geht ein Zauber, der Mana zurückholt (etwa Aderlass oder Hervorrufung), oder ein kostenloser Füller wie der Zauberstab vor. Neuer Regler „Grenze für den Manatrank“ (ab Werk 15 %), getrennt von „Grenze für „fast tot““; die Tranksymbole leuchten, solange sie bereitstehen, auch im Kampf.
+- Swing timers: Blizzard's swing timer is turned on for every class, wand shots fill Blizzard's ranged bar, and the new switch “Narrower swing timers side by side” (on by default) puts the bars next to each other, also in combat. You can turn the swing timer back off in ezCore's list of adjusted game options.
+- Schlagtimer: Blizzards Schlagtimer wird für jede Klasse eingeschaltet, Zauberstab-Schüsse füllen Blizzards Distanzleiste, und der neue Schalter „Schlagtimer schmaler nebeneinander“ (ab Werk an) stellt die Leisten nebeneinander, auch im Kampf. Ausschalten lässt sich der Schlagtimer in ezCores Liste der angepassten Spiel-Optionen.
+- Warlock curses: at maximum level the rotations keep Curse of the Elements up by default, and any curse of your own counts; while leveling only against elites and bosses. The other curses are under “Situational”, and the computed warlock rotations include curses too.
+- Flüche des Hexenmeisters: Auf Höchststufe halten die Rotationen ab Werk den Fluch der Elemente, und jeder eigene Fluch zählt; beim Leveln nur gegen Elite und Bosse. Die übrigen Flüche stehen unter „Situativ“, und auch die berechneten Hexenmeister-Rotationen führen Flüche.
+- Rotations follow the current build and the hotfixes up to 18 December – for example, Spearing Strike grants rage and comes as soon as it is ready, Volley follows right after Multi-Shot, and Protection leveling uses Shield Slam from 25 rage. Racial abilities: Eureka! (gnome) and Elune's Light (night elf) are big cooldowns, the other racials of the build are under “Situational”. Arcane computed rotations are held back for now.
+- Die Rotationen folgen dem aktuellen Build und den Hotfixes bis 18. Dezember – etwa bringt Aufspießender Stoß Wut und kommt, sobald er bereit ist, Salve folgt direkt auf den Mehrfachschuss, und Schutz beim Leveln nimmt Schildschlag ab 25 Wut. Volksfähigkeiten: Heureka! (Gnom) und Elunes Licht (Nachtelf) sind große Abklingzeiten, die übrigen des Builds stehen unter „Situativ“. Berechnete Arkan-Rotationen sind vorerst zurückgehalten.
+- Rotation page: in combat its editing buttons are gray with the reason in the tooltip, and the cheat sheet “In combat” is listed in the order the rotation suggests. A new help page “Rotation – how ezCombat decides”, linked from the README and “Getting started”, explains where the rotation comes from and what the game hides.
+- Seite „Rotation“: Im Kampf sind ihre Knöpfe zum Bearbeiten grau, der Tooltip nennt den Grund, und der Spickzettel „Im Kampf“ steht in der Reihenfolge, in der die Rotation vorschlägt. Eine neue Hilfeseite „Rotation – so entscheidet ezCombat“, verlinkt aus der README und „Erste Schritte“, erklärt, woher die Rotation kommt und was das Spiel zurückhält.
+- Fixed: the aggro outline sat offset inside classic party frames and the player frame; the mana potion showed up as early as the near-death threshold; Conflagrate was suggested with only part of Shadow and Flame learned.
+- Behoben: Der Aggro-Umriss lag an klassischen Gruppenrahmen und am Spielerfenster versetzt; der Manatrank kam so früh wie die Grenze „fast tot“; Feuersbrunst kam schon mit nur einem Teil von Schatten und Flamme.
+
+### ezBars
+
+- New section “Bar layout” with “Show”, “Apply”, “Restore” and “Save as bar profile” (also `/ezbars layout`): ezBars places ezCombat's chosen rotation on Blizzard's action bars 1–2 and your stance or form pages – combat on the page of its form, stealth openers on their page, cooldowns, AoE, situational and racial spells on bar 2. Nothing is placed before you confirm, and never in combat; spells that already sit right stay.
+- Neuer Abschnitt „Leisten-Layout“ mit „Zeigen“, „Ablegen“, „Wiederherstellen“ und „Als Leisten-Profil sichern“ (auch `/ezbars layout`): ezBars legt ezCombats gewählte Rotation auf Blizzards Aktionsleisten 1–2 und deine Haltungs- bzw. Gestaltseiten – Kampf auf die Seite seiner Gestalt, Einstiege aus der Verstohlenheit auf deren Seite, Abklingzeiten, Fläche, Situatives und Volksfähigkeiten auf Leiste 2. Abgelegt wird erst nach deiner Bestätigung und nie im Kampf; was schon richtig liegt, bleibt.
+- New switch “Fill bars 3–5 too” (on by default): bar 3 gets reactions (interrupts, control, defence, healing, dispels, movement), bar 4 buffs, auras, pets and totems, bar 5 ezMacro's one-click macros for consumables, professions and travel. What does not fit moves on to bars 6–8 if shown, otherwise it is listed under “No room for” with the reason.
+- Neuer Schalter „Auch Leisten 3–5 belegen“ (ab Werk an): Leiste 3 bekommt Reaktionen (Unterbrechen, Kontrolle, Verteidigung, Heilen, Bannen, Bewegung), Leiste 4 Stärkungen, Auren, Begleiter und Totems, Leiste 5 ezMacros Ein-Klick-Makros für Gebrauchsgüter, Berufe und Reise. Was nicht passt, geht auf die Leisten 6–8, sofern eingeblendet, sonst steht es mit Grund unter „Ohne Platz“.
+- Saved states: before every layout, bar profile or refill, ezBars saves the slots it changes (the last ten per talent group); “Restore” puts them back exactly and first names what you placed yourself since. ezCombat's rotation bars and ezMacro's bar profiles use the same saved states.
+- Gesicherte Stände: Vor jedem Layout, Leisten-Profil oder Auffüllen sichert ezBars die Plätze, die sich ändern (die letzten zehn je Talentgruppe); „Wiederherstellen“ legt sie genau zurück und nennt zuerst, was du seitdem selbst abgelegt hast. ezCombats Rotationsleisten und ezMacros Leisten-Profile nutzen dieselben Stände.
+- Offers, each with its own switch (all on by default): “Offer after a switch” (after changing talent group, main tree or rotation, with a choice per talent group), “Report spells placed by Blizzard”, “Detect empty bars” and “Offer to new characters”.
+- Angebote, je mit eigenem Schalter (alle ab Werk an): „Beim Wechsel anbieten“ (nach einem Wechsel von Talentgruppe, Hauptbaum oder Rotation, je Talentgruppe wählbar), „Neu abgelegte Zauber melden“, „Leere Leisten erkennen“ und „Neuen Charakteren anbieten“.
+- Stance and form pages per class now come from the game's own tables, and “Action slots” names the forms. Priests, rogues and druids get a different free page than before.
+- Die Haltungs- und Gestaltseiten je Klasse kommen jetzt aus den Tabellen des Spiels, und „Aktionsplätze“ nennt die Gestalten. Priester, Schurken und Druiden bekommen eine andere freie Seite als zuvor.
+- Turning one of Blizzard's action bars 2–8 on or off takes effect at once, without `/reload`.
+- Blizzards Aktionsleisten 2–8 an- oder abschalten wirkt sofort, ohne `/reload`.
+- Fixed: on bars 3–5, spells sharing one name (such as the Polymorph variants) each get their own slot again.
+- Behoben: Auf den Leisten 3–5 bekommen Zauber gleichen Namens (etwa die Fassungen von Polymorph) wieder je einen eigenen Platz.
+
+### ezHeal
+
+- Mouseover per click binding: every line in Blizzard's Click Casting window gets a “Mouseover” box. Ticked, the same key also works in the world over a matching character – heals over friends, damage over enemies, macros over anyone – with the rank on the key. Plain left and right click cannot be used; if the key already has a keybinding of yours, ezHeal asks first. Switch ““Mouseover” box on Blizzard's click lines” (on by default); ezHeal holds back next to another click-casting addon such as Clique. Blizzard's own “Mouseover Cast” box there only affects the action bars, and its tooltip now says so.
+- Mouseover je Klick-Belegung: Jede Zeile in Blizzards Fenster „Klick-Zauber“ bekommt einen Haken „Mouseover“. Mit Haken wirkt dieselbe Taste auch in der Welt über einer passenden Figur – Heilung über Freunden, Schaden über Gegnern, Makros über jeder –, und zwar mit dem Rang auf der Taste. Blanker Links- und Rechtsklick gehen nicht; liegt auf der Taste schon eine eigene Tastenbelegung, fragt ezHeal zuerst. Schalter „Haken „Mouseover“ an Blizzards Klick-Zeilen“ (ab Werk an); neben einem anderen Addon für Klick-Zauber wie Clique hält ezHeal sich zurück. Blizzards eigenes Kästchen „Mouseover-Zauber“ dort wirkt nur auf die Aktionsleisten, und sein Tooltip sagt das jetzt.
+- New switch “Show what you can dispel on the frames” (on by default, one switch for ezHeal and ezCombat, also under “Shared switches” on the ezCollection page): when a member carries a debuff your dispel removes, its icon appears on Blizzard's raid frames in the colour of the debuff type. The template's dispel keys cover every type your class can dispel.
+- Neuer Schalter „Was du bannen kannst, an den Rahmen zeigen“ (ab Werk an, ein Schalter für ezHeal und ezCombat, auch unter „Gemeinsame Schalter“ auf der Seite „ezCollection“): Trägt ein Mitglied eine Schwächung, die dein Bann-Zauber nimmt, erscheint dessen Symbol an Blizzards Raidrahmen, in der Farbe der Art. Die Bann-Tasten der Vorlage decken jede Art ab, die deine Klasse bannen kann.
+- New switch “Counted HoTs on the frames, in combat too” (off by default): a HoT you cast by clicking a party or raid frame is counted from your cast and shown as a small icon with seconds on the frame, also in combat – unless Blizzard's HoT row already shows it. “Your HoTs on the frames” is now off by default and was switched off once with this update, because Blizzard's raid frames already show your HoTs; a chat line says so.
+- Neuer Schalter „Gezählte HoTs am Rahmen, auch im Kampf“ (ab Werk aus): Ein HoT, den du per Klick auf einen Gruppen- oder Raidrahmen wirkst, wird ab deinem Wurf gezählt und als kleines Symbol mit Sekunden am Rahmen gezeigt, auch im Kampf – außer Blizzards HoT-Reihe zeigt ihn schon. „Eigene HoTs am Rahmen“ ist jetzt ab Werk aus und wurde mit diesem Update einmal ausgeschaltet, weil Blizzards Raidrahmen deine HoTs schon zeigen; eine Chatzeile sagt das.
+- Healing templates: druids revive with Revive out of combat and Rebirth on its own slot in combat; shamans get Riptide on the HoT slot and Chain Heal on a slot of its own. New slots on free keys: Swiftmend and Wild Growth (druid), Divine Grace or Contingency Plan and Prayer of Mending or Penance (priest). A spell is only bound once learned, racial spells only for your own race.
+- Heil-Vorlagen: Druiden beleben außerhalb des Kampfes mit Wiederbelebung und im Kampf mit Wiedergeburt auf eigenem Platz; Schamanen bekommen Springflut auf den HoT-Platz und Kettenheilung auf einen eigenen Platz. Neue Plätze auf freien Tasten: Rasche Heilung und Wildwuchs (Druide), Göttliche Anmut bzw. Notfallplan und Gebet der Besserung bzw. Sühne (Priester). Belegt wird ein Zauber erst, wenn er gelernt ist, Volkszauber nur für dein eigenes Volk.
+- Macros and legend: a spell that cannot target you no longer falls back to you, and in Shadowform or Moonkin Form the click legend grays out keys the form locks. In combat, “Apply template”, “Undo” and the other locked buttons are gray with the reason in the tooltip.
+- Makros und Legende: Ein Zauber, der nicht auf dich wirken kann, fällt nicht mehr auf dich zurück, und in Schatten- bzw. Mondkingestalt graut die Klick-Legende die Tasten, die die Gestalt sperrt. Im Kampf sind „Vorlage übernehmen“, „Zurück“ und die übrigen gesperrten Knöpfe grau, ihr Tooltip nennt den Grund.
+- If ezHeal turned off the game's self cast, you can bring back your old value in ezCore's list of adjusted game options.
+- Hat ezHeal das Selbstwirken des Spiels ausgestellt, holst du deinen alten Wert in ezCores Liste der angepassten Spiel-Optionen zurück.
+- Fixed: Slow Fall was in the mage template although it only works on yourself; Wild Growth via mouseover in the world also reacted over enemies.
+- Behoben: Langsamer Fall stand in der Magier-Vorlage, obwohl er nur auf dich wirkt; Wildwuchs per Mouseover in der Welt reagierte auch über Gegnern.
+
+### ezBuff
+
+- New switch “Keep counting your buffs” (on by default): buffs you cast with ezBuff on group members are counted from your cast. While the game hides the members' auras after combat, ezBuff still shows what runs out or is missing, marked “(counted from your cast)”.
+- Neuer Schalter „Deine Buffs gezählt weiterführen“ (ab Werk an): Buffs, die du mit ezBuff auf Gruppenmitglieder wirkst, werden ab deinem Wurf gezählt. Solange das Spiel nach dem Kampf die Auren der Mitglieder sperrt, zeigt ezBuff trotzdem, was ausläuft oder fehlt, mit „(gezählt ab deinem Wurf)“.
+- New switch “Report dispellable debuffs” (on by default for classes with a dispel, otherwise off): ezBuff names a curse, poison, disease or magic effect on you or a group member and who can dispel it – you, members by class and level, or a warlock's Felhunter. If you can dispel it yourself, the button casts your dispel on the target.
+- Neuer Schalter „Bannbare Schwächungen melden“ (ab Werk an für Klassen mit Bann-Zauber, sonst aus): ezBuff nennt einen Fluch, ein Gift, eine Krankheit oder Magie auf dir oder einem Gruppenmitglied und wer sie bannen kann – du, Mitglieder nach Klasse und Stufe oder der Teufelsjäger eines Hexenmeisters. Kannst du selbst bannen, wirkt der Knopf deinen Bann-Zauber auf das Ziel.
+- Thanking works reliably: “Return buffs” and “Thank with an emote” notice every new or renewed buff, also those received in combat (offered afterwards), and thank strangers for HoTs, shields and single buffs too. If the giver is out of sight, ezBuff sends a text emote with their name; if the game does not say who it was, a gray line asks you to point the mouse at the giver.
+- Danke klappt verlässlich: „Buff zurückgeben“ und „Mit Emote danken“ bemerken jeden neuen oder erneuerten Buff, auch im Kampf erhaltene (danach angeboten), und danken Fremden auch für HoTs, Schilde und Einzel-Buffs. Ist der Spender außer Sicht, sendet ezBuff ein Text-Emote mit seinem Namen; sagt das Spiel nicht, wer es war, bittet eine graue Zeile, mit der Maus auf den Spender zu zeigen.
+- Thorns has a choice “Tanks only / Everyone / Off” (default “Tanks only”), Shadow Protection its own switch (off by default), both under “Other classes' buffs”.
+- Dornen haben die Wahl „Nur Tanks / Alle / Aus“ (ab Werk „Nur Tanks“), Schattenschutz einen eigenen Schalter (ab Werk aus), beide unter „Buffs der anderen Klassen“.
+- Flasks and elixirs separately: a flask is only asked for in dungeons and raids; elsewhere ezBuff offers any elixir from your bags whose effect you are missing. Battle Shout only comes with enough rage.
+- Fläschchen und Elixiere getrennt: Ein Fläschchen mahnt ezBuff nur in Dungeon und Schlachtzug an; sonst bietet es jedes Elixier aus der Tasche an, dessen Wirkung dir fehlt. Schlachtruf kommt nur mit genug Wut.
+- In a raid, Arcane Brilliance, the prayers and Gift of the Wild count all members instead of each raid group, as the game's tables say.
+- Im Schlachtzug zählen Arkane Brillanz, die Gebete und Gabe der Wildnis laut den Tabellen des Spiels alle Mitglieder statt je Raidgruppe.
+- Priests: Shadowguard (troll, on by default) and Touch of Weakness (undead, off by default) are among the long self-buffs, shown only for the race that learns them.
+- Priester: Schattenschild (Troll, ab Werk an) und Berührung der Schwäche (Untote, ab Werk aus) stehen bei den langen Selbst-Buffs, nur für das Volk, das sie lernt.
+- Fixed: the campfire task came without Wood or without Flint and Tinder; an error at the start of combat could leave ezBuff's button attached to Blizzard's buff bar.
+- Behoben: Die Aufgabe „Lagerfeuer“ kam auch ohne Holz oder ohne Feuerstein und Zunder; ein Fehler beim Kampfbeginn konnte ezBuffs Knopf an Blizzards Buff-Leiste hängen lassen.
+
+### ezTalent
+
+- New switch “Advice by your character” (on by default): the line “Take from your character” suggests answers to the open questions – “What for?” from your level, the role, the main tree from your points, and the class question from your pet or weapons. Suggestions show in gray, the tooltip names where each comes from, and one click sets them all; answered questions stay.
+- Neuer Schalter „Empfehlung nach deinem Charakter“ (ab Werk an): Die Zeile „Aus deinem Charakter übernehmen“ schlägt Antworten für die offenen Fragen vor – „Wofür?“ aus deiner Stufe, die Rolle, den Hauptbaum nach deinen Punkten und die Klassenfrage aus deinem Begleiter oder deinen Waffen. Vorschläge stehen grau da, der Tooltip nennt je Antwort die Quelle, und ein Klick setzt alle; beantwortete Fragen bleiben.
+- “Computed for you:” – above the finished builds, ezTalent computes a tree of its own from your answers (damage and survival mixed as you chose); one click loads it as a preview, and each build in the list shows how close it comes.
+- „Für dich gerechnet:“ – über den fertigen Verteilungen rechnet ezTalent aus deinen Antworten einen eigenen Baum (Schaden und Überleben gemischt wie gewählt); ein Klick lädt ihn als Vorschau, und jede Verteilung der Liste zeigt, wie nah sie ihm kommt.
+- Answers load at once: choosing an answer loads the top recommendation as a preview, unless you have a preview of your own. The buttons “Load” and “Load best” are gone; “Best with n points as preview »” is a line under the rating. A preview you picked or changed yourself always stays.
+- Antworten laden sofort: Eine Antwort lädt die oberste Empfehlung als Vorschau, außer du hast eine eigene Vorschau. Die Knöpfe „Laden“ und „Bestes laden“ sind weg; „Bestes mit n Punkten in die Vorschau »“ ist eine Zeile unter der Bewertung. Eine selbst gewählte oder geänderte Vorschau bleibt immer.
+- Questions: “Play style” is now “Main tree” and asks only for the tree. A class question (“Pet or Lone Wolf”, “Melee or ranged”, “Demon”, “Weapon”) appears only where the computed builds of that tree differ.
+- Fragen: „Spielweise“ heißt jetzt „Hauptbaum“ und fragt nur den Baum. Eine Klassenfrage („Tier oder Lone Wolf“, „Nah- oder Fernkampf“, „Dämon“, „Waffe“) steht nur dort, wo sich die berechneten Verteilungen des Baums unterscheiden.
+- Rated for you: while leveling, talents for spells, pets or forms you learn later count only from that level; hit chance counts only up to the cap for your purpose, and critical damage bonuses use your own crit chance. The rating shows “Adjusted for you: …” with the reason in the tooltip.
+- Für dich bewertet: Beim Leveln zählen Talente für Zauber, Begleiter oder Gestalten, die du erst später lernst, erst ab dieser Stufe; Trefferchance zählt nur bis zur Grenze deines Zwecks, und Boni auf kritischen Schaden rechnen mit deiner eigenen Krit-Chance. Die Bewertung zeigt „Für dich angepasst: …“ mit Grund im Tooltip.
+- Dual specialization: answers, “Use my points” and the remembered preview are kept per talent group, the heading names “(Primary)” or “(Secondary)”, and ezGear follows the active group. The “Characters” overview shows one line per talent group.
+- Duale Talente: Antworten, „Auf meine Punkte rechnen“ und die gemerkte Vorschau gelten je Talentgruppe, die Überschrift nennt „(Primär)“ bzw. „(Sekundär)“, und ezGear folgt der aktiven Gruppe. Die Übersicht „Twinks“ zeigt je Talentgruppe eine Zeile.
+- “Bars for this template”: besides a bar profile from ezMacro you can now pick the bar layout from the template's rotation (ezBars) and place it from below the template – ezBars asks first, backs up your bars and works only out of combat.
+- „Leisten zur Vorlage“: Neben einem Leistenprofil aus ezMacro lässt sich jetzt das Leisten-Layout aus der Rotation der Vorlage wählen (ezBars) und unter der Vorlage ablegen – ezBars fragt zuerst, sichert deine Leisten und legt nur außerhalb des Kampfes ab.
+- Inspecting another player: the header says “Another player's talents – view only.”, editing is locked with the reason, and “Save” stores the viewed tree as a template if the class is yours.
+- Beim Betrachten eines anderen Spielers sagt der Kopf „Talente eines anderen Spielers – nur ansehen.“, Bearbeiten ist mit Grund gesperrt, und „Speichern“ legt den angesehenen Baum als Vorlage ab, wenn die Klasse deine ist.
+- Computed builds are recalculated for build 1.60.1.71427 and the hotfixes up to 18 December – now 87 builds. New or back: “Feral Combat, cat – PvP”, “Subtlety – leveling”, “Retribution – survival” and the warrior's “Protection – leveling”; six builds that now equal their base build are gone. Notable: Maelstrom Weapon in every Enhancement build, Unsealed Wrath in all Retribution builds, tanks count their own damage fully while leveling, and short speed effects count only as a small extra.
+- Berechnete Verteilungen sind für Build 1.60.1.71427 und die Hotfixes bis 18. Dezember neu gerechnet – jetzt 87 Verteilungen. Neu oder wieder da: „Wilder Kampf, Katze – PvP“, „Täuschung – Leveln“, „Vergeltung – Überleben“ und „Schutz – Leveln“ des Kriegers; sechs Verteilungen, die jetzt ihrer Grundverteilung gleichen, entfallen. Auffällig: Waffe des Mahlstroms in jeder Verstärkungs-Verteilung, Entfesselter Zorn in allen Vergeltungs-Verteilungen, Tanks zählen beim Leveln ihren eigenen Schaden voll, und kurze Tempo-Wirkungen zählen nur noch als kleine Hilfe.
+- Templates: every template is valid in build 1.60.1.71427 and was re-evaluated where a hotfix up to 18 December touched it; “Balance – Raid” moves two points into Swift Shapeshift (31/0/20).
+- Vorlagen: Jede Vorlage gilt in Build 1.60.1.71427 und ist neu bewertet, wo ein Hotfix bis 18. Dezember sie betrifft; „Gleichgewicht – Raid“ setzt zwei Punkte in Schnellwandlung (31/0/20).
+- “Matching rotations (ezCombat)” updates at once when you pick another rotation in ezCombat. Messages without talent data say so in plain words.
+- „Passende Rotationen (ezCombat)“ zieht sofort nach, wenn du in ezCombat eine andere Rotation wählst. Meldungen ohne Talentdaten sagen es in Alltagssprache.
+- Fixed: the talent window could stop with “script ran too long”; the searches now run in small steps, and until then the rating says “calculating …”.
+- Behoben: Das Talentfenster konnte mit „script ran too long“ abbrechen; die Suchen laufen jetzt in kleinen Schritten, bis dahin steht in der Bewertung „wird berechnet …“.
+
+### ezGear
+
+- New: gear goals. Two tabs at the character window, “Gear goals” and “Hunt list”, show the best items you can reach for each slot – for your level and a few “Levels ahead” (0 to 10) – rated with your weights and with where to get them (quest, drop, vendor, boss) according to the client tables, Questie and AtlasLoot (each source with its own setting, on by default). Filters “Now”, “Tradeable” and “With source”; “Recommended” finds the slots where an item helps most, and “Best dungeon now” names the dungeon with the most upgrades. Each row has “Remember”, “Map” and “Search” (ezAuction). Also `/ezg goals` and `/ezg hunt`.
+- Neu: Ausrüstungsziele. Zwei Reiter am Charakterfenster, „Ausrüstungsziele“ und „Jagdliste“, zeigen je Platz die besten Teile, die du erreichen kannst – für deine Stufe und ein paar „Stufen voraus“ (0 bis 10) –, bewertet mit deiner Gewichtung und mit Fundort (Quest, Beute, Händler, Boss) laut Client-Tabellen, Questie und AtlasLoot (jede Quelle mit eigener Einstellung, ab Werk an). Filter „Jetzt“, „Handelbar“ und „Mit Fundort“; „Empfohlen“ findet die Plätze, an denen ein Teil am meisten bringt, und „Bester Dungeon jetzt“ nennt den Dungeon mit den meisten Verbesserungen. Jede Zeile hat „Merken“, „Karte“ und „Suchen“ (ezAuction). Auch `/ezg ziele` und `/ezg jagd`.
+- Hunt list: remembered items get map pins, the chat says when one is in your bags or bank or equipped, ezPanel's bar shows “Hunt goal in this zone”, and “Track quest” adds the quest of a quest reward to Blizzard's tracker. A small green mark at a character slot shows that a wearable upgrade exists (“Slot mark on the character”). If another addon already shows a best-gear list, ezGear hides its own list and keeps the hunt list.
+- Jagdliste: Gemerkte Teile bekommen Kartenpunkte, der Chat meldet, wenn eines in Tasche oder Bank liegt oder angelegt ist, ezPanels Leiste zeigt „Jagdziel in diesem Gebiet“, und „Quest verfolgen“ nimmt die Quest einer Questbelohnung in Blizzards Verfolgung auf. Eine kleine grüne Marke an einem Platz des Charakterfensters zeigt, dass es ein tragbares besseres Teil gibt („Platzmarke am Charakter“). Zeigt schon ein anderes Addon eine Liste der besten Ausrüstung, blendet ezGear seine Liste aus; die Jagdliste bleibt.
+- Yellow arrow only for the near future: new setting “Yellow arrow: levels ahead” (0 to 10, default 5). Items you can wear only further ahead get no arrow and the note “No comparison – more than 5 levels ahead”. Protection from selling, junk and disenchanting still compares everything.
+- Gelber Pfeil nur für die nahe Zukunft: neue Einstellung „Gelber Pfeil: Stufen voraus“ (0 bis 10, ab Werk 5). Teile, die du erst weiter voraus tragen kannst, bekommen keinen Pfeil und den Vermerk „Kein Vergleich – mehr als 5 Stufen voraus“. Der Schutz vor Verkaufen, Plunder und Entzaubern vergleicht weiter alles.
+- Leveling: new setting “Rate for leveling below level 60” (on by default) – as long as “What for?” in ezTalent is open, ezGear rates for leveling below level 60. Tanks count their own damage fully while leveling (in groups and dungeons the tank weights stay).
+- Leveln: neue Einstellung „Unter Stufe 60 als Leveln bewerten“ (ab Werk an) – solange „Wofür?“ in ezTalent offen ist, bewertet ezGear unter Stufe 60 fürs Leveln. Tanks zählen beim Leveln ihren eigenen Schaden voll (in Gruppen und Dungeons bleiben die Tank-Gewichte).
+- Ratings: hit, crit, haste, expertise, dodge, parry and block rating are converted to percent for your level, as the game does; crit and hit rating also count for spells and healing. Defense lowers the enemies' critical hits, how often enemies miss you depends on your defense and their level, and hit caps follow Blizzard's text in the character window. Dodge no longer counts too much.
+- Wertungen: Treffer-, Krit-, Tempo-, Waffenkunde-, Ausweich-, Parier- und Blockwertung werden wie im Spiel für deine Stufe in Prozent umgerechnet; Krit- und Trefferwertung zählen auch für Zauber und Heilung. Verteidigung senkt die kritischen Treffer der Gegner, wie oft Gegner dich verfehlen, hängt von deiner Verteidigung und ihrer Stufe ab, und Trefferobergrenzen folgen Blizzards Text im Charakterfenster. Ausweichen zählt nicht mehr zu viel.
+- Main spells come from the rotation of your target build, otherwise from the rotation selected in ezCombat, otherwise from your learned spells; physical abilities and spells with conditions do not count. With Shift the line names the spells and where they come from. Picking another rotation in ezCombat updates the rating at once.
+- Hauptzauber kommen aus der Rotation deiner Zielverteilung, sonst aus der in ezCombat gewählten Rotation, sonst aus deinen gelernten Zaubern; körperliche Fähigkeiten und Zauber mit Bedingung zählen nicht. Mit Umschalt nennt die Zeile die Zauber und ihre Herkunft. Wählst du in ezCombat eine andere Rotation, zieht die Bewertung sofort nach.
+- “Enchantment missing” takes the enchantable slots from the client tables – now also neck and items held in the off-hand – and the tooltip names who can do it: you or your alts, with the number of matching recipes.
+- „Verzauberung fehlt“ nimmt die verzauberbaren Plätze aus den Client-Tabellen – jetzt auch Hals und Gehaltenes in der Schildhand –, und der Tooltip nennt, wer es kann: du oder deine Twinks, mit der Zahl der passenden Rezepte.
+- Trinkets and rings: an item with only a use or proc effect counts as better than an empty slot, and with two filled slots ezGear compares against both and takes the larger gain. Armor in percent from talents and race and the bonus to physical damage count too.
+- Schmuck und Ringe: Ein Teil nur mit Benutzen- oder Auslöse-Effekt zählt gegen einen leeren Platz als besser, und bei zwei belegten Plätzen vergleicht ezGear mit beiden und nimmt den größeren Gewinn. Rüstung in Prozent aus Talenten und Volk und der Bonus auf körperlichen Schaden zählen mit.
+- Dual wielding comes from the client tables: off-hand weapons count for hunters and warriors from level 20. Survival hunters are rated as melee without ezTalent as well. When inspecting, ezGear leaves the item level to Simple Item Level if it is running.
+- Beidhändigkeit kommt aus den Client-Tabellen: Schildhandwaffen zählen bei Jägern und Kriegern ab Stufe 20. Überleben-Jäger werden auch ohne ezTalent als Nahkämpfer bewertet. Beim Betrachten überlässt ezGear das Itemlevel Simple Item Level, wenn es läuft.
+- Fixed base stats: crit from agility and intellect and dodge from agility counted in the wrong unit, strength counted ten times too much block value, and the first 20 points of stamina and intellect give 1 health or mana each. Alts use the new values from their next login.
+- Behoben, Grundwerte: Krit aus Beweglichkeit und Intelligenz und Ausweichen aus Beweglichkeit zählten in der falschen Einheit, Stärke zählte zehnfach zu viel Blockwert, und die ersten 20 Punkte Ausdauer und Intelligenz geben je 1 Gesundheit bzw. Mana. Twinks nehmen die neuen Werte ab ihrem nächsten Anmelden.
+- Fixed: losing an enchantment (for example on boots) now counts in the comparison.
+- Behoben: Der Verlust einer Verzauberung (etwa an Stiefeln) zählt jetzt im Vergleich mit.
+
+### ezQuest
+
+- Leveling route with a new default order, “Shortest loop”: first all objectives as the shortest round trip, then the turn-ins collected per place. A turn-in comes earlier only for a reason – the place is on the way, a quest would turn gray, a time limit or a follow-up on the way – and the step tooltip names it. Hard quests (elite, group, dungeon, orange, red) follow as a second round. The other orders remain under “Order of the route”.
+- Leveling-Route mit neuer Reihenfolge ab Werk, „Kürzester Rundweg“: erst alle Ziele als kürzester Rundweg, dann die Abgaben je Ort gesammelt. Früher kommt eine Abgabe nur mit Grund – der Ort liegt am Weg, eine Quest würde grau, ein Zeitlimit oder eine Folgequest am Weg –, und der Tooltip des Schritts nennt ihn. Schwere Quests (Elite, Gruppe, Dungeon, orange, rot) folgen als zweite Runde. Die übrigen Reihenfolgen bleiben unter „Reihenfolge der Route“.
+- New setting “Collect turn-ins per place” (on by default): instead of returning to town between objectives, the route gathers the turn-ins at one place into one visit.
+- Neue Einstellung „Abgaben je Ort sammeln“ (ab Werk an): Statt zwischen den Zielen in die Stadt zurückzukehren, fasst die Route die Abgaben eines Orts zu einem Besuch zusammen.
+- The route stays current: with “Compute the route automatically” it recalculates a few seconds after you accept or turn in a quest or finish an objective. Steps of your zone come first, and a turn-in never comes before its objectives.
+- Die Route bleibt aktuell: Mit „Route automatisch berechnen“ rechnet sie wenige Sekunden nach dem Annehmen, dem Abgeben oder einem erfüllten Ziel neu. Schritte deiner Zone kommen zuerst, und eine Abgabe steht nie vor ihren Zielen.
+- New setting “Plan trainers along the way” (on by default): when your class trainer has new ranks, the route adds an optional stop with ranks, cost and detour. Vendor and trainer stops can be left out in the route menu.
+- Neue Einstellung „Lehrer am Weg einplanen“ (ab Werk an): Hat dein Klassenlehrer neue Ränge, plant die Route einen optionalen Halt mit Rängen, Kosten und Umweg ein. Händler- und Lehrerhalte lassen sich im Menü der Route auslassen.
+- New setting “Plan dungeon quests” (off by default): objectives inside a dungeon become one stop at its entrance for all quests of that instance.
+- Neue Einstellung „Dungeon-Quests einplanen“ (ab Werk aus): Ziele im Dungeon werden für alle Quests derselben Instanz ein Halt am Eingang.
+- New setting “Share dungeon quests automatically when entering” (off by default): entering an instance with your group, ezQuest shares your shareable quests of that instance one by one, once per group, never in combat and not when another addon shares quests.
+- Neue Einstellung „Dungeon-Quests beim Betreten automatisch teilen“ (ab Werk aus): Betrittst du mit deiner Gruppe eine Instanz, teilt ezQuest deine teilbaren Quests dieser Instanz nacheinander, einmal je Gruppe, nie im Kampf und nicht, wenn ein anderes Addon Quests teilt.
+- Experience per level now comes from the game's own table, so the level after turn-in on the experience bar and the level along the route are exact.
+- Die Erfahrung je Stufe kommt jetzt aus der Tabelle des Spiels, damit stimmen die Stufe nach der Abgabe auf der Erfahrungsleiste und die Stufe entlang der Route.
+- The quest level “[12]” also appears in the quest window itself (details, progress, reward).
+- Die Queststufe „[12]“ steht jetzt auch im Questfenster selbst (Details, Fortschritt, Belohnung).
+- Turn-ins outside your zone come from the game, also without Questie. Timed quests use the remaining time from the game, and failed ones drop out.
+- Abgaben außerhalb deiner Zone kommen laut Spiel, auch ohne Questie. Zeitquests nehmen die Restzeit laut Spiel, gescheiterte fallen heraus.
+- The route menu has a “Navigation” checkbox – the same switch as ezMap's “Turn on navigation”.
+- Das Menü der Route hat einen Haken „Zielverfolgung“ – derselbe Schalter wie ezMaps „Zielverfolgung einschalten“.
+- Fixed: the leveling route kept returning to town to turn in quests one by one between objectives, and could change zones back and forth.
+- Behoben: Die Leveling-Route kehrte zwischen den Zielen immer wieder in die Stadt zurück, um Quests einzeln abzugeben, und konnte zwischen Zonen hin und her wechseln.
+
+### ezMap
+
+- New setting “Queue eye round on the ring” (off by default): Blizzard's eye for queues and the group finder sits on the minimap ring, as big as the magnifier – only while the eye is in Blizzard's default place; in Edit Mode it returns to Blizzard's place and size.
+- Neue Einstellung „Auge der Warteschlange rund auf dem Ring“ (ab Werk aus): Blizzards Auge für Warteschlangen und Gruppensuche sitzt auf dem Ring der Minikarte, so groß wie die Lupe – nur, solange das Auge an Blizzards Standardplatz steht; im Bearbeitungsmodus kehrt es an Blizzards Platz und Größe zurück.
+- Ring buttons: the magnifier and calendar of the compact minimap and the queue eye can be dragged along the ring out of combat; the same positions are sliders under “Fine tuning”, with a reset button.
+- Ring-Symbole: Lupe und Kalender der kompakten Minikarte und das Auge lassen sich außerhalb des Kampfes am Ring entlang ziehen; dieselben Lagen stehen als Schieber unter „Feinheiten“, dazu ein Knopf zum Zurücksetzen.
+- Navigation: a “Navigation” checkbox in ezMap's world map button is the same as “Turn on navigation” (off by default); turning it on points the arrow at a waypoint that is already set. If you set a waypoint (for example with `/way`) while it is off, ezMap says once per session why no arrow appears.
+- Zielverfolgung: Ein Haken „Zielverfolgung“ im ezMap-Knopf der Weltkarte ist derselbe Schalter wie „Zielverfolgung einschalten“ (ab Werk aus); Einschalten setzt gleich den Pfeil zu einer schon stehenden Markierung. Setzt du eine Markierung (etwa mit `/way`), während er aus ist, sagt ezMap einmal je Sitzung, warum kein Pfeil kommt.
+- The settings have a new page “Map: what to show” with the whole tree of map symbols.
+- Die Einstellungen haben eine neue Seite „Karte: was zeigen“ mit dem ganzen Baum der Kartensymbole.
+- Flight points on the world map: if one of your alts has not discovered a point, the tooltip says “Not discovered yet by: …”. “You know all n” counts only points a flight path leads to.
+- Flugpunkte auf der Weltkarte: Kennt ein Twink einen Punkt nicht, nennt der Tooltip „Noch nicht entdeckt von: …“. „Du kennst alle n“ zählt nur Punkte, zu denen eine Strecke führt.
+- The route arrow on the minimap follows the shape of the square minimap up to its corners.
+- Der Pfeil der Route auf der Minikarte folgt der Form der eckigen Minikarte bis in die Ecken.
+- Gathering route: if you follow it, you keep following after a filter change and after “Compute route again”. The “Gathering spots” section also lists “From contributions of other players”.
+- Sammel-Route: Folgst du ihr, folgst du auch nach einem Filterwechsel und nach „Route neu berechnen“ weiter. Der Abschnitt „Sammel-Fundorte“ führt auch „Aus Beiträgen anderer Spieler“.
+- Fixed: the tooltip of your own fishing spots failed to name the area and caused an error.
+- Behoben: Der Tooltip eigener Angelplätze nannte das Gebiet nicht und löste einen Fehler aus.
+- Fixed: if Blizzard blocked tracking for ezCore, ezMap kept turning search spells on again after every login, zone change or resurrection; now it stops and says so once.
+- Behoben: Blockierte Blizzard das Aufspüren für ezCore, schaltete ezMap Such-Zauber nach jedem Einloggen, Zonenwechsel oder Wiederbeleben erneut ein; jetzt hört es auf und sagt das einmal.
+
+### ezMacro
+
+- Ten new race templates: Human “Will to Survive”, Night Elf “Elune's Light” with both trinkets, Gnome “Eureka!” with both trinkets for warriors, rogues, priests, mages and warlocks, Orc “Shatter Curse”, Tauren “Cultivation” and Troll “Regeneration”.
+- Zehn neue Volks-Vorlagen: Mensch „Überlebenswille“, Nachtelf „Elunes Licht“ mit beiden Schmuckstücken, Gnom „Heureka!“ mit beiden Schmuckstücken für Krieger, Schurken, Priester, Magier und Hexenmeister, Orc „Fluch brechen“, Tauren „Grüner Daumen“ und Troll „Regeneration“.
+- Five new class templates for WoW Forever spells: Hunter “Enchanted Flare” (at the cursor) and “Aspect Swap” (Hawk, with Shift Viper), Priest “SW: Death (MO)”, Rogue “Redirect (F)” and Shaman “Totemic Call”.
+- Fünf neue Klassen-Vorlagen für Zauber von WoW Forever: Jäger „Zauberflamme“ (am Mauszeiger) und „Aspekt-Wechsel“ (Falke, mit Umschalt Viper), Priester „SW: Tod (MO)“, Schurke „Umleiten (F)“ und Schamane „Totemischer Ruf“.
+- Hunter “Feign Trap” is now “Traps” and lays the trap directly, also in combat – Freezing Trap, with Shift Immolation, Ctrl Frost, Alt Explosive Trap; a macro you already added is renamed after asking. “Seal & Judge” keeps the seal up and casts Judgement on cooldown.
+- „Tot-Falle“ heißt jetzt „Fallen“ und legt die Falle direkt, auch im Kampf – Eiskältefalle, mit Umschalt Feuerbrandfalle, Strg Frostfalle, Alt Sprengfalle; ein schon übernommenes Makro wird nach Rückfrage umbenannt. „Siegel & Urteil“ hält das Siegel und wirkt Richturteil nach Abklingzeit.
+- Fear Ward is a priest template for every race, and Slow Fall in the mage template is cast on yourself.
+- Furchtzauberschutz ist eine Priester-Vorlage für jedes Volk, und Langsamer Fall in der Magier-Vorlage wirkt auf dich.
+- “Bar profiles” has a new button “Restore”: it puts back the action bars as they were before the last bar profile, ezBars layout or ezCombat rotation was placed – it asks first and works only out of combat.
+- „Leisten-Profile“ hat einen neuen Knopf „Wiederherstellen“: Er legt die Aktionsleisten so zurück, wie sie vor dem letzten Leisten-Profil, ezBars-Layout oder Ablegen einer ezCombat-Rotation waren – mit Rückfrage und nur außerhalb des Kampfes.
+- One-click macros for ezBars' bar 5: food, drink, healing potion, bandage, hearthstone, mount and your class's goods (for example conjured water, healthstone, poisons or weapon imbues), kept up to date. A macro of your own with the same name is never touched.
+- Ein-Klick-Makros für ezBars' Leiste 5: Essen, Trinken, Heiltrank, Verband, Ruhestein, Reittier und die Güter deiner Klasse (etwa herbeigezaubertes Wasser, Gesundheitsstein, Gifte oder Waffenzauber), stets aktuell. Ein eigenes Makro gleichen Namens bleibt unberührt.
+- Condition builder: under “State” also the counterparts of stealth and channeling, pet and no pet, plus a submenu “Stance/Form” with the slots of your stance bar.
+- Bedingungs-Baukasten: Unter „Zustand“ auch die Gegenstücke zu Schleichen und Kanalisieren, Begleiter und kein Begleiter, dazu ein Untermenü „Haltung/Gestalt“ mit den Plätzen deiner Haltungsleiste.
+- Templates and sequences: a template counts as usable only once you know its main spell, and `/castsequence` takes only learned steps, so the totem sequence grows with your totems. Sequences that grow with your level are added as character macros under “Automatic”.
+- Vorlagen und Folgen: Eine Vorlage gilt erst als nutzbar, wenn du ihren Hauptzauber kennst, und `/castsequence` übernimmt nur gelernte Schritte, so wächst die Totem-Reihe mit deinen Totems. Folgen, die mit der Stufe wachsen, landen bei „Automatisch“ als Charakter-Makro.
+- Emotes: “Group: Hello”, “Group: Thanks”, “Group: Bye” and “Group: OOM” use the right channel (instance group, raid or party) instead of a fixed `/p`; older copies show “Update”. New voice emotes “Incoming!”, “Flee!” and “Open Fire!”. The setting “Spit with a target: animation + text” is gone, because spitting has no animation in the client.
+- Emotes: „Gruppe: Hallo“, „Gruppe: Danke“, „Gruppe: Tschüss“ und „Gruppe: Mana“ nehmen den passenden Kanal (Instanzgruppe, Raid oder Gruppe) statt fest `/p`; ältere Kopien zeigen „Aktualisieren“. Neue Ruf-Emotes mit Stimme „Achtung, Feinde!“, „Flieht!“ und „Feuer frei!“. Die Einstellung „Spucken mit Ziel: Animation + Text“ entfällt, weil Spucken im Client keine Animation hat.
+- The open-and-disenchant key disenchants only out of combat and skips items of which you wear an identical copy.
+- Die Taste für Öffnen und Entzaubern entzaubert nur außerhalb des Kampfes und lässt Gegenstände aus, von denen du ein gleiches Exemplar trägst.
+- Fixed: “Update ranks” could overwrite the wrong one of two macros with the same name, and could make a macro longer than 255 characters – such macros now stay as they are, gray with the reason.
+- Behoben: „Ränge aktualisieren“ konnte bei zwei gleichnamigen Makros das falsche überschreiben und ein Makro länger als 255 Zeichen machen – solche Makros bleiben jetzt, wie sie sind, grau mit Grund.
+- Fixed: the search in the macro browser finds entries with umlauts, whether typed with capitals or as “oe”.
+- Behoben: Die Suche im Makro-Browser findet Einträge mit Umlauten, auch großgeschrieben oder als „oe“.
+
+### ezCraft
+
+- The “Disenchant” tab adapts to the open profession: Mining “Smelt”, Tailoring “Process cloth”, Leatherworking “Process leather”, Blacksmithing “Grind stones”, otherwise “Process”. It lists the raw materials in your bags that the profession turns into its first product, with how often you can craft or why not; “Process next” takes the top ready row. New setting “Tab adapts to the profession” (on by default).
+- Der Reiter „Entzaubern“ passt sich dem offenen Beruf an: Bergbau „Verhütten“, Schneiderei „Stoff verarbeiten“, Lederverarbeitung „Leder verarbeiten“, Schmiedekunst „Steine schleifen“, sonst „Verarbeiten“. Er zeigt die Rohstoffe deiner Tasche, die der Beruf zum ersten Produkt verarbeitet, mit Anzahl oder Grund; „Nächstes verarbeiten“ nimmt die oberste bereite Zeile. Neue Einstellung „Reiter passt sich dem Beruf an“ (ab Werk an).
+- Below it, the section “Process further” (own setting, on by default) lists the next steps (bronze, steel, heavier leather, transmutes) and conversions into other trade goods (stone into blasting powder, fish into oil, herbs into dye) – so Engineering and First Aid get the tab too. Further processing happens only by clicking a row.
+- Darunter nennt der Abschnitt „Weiterverarbeiten“ (eigene Einstellung, ab Werk an) die Folgestufen (Bronze, Stahl, schwereres Leder, Umwandlungen) und Umwandlungen in andere Handwerkswaren (Stein zu Sprengpulver, Fisch zu Öl, Kraut zu Farbe) – damit bekommen auch Ingenieurskunst und Erste Hilfe den Reiter. Weiterverarbeitet wird nur per Klick auf die Zeile.
+- Material costs use vendor prices: ingredients a vendor sells for gold count at the lower of vendor and auction price, and the cost line names the source.
+- Materialkosten mit Händlerpreisen: Zutaten, die ein Händler gegen Gold verkauft, zählen mit dem kleineren von Händler- und Auktionspreis, und die Kostenzeile nennt die Quelle.
+- “What comes when”: recipes you have never seen are sorted by their skill level from the client tables. Recipes that need a reputation or PvP rank you lack are under “Still to come” instead of “Learnable now”, with the requirement.
+- „Was kommt wann“: Rezepte, die du nie gesehen hast, stehen nach ihrer Lernstufe laut Client-Tabellen. Rezepte, die Ruf oder einen PvP-Rang verlangen, die dir fehlen, stehen unter „Kommt noch“ statt „Jetzt lernbar“, mit der Bedingung.
+- Disenchanting compares more fairly: against the vendor the disenchant value counts after the auction house cut, a bound item is compared only with the vendor price, and an item with a suffix (“of the Bear”) counts with its own auction price. What the client lists as not disenchantable gets no value and no question.
+- Entzaubern vergleicht gerechter: Gegen den Händler zählt der Entzauber-Wert nach Auktionsgebühr, ein gebundenes Teil wird nur mit dem Händlerpreis verglichen, und ein Teil mit Abwandlung („des Bären“) zählt mit seinem eigenen Auktionspreis. Was der Client als nicht entzauberbar führt, bekommt keinen Wert und keine Nachfrage.
+- Recipes whose amount varies (some Engineering explosives) show “n–m” and count with the average.
+- Rezepte mit schwankender Menge (einige Sprengstoffe der Ingenieurskunst) zeigen „n–m“ und rechnen mit dem Mittel.
+- If SkillUp Forever or ForeverArtisan is running, ezCraft leaves out its own chance number in the recipe list and refers to that addon.
+- Läuft SkillUp Forever oder ForeverArtisan, lässt ezCraft seine Prozentzahl in der Rezeptliste weg und verweist auf das Addon.
+- “Send materials to alts” leaves items that cannot be mailed (bound, quest item, conjured, limited duration) in your bags and names them once with the reason.
+- „Material an Twinks schicken“ lässt Gegenstände, die sich nicht verschicken lassen (gebunden, Questgegenstand, herbeigezaubert, begrenzte Dauer), in der Tasche und nennt sie einmal mit Grund.
+- Fixed: “Disenchant” in the question after looting and the disenchant rows in the side panel often needed two clicks or did nothing. Now the first click disenchants, and if another window lies over the question, the chat says why nothing happens.
+- Behoben: „Entzaubern“ in der Nachfrage nach dem Plündern und die Entzauber-Zeilen im Seitenteil brauchten oft zwei Klicks oder taten nichts. Jetzt entzaubert der erste Klick, und liegt ein anderes Fenster über der Nachfrage, sagt der Chat, warum nichts geschieht.
+
+### ezAuction
+
+- “Auction” line in item tooltips: the main figure is now the lowest price you last saw, with its own age; the market value is on Shift. Without a scanned lowest price, a gray line says the figure is the market value. For a variant (“… of the Bear”) ezAuction shows that variant's own price or says it has none. Bound copies no longer get the line.
+- Tooltip-Zeile „Auktion“: Die Hauptzahl ist jetzt der zuletzt gesehene Tiefstpreis mit seinem eigenen Alter; der Marktwert steht mit Umschalt da. Ohne erfassten Tiefstpreis sagt eine graue Zeile, dass die Zahl der Marktwert ist. Bei einer Abwandlung („… des Bären“) nennt ezAuction deren eigenen Preis oder sagt, dass keiner erfasst ist. Gebundene Exemplare bekommen die Zeile nicht mehr.
+- New setting “Tick what you already know” (on by default): in Blizzard's result list, recipes and learnable items you already know, and mounts, pets and toys you already have, get a check mark, and the row's tooltip names the reason. Nothing is hidden.
+- Neue Einstellung „Schon Bekanntes abhaken“ (ab Werk an): In Blizzards Ergebnisliste tragen Rezepte und lernbare Gegenstände, die du schon kennst, sowie Reittiere, Haustiere und Spielzeuge, die du schon hast, ein Häkchen, und der Tooltip der Zeile nennt den Grund. Ausgeblendet wird nichts.
+- Variants in the “Sell” tab: each variant gets its own row in the bag list with its own count, and prices, the price rule and “Last” use that exact variant.
+- Abwandlungen im Reiter „Verkaufen“: Jede Abwandlung hat ihre eigene Zeile in der Taschenliste mit eigener Stückzahl, und Preise, Preisregel und „Zuletzt“ nehmen genau diese Abwandlung.
+- New setting “Your alts' auctions count as your own” (on by default), following Blizzard's own rule: a cheaper alt no longer marks your auction as “undercut”, the price rule does not undercut your alt, and buying never picks your alt's auction.
+- Neue Einstellung „Auktionen deiner Twinks gelten als eigene“ (ab Werk an), nach Blizzards eigener Regel: Ein billigerer Twink markiert deine Auktion nicht mehr als „unterboten“, die Preisregel unterbietet deinen Twink nicht, und beim Kaufen wählt ezAuction nie die Auktion eines Twinks.
+- Posting: if the game cannot work out the deposit, a red line under “Create Auction” says what helps (for example “Choose a duration.”). The duration you chose yourself comes back after ezAuction's suggestion.
+- Einstellen: Kann das Spiel die Anzahlung nicht berechnen, sagt eine rote Zeile unter „Auktion erstellen“, was hilft (etwa „Dauer wählen.“). Die Dauer, die du selbst gewählt hast, kommt nach ezAuctions Vorschlag zurück.
+- The sell recommendation weighs the deposit you can lose against the expected gain and names loss, deposit, sell rate and gain.
+- Die Verkaufsempfehlung stellt die Anzahlung, die du verlieren kannst, gegen den erwartbaren Gewinn und nennt Verlust, Anzahlung, Quote und Gewinn.
+- At a separately kept neutral auction house, `/eza status` and the tooltip of “Remember last price, duration and quantity” name the house they mean.
+- Am getrennt geführten neutralen Auktionshaus nennen `/eza status` und der Tooltip von „Letzten Preis, Dauer und Menge merken“ das Haus, das sie meinen.
+- The “+ Missing books” button is gone: library books are bound on pickup and cannot be bought. A list created with it stays as an ordinary shopping list.
+- Der Knopf „+ Fehlende Bücher“ entfällt: Bibliotheksbücher sind beim Aufheben gebunden und lassen sich nicht kaufen. Eine damit angelegte Liste bleibt als gewöhnliche Einkaufsliste stehen.
+- Safer in combat: ezAuction switches Blizzard's result and category lists only out of combat (otherwise a chat hint names Blizzard's button). If Blizzard blocks an action of ezAuction, buying only suggests until `/reload`.
+- Sicherer im Kampf: Blizzards Ergebnis- und Kategorienliste schaltet ezAuction nur außerhalb des Kampfes um (sonst nennt ein Hinweis im Chat Blizzards Knopf). Blockiert Blizzard eine Aktion von ezAuction, schlägt der Kaufbereich bis `/reload` nur noch vor.
+- Fixed: an entry switched off in combat (“Bargains”, “Watched”, shopping lists) stayed visible and clickable until the next rebuild.
+- Behoben: Ein im Kampf abgeschalteter Eintrag („Schnäppchen“, „Beobachtet“, Einkaufslisten) blieb bis zum nächsten Neuaufbau sichtbar und klickbar.
+
+### ezBag
+
+- “Junk” for random suffixes: marking an item with a random suffix (such as “… of the Bear”) as junk applies only to that version. Earlier marks keep applying to every version – pick “Automatic” first, then “Junk” to limit one.
+- „Plunder“ bei Zufallssuffix: Ein Teil mit Zufallssuffix (etwa „… des Bären“) als Plunder zu markieren gilt nur für diese Fassung. Frühere Markierungen gelten weiter für jede Fassung – erst „Automatisch“ wählen, dann „Plunder“ beschränkt sie.
+- “Make space” and “Bags full” never suggest reagents and tools of spells you know, tools your professions need (also a Gnomish Army Knife), items with a target amount in ezMerchant's “Restock”, or the ammunition your ranged weapon fires.
+- „Platz schaffen“ und „Tasche voll“ schlagen nie mehr Reagenzien und Werkzeuge deiner gelernten Zauber vor, keine Werkzeuge, die deine Berufe brauchen (auch kein Gnomisches Armeemesser), nichts mit einer Sollmenge in ezMerchants „Vorrat auffüllen“ und keine Munition, die deine Fernkampfwaffe verschießt.
+- The “Reagents” group now includes class reagents such as soul shards, arcane powder, runes and symbols.
+- Die Gruppe „Reagenzien“ nimmt jetzt Klassen-Reagenzien wie Seelensplitter, Arkanes Pulver, Runen und Symbole auf.
+- Bank with pages: when Blizzard's bank does not show everything at once, a “Page x/y” hint follows the free slots; a click opens the ezBag window with the whole bank.
+- Bank mit Seiten: Zeigt Blizzards Bank nicht alles auf einmal, steht hinter den freien Plätzen der Hinweis „Seite x/y“; ein Klick öffnet das ezBag-Fenster mit der ganzen Bank.
+- New settings “Open bag at the guild bank” and “Open reagent bag with the bag” (both on by default, as before). While ezCore's “Open bags yourself only” applies, these and “Open bag when trading” are gray with the reason; your saved values stay.
+- Neue Einstellungen „Tasche an der Gildenbank öffnen“ und „Reagenzientasche mit der Tasche öffnen“ (beide ab Werk an, wie gehabt). Solange ezCores „Taschen nur selbst öffnen“ greift, sind sie und „Tasche beim Handeln öffnen“ grau mit Grund; gespeicherte Werte bleiben.
+- “Select” » “Sell (n)” never sells what carries the “never sell” lock, counts exactly the stacks it sells and names in gray what stays.
+- „Auswählen“ » „Verkaufen (n)“ verkauft nie, was das Schloss „nie verkaufen“ trägt, zählt genau die Stapel, die es verkauft, und nennt in Grau, was liegen bleibt.
+- Group titles explain free space: the tooltip names “Start on a new row” and how many slots it leaves free. A group that fits in one row but would wrap right before such a group now moves whole into the next row.
+- Gruppentitel erklären freien Platz: Der Tooltip nennt „In neuer Reihe beginnen“ und wie viele Plätze dadurch frei bleiben. Eine Gruppe, die in eine Reihe passt, aber direkt vor so einer Gruppe umbräche, rückt jetzt ganz in die nächste Reihe.
+- Guild bank: “Switch tab” now makes Blizzard's tab button glow and asks you to click it, instead of clicking it for you.
+- Gildenbank: „Fach wechseln“ lässt jetzt Blizzards Reiterknopf leuchten und bittet dich, ihn zu klicken, statt ihn selbst zu klicken.
+- “Expansion” appears in sorting and subdividing only when your items come from at least two expansions. With the gamepad interface, ezBag keeps Blizzard's grid and says why.
+- „Erweiterung“ steht beim Sortieren und Unterteilen nur, wenn deine Gegenstände aus mindestens zwei Erweiterungen stammen. Mit der Gamepad-Oberfläche lässt ezBag Blizzards Raster und sagt, warum.
+- The ezBag window docks correctly next to a bag Blizzard has scaled down. In combat ezBag no longer moves locked Blizzard windows; it catches up afterwards.
+- Das ezBag-Fenster dockt richtig neben einer von Blizzard verkleinerten Tasche an. Im Kampf bewegt ezBag keine gesperrten Blizzard-Fenster mehr, es holt das danach nach.
+- Fixed: opening one of several merged stacks (such as clams) with a right-click made the others vanish for a few seconds.
+- Behoben: Öffnete ein Rechtsklick einen von mehreren zusammengefassten Stapeln (etwa Muscheln), verschwanden die übrigen für einige Sekunden.
+- Fixed: the split click no longer closes Blizzard's amount window while a key with a binding (such as “Move Forward”) is still held – your character could keep walking. Enter, Esc and the bag keys no longer block ezBag's amount field afterwards.
+- Behoben: Der Teilen-Klick schließt Blizzards Anzahl-Fenster nicht mehr, solange noch eine Taste mit Belegung (etwa „Vorwärts laufen“) gedrückt ist – die Figur konnte sonst weiterlaufen. Enter, Esc und die Taschentasten halten ezBags Anzahl-Feld danach nicht mehr auf.
+
+### ezMerchant
+
+- New setting “Mark items for shopping lists and recipes” (on by default): wares one of your shopping lists needs carry the shopping list mark as in ezBag, and ingredients of recipes you know carry a scroll mark.
+- Neue Einstellung „Waren für Einkaufslisten und Rezepte markieren“ (ab Werk an): Waren, die eine deiner Einkaufslisten braucht, tragen die Einkaufslisten-Marke wie in ezBag, und Zutaten deiner gelernten Rezepte eine Schriftrolle.
+- New setting “Suggest target amounts” (on by default): “Set target amount” lists first what you need – reagents of your spells, ammunition for your ranged weapon, shopping list wares and recipe ingredients – each with reason and source. Nothing is bought until you confirm the amount.
+- Neue Einstellung „Sollmengen vorschlagen“ (ab Werk an): „Sollmenge festlegen“ nennt zuerst, was du brauchst – Reagenzien deiner Zauber, Munition für deine Fernkampfwaffe, Waren deiner Einkaufslisten und Zutaten deiner Rezepte –, je mit Grund und Quelle. Gekauft wird erst, wenn du die Menge bestätigst.
+- Deleting a shopping list asks whether the target amounts you took from it should go too; until you answer, “Restock” does not buy them.
+- Beim Löschen einer Einkaufsliste fragt ezMerchant, ob die daraus übernommenen Sollmengen mitgehen; bis zur Antwort kauft „Vorrat auffüllen“ sie nicht.
+- Pet trainer: costs show as training points (“8 TP”) with the pet level, also in “What comes when” and `/ezh status` with your free points.
+- Tierausbilder: Kosten stehen als Trainingspunkte („8 TP“) mit der Stufe des Begleiters da, auch in „Was kommt wann“ und in `/ezh status` samt freien Punkten.
+- At the vendor, junk is sold first, then ezMerchant repairs, then it restocks. The “Restock” button makes room for Blizzard's “Sell junk” button.
+- Beim Händler wird zuerst Plunder verkauft, dann repariert, dann aufgefüllt. Der Knopf „Vorrat auffüllen“ macht Blizzards Knopf „Plunder verkaufen“ Platz.
+- Reputation: the vendor tooltip no longer counts recipes and collectibles you lack the reputation for as new; it shows them in gray as “Needs more reputation: …”.
+- Ruf: Der Händler-Tooltip zählt Rezepte und Sammelstücke, für die dir der Ruf fehlt, nicht mehr als neu, sondern grau als „Erst mit mehr Ruf: …“.
+- “Buy several”: “bought” appears only once the game has answered for every part, and “inventory full” or “not enough money” stops it with “n of m”.
+- „Mehrere kaufen“: „gekauft“ steht erst da, wenn das Spiel für jeden Teil geantwortet hat, und „Inventar voll“ oder „zu wenig Geld“ hält den Kauf mit „n von m“ an.
+- The filter “Upgrades only (ezGear)” follows ezGear's arrows and hides items far above your level.
+- Der Filter „Nur Verbesserungen (ezGear)“ folgt ezGears Pfeilen und blendet Teile weit über deiner Stufe aus.
+- Fixed: with exactly enough money for one bundle, “Buy several” said you could buy nothing, and the high-price confirmation could be skipped right at its limit.
+- Behoben: Mit genau genug Geld für ein Bündel sagte „Mehrere kaufen“, du könntest nichts kaufen, und die Rückfrage bei hohem Preis konnte genau an ihrer Grenze ausbleiben.
+
+### ezMail
+
+- Gold from possible strangers: “Collect on opening” only takes gold without a click from the auction house, your own characters and senders marked “trusted”. “Open All” tries a possible stranger's gold once and still takes the items; if the gold does not arrive, it stays in the letter and the chat says so. History and summary count only gold that really arrived.
+- Gold möglicher Fremder: „Beim Öffnen einsammeln“ nimmt Gold ohne Klick nur vom Auktionshaus, von eigenen Charakteren und von Absendern mit der Regel „vertraut“. „Alle öffnen“ versucht das Gold eines möglichen Fremden einmal und nimmt die Gegenstände trotzdem; kommt das Gold nicht an, bleibt es im Brief, und der Chat sagt das. Verlauf und Zusammenfassung zählen nur Gold, das wirklich ankam.
+- Quick attach offers only what can be mailed – no conjured food and water, nothing with a limited lifetime. Unbound quest items have their own “Quest” tab.
+- Schnellanhängen bietet nur an, was sich verschicken lässt – kein herbeigezaubertes Essen und Wasser, nichts mit begrenzter Lebensdauer. Ungebundene Questgegenstände haben einen eigenen Reiter „Quest“.
+- Currency attached to a letter no longer counts as an item: no price in the attachment value and no bag slot needed to take it.
+- Währung als Anhang zählt nicht mehr als Gegenstand: kein Preis im Wert der Anhänge und kein Taschenplatz zum Nehmen.
+- A filtered “Open All” waits for more letters as long as the game says; with 100 letters shown it explains that Blizzard only loads more once there are fewer.
+- Ein gefiltertes „Alle öffnen“ wartet auf nachgeladene Briefe so lange, wie das Spiel nennt; bei 100 gezeigten Briefen erklärt es, dass Blizzard erst bei weniger Briefen nachlädt.
+- “Block trades at the mailbox” always switches back – however the mailbox closes, and on logout or `/reload` at the mailbox.
+- „Handel am Briefkasten blockieren“ stellt immer zurück – wie auch immer der Briefkasten zugeht, und beim Ausloggen oder `/reload` am Briefkasten.
+- “Warn from (days)” goes from 1 to 30 days everywhere.
+- „Warnen ab (Tage)“ reicht überall von 1 bis 30 Tagen.
+- Sending gold: tooltips say that Blizzard only asks before sending to recipients it considers possible strangers, and an unclear result now reads “outcome unclear – check your gold before you send again”.
+- Gold verschicken: Tooltips sagen, dass Blizzard nur bei Empfängern nachfragt, die es als möglicherweise fremd einstuft, und ein unklarer Ausgang lautet jetzt „Ausgang unklar – prüfe dein Gold, bevor du noch einmal überweist“.
+
+### ezChat
+
+- Chat lock: during a boss fight, Mythic+, a PvP match, a dungeon or a raid, Blizzard does not pass chat to addons. The options that cannot work then – alerts, replies, highlighting and “Mute” – are gray with the reason, but only during the lock; `/ezchat status` says whether it applies.
+- Chat-Sperre: In Bosskampf, Mythisch+, PvP-Match, Dungeon und Schlachtzug reicht Blizzard den Chat nicht an Addons weiter. Was dann nicht wirken kann – Alarme, Antworten, Hervorheben und „Stumm“ –, ist grau mit Grund, aber nur während der Sperre; `/ezchat status` sagt, ob sie gilt.
+- Locked whispers are no longer missed: while the conversation view covers Blizzard's chat window, the “Conversations” tab shows “n locked” and glows, and the chat button shows the count. Sending during the lock points you to Blizzard's chat line (Enter, then `/w Name`).
+- Gesperrtes Flüstern geht nicht mehr unter: Verdeckt die Gesprächsansicht Blizzards Chatfenster, zeigt der Reiter „Gespräche“ „n gesperrt“ und leuchtet, und der Chat-Knopf trägt die Zahl. Beim Senden in der Sperre verweist ezChat auf Blizzards Chatzeile (Enter, dann `/w Name`).
+- Censored whispers: once you reveal one in Blizzard's chat, ezChat fills in its text. Censored whispers from earlier logins show a gray note instead of a dead link.
+- Zensiertes Flüstern: Sobald du eine solche Nachricht in Blizzards Chat aufdeckst, trägt ezChat ihren Text ein. Zensiertes Flüstern aus früheren Anmeldungen zeigt einen grauen Vermerk statt eines toten Links.
+- Clicking a player link in ezChat's history opens ezChat's own conversation; clicking your own name no longer opens a conversation with yourself.
+- Ein Klick auf einen Spieler-Link im Verlauf von ezChat öffnet ezChats eigenes Gespräch; ein Klick auf den eigenen Namen legt kein Gespräch mit dir selbst mehr an.
+- Conversations with their own settings (mute, alert, own retention) do not count toward the limit of 50 and are never pruned.
+- Gespräche mit eigenen Einstellungen (Stumm, Alarm, eigene Aufbewahrung) zählen nicht zur Obergrenze von 50 und werden nie gelöscht.
+- The situation “Instance” now names dungeon, raid and battleground in its names, tooltips and default auto-reply; your own reply texts stay untouched.
+- Die Lage „Instanz“ nennt jetzt Dungeon, Schlachtzug und Schlachtfeld in Namen, Tooltips und der Vorgabe der automatischen Antwort; eigene Antworttexte bleiben unberührt.
+- The input field of the conversation window takes as much text as Blizzard's chat input. Copying, fading and arrow keys follow another chat addon at once when it is turned on or off.
+- Das Eingabefeld des Gesprächsfensters nimmt so viel Text wie Blizzards Chat-Eingabe. Kopieren, Verblassen und Pfeiltasten folgen einem anderen Chat-Addon sofort, wenn es an- oder ausgeht.
+- Fixed: two-person communities were read during the chat lock; ezChat now waits and catches up once the lock ends.
+- Behoben: Zweier-Communities wurden während der Chat-Sperre gelesen; ezChat wartet jetzt und holt nach dem Ende der Sperre nach.
+
+### ezSocial
+
+- “Decline invites from strangers” lets through players you whispered in the last 15 minutes, and everyone while you are listed in the Group Finder. Strangers are recognized by their character, so a stranger with a friend's first name is declined.
+- „Einladungen von Fremden ablehnen“ lässt Spieler durch, die du in den letzten 15 Minuten angeschrieben hast, und alle, solange du in der Gruppensuche eingetragen bist. Fremde erkennt ezSocial am Charakter, ein Fremder mit dem Vornamen eines Freundes wird also abgelehnt.
+- “Agree to all” no longer turns on “Decline duels from strangers” and “Decline invites from strangers”. If both were on, the update turns them off once and says so in chat; turn them on by hand if you want them.
+- „Allem zustimmen“ schaltet „Duelle von Fremden ablehnen“ und „Einladungen von Fremden ablehnen“ nicht mehr ein. Waren beide an, schaltet das Update sie einmal aus und sagt das im Chat; wer sie möchte, schaltet sie von Hand ein.
+- “Decline duels from strangers” also declines a duel to the death.
+- „Duelle von Fremden ablehnen“ lehnt auch ein Duell auf Leben und Tod ab.
+- “Accept summons” accepts only when Blizzard's own “Accept” would – for example, on a flight path it tries again every second. A summons from the starting area is never accepted automatically; ezSocial only gives a hint.
+- „Beschwörung annehmen“ nimmt nur an, wenn Blizzards eigenes „Annehmen“ es dürfte – auf dem Flugweg etwa versucht es jede Sekunde neu. Eine Beschwörung aus dem Startgebiet nimmt ezSocial nie selbst an, es gibt nur einen Hinweis.
+- Ready timer during the chat lock: if Blizzard does not pass the time left, the bar stays full and gray with “Time left locked (chat lock)” instead of missing silently.
+- Bereitschafts-Timer während der Chat-Sperre: Gibt Blizzard die Restzeit nicht heraus, steht die Leiste voll und grau mit „Restzeit gesperrt (Chat-Sperre)“ da, statt still zu fehlen.
+- “Invite to guild” no longer appears for players already in another guild. Declining an invite with roles also closes Blizzard's role window.
+- „In Gilde einladen“ fehlt bei Spielern, die schon in einer anderen Gilde sind. Das Ablehnen einer Einladung mit Rollen schließt auch Blizzards Rollenfenster.
+- With level sync, “Browse”, “From chat” and “new for your level” use your effective level.
+- Bei Stufensynchronisierung rechnen „Durchsuchen“, „Aus dem Chat“ und „neu für deine Stufe“ mit deiner wirksamen Stufe.
+- Fixed: opening the Group Finder during a boss fight, Mythic+ or a PvP match caused errors; locked entries now simply show Blizzard's own listing.
+- Behoben: Das Öffnen der Gruppensuche während Bosskampf, Mythisch+ oder PvP-Match löste Fehler aus; gesperrte Einträge zeigen jetzt einfach Blizzards eigenen Eintrag.
+
+### ezLoot
+
+- Clams now show their contents in the tooltip.
+- Muscheln zeigen jetzt ihren Inhalt im Tooltip.
+- “Faster looting” under the master looter rule leaves every item at or above the loot threshold for Blizzard's distribution menu; gold and currency are looted at once, and if the rule cannot be read, items stay.
+- „Schneller plündern“ lässt bei der Regel „Plündermeister“ jeden Gegenstand ab der Schwelle für Blizzards Verteil-Menü liegen; Geld und Währung kommen sofort, und lässt sich die Regel nicht lesen, bleiben die Gegenstände liegen.
+- `/ezl status` names possible loot from other players' contributions.
+- `/ezl status` nennt mögliche Beute aus Beiträgen anderer Spieler.
+- Fixed: `/ezl status` repeated “Possible loot:” twice in one line.
+- Behoben: `/ezl status` wiederholte „Mögliche Beute:“ zweimal in einer Zeile.
+
+### ezPanel
+
+- New block “PvP rank” (off by default): “Rank n – title” and the rank points on the bar; the tooltip shows the season's points, this week's limit, the highest rank of the season, when the season ends, honor and your alts' ranks. Left-click opens Blizzard's PvP tab.
+- Neuer Baustein „PvP-Rang“ (ab Werk aus): „Rang n – Titel“ und die Rangpunkte auf der Leiste; der Tooltip zeigt Rangpunkte der Saison, die Grenze dieser Woche, den höchsten Rang der Saison, das Saisonende, Ehre und den Rang deiner Twinks. Linksklick öffnet Blizzards Reiter PvP.
+- “Bags” block: left-click opens and closes the backpack like Blizzard's backpack button, Shift+left-click all bags. “Free” counts only the normal bags, like ezBag; the reagent bag has its own line.
+- Baustein „Taschen“: Linksklick öffnet und schließt den Rucksack wie Blizzards Rucksack-Knopf, Umschalt-Linksklick alle Taschen. „Frei“ zählt nur die normalen Taschen wie ezBag; die Reagenzientasche hat eine eigene Zeile.
+- “Reserve space at the top” is now also in the bar's right-click menu. Frames without Edit Mode move by the right amount, and an error from another addon no longer leaves a frame half moved.
+- „Platz oben für die Leiste“ steht jetzt auch im Rechtsklick-Menü der Leiste. Fenster ohne Bearbeitungsmodus rücken um den richtigen Betrag, und ein Fehler eines anderen Addons lässt kein Fenster mehr halb verschoben stehen.
+- “Friends and guild” can show “Conversations n” – unread conversations from ezChat, muted ones left out.
+- „Freunde und Gilde“ kann „Gespräche n“ zeigen – ungelesene Gespräche aus ezChat ohne stumme.
+- “Stats”: “Hit” and “Spell hit” include the hit rating of your gear, and resistances show the effective value, as in Blizzard's character window.
+- „Werte“: „Trefferchance“ und „Zaubertrefferchance“ zählen die Trefferwertung der Ausrüstung mit, und Widerstände zeigen den wirksamen Wert, wie in Blizzards Charakterfenster.
+- “Loot”: the loot method menu only offers what the game allows, with the names from Blizzard's portrait menu. During the chat lock (boss fight, Mythic+, PvP match, dungeon, raid), the tooltip explains why rolls cannot be read.
+- „Beute“: Das Menü der Plündermethode bietet nur an, was das Spiel erlaubt, mit den Namen aus Blizzards Porträt-Menü. Während der Chat-Sperre (Bosskampf, Mythisch+, PvP-Match, Dungeon, Schlachtzug) erklärt der Tooltip, warum Würfe nicht lesbar sind.
+- The clock takes over Blizzard's clock settings (local or server time, 24-hour format) on first start.
+- Die Uhr übernimmt beim ersten Start Blizzards Uhr-Einstellungen (Orts- oder Serverzeit, 24-Stunden-Format).
+- “Repair”: the junk value follows the same rules as selling, and without ezMerchant the automatic repair waits for the automatic junk sale.
+- „Reparatur“: Der Plunderwert folgt denselben Regeln wie der Verkauf, und ohne ezMerchant wartet die Auto-Reparatur auf den automatischen Plunder-Verkauf.
+- Displays of other addons on the bar: “Show tooltips in combat” off also applies to displays with their own tooltip, and their icons keep the addon's crop and color. Taking over from Titan Panel names the plugins ezPanel has no block for.
+- Anzeigen anderer Addons auf der Leiste: „Tooltips im Kampf zeigen“ aus gilt auch für Anzeigen mit eigenem Tooltip, und ihre Symbole behalten Ausschnitt und Farbe des Addons. Die Übernahme aus Titan Panel nennt die Plugins, für die ezPanel keinen Baustein hat.
+- “Clear error list” in the “Tools” block asks first, like every other clear.
+- „Fehlerliste leeren“ im Baustein „Werkzeuge“ fragt zuerst nach, wie jedes andere Leeren.
+- Fixed: thrown weapons counted as an ammo supply and showed “Ammo low”; the setting for them is gone. The “Auctions” block updates as soon as ezAuction's auctions change.
+- Behoben: Wurfwaffen zählten als Munitionsvorrat und zeigten „Munition knapp“; die Einstellung dafür entfällt. Der Baustein „Auktionen“ zieht nach, sobald sich ezAuctions Auktionen ändern.
+
+### ezCore
+
+- New switch “Open bags yourself only (protects right-clicking items)” (on by default, under “Advanced”): ezCollection no longer opens or closes Blizzard's bags itself – not when trading, at the guild bank or for the reagent bag. This fixes “action blocked” when right-clicking an item in the bag, for example to learn a recipe. Fully effective after `/reload`.
+- Neuer Schalter „Taschen nur selbst öffnen (schützt den Rechtsklick auf Gegenstände)“ (ab Werk an, unter „Erweitert“): ezCollection öffnet oder schließt Blizzards Taschen nicht mehr selbst – weder beim Handeln noch an der Gildenbank noch für die Reagenzientasche. Das behebt „Aktion blockiert“ beim Rechtsklick auf einen Gegenstand in der Tasche, etwa zum Lernen eines Rezepts. Ganz wirksam nach `/reload`.
+- Tidier settings: large module pages (such as ezQuest, ezMap and ezMerchant) get a subpage “Fine tuning” with sub-options, sizes, thresholds and lists; the main page keeps everyday and opt-in switches, and “Advanced” sits at the end of “Fine tuning”. A sub-option turns gray while its main switch is off.
+- Aufgeräumte Einstellungen: Große Modulseiten (etwa ezQuest, ezMap und ezMerchant) bekommen eine Unterseite „Feinheiten“ mit Unterschaltern, Größen, Schwellen und Listen; die Hauptseite behält die Alltags- und Opt-in-Schalter, und „Erweitert“ steht am Ende von „Feinheiten“. Ein Unterschalter wird grau, solange sein Hauptschalter aus ist.
+- “Game options adjusted by ezCollection”: a section under “General” on the ezCollection page lists every game setting a module has changed – camera zoom, Self Cast “Automatic”, Blizzard's swing timer, trades at the mailbox, icons above objects and quest sparkle. “Restore” turns the module's switch off and brings back your old value, not Blizzard's default.
+- „Von ezCollection angepasste Spiel-Optionen“: Ein Abschnitt unter „Allgemein“ auf der Seite „ezCollection“ nennt jede Spiel-Einstellung, die ein Modul umgestellt hat – Kamera-Zoom, Selbstwirken „Automatisch“, Blizzards Schlagtimer, Handel am Briefkasten, Symbole über Objekten und Funkeln an Quest-Objekten. „Zurückholen“ stellt den Schalter des Moduls aus und holt deinen alten Wert zurück, nicht Blizzards Standard.
+- New subpage “For bug reports” under ezCollection, with the recording and report, the self test, “Find the cause of “action blocked”” and “Check spells”. The tools now speak plain language.
+- Neue Unterseite „Für Fehlerberichte“ unter ezCollection, mit Mitschnitt und Bericht, Selbsttest, „Ursache für „Aktion blockiert“ suchen“ und „Zauber prüfen“. Die Werkzeuge sprechen jetzt Alltagssprache.
+- Hint bubbles have a button “No more hints” next to “Got it”: it turns off “Show hints and offers”, and the chat names the way back.
+- Hinweis-Blasen haben neben „Verstanden“ den Knopf „Keine Hinweise mehr“: Er stellt „Hinweise und Angebote zeigen“ aus, und der Chat nennt den Weg zurück.
+- Edit Mode: ezCollection parts remember their position per Edit Mode layout and change with Blizzard's layout. Arrow keys nudge the selected part by 1 (Shift: 10), Blizzard's snapping lines it up, and “Reset position” is a button in Edit Mode.
+- Bearbeitungsmodus: ezCollection-Teile merken ihre Lage je Layout des Bearbeitungsmodus und wechseln mit Blizzards Layout. Pfeiltasten verschieben das gewählte Teil um 1 (Umschalt: 10), Blizzards Einrasten richtet es aus, und „Position zurücksetzen“ ist ein Knopf im Bearbeitungsmodus.
+- “Move Blizzard windows” now also covers the Group Finder and the calendar.
+- „Blizzard-Fenster verschieben“ umfasst jetzt auch die Gruppensuche und den Kalender.
+- “Already known” is reliable: it works with Forever's recipe tooltips and with books and grimoires, and once learned an item stays known for that character – also without your demon summoned and after `/reload` (grimoires per demon, hunter pet abilities, runes, notes, mounts). Vendors show such items gray with a check mark like known recipes.
+- „Bereits bekannt“ ist verlässlich: Es klappt mit Forevers Rezept-Tooltips und bei Büchern und Grimoires, und einmal Gelerntes bleibt für diesen Charakter bekannt – auch ohne beschworenen Dämon und nach `/reload` (Grimoires je Dämon, Fähigkeiten der Jägerbegleiter, Runen, Notizen, Reittiere). Händler zeigen solche Gegenstände grau mit Häkchen wie bekannte Rezepte.
+- Poisons and Comprehension count as professions with their rank (also in ezPanel's “Professions”); scrolls that need Comprehension are “Scroll to decipher” with the required skill.
+- Gifte und Comprehension zählen als Berufe mit ihrem Rang (auch in ezPanels „Berufe“); Schriftrollen, die Comprehension verlangen, heißen „Schriftrolle zum Entziffern“ mit der nötigen Stufe.
+- Vendor prices with your own reputation discount: ezCore learns the discount at each vendor you visit; elsewhere the price says “(per client, without reputation discount)”.
+- Händlerpreise mit deinem Ruf-Rabatt: ezCore lernt den Rabatt bei jedem besuchten Händler; sonst steht beim Preis „(laut Client, ohne Ruf-Rabatt)“.
+- Auction prices: the neutral auction houses of Booty Bay, Gadgetzan and Everlook are kept apart from your faction's (“Keep the neutral auction house separate”, on by default), and prices are stored per variant of an item (“… of the Bear”). If the price file grows large, a chat note appears, and “Clean up …” under “Advanced” removes prices nobody has captured for 14 days, after asking.
+- Auktionspreise: Die neutralen Auktionshäuser von Beutebucht, Gadgetzan und Ewige Warte werden getrennt von dem deiner Fraktion geführt („Neutrales Auktionshaus getrennt führen“, ab Werk an), und Preise gelten je Abwandlung eines Gegenstands („… des Bären“). Wird die Preisdatei groß, kommt ein Hinweis im Chat, und „Aufräumen …“ unter „Erweitert“ entfernt nach einer Rückfrage Preise, die 14 Tage niemand erfasst hat.
+- Guild repair: if the guild's remaining amount is not enough, the guild pays its part and you the rest, as with Blizzard's guild button.
+- Gildenreparatur: Reicht der Rest der Gilde nicht, zahlt die Gilde ihren Teil und du den Rest, wie bei Blizzards Gildenknopf.
+- Tooltips: long lines of all ezCollection modules wrap, so item tooltips no longer get very wide.
+- Tooltips: Lange Zeilen aller Module der ezCollection brechen um, Gegenstands-Tooltips werden nicht mehr sehr breit.
+- “Apply settings” from an older text never turns on anything that runs without a click or is risky, and names those switches. Buttons that cannot work in combat are gray in combat and say why.
+- „Einstellungen übernehmen“ schaltet aus einem älteren Text nichts ein, was ohne Klick läuft oder riskant ist, und nennt diese Schalter. Knöpfe, die im Kampf nicht gehen, sind im Kampf grau und nennen den Grund.
+- Game data for build 1.60.1.71427, with more taken straight from the game: items that cannot be disenchanted, profession cooldowns, experience per level, zone levels on every continent (Zephras Isle included), dungeon entrances and the racial spells of the Skyborne. Won rolls go into the loot history, and drop rates count kills only when solo or with personal loot.
+- Spieldaten für Build 1.60.1.71427, mehr davon direkt aus dem Spiel: nicht entzauberbare Gegenstände, Berufs-Abklingzeiten, Erfahrung je Stufe, Zonenstufen auf jedem Kontinent (samt Zephras Isle), Dungeon-Eingänge und die Volkszauber der Himmelsgeborenen. Gewonnene Würfe kommen in den Beute-Verlauf, und Beuteraten zählen Tode nur allein oder mit Persönlicher Beute.
+- Fixed: Blizzard's “Defaults” button changed the profile assignments, and moving parts or the settings key threw away unapplied changes in Blizzard's settings; “Increases healing by 33 and spell damage by 11” counted the spell damage twice; random suffix values are rounded instead of cut off; renown factions no longer count as the last changed reputation.
+- Behoben: Blizzards Knopf „Standard“ änderte die Profil-Zuordnungen, und Verschieben oder die Taste „Einstellungen“ verwarfen offene Änderungen in Blizzards Einstellungen; „Erhöht Heilung um 33 und Zauberschaden um 11“ zählte den Zauberschaden doppelt; Werte von Zufallssuffixen werden gerundet statt abgeschnitten; Ruhm-Fraktionen gelten nicht mehr als zuletzt geänderter Ruf.
+
+### ezData
+
+- Internal changes only; nothing visible changes. Contributed data that no module shows yet is no longer included, and the data was checked against the new game builds.
+- Nur interne Änderungen, sichtbar ändert sich nichts. Beigetragene Daten, die noch kein Modul zeigt, sind nicht mehr dabei, und die Daten sind gegen die neuen Builds des Spiels geprüft.
+
+### ezWorld
+
+- The addon list calls it “ezCollection (Storage: World knowledge)”, so it is clear that it only stores what ezCollection discovers.
+- Die Addon-Liste nennt es „ezCollection (Speicher: Weltwissen)“, damit klar ist, dass es nur speichert, was ezCollection entdeckt.
+
+### ezMarket
+
+- The addon list calls it “ezCollection (Storage: Prices)”. If this price file grows large, ezCore offers a cleanup (see ezCore).
+- Die Addon-Liste nennt es „ezCollection (Speicher: Preise)“. Wird diese Preisdatei groß, bietet ezCore das Aufräumen an (siehe ezCore).
+
 ## v1.4.0
 
 Update for WoW Forever: tooltips are short again with the details on Shift, ezTalent and ezGear work from one target build and rate every kind of talent effect or say why not, ezQuest's leveling route leads into Blizzard's blue quest areas, and ezCraft's “Disenchant” button works again. Please restart the game completely after updating – this version brings new files, `/reload` is not enough. Much of it has not been tested in the game yet – please report errors with the copyable error list (Esc » Options » AddOns » ezCollection » Advanced) in the comments or as a GitHub issue.

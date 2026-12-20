@@ -9,8 +9,12 @@ local L = ns.L
     Arten:
       "open" ohne Ziele  → gefiltertes „Alle öffnen“ (Filter aus den Einstellungen, Absender-Regeln)
       "auto"             → Einsammeln beim Öffnen des Briefkastens (Express.lua): Gold, AH-Verkäufe,
-                           AH-Käufe, vertraute Absender – je nach Einstellung
+                           AH-Käufe, vertraute Absender – je nach Einstellung; Gold von anderen Spielern nie
+                           (dort fragt das Spiel selbst nach, Runner.MaybeStranger), ebenso nicht aus NPC- und
+                           Systempost (nicht sicher zu unterscheiden; was der Client je Brief sagt, zeigt der
+                           Prüfschritt „postabsender“ in Express.lua)
       "open" mit Zielen  → ausgewählte Briefe öffnen
+                           („open“ beide: Gold eines möglichen Fremden nur ein Versuch, die Anhänge trotzdem)
       "return" mit Zielen → ausgewählte Briefe zurückschicken
       "delete" mit Zielen → gelesene Briefe ohne Inhalt löschen (nie etwas mit Gold oder Gegenständen)
 ]]
@@ -21,9 +25,15 @@ ns.Runner = Runner
 local STEP_DELAY = 0.3          -- Pause zwischen zwei Post-Aktionen
 local PENDING_DELAY = 0.1       -- erneut prüfen, solange der Server noch arbeitet
 local PENDING_TIMEOUT = 15      -- antwortet der Server so lange nicht, wird abgebrochen
-local WAIT_MORE_TIMEOUT = 75    -- so lange auf nachgeladene Briefe warten (Server lädt höchstens alle 60 s nach)
+-- Auf nachgeladene Briefe wartet ein Lauf so lange, wie der Client bis zum nächsten Abruf nennt
+-- (ezCore.Mail.SecondsUntilCheck), dazu PENDING_TIMEOUT für die Antwort des Servers. Nur wenn der Client nichts nennt,
+-- gilt WAIT_MORE_FALLBACK – eine Annahme ohne Quelle (der frühere feste Wert).
+local WAIT_MORE_FALLBACK = 75
 local MAX_ATTEMPTS = 3          -- danach wird eine Aktion übersprungen
 local REPORT_DELAY = 1          -- Geldänderungen kommen etwas nach der letzten Aktion an
+-- Gold eines möglichen Fremden (Runner.MaybeStranger): Blizzards Abfrage braucht Zeit zum Lesen und Bestätigen – so lange
+-- darf der Server nach dem Nehmen beschäftigt sein, bevor der Lauf aufgibt (dieselbe Frist wie ezCores Goldbrief).
+local STRANGER_PENDING_TIMEOUT = ezCore.MailQueue.MONEY_TIMEOUT or 90
 
 local run                       -- laufender eigener Auftrag
 local blizzRun                  -- Blizzards eigenes „Alle öffnen“ läuft
@@ -41,6 +51,9 @@ driver:Hide()
 
 -- Wartet der Server noch auf die Antwort zu einem Post-Befehl? Eine Stelle in ezCore (Core.Mail.CommandPending, W-14).
 local CommandPending = ezCore.Mail.CommandPending
+-- Wann darf der Client den Posteingang wieder abrufen, und ab wie vielen Briefen lädt Blizzard nichts nach? (ezCore)
+local SecondsUntilCheck = ezCore.Mail.SecondsUntilCheck
+local INBOX_MAX = ezCore.Mail.INBOX_MAX
 
 local NumMails = ns.NumMails
 
@@ -70,7 +83,10 @@ local function Notes(r)
     if cod > 0 then ns.Print(L.NOTE_COD:format(cod)) end
     if gm > 0 then ns.Print(L.NOTE_GM:format(gm)) end
     if blocked > 0 then ns.Print(L.NOTE_RULES:format(blocked)) end
+    local moneyLeft = CountKeys(r.moneyLeft)
+    if moneyLeft > 0 then ns.Print(L.NOTE_MONEY_LEFT:format(moneyLeft)) end
     if r.timedOut and r.moreLeft and r.moreLeft > 0 then ns.Print(L.NOTE_MORE:format(r.moreLeft)) end
+    if r.inboxFull and r.moreLeft and r.moreLeft > 0 then ns.Print(L.NOTE_MORE_FULL:format(r.moreLeft, INBOX_MAX)) end
 end
 
 local function Report(money, items, mails, quiet)
@@ -96,6 +112,21 @@ end
 -- Nächste Aktion finden
 ---------------------------------------------------------------------------
 
+-- Gold, bei dem das Spiel vor dem Nehmen selbst nachfragen kann (Prüfung vom 05.12.2026, P3-ezMail-06): Blizzards
+-- Abfrage „Gold von jemandem nehmen, den du vielleicht nicht kennst“ (Forever-Quelle 1.60.1.71309,
+-- Blizzard_SecureTransferUI.lua, Dialog TAKE_MONEY_FROM_STRANGER; GlobalStrings 71309 ID 60462). Wen der Server so
+-- einstuft, erfährt ein Addon vorher nicht – darum gilt jeder Brief, der nicht vom Auktionshaus, von einem eigenen
+-- Charakter oder einem Absender mit der Regel „vertraut“ kommt, als möglich.
+function Runner.MaybeStranger(h)
+    return ns.MailCategory(h.subject) == "other" and not ns.Rules.IsTrusted(h.sender)
+end
+
+-- Ein Brief für die Zählungen eines Laufs (Briefe in der Zusammenfassung, liegengebliebenes Gold): Absender, Betreff
+-- und Kennzeichen (ns.Signature) samt Restzeit auf die Minute – zwei gleiche Briefe desselben Absenders zählen einzeln.
+local function MailId(h)
+    return ns.Signature(h) .. ":" .. floor(h.daysLeft * 1440)
+end
+
 -- Was ist an diesem Brief als Nächstes zu tun? Nachnahme und GM-Post nie automatisch.
 local function ContentAction(index, h, moneyOnly)
     local sig = ns.Signature(h)
@@ -110,20 +141,33 @@ local function ContentAction(index, h, moneyOnly)
 
     -- Schlüssel enthält den Inhalt: Klappt eine Aktion, ändert er sich und der Zähler beginnt neu.
     local base = index .. ":" .. sig .. ":" .. h.money .. ":" .. h.items .. ":"
-    if h.money > 0 and (run.attempts[base .. "m"] or 0) < MAX_ATTEMPTS then
-        return "money", nil, base .. "m"
+    if h.money > 0 then
+        local tries = run.attempts[base .. "m"] or 0
+        local id = MailId(h)
+        -- Gold eines möglichen Fremden kam nach einem Versuch nicht an: Das Spiel hat nachgefragt (oder der Spieler hat
+        -- abgelehnt). Nicht noch einmal nehmen – sonst fragt das Spiel erneut –, das Gold bleibt in diesem Lauf liegen.
+        -- Die Anhänge darunter nimmt der Lauf trotzdem: Blizzard fragt nur beim Gold nach (Blizzard_SecureTransferUI.lua
+        -- kennt beim Empfangen nur TAKE_MONEY_FROM_STRANGER). Der Versuch gilt je Brief (run.strangerTried), nicht nur
+        -- je Inhalt – nach einem genommenen Anhang ändert sich base, das Gold bleibt trotzdem versucht.
+        if Runner.MaybeStranger(h) and (tries > 0 or run.strangerTried[id]) then
+            run.moneyLeft[id] = true
+        elseif tries < MAX_ATTEMPTS then
+            return "money", nil, base .. "m"
+        end
     end
     if h.items > 0 and not moneyOnly then
-        if ns.FreeBagSlots() <= (ns.S.keepFree or 0) then
-            run.bagsFull = true
-            return nil
-        end
+        -- Währung im Brief (7. Wert von GetInboxItem, isCurrency, wie Blizzards OpenAllMailMixin in MailFrame.lua,
+        -- Forever-Quelle 1.60.1.71309; P3-ezMail-05) braucht keinen Taschenplatz, und ihre Nummer ist keine
+        -- Gegenstandsnummer – abgelehnte Gegenstände (run.failed) gelten nur für Gegenstände.
+        local bagsFull = ns.FreeBagSlots() <= (ns.S.keepFree or 0)
         for attachment = ATTACHMENTS_MAX_RECEIVE or 16, 1, -1 do
             if HasInboxItem(index, attachment) then
-                local _, itemID = GetInboxItem(index, attachment)
+                local _, itemID, _, _, _, _, isCurrency = GetInboxItem(index, attachment)
+                isCurrency = ezCore.Bool(isCurrency, false)
                 local key = base .. attachment
-                if not (itemID and run.failed[itemID]) and (run.attempts[key] or 0) < MAX_ATTEMPTS then
-                    return "item", attachment, key
+                if (run.attempts[key] or 0) < MAX_ATTEMPTS and (isCurrency or not (itemID and run.failed[itemID])) then
+                    if isCurrency or not bagsFull then return "item", attachment, key end
+                    run.bagsFull = true
                 end
             end
         end
@@ -151,13 +195,15 @@ end
 
 -- Einsammeln beim Öffnen des Briefkastens (Auto-Express). Gegenstände nur aus AH-Käufen und von
 -- vertrauten Absendern; Nachnahme, GM-Post und frei gehaltene Taschenplätze wie beim Öffnen.
+-- Gold ohne Klick nur vom Auktionshaus, von eigenen Charakteren und von vertrauten Absendern: Bei Gold von anderen
+-- Spielern fragt das Spiel selbst nach (Runner.MaybeStranger; P3-ezMail-06).
 function Runner.WantedAuto(h)
     if ns.Rules.IsBlocked(h.sender) then return false, nil, true end
     local category = ns.MailCategory(h.subject)
     if category == "ahWon" and ns.S.autoAHWon then return true, false end
     if category == "ahSold" then return ns.S.autoAHSold and h.money > 0, true end
     if category == "other" and ns.S.autoTrusted and ns.Rules.IsTrusted(h.sender) then return true, false end
-    return ns.S.autoMoney and h.money > 0, true
+    return ns.S.autoMoney and h.money > 0 and not Runner.MaybeStranger(h), true
 end
 
 -- Gefiltert: von hinten nach vorn, damit gelöschte Briefe die übrigen Plätze nicht verschieben.
@@ -248,10 +294,17 @@ local function Step()
     end
 
     if action then
-        run.waitingSince, run.waitLeft = nil, nil
+        run.waitUntil, run.waitLeft = nil, nil
         run.acted = true
         if key then run.attempts[key] = (run.attempts[key] or 0) + 1 end
-        if h then run.mails[ns.Signature(h) .. ":" .. floor(h.daysLeft * 1440)] = true end
+        -- Gold eines möglichen Fremden: Der Server darf so lange beschäftigt sein, wie Blizzards Abfrage offen ist.
+        local stranger = action == "money" and h ~= nil and Runner.MaybeStranger(h)
+        run.strangerMoney = stranger or nil
+        -- Der Brief zählt in der Zusammenfassung; beim Gold eines möglichen Fremden erst, wenn es nicht liegen blieb
+        -- oder ein Anhang daraus kam (Runner.Finish).
+        if h then
+            if stranger then run.strangerTried[MailId(h)] = true else run.mails[MailId(h)] = true end
+        end
         if action == "money" then
             TakeInboxMoney(index)
         elseif action == "item" then
@@ -271,8 +324,19 @@ local function Step()
     local n, total = NumMails()
     -- Einsammeln beim Öffnen wartet nicht auf nachgeladene Briefe (dafür gibt es „Alle öffnen“).
     if run.kind == "open" and not run.targets and run.acted and total > n then
-        run.waitingSince = run.waitingSince or ezCore.Uptime()
-        local left = WAIT_MORE_TIMEOUT - (ezCore.Uptime() - run.waitingSince)
+        if n >= INBOX_MAX then
+            -- Blizzard holt erst wieder Briefe, wenn weniger als INBOX_MAX im Posteingang liegen: Warten bringt nichts.
+            run.inboxFull = true
+            run.moreLeft = total - n
+            Runner.Finish()
+            return
+        end
+        -- Die Grenze steht beim ersten Warten fest; findet Step() wieder Arbeit, beginnt sie beim nächsten Mal neu.
+        if not run.waitUntil then
+            local seconds = SecondsUntilCheck()
+            run.waitUntil = ezCore.Uptime() + (seconds and seconds + PENDING_TIMEOUT or WAIT_MORE_FALLBACK)
+        end
+        local left = run.waitUntil - ezCore.Uptime()
         if left > 0 then
             local shown = math.ceil(left)
             if shown ~= run.waitLeft then
@@ -302,7 +366,7 @@ driver:SetScript("OnUpdate", function(self, elapsed)
     if CommandPending() then
         -- Antwortet der Server gar nicht mehr, lieber aufhören als ewig warten.
         run.pendingSince = run.pendingSince or ezCore.Uptime()
-        if ezCore.Uptime() - run.pendingSince > PENDING_TIMEOUT then
+        if ezCore.Uptime() - run.pendingSince > (run.strangerMoney and STRANGER_PENDING_TIMEOUT or PENDING_TIMEOUT) then
             Runner.Finish(true)
             return
         end
@@ -343,6 +407,8 @@ function Runner.Start(kind, targets, opts)
         skipCOD = {},
         skipGM = {},
         skipRule = {},
+        moneyLeft = {},         -- Briefe (MailId), deren Gold nach einem Versuch nicht ankam (möglicher Fremder)
+        strangerTried = {},     -- Briefe (MailId), deren Gold eines möglichen Fremden schon versucht wurde
         auto = opts and opts.auto or nil,
         returned = 0,
         notReturnable = 0,
@@ -363,6 +429,7 @@ function Runner.Finish(stopped)
     run = nil
     driver:Hide()
     Runner.lastStopped = stopped and true or false   -- Express.lua: nach „Stopp“ nichts mehr automatisch
+    Runner.lastMoneyLeft = CountKeys(r.moneyLeft)     -- Prüfschritt „postgold“
 
     if r.kind == "return" then
         ns.Print((r.auto and L.RETURN_DONE_RULES or L.RETURN_DONE):format(r.returned))
@@ -373,11 +440,21 @@ function Runner.Finish(stopped)
         if stopped then ns.Print(L.STOPPED) end
         -- Beim Anhalten sofort abrechnen (sonst zählte ein übernehmendes Blizzard-Öffnen mit),
         -- sonst kurz warten, bis das Gold der letzten Aktion angekommen ist.
+        -- Briefe mit Ertrag: jeder mit einer Entnahme; ein Brief mit Gold eines möglichen Fremden nur, wenn das Gold nicht
+        -- liegen blieb (kam ein Anhang daraus, steht er schon in r.mails)
+        local mails = CountKeys(r.mails)
+        for id in pairs(r.strangerTried) do
+            if not r.mails[id] and not r.moneyLeft[id] then mails = mails + 1 end
+        end
         local function Done()
-            Report(session.money - r.money, session.items - r.items, CountKeys(r.mails), r.kind == "auto")
+            Report(session.money - r.money, session.items - r.items, mails, r.kind == "auto")
             Notes(r)
         end
-        if stopped then Done() else C_Timer.After(REPORT_DELAY, Done) end
+        -- Blieb Gold liegen, nimmt ezCore es nach History.MAIL_MONEY_WAIT Sekunden aus dem Verlauf (P3-ezMail-06):
+        -- so lange länger warten, damit die Zusammenfassung es nicht mitzählt.
+        local delay = REPORT_DELAY
+        if CountKeys(r.moneyLeft) > 0 then delay = delay + (ezCore.History.MAIL_MONEY_WAIT or 1) end
+        if stopped then Done() else C_Timer.After(delay, Done) end
     end
     if r.targets and ns.Inbox then ns.Inbox.ClearSelection() end
     ns.Fire("RUN_CHANGED")
@@ -390,8 +467,10 @@ end
 -- ezCore erfasst jede Entnahme aus dem Posteingang einmal je Brief und Anhang (hooksecurefunc auf
 -- TakeInboxMoney, TakeInboxItem, AutoLootMailItem) und meldet sie als HISTORY_ADDED ("mail", dir = "in").
 -- Lehnt der Server einen Anhang ab (MAIL_FAILED), nimmt ezCore die Entnahme zurück: HISTORY_REMOVED, oder
--- es streicht nur die Anhänge, wenn Gold dabei war. Die Zusammenfassung folgt dem Verlauf in beiden Fällen.
--- ezMail hängt sich nicht mehr selbst an die Entnahmen.
+-- es streicht nur die Anhänge, wenn Gold dabei war. Gold aus Briefen von Spielern gilt bei ezCore erst, wenn es ankam
+-- (History.MailMoneyWatch, P3-ezMail-06): Bleibt es nach Blizzards Abfrage liegen, nimmt ezCore den Eintrag zurück
+-- (HISTORY_REMOVED) und trägt ihn nach, wenn das Gold später doch kommt (HISTORY_ADDED). Die Zusammenfassung folgt dem
+-- Verlauf in allen Fällen. ezMail hängt sich nicht mehr selbst an die Entnahmen.
 local function ItemCount(entry)
     local count = 0
     if type(entry.items) == "table" then
@@ -487,3 +566,101 @@ ns.On("MAIL_CLOSED", function()
         end
     end)
 end)
+
+-- Prüfschritt „/ez debug pruefe postabruf“ (nur mit „/ez debug entwickler an“; Prüfung aller Module vom 05.12.2026):
+-- was der Client zum Nachladen sagt und wie lange ein laufendes „Alle öffnen“ noch darauf wartet.
+-- out(beschriftung, wert, erwartet) wie bei ezCore.Debug.AddCheck
+function Runner.Check(out)
+    local api = rawget(_G, "C_Mail")
+    out("C_Mail.CanCheckInbox vorhanden", type(api) == "table" and type(api.CanCheckInbox) == "function")
+    local seconds = SecondsUntilCheck()
+    out("Sekunden bis zum nächsten Abruf (0 = jetzt)", seconds == nil
+        and ("keine Antwort – Rückfall " .. ezCore.Seconds(WAIT_MORE_FALLBACK)) or seconds)
+    local n, total = NumMails()
+    out("Briefe im Posteingang / auf dem Server", n .. " / " .. total)
+    out("Blizzard lädt nach (weniger als " .. INBOX_MAX .. " gezeigt, mehr auf dem Server)", total > n and n < INBOX_MAX)
+    out("Lauf wartet auf nachgeladene Briefe", run and run.waitLeft and ezCore.Seconds(run.waitLeft) or "nein")
+    -- Obergrenze von „Warnen ab (Tage)“ (Gegenprüfung zu P3-ezMail-04): Restzeit eines frisch verschickten Briefs
+    local longest
+    for index = 1, n do
+        local h = ns.Header(index)
+        local days = h and ezCore.Num(h.daysLeft)
+        if days and (not longest or days > longest) then longest = days end
+    end
+    out("Längste Restzeit eines Briefs (Tage; „Warnen ab“ reicht bis " .. ezCore.Mail.WARN_DAYS_MAX .. ")",
+        longest and ("%.2f"):format(longest) or "kein Brief")
+end
+
+if ezCore.Debug and ezCore.Debug.AddCheck then
+    ezCore.Debug.AddCheck("postabruf", {
+        owner = "ezMail", combat = true,
+        title = "Post nachladen: Wartezeit laut Client, Briefe im Posteingang und auf dem Server",
+        run = function(out) Runner.Check(out) end,
+    })
+end
+
+-- Prüfschritt „/ez debug pruefe postgold“ (nur mit „/ez debug entwickler an“; P3-ezMail-06): Gold von Spielern, bei
+-- dem das Spiel vor dem Nehmen selbst nachfragen kann. Für den Spieltest: Kommen die Ereignisse der Abfrage bei Addons an
+-- (ezCore zählt sie, MailQueue.SecureSeen) und lief dabei ein Post-Befehl? Kam beim Abbrechen MAIL_OPEN_ALL_CANCELED?
+-- Was hat ezCores Verlauf aus dem Gold gemacht (History.MailMoneyWatch), und welches Gold blieb im letzten Lauf liegen?
+local openAllCanceled = { n = 0 }
+ns.On("MAIL_OPEN_ALL_CANCELED", function()
+    openAllCanceled.n = openAllCanceled.n + 1
+    openAllCanceled.at = ezCore.Uptime()
+end)
+
+local function Ago(at)
+    return at and (", zuletzt vor " .. ezCore.Seconds(ezCore.Uptime() - at, 1)) or ""
+end
+
+local WATCH_STATE = { open = "wartet auf die Ankunft", off = "zurückgenommen (kam nicht an)",
+    gone = "Brief weg, wartet auf das Gold", closing = "Briefkasten zu, wartet auf das Gold" }
+
+function Runner.GoldCheck(out)
+    local Q = ezCore.MailQueue
+    local seen = Q and Q.SecureSeen and Q.SecureSeen() or {}
+    for _, event in ipairs({ "SECURE_TRANSFER_CONFIRM_TAKE_MAIL_MONEY", "SECURE_TRANSFER_CANCEL" }) do
+        local s = seen[event]
+        if not s then
+            out(event, "von ezCore nicht gezählt")
+        elseif not s.registered then
+            out(event, "nicht angemeldet – der Client kennt das Ereignis nicht")
+        else
+            out(event .. " gekommen", ("%d×%s%s"):format(s.n or 0, Ago(s.at),
+                s.at and (s.pending and ", dabei lief ein Post-Befehl" or ", dabei lief kein Post-Befehl") or ""))
+        end
+    end
+    out("MAIL_OPEN_ALL_CANCELED gekommen", ("%d×%s"):format(openAllCanceled.n, Ago(openAllCanceled.at)))
+    out("Post-Befehl läuft gerade (laut Client)", CommandPending())
+    -- Gemessen, nicht behauptet: wie viele dieser Briefe die Auswahl ohne Klick (Runner.WantedAuto) nehmen würde
+    local letters, money, wanted = 0, 0, 0
+    for index = 1, (NumMails()) do
+        local h = ns.Header(index)
+        if h and h.cod == 0 and not h.gm and h.money > 0 and Runner.MaybeStranger(h) then
+            letters, money = letters + 1, money + h.money
+            if Runner.WantedAuto(h) then wanted = wanted + 1 end
+        end
+    end
+    out("Briefe mit Gold von möglichen Fremden im Posteingang",
+        letters > 0 and (letters .. " (" .. ns.PlainMoney(money) .. ")") or 0)
+    out("„Beim Öffnen einsammeln“ nähme davon", wanted, 0)
+    local History = ezCore.History
+    local watch = History and History.MailMoneyWatch and History.MailMoneyWatch() or {}
+    out("Gold im Verlauf unter Beobachtung", #watch)
+    for _, w in ipairs(watch) do
+        out("  " .. tostring(w.who), ("%s – %s, seit %s"):format(ns.PlainMoney(w.money or 0),
+            WATCH_STATE[w.state] or tostring(w.state), ezCore.Seconds(w.age or 0, 1)))
+    end
+    out("Letzter Lauf: Briefe, deren Gold nicht ankam", Runner.lastMoneyLeft or "noch kein Lauf")
+    out("Weiter", "Brief mit etwas Gold von einem Charakter außerhalb von Freundesliste, Gilde und eigenem Account "
+        .. "öffnen und Blizzards Gold-Knopf klicken: bei Blizzards Abfrage, nach dem Ablehnen und nach dem Annehmen je "
+        .. "/ez debug pruefe postgold")
+end
+
+if ezCore.Debug and ezCore.Debug.AddCheck then
+    ezCore.Debug.AddCheck("postgold", {
+        owner = "ezMail", combat = true,
+        title = "Gold von möglichen Fremden: Blizzards Abfrage beim Nehmen, Verlauf und Einsammeln",
+        run = function(out) Runner.GoldCheck(out) end,
+    })
+end

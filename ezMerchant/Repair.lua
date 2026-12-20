@@ -83,9 +83,18 @@ function R.Now(useGuild, quiet)
     return ok == true
 end
 
+R.AUTO_DELAY = 0.2      -- nach dem Öffnen, wenn kein Plunder-Verkauf ansteht
+
+-- Automatisch beim Öffnen: steht ein automatischer Plunder-Verkauf an, erst nach dessen Ende (der Erlös zählt mit;
+-- P3-ezMerchant-05, ns.Junk.AfterAutoSale), sonst nach R.AUTO_DELAY. Bis dahin können Schalter und fremdes Addon
+-- sich geändert haben – darum vorher noch einmal fragen; Händler offen und Kampf prüft R.Now.
 ns.On("MERCHANT_SHOW", function()
     if ns.Enabled("repairAuto") and not R.Other() then
-        C_Timer.After(0.2, function() ns.Try("Repair", R.Now, nil, true) end)
+        local function Auto()
+            if ns.Enabled("repairAuto") and not R.Other() then ns.Try("Repair", R.Now, nil, true) end
+        end
+        local J = ns.Junk
+        if J and J.AfterAutoSale then J.AfterAutoSale(R.AUTO_DELAY, 0, Auto) else C_Timer.After(R.AUTO_DELAY, Auto) end
     end
 end)
 

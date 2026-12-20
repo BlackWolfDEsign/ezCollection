@@ -33,6 +33,10 @@ local Core = ezCore
           niemand – bestehende Aufrufer verkaufen unverändert; eingeschaltet wird es von ezMerchant in Welle 14 (AH-27).
           Weitere Felder werden an Collect und die Regel durchgereicht; unbekannte Felder stören nicht.
       Junk.Selling(), Junk.Stop()
+      Junk.AfterSale(fn, wait, owner), Junk.Busy()   fn erst nach dem Verkauf (Reparatur, Auffüllen; unten erklärt)
+      Junk.AutoComing()              → true, wenn beim Öffnen des Händlers ein automatischer Verkauf ansteht (unten)
+      Junk.AutoSeller()              → wer dabei von selbst verkauft ("ezBag" | "ezMerchant" | nil), Optionen für Collect,
+                                       Grund, wenn niemand (dieselbe Regel für AutoComing und den Prüfschritt)
       Junk.MerchantKeeps(), Junk.ShowKept(liste, owner)   ezMerchants „Im Auktionshaus Wertvolles behalten“ für alle Verkäufer
       Grenzen (Prüfung auf Blizzards Regeln vom 17.11.2026, Risiko 11): nie im Kampf – eine Runde im Kampf beendet den
       Verkauf sofort, Junk.Sell beginnt im Kampf gar nicht erst –, höchstens Junk.MAX_PER_ROUND Plätze je Runde und
@@ -265,9 +269,101 @@ function Junk.Selling() return ticker ~= nil end
 
 function Junk.Stop()
     if ticker then
-        ticker:Cancel()
+        ticker:Stop()
         ticker = nil
     end
+end
+
+---------------------------------------------------------------------------
+-- Nach dem Verkauf weiter (P3-ezMerchant-05): Was beim Öffnen des Händlers Gold braucht (Reparatur, Vorrat auffüllen),
+-- läuft erst nach dem automatischen Plunder-Verkauf – vorher fehlt der Erlös, den der Server erst mit den Runden bucht.
+-- Eine Stelle für ezMerchant und ezPanels Rückfall; gleich, wer verkauft (ezBag, ezMerchant, ezPanel).
+--   Junk.AfterSale(fn, wait, owner) → true, wenn fn vorgemerkt ist (nur bei offenem Händler)
+--       fn() kommt nach dem nächsten JUNK_SOLD eines Verkaufs aus demselben Händlerbesuch (die verspätete Meldung eines
+--       Verkaufs, der beim vorigen Händler abbrach, zählt nicht). Läuft nach wait Sekunden (Standard Junk.SALE_WAIT) kein
+--       Verkauf und steht keine Meldung mehr aus, kommt fn ohne ihn; läuft einer, spätestens Junk.SALE_MAX Sekunden
+--       danach. fn kommt höchstens einmal und nur, solange derselbe Händlerbesuch offen ist (schließt der Händler
+--       vorher: nie).
+--       owner: Modul, unter dem ein Fehler in fn protokolliert wird.
+--   Junk.Busy() → true, solange ein Verkauf läuft oder seine Meldung (JUNK_SOLD, Junk.REPORT_DELAY nach der letzten
+--       Runde) noch aussteht – Junk.Selling() ist in dieser Zeit schon false.
+---------------------------------------------------------------------------
+Junk.SALE_WAIT = 0.5
+Junk.SALE_MAX = Junk.MAX_ROUNDS * Junk.ROUND_INTERVAL + Junk.REPORT_DELAY + 1
+
+local waiting, closes = {}, 0     -- vorgemerkte fn; Zähler der Händlerbesuche (MERCHANT_CLOSED unten)
+
+function Junk.Busy()
+    return ticker ~= nil or (run ~= nil and run.finished == true and run.reported ~= true)
+end
+
+local function CallAfterSale(entry)
+    if entry.done then return end
+    entry.done = true
+    for i = #waiting, 1, -1 do
+        if waiting[i] == entry then table.remove(waiting, i) end
+    end
+    if entry.closes ~= closes or not AtMerchant() then return end   -- Händler inzwischen zu
+    local ok, err = pcall(entry.fn)
+    if not ok then Core.Error(entry.owner or Core.name, err, "Junk.AfterSale") end
+end
+
+local function FlushAfterSale()
+    local list = {}
+    for i, entry in ipairs(waiting) do list[i] = entry end
+    for _, entry in ipairs(list) do CallAfterSale(entry) end
+end
+
+function Junk.AfterSale(fn, wait, owner)
+    if type(fn) ~= "function" or not AtMerchant() then return false end
+    local entry = { fn = fn, closes = closes, owner = owner }
+    waiting[#waiting + 1] = entry
+    C_Timer.After(Core.Num(wait) or Junk.SALE_WAIT, function()
+        if entry.done then return end
+        if not Junk.Busy() then return CallAfterSale(entry) end
+        C_Timer.After(Junk.SALE_MAX, function() CallAfterSale(entry) end)
+    end)
+    return true
+end
+
+-- Steht beim Öffnen des Händlers ein automatischer Plunder-Verkauf an? Eine Antwort für alle, die nach dem Verkauf
+-- weitermachen (ezMerchants Reparatur und Auffüllen, ezPanels Auto-Reparatur ohne ezMerchant; Folgepunkt (3) der
+-- Fix-Runde vom 05.12.2026 – vorher je eine Regel in ezMerchant/Junk.lua J.AutoComing und ezPanel/Blocks/Repair.lua).
+-- Wer von selbst verkauft (Junk.AutoSeller): läuft ezBag (Schnittstelle SellJunk), dessen Automatik nach seinem Schalter
+-- AutoSell() – neben einem anderen Addon, das Plunder verkauft (Core.WhoHandlesInfo("sellJunk")), nur Markiertes, wie
+-- ezBags SellNow; ohne ezBag ezMerchant nach dem gemeinsamen Schalter (Junk.AutoSell), nur ungesperrt und ohne anderes
+-- Addon; sonst niemand. Shift beim Ansprechen hält beide an, im Kampf verkauft der Dienst nicht; liegt nichts
+-- Verkäufliches in den Taschen (Junk.Collect mit denselben Optionen), wartet niemand. Nur im Moment von MERCHANT_SHOW
+-- fragen (Shift). → true/false
+function Junk.AutoComing()
+    if Core.InCombat() or Core.Call(rawget(_G, "IsShiftKeyDown")) == true then return false end
+    local seller, opts = Junk.AutoSeller()
+    if not seller then return false end
+    local ok, list = pcall(Junk.Collect, opts)
+    return ok and type(list) == "table" and #list > 0
+end
+
+-- Die Regel „wer verkauft von selbst“ an einer Stelle – für AutoComing und den Prüfschritt „plunderverkauf“ (Review der
+-- Folgepunkte vom 15.12.2026: der Schritt erklärte die Antwort sonst aus anderen Bedingungen). Kampf und Shift fragt
+-- AutoComing. → "ezBag" | "ezMerchant" | nil, Optionen für Junk.Collect (nil oder { onlyMarked = true }), Grund ohne
+-- Verkäufer: "bagNoAuto" (ezBag ohne AutoSell), "bagError", "bagOff" (ezBags Schalter aus), "none" (weder ezBag noch
+-- ezMerchant), "blocked" (ezMerchant gesperrt), "other" (ein anderes Addon verkauft), "off" (gemeinsamer Schalter aus)
+function Junk.AutoSeller()
+    local other = type(Core.WhoHandlesInfo) == "function" and Core.WhoHandlesInfo("sellJunk") or nil
+    local bag = Core.API and Core.API("ezBag")
+    if type(bag) == "table" and type(bag.SellJunk) == "function" then
+        if type(bag.AutoSell) ~= "function" then return nil, nil, "bagNoAuto" end
+        local ok, on = pcall(bag.AutoSell)
+        if not ok then return nil, nil, "bagError" end
+        if on ~= true then return nil, nil, "bagOff" end
+        return "ezBag", other and { onlyMarked = true } or nil
+    end
+    local merchant = Core.Module and Core.Module("ezMerchant")
+    if type(merchant) ~= "table" then return nil, nil, "none" end
+    if merchant.blocked then return nil, nil, "blocked" end
+    if other then return nil, nil, "other" end
+    if not Junk.AutoSell() then return nil, nil, "off" end
+    return "ezMerchant", nil
 end
 
 local function Money() return Core.Num((Core.Call(rawget(_G, "GetMoney")))) or 0 end
@@ -296,7 +392,13 @@ local function Report(r)
     Junk.TellBetter(r.better, r.opts.owner, r.opts.byHand == true)
     -- nach der Summe des Moduls (onDone): auch mit quiet, sonst bliebe der Abbruch stumm
     if r.stopped == "combat" then Core.Print(r.opts.owner or Core.name, L.JUNK_STOPPED_COMBAT) end
+    r.reported = true
     Core.Fire("JUNK_SOLD", sold, gained, r.protected, r.opts.owner)
+    -- Reparatur und Auffüllen, die auf diesen Verkauf gewartet haben (Junk.AfterSale) – nur, wenn er zum offenen
+    -- Händlerbesuch gehört: Schließt der Händler und spricht der Spieler binnen Junk.REPORT_DELAY wieder einen an, kommt
+    -- die Meldung des alten Verkaufs erst im neuen Besuch; sie löste sonst dessen Wartende vor dessen eigenem Verkauf aus
+    -- (Gegenprüfung zu P3-ezMerchant-05). Die Wartenden des alten Besuchs sind ohnehin verfallen.
+    if r.closes == closes then FlushAfterSale() end
 end
 
 local function Finish(r)
@@ -341,15 +443,19 @@ function Junk.Sell(opts)
         return false, "combat"
     end
     Junk.ClearCraftNeeds()   -- die Einkaufsliste frisch lesen (A43)
-    run = { opts = opts, rounds = 0, startMoney = Money(), attempted = {}, protected = 0 }
+    run = { opts = opts, rounds = 0, startMoney = Money(), attempted = {}, protected = 0, closes = closes }
     local r = run
-    ticker = C_Timer.NewTicker(Junk.ROUND_INTERVAL, Round)
+    -- Takt über ezCores Griff (#18c, 17.12.2026): ein Fehler in Round steht mit Stapel in /ez fehler statt je Takt bei
+    -- Blizzards Anzeige, und die Lastmessung sieht den Takt ("ticker")
+    ticker = ns.Ticker(Junk.ROUND_INTERVAL, Round, nil, "Junk.Round")
     Round()
     return true, r.kept
 end
 
--- Händler zu: Runden abbrechen, das Ergebnis des Verkauften trotzdem melden
+-- Händler zu: Runden abbrechen, das Ergebnis des Verkauften trotzdem melden; was auf den Verkauf wartete
+-- (Junk.AfterSale), verfällt mit diesem Händlerbesuch
 ns.On("MERCHANT_CLOSED", function()
+    closes = closes + 1
     if ticker and run then Finish(run) end
 end)
 

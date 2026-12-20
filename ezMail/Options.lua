@@ -11,17 +11,31 @@ local function ExpiryButtons(p)
     p:Button(L.OPT_FORGET, L.OPT_FORGET_BUTTON, function(button) ns.Expiry.ShowForgetMenu(button) end, L.OPT_FORGET_TIP)
 end
 
--- Einträge: Schlüssel (Häkchen), { Schlüssel, min, max, Schritt } (Regler) oder function(page) (Knöpfe).
--- Einstellungs-Prüfung vom 19.11.2026: „Alle Anhänge im Tooltip“, „Wert der Anhänge“, „Bald ablaufende Post
+-- Tooltip „Warnen ab (Tage)“: das orange und das rote Zeichen aus ezCore (Core.GLOW_COLORS), auch wenn „Zeichen am
+-- Leuchten“ aus ist – Core.MarkSign gäbe dann nil, der Tooltip erklärt aber gerade, was der Schalter zeigt.
+function ns.WarnDaysTip()
+    local colors = ezCore.GLOW_COLORS
+    local function Mark(key)
+        local color = type(colors) == "table" and colors[key]
+        return type(color) == "table" and type(color.mark) == "string" and color.mark or ""
+    end
+    return L.OPT_warnDays_TIP:format(Mark("orange"), Mark("red"))
+end
+
+-- Einträge: Schlüssel (Häkchen), { Schlüssel, min, max, Schritt, tip = fn() → Tooltip } (Regler) oder function(page)
+-- (Knöpfe). Einstellungs-Prüfung vom 19.11.2026: „Alle Anhänge im Tooltip“, „Wert der Anhänge“, „Bald ablaufende Post
 -- hervorheben“ und „Betreff bei reinem Gold“ sind immer an (kein Kästchen); „Taschenplätze frei lassen“ wirkt bei jedem
--- Einsammeln und steht darum unter „Am Briefkasten“ (Regler und Menü 0 bis 20).
+-- Einsammeln und steht darum unter „Am Briefkasten“ (Regler und Menü 0 bis 20). „Warnen ab (Tage)“: Bereich aus ezCore
+-- (Mail.WARN_DAYS_MIN bis WARN_DAYS_MAX), derselbe wie für /ezm tage und ezPanels Menü.
 local KEEP_FREE_MAX = ns.KEEP_FREE_MAX
+local MailCore = ezCore.Mail
 local SECTIONS = {
     { L.SECTION_INBOX, { "selectBoxes", "ctrlReturn", "takeAllButton", "letterMenu", "attachYield", "summary", "overview", "auctionMail" } },
     { L.SECTION_SEND, { "addressBook", "lastRecipient", "altAttach", "quickAttach", "followUp", "wire", "wireConfirm" } },
     { L.SECTION_MAILBOX, { "blockTrades", { "keepFree", 0, KEEP_FREE_MAX, 1 } } },
     { L.SECTION_AUTO, { "autoExpress", "autoAHSold", "autoMoney", "autoAHWon", "autoTrusted" } },
-    { L.SECTION_EXPIRY, { "loginWarning", { "warnDays", 1, 10, 1 }, ExpiryButtons } },
+    { L.SECTION_EXPIRY, { "loginWarning",
+        { "warnDays", MailCore.WARN_DAYS_MIN, MailCore.WARN_DAYS_MAX, 1, tip = ns.WarnDaysTip }, ExpiryButtons } },
     { L.SECTION_FILTER, { "openAHSold", "openAHWon", "openAHReturned", "openOther", "openTrusted", "moneyOnly" } },
 }
 
@@ -51,7 +65,7 @@ local function Register()
             if type(entry) == "function" then
                 entry(page)
             elseif type(entry) == "table" then
-                page:Slider(entry[1], entry[2], entry[3], entry[4])
+                page:Slider(entry[1], entry[2], entry[3], entry[4], nil, entry.tip and entry.tip() or nil)
             elseif ns.DEFAULTS[entry] ~= nil then
                 page:Checkbox(entry, nil, { shown = SHOWN[entry], parent = ns.OPTION_PARENT[entry] })
             end

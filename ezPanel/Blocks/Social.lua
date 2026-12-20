@@ -8,11 +8,13 @@ local L = ns.L
     Zwei Klickzonen auf der Leiste: Linksklick auf „Freunde n“ öffnet Blizzards Freundesliste, auf „Gilde n“
     das Gildenfenster; Shift+Linksklick öffnet das jeweils andere. Steht nur ein Teil auf der Leiste, öffnet
     der Linksklick dessen Fenster.
-    Ungelesene Nachrichten (PANEL-13): Läuft ezChat, nennt der Tooltip die Zahl aus ezCore.API("ezChat").Totals()
-    (ungelesene und wartende Nachrichten über alle Gespräche, nicht die Zahl der Gespräche) mit Quelle; auf Wunsch
-    steht „Nachrichten n“ als dritter Teil auf der Leiste (nur, solange
-    etwas ungelesen ist) – ein Linksklick darauf öffnet ezChats Gesprächsfenster, ebenso der Menüeintrag
-    „Gesprächsfenster öffnen“. Neu gezeichnet wird bei ezChats Nachricht EZCHAT_CONVERSATIONS_CHANGED.
+    Ungelesenes aus ezChat (PANEL-13; P3-ezPanel-06, Entscheidung des Nutzers vom 14.12.2026 „Ja, Gespräche
+    (Empfohlen)“): Auf Wunsch steht „Gespräche n“ als dritter Teil auf der Leiste – die Zahl der Gespräche mit
+    Ungelesenem ohne stumm geschaltete aus ezCore.API("ezChat").UnreadConversations(), dieselbe Zahl wie ezChats
+    Meldung „n ungelesene Gespräche“; nur, solange eine da ist. Der Tooltip nennt dazu mit Quelle die ungelesenen und
+    wartenden Nachrichten über alle Gespräche (Totals(), stumme eingerechnet). Ein Linksklick auf den Teil öffnet
+    ezChats Gesprächsfenster, ebenso der Menüeintrag „Gesprächsfenster öffnen“. Neu gezeichnet wird bei ezChats
+    Nachricht EZCHAT_CONVERSATIONS_CHANGED.
 ]]
 
 local MAX_LINES = 25
@@ -29,7 +31,7 @@ local block = ns.RegisterBlock({
         enabled = false, zone = "center", order = 10, label = false,   -- Mitte (Spieltest 20.11.2026, s. Location.lua)
         friends = true,     -- Freunde auf der Leiste
         guild = true,       -- Gilde auf der Leiste
-        unread = false,     -- ungelesene Nachrichten (ezChat) auf der Leiste
+        unread = false,     -- Gespräche mit Ungelesenem (ezChat) auf der Leiste
     },
 })
 
@@ -38,7 +40,7 @@ local SEPARATOR = "  "
 local function InGuild() return IsInGuild and IsInGuild() and true or false end
 
 ---------------------------------------------------------------------------
--- ezChat (optional): ungelesene Nachrichten
+-- ezChat (optional): Gespräche mit Ungelesenem, ungelesene Nachrichten
 ---------------------------------------------------------------------------
 
 local CHAT_CHANGED = "EZCHAT_CONVERSATIONS_CHANGED"   -- nur Ersatz; vorrangig ezCore.API("ezChat").CHANGED (T4-4)
@@ -59,6 +61,18 @@ local function ChatTotals()
 end
 block.ChatTotals = ChatTotals
 
+-- Gespräche mit Ungelesenem ohne stumm geschaltete (ezChats UnreadConversations, Welle 23, A3) – dieselbe Zahl wie ezChats
+-- Meldung auf der Leiste. nil ohne ezChat oder bei einer Fassung ohne diese Auskunft (dann steht der Teil nicht auf der
+-- Leiste; die Nachrichten nennt weiter der Tooltip).
+local function ChatConversations()
+    local api = ChatAPI()
+    if not (api and type(api.UnreadConversations) == "function") then return nil end
+    local ok, count = pcall(api.UnreadConversations)
+    if not ok then return nil end
+    return ns.Num(count) or 0
+end
+block.ChatConversations = ChatConversations
+
 -- ezChats Gesprächsfenster öffnen bzw. schließen: über eine Schnittstellen-Funktion, falls ezChat sie anbietet,
 -- sonst über ezChats eigenen Befehl /ezchat ohne Wort (er schaltet das Gesprächsfenster). → true, wenn es ging.
 local function OpenChat()
@@ -78,15 +92,15 @@ local function OpenChat()
 end
 block.OpenChat = OpenChat
 
--- Die Teile auf der Leiste in ihrer Reihenfolge: "friends", "guild" und – auf Wunsch, nur solange in ezChat etwas
--- ungelesen ist – "chat"; keiner, einer oder mehrere.
+-- Die Teile auf der Leiste in ihrer Reihenfolge: "friends", "guild" und – auf Wunsch, nur solange in ezChat ein
+-- Gespräch (nicht stumm) Ungelesenes hat – "chat"; keiner, einer oder mehrere.
 local function BarParts(cfg)
     local parts = {}
     if cfg.friends then parts[#parts + 1] = "friends" end
     if cfg.guild and InGuild() then parts[#parts + 1] = "guild" end
     if cfg.unread then
-        local unread = ChatTotals()
-        if unread and unread > 0 then parts[#parts + 1] = "chat" end
+        local convos = ChatConversations()
+        if convos and convos > 0 then parts[#parts + 1] = "chat" end
     end
     return parts
 end
@@ -120,8 +134,12 @@ block.hints = function(self)
     return hints
 end
 
-local function RequestGuild()
-    if IsInGuild and IsInGuild() and C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster) end
+-- Gildenliste anfordern: über ezCores Helfer (P4-ezPanel-06; vorher eine eigene Fassung hier, in ezChat und ezMail) –
+-- Gilde, Abfrage und Fehlerschutz prüft ezCore. gap (Sekunden, freiwillig): ezCores gemeinsame Drossel, damit der Takt
+-- nicht nachfragt, wenn ein anderes Modul die Liste gerade angefordert hat.
+local ROSTER_GAP = 55     -- etwas unter dem Takt von 60 s: der eigene Takt fragt jede Minute
+local function RequestGuild(gap)
+    ezCore.RequestGuildRoster(gap)
 end
 
 local function RequestFriends()
@@ -156,7 +174,7 @@ function block:GetText()
         elseif part == "guild" then
             parts[#parts + 1] = L.SOCIAL_GUILD_SHORT:format(#lists.guild)
         else
-            parts[#parts + 1] = ns.GOLD .. L.SOCIAL_CHAT_SHORT:format((ChatTotals())) .. "|r"
+            parts[#parts + 1] = ns.GOLD .. L.SOCIAL_CHAT_SHORT:format(ChatConversations() or 0) .. "|r"
         end
     end
     self.partTexts = parts      -- Texte der Teile: Grenzen der Klickzonen (PartAt)
@@ -227,6 +245,8 @@ function block:OnTooltip(tooltip)
     local unread, queued = ChatTotals()
     if unread then
         tooltip:AddLine(" ")
+        local convos = ChatConversations()
+        if convos then ns.TipDoubleLine(tooltip, L.SOCIAL_CHAT_CONVOS, tostring(convos), "normal", "highlight") end
         ns.TipDoubleLine(tooltip, L.SOCIAL_CHAT_UNREAD, tostring(unread), "normal", "highlight")
         if queued > 0 then ns.TipDoubleLine(tooltip, L.SOCIAL_CHAT_QUEUED, tostring(queued), "normal", "highlight") end
     end
@@ -291,7 +311,7 @@ local ticker
 function block:OnEnable()
     RequestFriends()
     RequestGuild()
-    if not ticker then ticker = C_Timer.NewTicker(60, RequestGuild) end
+    if not ticker then ticker = C_Timer.NewTicker(60, function() RequestGuild(ROSTER_GAP) end) end
 end
 
 function block:OnDisable()
@@ -299,4 +319,27 @@ function block:OnDisable()
         ticker:Cancel()
         ticker = nil
     end
+end
+
+-- Prüfschritt „gildenliste“ (/ez debug pruefe gildenliste, nur lesen, auch im Kampf): Wann hat ezCore die Gildenliste
+-- zuletzt angefordert (Core.RequestGuildRoster, eine Drossel für ezPanel, ezChat und ezMail; der Zeitpunkt kommt aus
+-- Contacts.LastRosterRequest), fragt der Takt des Bausteins, und was zählen Client und Baustein? Für den Spieltest
+-- „Gildenmitglieder online“ (P4-ezPanel-06).
+if ezCore.Debug and ezCore.Debug.AddCheck then
+    ezCore.Debug.AddCheck("gildenliste", {
+        owner = "ezPanel", combat = true,
+        title = "Gildenliste im Baustein „Freunde und Gilde“: letzte Anforderung über ezCore, Mitglieder laut Client",
+        run = function(out)
+            out("In einer Gilde", InGuild())
+            local contacts = ezCore.Contacts
+            local last = type(contacts) == "table" and type(contacts.LastRosterRequest) == "function"
+                and ns.Num(contacts.LastRosterRequest()) or nil
+            out("Gildenliste zuletzt angefordert (über ezCore)", last
+                and ezCore.L.AGO:format(ezCore.Seconds(math.floor(ezCore.Uptime() - last))) or "noch nicht seit dem Laden")
+            out("Takt des Bausteins (jede Minute)", ticker and "läuft" or "aus")
+            local lists, total = Online()
+            out("Mitglieder laut Client (GetNumGuildMembers)", total or "unbekannt")
+            out("Online laut Baustein (ohne dich)", #lists.guild)
+        end,
+    })
 end

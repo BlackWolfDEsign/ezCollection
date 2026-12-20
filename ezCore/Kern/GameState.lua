@@ -20,6 +20,10 @@ local Core = ezCore
           können es sein und werden hier nie mit nil verglichen. Ist die Antwort je Platz gesperrt oder die Art einer
           Verzauberung (und keine andere lesbar auf Zeit), kommt der gesperrte Wert als „verzaubert?“ zurück – der
           Aufrufer sieht „unbekannt“ und behält seinen gemerkten Stand (Leitlinie 6).
+          Dahinter (Prüfung aller Module vom 05.12.2026, P3-ezCombat-14; 15.12.2026): ladMain, ladOff, idMain, idOff –
+          verbleibende Aufladungen und Verzauberung je Hand (chargesRemaining und enchantID bzw. charges und enchantID
+          bzw. die Aufladungen und IDs des Globalen); nil, wo die Quelle nichts nennt. Gesperrte Werte kommen unverändert
+          durch. Die ersten fünf Rückgaben sind dieselben wie vorher.
       Core.KnowsSpell(id, begleiter) → true | false | nil (keine Antwort, gesperrt): hat der Spieler bzw. sein Begleiter
           genau diesen Zauber (auch, was nicht im Zauberbuch steht: Fertigkeiten, Rezepte)? Vorher je Stelle das globale
           IsPlayerSpell; Blizzards Ersatz dafür ruft C_SpellBook.IsSpellKnown – so fragt ezCore jetzt selbst (Paket
@@ -62,7 +66,8 @@ local function FromList(list)
             if Core.IsSecret(kind) then
                 if not hasLocked then locked, hasLocked = kind, true end
             elseif temporary == nil or kind == temporary then
-                return Core.Peek(info, "hasEnchant"), Core.Peek(info, "timeLeft")
+                return Core.Peek(info, "hasEnchant"), Core.Peek(info, "timeLeft"), Core.Peek(info, "charges"),
+                    Core.Peek(info, "enchantID")
             end
         end
     end
@@ -70,42 +75,45 @@ local function FromList(list)
     return false, nil
 end
 
--- Aus C_PaperDollInfo.GetTemporaryEnchantmentInfo (nichts = keine Verzauberung): lesbar?, verzaubert?, Restzeit.
+-- Aus C_PaperDollInfo.GetTemporaryEnchantmentInfo (nichts = keine Verzauberung): lesbar?, verzaubert?, Restzeit,
+-- Aufladungen, Verzauberung.
 local function FromSlot(api, slot)
     local ok, info = pcall(api, slot)
     if not ok then return false end
     if Core.IsSecret(info) then return true, info, nil end
     if type(info) ~= "table" then return true, false, nil end
+    local charges, enchant = Core.Peek(info, "chargesRemaining"), Core.Peek(info, "enchantID")
     local expires = Core.Peek(info, "hasExpirationTime")
-    if not Core.IsSecret(expires) and expires == false then return true, true, nil end
-    return true, true, Core.Peek(info, "remainingTimeMs")
+    if not Core.IsSecret(expires) and expires == false then return true, true, nil, charges, enchant end
+    return true, true, Core.Peek(info, "remainingTimeMs"), charges, enchant
 end
 
 function Core.WeaponEnchantInfo()
     local bySlot = C_PaperDollInfo and C_PaperDollInfo.GetTemporaryEnchantmentInfo
     if type(bySlot) == "function" then
         local SLOT = Core.EquipSlots.SLOT
-        local okMain, hasMain, mainMs = FromSlot(bySlot, SLOT.MAINHAND)
-        local okOff, hasOff, offMs = FromSlot(bySlot, SLOT.OFFHAND)
+        local okMain, hasMain, mainMs, mainCharges, mainID = FromSlot(bySlot, SLOT.MAINHAND)
+        local okOff, hasOff, offMs, offCharges, offID = FromSlot(bySlot, SLOT.OFFHAND)
         if not (okMain and okOff) then return false end
-        return true, hasMain, mainMs, hasOff, offMs
+        return true, hasMain, mainMs, hasOff, offMs, mainCharges, offCharges, mainID, offID
     end
     local api = C_Item and C_Item.GetWeaponEnchantInfo
     local slots = Enum and Enum.WeaponSlot
     if type(api) == "function" and type(slots) == "table" and slots.MainHand ~= nil then
         local okMain, main = pcall(api, slots.MainHand)
         if not okMain then return false end
-        local hasMain, mainMs = FromList(main)
-        local hasOff, offMs = false, nil
+        local hasMain, mainMs, mainCharges, mainID = FromList(main)
+        local hasOff, offMs, offCharges, offID = false, nil, nil, nil
         if slots.OffHand ~= nil then
             local okOff, off = pcall(api, slots.OffHand)
-            if okOff then hasOff, offMs = FromList(off) end
+            if okOff then hasOff, offMs, offCharges, offID = FromList(off) end
         end
-        return true, hasMain, mainMs, hasOff, offMs
+        return true, hasMain, mainMs, hasOff, offMs, mainCharges, offCharges, mainID, offID
     end
-    local ok, hasMain, mainMs, _, _, hasOff, offMs = Core.PCall(rawget(_G, "GetWeaponEnchantInfo"))
+    local ok, hasMain, mainMs, mainCharges, mainID, hasOff, offMs, offCharges, offID =
+        Core.PCall(rawget(_G, "GetWeaponEnchantInfo"))
     if not ok then return false end
-    return true, hasMain, mainMs, hasOff, offMs
+    return true, hasMain, mainMs, hasOff, offMs, mainCharges, offCharges, mainID, offID
 end
 
 ---------------------------------------------------------------------------
@@ -145,4 +153,19 @@ function Core.SpellInBook(id, pet)
         return YesNo((Core.Call(api, id, bank, false)))
     end
     return YesNo((Core.Call(rawget(_G, "IsSpellKnown"), id, pet and true or false)))
+end
+
+-- Reittier des Zaubers gesammelt? Die Reittiere der Hexenmeister und Paladine stehen in der Sammlung, nicht im
+-- Zauberbuch – die eine Stelle für SpellSources.Learned und Spells.IsKnown. true nur, wenn der Client es bejaht.
+local function JournalFn(name)
+    local t = rawget(_G, "C_MountJournal")
+    local fn = type(t) == "table" and Core.Peek(t, name) or nil
+    return type(fn) == "function" and fn or nil
+end
+function Core.MountCollected(id)
+    id = Core.Num(id)
+    if not id then return false end
+    local mount = Core.Num((Core.Call(JournalFn("GetMountFromSpell"), id)))
+    if not mount then return false end
+    return Core.Bool((select(11, Core.Call(JournalFn("GetMountInfoByID"), mount))), false) == true
 end

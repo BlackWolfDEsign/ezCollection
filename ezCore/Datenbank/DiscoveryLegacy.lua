@@ -190,7 +190,7 @@ function Discovery.SortPetTrainers()
 end
 
 ---------------------------------------------------------------------------
--- Lehrer (Spells.lua): Sicht in der alten Form { list = { ["Name#Rang"] = { n, r, l, c, i, t } }, seen }
+-- Lehrer (Spells.lua): Sicht in der alten Form { list = { ["Name#Rang"] = { n, r, l, c, tp, i, t } }, seen }
 ---------------------------------------------------------------------------
 
 -- art der alten Speicher-Form: "MAGE" (Klassenlehrer) bzw. "HUNTER:PET" (Tierausbilder). Die alte Form stempelte
@@ -217,7 +217,10 @@ function Discovery.TrainerStore(kind)
             local id = name .. "#" .. rank
             local have = list[id]
             if not have or (Core.Time.FromServer(Num(s.t)) or 0) >= (have.t or 0) then
-                list[id] = { n = name, r = rank, l = Num(s.lvl) or 1, c = Num(s.pr) or 0, i = s.ic,
+                -- tp: Trainingspunkte aus einem Fenster vom Typ Pet (P3-ezMerchant-01); dann gilt l für den Begleiter
+                -- und c (Gold) ist 0
+                local tp = Num(s.tp)
+                list[id] = { n = name, r = rank, l = Num(s.lvl) or 1, c = (not tp and Num(s.pr)) or 0, tp = tp, i = s.ic,
                     t = Core.Time.FromServer(Num(s.t)) }
             end
         end
@@ -229,7 +232,8 @@ end
 -- Händler (Recipes.lua: Knowledge.VendorSources)
 ---------------------------------------------------------------------------
 
--- → { { npc, name, zone, price, stack, limited, seen, map, x, y } … } günstigste zuerst (alte Form)
+-- → { { npc, name, zone, price, stack, limited, seen, map, x, y, seenPrice, from, fits } … } günstigste zuerst (alte Form;
+-- price ist seit dem 15.12.2026 der Preis für dich, seenPrice der gesehene – Prices.VendorEntryForMe, P4-ezCore-06)
 function Discovery.VendorList(itemID)
     itemID = Num(itemID)
     local list = {}
@@ -242,9 +246,11 @@ function Discovery.VendorList(itemID)
         if type(w) == "table" and Num(w.pr) and w.pr > 0 then
             local npc = Num(key)
             local e = npc and npcs and npcs.Get and npcs.Get(npc) or nil
-            list[#list + 1] = { npc = npc, name = DB.Text("npc", key) or (e and e.name), zone = (e and e.zone) or DB.Text("where", key),
+            local entry = { npc = npc, name = DB.Text("npc", key) or (e and e.name), zone = (e and e.zone) or DB.Text("where", key),
                 price = w.pr, stack = Num(w.per) or 1, limited = Num(w.lim) and true or nil, seen = Num(w.t),
                 map = e and e.map or nil, x = e and e.x or nil, y = e and e.y or nil }
+            if Core.Prices and Core.Prices.VendorEntryForMe then Core.Prices.VendorEntryForMe(entry, itemID, e) end
+            list[#list + 1] = entry
         end
     end
     table.sort(list, function(a, b) return (a.price or 0) / math.max(1, a.stack) < (b.price or 0) / math.max(1, b.stack) end)

@@ -3,7 +3,7 @@
 ## Notes: Info bar in the original WoW Forever style with blocks like those known from Titan Panel - built from scratch, takes over Titan's settings. Part of ezCollection.
 ## Notes-deDE: Info-Leiste im Originalstil von WoW Forever mit Bausteinen, wie man sie von Titan Panel kennt - neu gebaut, übernimmt Titans Einstellungen. Teil der ezCollection.
 ## Author: BlackWolf-Design
-## Version: 1.14.3
+## Version: 1.15.0
 ## Category: ezCollection
 ## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01
 ## SavedVariables: ezPanelDB
@@ -30,6 +30,7 @@ Blocks\Mail.lua
 Blocks\Ammo.lua
 Blocks\Alts.lua
 Blocks\Reputation.lua
+Blocks\PvPRank.lua
 Blocks\Professions.lua
 Blocks\Currencies.lua
 Blocks\Stats.lua
@@ -53,3 +54,4 @@ Profiles.lua
 Tour.lua
 Import.lua
 Options.lua
+Pruefschritte.lua

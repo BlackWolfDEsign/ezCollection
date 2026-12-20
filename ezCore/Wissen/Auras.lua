@@ -10,7 +10,10 @@ local Core = ezCore
               Index ein Abbruch durch einen Fehler (zählt als 1). Wer wissen will, ob ein Buff FEHLT, wertet
               unlesbar > 0 wie gesperrt: unbekannt, nichts verlangen (Befund 13.11.2026: Der Buff lag, im Kampf kamen
               keine Daten, und das galt als „fehlt“).
-          Liste { name, spellId, icon, count, duration, expires, source, instance } (expires nil = dauerhaft),
+          Liste { name, spellId, icon, count, duration, expires, source, instance, dispel, dispelLocked, platePersonal,
+          plateAll } (expires nil = dauerhaft; dispel = Bann-Art aus Blizzards dispelName über Core.Spells.DispelKind –
+          "magic", "curse", "poison", "disease" oder nil; dispelLocked = true, wenn das Spiel nur die Bann-Art sperrt;
+          platePersonal/plateAll = Blizzards nameplateShowPersonal/nameplateShowAll, true/false offen, sonst nil),
           über die Instanz-IDs nach Enum.UnitAuraSortRule.Expiration (eigene zuerst – vom Spieler gewirkt, sonst vom
           Spieler wirkbar –, dann die zuerst auslaufende, dauerhafte zuletzt; Forever-Quelle
           UnitAuraSharedDocumentation.lua, Gesamtreview 18.11.2026, T13-10), sonst in Blizzards Reihenfolge
@@ -26,6 +29,9 @@ local Core = ezCore
           nur dann heißt „nicht in der Liste“ auch „liegt nicht“
       Jede offen gelesene Aura geht an Core.Spells.NoteAura (merkt die Dauer eigener Auren – der Client als Quelle).
       Duration(unit, instance) → Blizzards Dauer-Objekt (C_UnitAuras.GetAuraDuration) oder nil
+      Dispellable(unit) → Liste der Schwächungen mit Bann-Art (Einträge wie bei Scan, dispel gesetzt), Anzahl
+          unbekannter (gesperrt, unlesbar, Bann-Art gesperrt oder Core.AurasLocked – dann ist die Liste unvollständig;
+          ezBuff und ezHeals Prüfschritt „bannen“, 14.12.2026)
 
     Warum über Instanz-IDs (Befund ezCombat, Spieltest 13.11.2026, Forever-Quelle): GetAuraDataByIndex und
     GetAuraDataByAuraInstanceID sind „SecretWhenUnitAuraRestricted“ – gesperrt ist die ganze Aura ein gesperrter
@@ -59,6 +65,12 @@ local function Blocked(aura)
         or Core.IsSecret(aura.duration)
 end
 
+-- Wahrheitswert nur offen: gesperrt oder kein boolean → nil (Leitlinie 6: zuerst IsSecret)
+local function Flag(value)
+    if Core.IsSecret(value) or type(value) ~= "boolean" then return nil end
+    return value
+end
+
 -- Offene Aura → Eintrag; nil, wenn eine Angabe gesperrt ist. Läuft geschützt (pcall); instance kommt von außen
 -- (Instanz-ID) oder aus der Aura.
 local function Entry(aura, instance)
@@ -66,6 +78,10 @@ local function Entry(aura, instance)
     local expires = Core.Num(aura.expirationTime)
     if expires and expires <= 0 then expires = nil end
     local source = Core.Plain(aura.sourceUnit)
+    -- Bann-Art: zuerst IsSecret (Leitlinie 6); eine gesperrte Art wird nie verglichen und als gesperrt vermerkt
+    local dispelName = aura.dispelName
+    local dispelLocked = Core.IsSecret(dispelName)
+    local DispelKind = Core.Spells and Core.Spells.DispelKind
     return {
         name = type(aura.name) == "string" and aura.name or nil,
         spellId = Core.Num(aura.spellId),
@@ -75,6 +91,13 @@ local function Entry(aura, instance)
         expires = expires,
         source = type(source) == "string" and source or nil,
         instance = instance or Core.Num(aura.auraInstanceID),
+        dispel = not dispelLocked and type(DispelKind) == "function" and DispelKind(dispelName) or nil,
+        dispelLocked = dispelLocked or nil,
+        -- Blizzards Merkmale für die Namensplakette (AuraData; Blizzard_NamePlateAuras.lua, AddAura, Forever
+        -- 1.60.1.71427): nameplateShowPersonal (eigener Debuff in Blizzards Debuff-Liste der Plakette),
+        -- nameplateShowAll (Liste „Kontrolle“); true/false nur offen gelesen, sonst nil (unbekannt)
+        platePersonal = Flag(aura.nameplateShowPersonal),
+        plateAll = Flag(aura.nameplateShowAll),
     }
 end
 
@@ -154,11 +177,11 @@ local function AuraAt(unit, index, filter)
     end
     local legacy = rawget(_G, "UnitAura")
     if type(legacy) ~= "function" then return nil end
-    local name, icon, count, _, duration, expirationTime, source, _, _, spellId = legacy(unit, index, filter)
+    local name, icon, count, debuffType, duration, expirationTime, source, _, _, spellId = legacy(unit, index, filter)
     if Core.IsSecret(name) then return { name = name, icon = icon } end
     if name == nil then return nil end
     return { name = name, icon = icon, applications = count, duration = duration, expirationTime = expirationTime,
-        sourceUnit = source, spellId = spellId }
+        sourceUnit = source, spellId = spellId, dispelName = debuffType }
 end
 
 -- Rückfall nach Index: Eine ganz gesperrte Aura (gesperrter Wert statt Tabelle) zählt mit, dann geht es weiter.
@@ -196,4 +219,23 @@ function Auras.Readable(unit, filter)
     if Core.IsSecret(unit) or type(unit) ~= "string" then return false end
     local _, secret, _, unread = Auras.Scan(unit, filter)
     return secret == 0 and unread == 0 and (Core.AurasLocked == nil or Core.AurasLocked() ~= true)
+end
+
+-- Bannbare Schwächungen einer Einheit (Fluch, Gift, Krankheit, Magie) → Liste der Einträge mit dispel (wie Scan, in
+-- dessen Reihenfolge), Anzahl unbekannter: gesperrte oder unlesbare Auren, gesperrte Bann-Arten und – sperrt das Spiel
+-- die Auren gerade (Core.AurasLocked) – mindestens 1. Ist die Zahl über 0, kann mehr liegen, als die Liste nennt.
+function Auras.Dispellable(unit)
+    local out = {}
+    if Core.IsSecret(unit) or type(unit) ~= "string" then return out, 1 end
+    local list, secret, _, unread = Auras.Scan(unit, "HARMFUL")
+    local unknown = (Core.Num(secret) or 0) + (Core.Num(unread) or 0)
+    for _, aura in ipairs(type(list) == "table" and list or {}) do
+        if aura.dispelLocked then
+            unknown = unknown + 1
+        elseif aura.dispel then
+            out[#out + 1] = aura
+        end
+    end
+    if unknown == 0 and Core.AurasLocked ~= nil and Core.AurasLocked() == true then unknown = 1 end
+    return out, unknown
 end

@@ -47,8 +47,11 @@ Button.ICON_SIZE = ICON_SIZE
 -- Leuchtfarbe: Orange = Buff fehlt, Gold = jetzt nutzbar (Buff zurückgeben) – Farben aus ezCore.GLOW_KINDS
 ---------------------------------------------------------------------------
 
+-- Gold nur, wenn der Klick jetzt etwas tut (zurückgeben oder danken). „Spender unbekannt“ (Rebuff, hint) fehlt nicht:
+-- nil – kein Leuchten, Symbol und Text grau, Tooltip-Titel ezBuff statt „Buff fehlt“.
 function Button.GlowKind(task)
-    if task and task.kind == "rebuff" then return "reactive" end
+    if task and task.hint then return nil end
+    if task and task.kind == "rebuff" and (task.action or task.thankOnly) then return "reactive" end
     return "missing"
 end
 
@@ -118,12 +121,16 @@ local function OnCreate(frame, handle)
         end
         local task = current
         if not task or GetTime() < previewUntil then return end
-        if task.kind == "rebuff" then
+        if task.kind == "rebuff" and not task.hint then
             -- Zu Kampfbeginn geleert (Kürzel einer Namensplakette): Der Druck auf die Taste im Kampf wirkt nichts, also
-            -- auch kein Dank und das Angebot bleibt. Sonst dankt Rebuff.Done höchstens einmal je erhaltenem Buff.
+            -- auch kein Dank und das Angebot bleibt. Sonst dankt Rebuff.Done höchstens einmal je Spender und Minute.
             if not cleared then ns.Rebuff.Done(task) end
-        elseif not task.action then
+        elseif not task.action and not task.hint then
+            -- „Spender unbekannt“ (hint) meldet nichts: Der Tooltip sagt, was hilft; der Klick prüft nur neu (unten).
             ns.PrintMissing(true)
+        elseif task.kind == "group" and task.action and task.action.type == "spell" and not ns.InCombat() then
+            -- dein Buff auf einem Mitglied mit fester Einheit: gezählt weiter (Group.ExpectCast, V-5 vom 20.12.2026)
+            ns.Group.ExpectCast(task.action.unit, { spell = task.action.spell, buffKey = task.buffKeys and task.buffKeys[1] })
         end
         C_Timer.After(0.5, function() ns.Check.Request() end)
     end)
@@ -140,7 +147,8 @@ end
 local driver   -- "state": Zustandstreiber angemeldet, "events": von Hand, nil: noch nicht
 local function HideInCombat()
     if driver or not holder then return end
-    local unprotected = not (holder.IsProtected and holder:IsProtected())
+    -- nur IsProtected (ein Hide sperrt der Client nur an geschützten Rahmen), geheim-sicher über ezCore (Leitlinie 6)
+    local unprotected = not Core.FrameProtected(holder)
     if not RegisterStateDriver then
         driver = "events"
         ns.On("PLAYER_REGEN_DISABLED", function() holder:Hide() end)
@@ -283,22 +291,30 @@ local function Show(task, count, preview)
     cleared = nil
     Button.ApplyAction(not preview and task.action or nil)
     local kind = Button.GlowKind(task)
-    local icon = task.icon or (task.thankOnly and THANK_ICON) or QUESTION
+    local icon = task.icon or ((task.thankOnly or task.kind == "rebuff") and THANK_ICON) or QUESTION
     button.Icon:SetTexture(icon)
-    -- Fehlt etwas: Symbol grau wie ein inaktiver Buff, damit es nicht wie ein vorhandener aussieht.
-    if button.Icon.SetDesaturated then button.Icon:SetDesaturated(kind == "missing") end
+    -- Fehlt etwas: Symbol grau wie ein inaktiver Buff, damit es nicht wie ein vorhandener aussieht. Ein reiner Hinweis
+    -- (kind nil, „Spender unbekannt“) ebenso grau – der Klick tut dann nichts.
+    if button.Icon.SetDesaturated then button.Icon:SetDesaturated(kind ~= "reactive") end
     if button.Duration then
         -- Fehlt dem Zauber ein Reagenz oder Werkzeug (Check.MissingReagents), sagt es der kurze Text („Reagenz“)
-        local short = task.kind == "rebuff" and L.BUTTON_REBUFF or (task.missingReagents and L.BUTTON_NO_REAGENT)
-            or L.BUTTON_MISSING
+        -- bannbare Schwächung (Checks.lua, CheckDispels): „bannen“ statt „fehlt“
+        local short = task.kind == "rebuff" and L.BUTTON_REBUFF or (task.kind == "dispel" and L.BUTTON_DISPEL)
+            or (task.missingReagents and L.BUTTON_NO_REAGENT) or L.BUTTON_MISSING
         button.Duration:SetText(Button.MarkedText(short, kind))
-        if button.Duration.SetTextColor then button.Duration:SetTextColor(Core.GlowColor(kind)) end
+        local r, g, b
+        if kind then r, g, b = Core.GlowColor(kind) else r, g, b = Core.RoleRGB("hint") end
+        if button.Duration.SetTextColor then button.Duration:SetTextColor(r, g, b) end
         button.Duration:Show()
     end
     if button.Count then button.Count:SetText(count > 1 and tostring(count) or "") end
     Button.Anchor()
     secure:Show()
-    Button.ShowGlow(kind)
+    if kind then
+        Button.ShowGlow(kind)
+    elseif glow then
+        glow:Hide()   -- Hinweis ohne Handlung: kein Leuchten (GlowFrame:Show(nil) wäre Blizzards Gold)
+    end
 end
 
 function Button.Update()
@@ -368,6 +384,39 @@ function Button.Cleared() return cleared == true end
 function Button.Frame() return button, holder end
 function Button.Secure() return secure end
 
+-- Spielprüfung „buffhalter“ (03.12.2026, Spielbefund „die run befehle sind zu lang“; ersetzt die zwei /run-Zeilen in
+-- „Im Spiel prüfen (03.12.2026, Anker geschützter Rahmen)“ in docs/roadmap/ezBuff.md): erster Anker des Halters. Außerhalb
+-- des Kampfes mit Buffs „TOPRIGHT“ an Blizzards letztem Aura-Knopf (Typ Button), im Kampf an UIParent (Button.Detach).
+-- Rein lesend, auch im Kampf; GetPoint im Kampf kann der Client sperren („Can't measure restricted regions“) – dann
+-- „gesperrt“, gesperrte Werte nie verglichen (Leitlinie 6). Ausgabe deutsch (Leitlinie 7, Diagnose).
+function Button.CheckHolder(out)
+    if not holder then return out("Halter ezBuffHolder", "noch nicht angelegt (erst ein fehlender Buff oder „Zeigen“)") end
+    local combat = ns.InCombat()
+    out("im Kampf", combat)
+    local ok, point, relative = pcall(holder.GetPoint, holder, 1)
+    if not ok then return out("Anker (GetPoint)", "gesperrt") end
+    if ns.IsSecret(point) or ns.IsSecret(relative) then return out("Anker (GetPoint)", "gesperrt") end
+    if combat then
+        out("Punkt", point)
+        out("Bezug ist UIParent", relative ~= nil and relative == UIParent, true)
+        return
+    end
+    out("Punkt", point, "TOPRIGHT")
+    local kind
+    if type(relative) == "table" and type(relative.GetObjectType) == "function" then
+        local okKind, value = pcall(relative.GetObjectType, relative)
+        if okKind then kind = value end
+    end
+    out("Bezug (Typ)", kind, "Button")
+end
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("buffhalter", {
+        owner = "ezBuff", combat = true,
+        title = "Anker des Halters ezBuffHolder: an Blizzards Buff-Leiste, im Kampf an UIParent",
+        run = function(out) Button.CheckHolder(out) end,
+    })
+end
+
 -- Beispiel zeigen (Einstellungen „Zeigen“, Bearbeitungsmodus): Klick tut dabei nichts.
 function Button.Preview(seconds)
     Build()
@@ -405,8 +454,11 @@ function Button.ShowTooltip(owner)
         local role = "highlight"
         if task == current then role = "good" elseif not task.action and not task.thankOnly then role = "hint" end
         Core.TipLine(GameTooltip, task.label, role)
-        -- Quelle der Erwartung (Leitlinie 11), z. B. „ab Stufe 4, laut Client“ beim Buff einer anderen Klasse
-        if type(task.note) == "string" then Core.TipLine(GameTooltip, "   " .. task.note, "hint") end
+        -- Quelle der Erwartung (Leitlinie 11), z. B. „ab Stufe 4, laut Client“ beim Buff einer anderen Klasse. Ist der
+        -- Hinweis „Spender unbekannt“ am Knopf, steht sein Rat unten an der Stelle der Klickzeile.
+        if type(task.note) == "string" and not (task.hint and task == current) then
+            Core.TipLine(GameTooltip, "   " .. task.note, "hint")
+        end
         -- „Dir fehlt: Arkanes Pulver (0 von 1)“ samt Quelle des Bedarfs (Paket modul/ezbuff-reagenzien)
         if task.missingReagents then
             Core.TipLine(GameTooltip, "   " .. ns.Check.ReagentText(task.missingReagents), "orange")
@@ -415,7 +467,10 @@ function Button.ShowTooltip(owner)
     end
     if current then
         local click
-        if current.thankOnly then
+        if current.hint then
+            -- „Spender unbekannt“: Der Klick tut nichts, die Zeile sagt, was hilft (Maus auf den Spender, Ziel)
+            click = current.note
+        elseif current.thankOnly then
             click = L.TIP_CLICK_THANK
         elseif current.action and current.kind == "rebuff" and current.thank then
             click = L.TIP_CLICK_REBUFF:format(current.spellName or "?")
@@ -425,7 +480,17 @@ function Button.ShowTooltip(owner)
             click = L.TIP_CLICK_REPORT
         end
         GameTooltip:AddLine(" ")
-        Core.TipLine(GameTooltip, click, "normal")
+        Core.TipLine(GameTooltip, click, "normal", current.hint == true)
+        -- Welches Danke der Klick sendet (Rebuff.ThankWay): Blizzards Emote, wenn der Spender in Sicht ist, sonst ein
+        -- Text-Emote mit Namen und Zauber (Entscheidung vom 16.12.2026)
+        if current.kind == "rebuff" and (current.action or current.thankOnly) and not ns.Rebuff.Thanked(current) then
+            local how, text = ns.Rebuff.ThankWay(current)
+            if how == "text" then
+                Core.TipLine(GameTooltip, L.TIP_THANK_TEXT:format(current.target or "?", text), "hint", true)
+            elseif how == "emote" then
+                Core.TipLine(GameTooltip, L.TIP_THANK_EMOTE:format(current.target or "?"), "hint", true)
+            end
+        end
     end
     Core.TipLine(GameTooltip, Button.HasMenu() and L.TIP_RIGHT_MENU or L.TIP_RIGHT, "hint")
     Core.TipLine(GameTooltip, Button.KeyLine(), "hint", true)
@@ -555,9 +620,11 @@ ns.OnReady(function()
         Button.OnCombatEnd()
         Button.Anchor()
     end)
+    -- Zuerst lösen, beides einzeln abgeschirmt: Ein Fehler beim Leeren der Aktion darf den geschützten Halter nicht
+    -- im Kampf an Blizzards Aura-Knopf lassen (Prüfung der Anker geschützter Knöpfe vom 03.12.2026).
     ns.On("PLAYER_REGEN_DISABLED", function()
-        Button.OnCombatStart()
-        Button.Detach()
+        ns.Try("CombatStart", Button.Detach)
+        ns.Try("CombatStart", Button.OnCombatStart)
     end)
     ns.On("PLAYER_ENTERING_WORLD", function() Button.Anchor() end)
     -- Blizzards Buff-Leiste ordnet neu (Buffs kommen und gehen, Bearbeitungsmodus): mitziehen.

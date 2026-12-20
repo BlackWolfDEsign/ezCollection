@@ -7,7 +7,38 @@ local L = ns.L
     Verbesserungen: Zeit springt pünktlich um (Prüfung jede Sekunde statt alle
     30 Sekunden), halbe Stunden Verschiebung gehen auch ins Plus, Minimap-Uhr
     und Kalenderknopf bleiben dauerhaft ausgeblendet (Hook statt einmaligem Hide).
+    Erster Start wie Blizzards Uhr (P3-ezPanel-07; Entscheidung des Nutzers vom 14.12.2026, „Ja (Empfohlen)“): Ortszeit
+    oder Serverzeit und das 24-Stunden-Format kommen dann aus Blizzards Uhr-Einstellungen – den zwei Schaltern im
+    Stoppuhr-Fenster, CVars timeMgrUseLocalTime und timeMgrUseMilitaryTime (wow-ui-source, Zweig forever, 71309:
+    Blizzard_TimeManager/Mainline/Blizzard_TimeManager.lua:46-47, Kästchen in Blizzard_TimeManager.xml:139 und :154;
+    Blizzard_FrameXMLUtil/GameTimeUtil.lua:10 und :88). Nur gelesen, nie gesetzt (Leitlinie 5). „Server- und Ortszeit“
+    (beides) und die Zeitverschiebung kennt Blizzard nicht – sie bleiben ezPanels Zusatz. Gespeicherte Einstellungen
+    bleiben, wie sie sind; nennt der Client die Werte nicht, gilt ezPanels Standard (Serverzeit, 24 Stunden).
 ]]
+
+-- Blizzards Uhr-Einstellungen (nur lesen): → Ortszeit?, 24 Stunden? – je nil, wenn der Client den Wert nicht nennt.
+local function BlizzardClock()
+    local function Bool(name)
+        local value = ezCore.CVar(name)
+        if ezCore.IsSecret(value) or value == nil then return nil end
+        if type(value) == "boolean" then return value end
+        value = tostring(value)
+        if value == "1" then return true end
+        if value == "0" then return false end
+        return nil
+    end
+    return Bool("timeMgrUseLocalTime"), Bool("timeMgrUseMilitaryTime")
+end
+ns.BlizzardClock = BlizzardClock   -- für die Prüfungen und den Prüfschritt „uhr“
+
+-- Werte für den ersten Start (ns.FillFirstDefaults): nur, was Blizzard nennt; sonst die festen defaults.
+local function FirstDefaults()
+    local localTime, h24 = BlizzardClock()
+    local first = {}
+    if localTime ~= nil then first.mode = localTime and "local" or "server" end
+    if h24 ~= nil then first.h24 = h24 end
+    return first
+end
 
 local block = ns.RegisterBlock({
     id = "clock",
@@ -25,6 +56,7 @@ local block = ns.RegisterBlock({
         hideMinimapClock = false,
         hideCalendarButton = false,
     },
+    firstDefaults = FirstDefaults,   -- Ortszeit und 24 Stunden beim ersten Start wie Blizzards Uhr (P3-ezPanel-07)
     hints = { L.CLOCK_HINT_LEFT, ezCore.ClickText("left", "SHIFT", L.CLOCK_HINT_SHIFT) },   -- Klick-Hinweis über ezCore (T18-9)
 })
 
@@ -224,4 +256,32 @@ function block:OnMenu(root)
     local minimap = root:CreateButton(L.CLOCK_MINIMAP)
     ns.MenuCheck(minimap, L.CLOCK_HIDE_CLOCK, cfg, "hideMinimapClock", self, ApplyMinimap)
     ns.MenuCheck(minimap, L.CLOCK_HIDE_CALENDAR, cfg, "hideCalendarButton", self, ApplyMinimap)
+end
+
+-- Prüfschritt im Spiel (/ez debug pruefe uhr, nur mit „/ez debug entwickler an“; Ausgabe deutsch wie alle Diagnosen):
+-- Blizzards Uhr-Einstellungen neben dem, was der Baustein zeigt (P3-ezPanel-07). Nur lesen.
+-- „Erster Start“ nennt, was FirstDefaults setzen würde: Das greift nur, solange keine Uhr-Einstellung gespeichert ist
+-- (neue Installation oder ein eingefügter Profil-Text ohne Uhr). ezPanelDB gilt für den ganzen Account, und ein neues
+-- Profil ist eine Kopie der Arbeitsdaten – ein neuer Charakter oder ein neues Profil behält die gespeicherte Uhr
+-- (Gegenprüfung vom 14.12.2026). So lässt sich die Übernahme auch bei einer bestehenden Installation prüfen.
+if ezCore.Debug and ezCore.Debug.AddCheck then
+    ezCore.Debug.AddCheck("uhr", {
+        owner = "ezPanel", combat = true,
+        title = "Uhr: Blizzards Uhr-Einstellungen und die Uhr der Leiste",
+        run = function(out)
+            local localTime, h24 = BlizzardClock()
+            out("Blizzard: Ortszeit (timeMgrUseLocalTime)", localTime == nil and "unbekannt" or localTime)
+            out("Blizzard: 24 Stunden (timeMgrUseMilitaryTime)", h24 == nil and "unbekannt" or h24)
+            local first, fixed = FirstDefaults(), block.defaults or {}
+            out("Erster Start: Anzeige (server, local)",
+                first.mode or (tostring(fixed.mode) .. " (ezPanels Standard)"))
+            out("Erster Start: 24 Stunden",
+                first.h24 == nil and (tostring(fixed.h24) .. " (ezPanels Standard)") or first.h24)
+            local cfg = block.cfg or {}
+            out("ezPanel: Anzeige (server, local, both)", tostring(cfg.mode))
+            out("ezPanel: 24 Stunden", cfg.h24 == true)
+            local ok, text = pcall(block.GetText, block)
+            out("ezPanel: Leiste", ok and tostring(text) or ("Fehler: " .. tostring(text)))
+        end,
+    })
 end

@@ -110,12 +110,23 @@ Core.NewModule(ADDON, ns, {
         "More", "ResolveGrammar", "L.ALL_CHARS",
         -- Gesamtreview 18.11.2026 (T4-NR8): eine Erreichbarkeits-Regel für Twinks und Kontakte
         "MailReachable",
+        -- Takt des Weiterleitens mit Fehlerschutz (15.12.2026, P4-uebergreifend-02): Takt mit Griff
+        "Ticker",
         -- Oberflächen-Einheit (Gesamtreview 18.11.2026, P13 D2; ezCore ohne neue Versionsnummer)
         "compartmentMain", "slashMain", "SlashCmd", "TipTitle", "TipLine", "Toolbar.ShowTipWhileDisabled",
         -- Gesamtreview 18.11.2026 (D3, kern/einheit-rest; ohne neue Nummer): Texthelfer statt Kopien im Modul
         "CmdText", "Word",
     -- Gesamtreview 18.11.2026 (P19a, kern/ssot-helfer; ohne neue Nummer): gemeinsame Helfer statt Kopien
-    "Migrated", "PlaySound", "QualityText" },
+    "Migrated", "PlaySound", "QualityText",
+    -- Prüfung aller Module vom 05.12.2026 (ohne neue Nummer), von ezMail genutzt: Runner.lua (Warten auf nachgeladene
+    -- Briefe), QuickAttach.lua und Send.lua (Verschickbares), Options.lua und Core.lua („Warnen ab (Tage)“, /ezm tage)
+    "Mail.SecondsUntilCheck", "Mail.INBOX_MAX", "Mail.CanMailItem", "Mail.UnmailableText",
+    "Mail.WARN_DAYS_MIN", "Mail.WARN_DAYS_MAX", "GLOW_COLORS",
+    -- P3-ezMail-06 (ohne neue Nummer): Gold aus Briefen von Spielern gilt im Verlauf erst, wenn es ankam – davon hängt
+    -- die Zusammenfassung in Runner.lua ab; dessen Prüfschritt „postgold“ liest den Stand
+    "History.MailMoneyWatch",
+    -- 15.12.2026 (ohne neue Nummer): Gildenliste über ezCore (Send.lua, P4-ezPanel-06)
+    "RequestGuildRoster" },
     db = "ezMailDB",
     tables = { "hints", "recent" },   -- recent: [Realm] = { "Name", ... } – zuletzt angeschriebene Empfänger
     onLoad = function(db) return ns.OnLoad(db) end,
@@ -387,12 +398,13 @@ function ns.SlashExtra(cmd, rest)
     elseif cmd == "aufraeumen" or cmd == "aufräumen" or cmd == "clean" then
         ns.Inbox.DeleteEmpty()
     elseif cmd == "tage" or cmd == "days" then
-        local days = tonumber(rest)
-        if days and days >= 1 and days <= 30 then
+        -- Bereich aus ezCore (derselbe wie Regler und ezPanels Menü)
+        local days, low, high = tonumber(rest), Core.Mail.WARN_DAYS_MIN, Core.Mail.WARN_DAYS_MAX
+        if days and days >= low and days <= high then
             ns.SetSetting("warnDays", floor(days))
             ns.Print(L.CMD_DAYS:format(ns.S.warnDays))
         else
-            ns.Print(ns.CmdText(L.CMD_DAYS_USAGE))
+            ns.Print(ns.CmdText(L.CMD_DAYS_USAGE):format(low, high))
         end
     elseif cmd == "regel" or cmd == "rule" then
         ns.Rules.Slash(rest)

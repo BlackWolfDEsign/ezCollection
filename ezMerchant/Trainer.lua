@@ -449,10 +449,12 @@ function T.SpellLabel(entry, offers, opts)
         if (type(text) ~= "string" or text == "") and id then text = Core.SpellName(id) end
         if type(text) ~= "string" or text == "" then return nil end
     end
-    local cost = opts.cost and ns.Num(entry.cost) or nil
-    if cost and cost > 0 then
-        if rank > 0 then return L.SPELL_RANK_COST:format(text, rank, ns.Money(cost)) end
-        return L.SPELL_COST:format(text, ns.Money(cost))
+    -- Einzelpreis: Gold, aus einem Lehrerfenster vom Typ Pet Trainingspunkte (P3-ezMerchant-01)
+    local cost, points = opts.cost and ns.Num(entry.cost) or nil, opts.cost and ns.Num(entry.tp) or nil
+    local price = (points and points > 0 and ns.Points(points)) or (cost and cost > 0 and ns.Money(cost)) or nil
+    if price then
+        if rank > 0 then return L.SPELL_RANK_COST:format(text, rank, price) end
+        return L.SPELL_COST:format(text, price)
     end
     if rank > 0 then return L.SPELL_RANK:format(text, rank) end
     return text
@@ -562,6 +564,27 @@ ns.AddStatusLine(function()
     -- ohne gerufenen Begleiter zählt die Ansicht nichts als „jetzt“ (Spellbook.lua, U.PetPresent) – hier ebenso
     local U = ns.Upcoming
     if U and U.PetPresent and not U.PetPresent() then return L.STATUS_PET_TRAINER_NOPET:format(Core.Ago(seen)) end
-    local count, total = S.Waiting(nil, kind)
-    return L.STATUS_PET_TRAINER:format(Core.Ago(seen), ns.Num(count) or 0, ns.Money(ns.Num(total) or 0))
+    -- Lehrerfenster vom Typ Pet: Trainingspunkte statt Gold, dazu die freien Punkte des Begleiters (P3-ezMerchant-01)
+    local count, total, _, list, points = S.Waiting(nil, kind)
+    local line = L.STATUS_PET_TRAINER:format(Core.Ago(seen), ns.Num(count) or 0, ns.CostText(total, points))
+    local tp = (ns.Num(points) or 0) > 0
+    for _, entry in ipairs(type(list) == "table" and list or {}) do
+        if type(entry) == "table" and ns.Num(entry.tp) then tp = true end
+    end
+    local free = tp and T.FreePoints() or nil
+    if free then line = line .. " " .. L.STATUS_PET_POINTS_FREE:format(ns.Points(free)) end
+    return line
 end)
+
+-- Freie Trainingspunkte des gerufenen Begleiters wie in Blizzards Lehrerfenster (C_PetInfo.GetPetTrainingPoints:
+-- insgesamt minus verbraucht, Forever-Quelle Blizzard_TrainerUI.lua) oder nil – ohne Begleiter, Schnittstelle oder
+-- bei gesperrten Werten (Leitlinie 6). Blizzards Doku führt beide Rückgaben als Pflicht (PetInfoDocumentation.lua,
+-- Nilable = false): fehlt einer oder ist er gesperrt, ist die Zahl unbekannt – nie „alles frei“.
+function T.FreePoints()
+    local api = rawget(_G, "C_PetInfo")
+    local fn = type(api) == "table" and api.GetPetTrainingPoints or nil
+    local total, used = Core.Call(fn)
+    total, used = ns.Num(total), ns.Num(used)
+    if not total or not used then return nil end
+    return math.max(total - used, 0)
+end

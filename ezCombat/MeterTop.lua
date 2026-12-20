@@ -54,6 +54,7 @@ local Top = {}
 MF.Top = Top
 
 Top.PLACES = 3
+Top.PREVIEW_AMOUNT = 12500        -- Vorschau: erfundener Betrag je Stufe (erlittener Schaden, P3-ezCombat-13)
 Top.SIZE = GF and GF.SLOT_HEIGHT or 10    -- Höhe des Platzes "center" (Raidstil-Mittelband, klassisch 10 px)
 Top.GAP = 2
 Top.CHAR_WIDTH = 6                        -- Breite je Zeichen, wenn die Schrift (noch) keine Breite meldet
@@ -109,6 +110,23 @@ function Top.ThreatTarget()
         end
     end
     return nil
+end
+
+-- Aggro-Stand einer Einheit über alle Gegner (05.12.2026, für den Aggro-Hinweis an den Gruppenrahmen, Aggro.lua): Blizzards
+-- UnitThreatSituation ohne Gegner – dieselbe Abfrage wie Blizzards rote Aggro-Markierung der Raidrahmen (Forever-Quelle
+-- Blizzard_UnitFrame/Shared/CompactUnitFrame.lua, GetAggroHighlightThreatSituation) und dieselbe Bedrohungs-Quelle wie
+-- die Rangliste unten (eine Stelle für Bedrohung in ezCombat). → 0–3 (0 auch, wenn das Spiel nichts meldet) oder nil und
+-- Grund: "secret" (SecretWhenUnitThreatStateRestricted – nie verglichen, Leitlinie 6), "missing", "error", "none".
+-- 2 = wird angegriffen, ein anderer hat mehr Bedrohung; 3 = hat sicher Aggro; 1 = mehr Bedrohung als der Tank.
+function Top.UnitThreatStatus(unit)
+    if Core.IsSecret(unit) or type(unit) ~= "string" or unit == "" then return nil, "none" end
+    if type(rawget(_G, "UnitThreatSituation")) ~= "function" then return nil, "missing" end
+    local ok, status = Call("UnitThreatSituation", unit)
+    if not ok then return nil, "error" end
+    if Core.IsSecret(status) then return nil, "secret" end
+    if status == nil then return 0 end
+    if type(status) ~= "number" then return nil, "none" end
+    return status
 end
 
 -- Rangliste der Bedrohung gegen den Gegner, nur aus offenen Werten:
@@ -208,7 +226,7 @@ function Top.BadgesFor(unit, plan)
         if not found and unit == "player" then found = ranking.mine end
         if found then
             if entry.noRank or (entry.counts and not showTop) then
-                out[#out + 1] = { key = entry.key, entry = entry, text = Core.FormatNumber(found.total), count = found.total }
+                out[#out + 1] = { key = entry.key, entry = entry, text = MF.AmountText(entry, found.total), count = found.total }
             elseif found.rank <= Top.PLACES then
                 out[#out + 1] = { key = entry.key, entry = entry, text = tostring(found.rank), rank = found.rank }
             end
@@ -382,7 +400,10 @@ function Top.Preview(item, index, rowsHolder)
     for _, entry in ipairs(kinds) do
         if entry.noRank or (entry.counts and not MF.ShowTop()) then
             local count = Top.PLACES + 1 - index
-            if count > 0 then list[#list + 1] = { key = entry.key, entry = entry, text = tostring(count), count = count } end
+            if entry.amount then count = count * Top.PREVIEW_AMOUNT end   -- erfundene Beträge (erlittener Schaden)
+            if count > 0 then
+                list[#list + 1] = { key = entry.key, entry = entry, text = MF.AmountText(entry, count), count = count }
+            end
         elseif index <= Top.PLACES then
             list[#list + 1] = { key = entry.key, entry = entry, text = tostring(index), rank = index }
         end

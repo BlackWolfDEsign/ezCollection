@@ -11,7 +11,8 @@ local L = ns.L
     aus und geben jedem Platz dasselbe Original-Feld aus dieser Grafik mit.
     Passt der Inhalt nicht in die Fläche, werden die Plätze etwas kleiner (bis 70 %),
     das Fenster selbst bleibt unverändert.
-    Taint-sicher: nur hooksecurefunc/HookScript, keine Werte in Blizzards Tabellen.
+    Taint-sicher: nur hooksecurefunc/HookScript, keine Werte in Blizzards Tabellen. Das Fach wechselt nur Blizzards
+    Reiter mit dem Klick des Spielers; „Fach wechseln“ in der Werkzeugleiste hebt den Reiter nur hervor (PickTab).
 ]]
 
 local GuildBank = {}
@@ -101,23 +102,61 @@ local function FitTopRow()
     end
 end
 
--- Fächer der Gildenbank für "Tasche wählen" – ein Klick wechselt das Fach wie Blizzards Reiter.
+local function CurrentTab()
+    return GetCurrentGuildBankTab and GetCurrentGuildBankTab() or nil
+end
+
+-- Fächer der Gildenbank für „Fach wechseln“ – der Eintrag hebt Blizzards Reiter des Fachs hervor (PickTab).
 local function GuildTabs()
     local list = {}
     local n = GetNumGuildBankTabs and GetNumGuildBankTabs() or 0
-    local current = GetCurrentGuildBankTab and GetCurrentGuildBankTab()
+    local current = CurrentTab()
     for i = 1, n do
         local name, icon, viewable = GetGuildBankTabInfo(i)
         if viewable then
-            list[#list + 1] = { id = i, name = name or (L.PLACE_guild .. " " .. i), icon = icon, checked = (i == current) }
+            list[#list + 1] = { id = i, name = name or (L.PLACE_guild .. " " .. i), icon = icon, checked = (i == current),
+                tip = L.GUILD_TAB_PICK_TIP }
         end
     end
     return list
 end
 
+--[[
+    „Fach wechseln“ hebt nur hervor (P3-ezBag-05, Entscheidung des Nutzers vom 14.12.2026: „Nur hervorheben
+    (Empfohlen)“). Vorher rief der Eintrag Blizzards Reiter-Klick (GuildBankTabMixin:OnClick, Blizzard_GuildBankUI.lua,
+    Zweig forever) aus ezBags Code; Blizzards Code schreibt dabei in Blizzards Tabellen (tooltip der Reiterknöpfe,
+    noViewableTabs) – dafür gibt es keine Ausnahme nach Leitlinie 5. Jetzt leuchtet Blizzards Reiterknopf des Fachs
+    (ezCores Leuchtrahmen, ein eigener Rahmen am Knopf) und ein Hinweis sagt, ihn zu klicken; gewechselt wird nur mit
+    dem Klick des Spielers. Das Leuchten geht aus, sobald das Fach gezeigt wird, die Gildenbank zugeht oder nach
+    TAB_HINT_SECONDS.
+]]
+local TAB_HINT_SECONDS = 8
+local tabHint      -- { glow, tab }
+
+local function ClearTabHint()
+    local hint = tabHint
+    tabHint = nil
+    if hint and hint.glow then hint.glow:Hide() end
+end
+
+-- Fach, dessen Reiter gerade leuchtet (nil: keiner)
+function GuildBank.HintedTab() return tabHint and tabHint.tab or nil end
+
+local function CheckTabHint()
+    if tabHint and (not frame or not frame:IsShown() or tabHint.tab == CurrentTab()) then ClearTabHint() end
+end
+
 local function PickTab(bag)
-    local tab = (frame.BankTabs and frame.BankTabs[bag.id]) or _G["GuildBankTab" .. bag.id]
-    if tab and tab.OnClick then tab:OnClick("LeftButton", false) end
+    ClearTabHint()
+    if not (frame and type(bag) == "table" and bag.id) or bag.id == CurrentTab() then return end
+    local tab = frame.BankTabs and frame.BankTabs[bag.id]
+    local button = type(tab) == "table" and tab.Button or nil
+    local glow = button and ezCore.NewGlow(button, { pulse = true, start = false }) or nil
+    if glow then glow:Show("next") end
+    local hint = { glow = glow, tab = bag.id }
+    tabHint = hint
+    C_Timer.After(TAB_HINT_SECONDS, function() if tabHint == hint then ClearTabHint() end end)
+    ezCore.ErrorMessage(L.GUILD_TAB_PICK:format(bag.name or ""), ns.TipRGB("normal"))
 end
 
 local function Buttons()
@@ -358,8 +397,21 @@ function GuildBank.Blocked()
     return not ns.S or not ns.S.guildGrouping or not frame
 end
 
+-- Öffnet und schließt ezBag die Tasche mit der Gildenbank? (Schalter „Tasche an Bank andocken“ und „Tasche an der
+-- Gildenbank öffnen“; mit ezCores Schutz „Taschen nur selbst öffnen“ lehnt ezCore das Öffnen ohnehin ab)
+function GuildBank.OpensBags()
+    return ns.S ~= nil and ns.S.dockBank == true and ns.S.guildBankOpen == true
+end
+
 function GuildBank.Apply(fromBlizzard)
+    CheckTabHint()   -- hervorgehobenes Fach jetzt gezeigt: Leuchten aus (P3-ezBag-05)
     if applying or not frame then return end
+    -- Im Kampf nichts an der Gildenbank bewegen oder in der Größe ändern, wenn sie geschützt oder anchor-restricted
+    -- ist – auch nicht beim Zurücksetzen; das OnUpdate des Halters holt es nach.
+    if ezCore.FrameLocked(frame) then
+        dirty = true
+        return
+    end
     if GuildBank.Blocked() then
         if lastSignature or next(concealed) then Restore() end
         return
@@ -462,23 +514,25 @@ local function Install()
         end)
     end
     -- Wie die Bank: Blizzards Bank öffnet beim Öffnen alle Taschen (und schließt sie wieder),
-    -- die Gildenbank nicht. Damit die Tasche auch hier gleich daneben andockt, holen wir das nach.
+    -- die Gildenbank nicht. Damit die Tasche auch hier gleich daneben andockt, holen wir das nach – Schalter
+    -- „Tasche an der Gildenbank öffnen“ (guildBankOpen, nur mit dockBank; seit 15.12.2026 ein eigener Schalter).
     frame:HookScript("OnShow", function(self)
         lastTab, lastSignature = nil, nil
         -- Über ezCore (ein Ort für Blizzards Fenster-Funktionen, V-047): nur außerhalb des Kampfes, ohne Hinweis
         -- (kein Klick des Nutzers).
-        if ns.S.dockBank then ezCore.OpenPanel("bags", self, true) end
+        if GuildBank.OpensBags() then ezCore.OpenPanel("bags", self, true) end
         C_Timer.After(0, function()
             GuildBank.Apply(true)
             ns.Layout.Reposition()
         end)
     end)
     frame:HookScript("OnHide", function(self)
+        ClearTabHint()
         dirty = false
         lastSignature, lastTab = nil, nil
         ns.Render.CancelDrag()
         if toolbar then toolbar:ClearFocus() end
-        if ns.S.dockBank then ezCore.ClosePanel("bags", self, true) end
+        if GuildBank.OpensBags() then ezCore.ClosePanel("bags", self, true) end
     end)
 end
 
@@ -499,7 +553,8 @@ end)
 ns.OnSettingChanged(function(key)
     if key == "guildGrouping" or key == "compressEmpty" then
         if key == "guildGrouping" and not ns.S.guildGrouping then
-            Restore()
+            -- im Kampf an der gesperrten Gildenbank nicht zurücksetzen: nach dem Kampf über GuildBank.Apply
+            if ezCore.FrameLocked(frame) then dirty = true else Restore() end
         else
             GuildBank.Refresh(true)
         end

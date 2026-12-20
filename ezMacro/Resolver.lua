@@ -73,10 +73,157 @@ end
 -- Markiert eine Zeile, die wegfällt, weil ein Platzhalter von Dynamic.lua nichts liefert.
 local DROP = "\1"
 
+-- /castsequence nur aus gelernten Schritten (Prüfung aller Module vom 05.12.2026, P3-ezMacro-03): Blizzards
+-- CastSequenceManager (Blizzard_ChatFrameBase/Shared/CastSequenceManager.lua, Forever-Quelle) schaltet erst weiter, wenn
+-- der Zauber an der aktuellen Stelle gewirkt wurde (UNIT_SPELLCAST_SUCCEEDED); einen ungelernten Schritt kann er nicht
+-- überspringen, die Reihe hängt dort bis zum Zurücksetzen. Darum fällt ein Schritt {s:…} weg, den der Spieler nicht
+-- kennt – wie bei der Eröffnung aus ezCombat (Dynamic.lua). Bleibt in einem Teil kein Schritt übrig, bleibt die Zeile, wie
+-- sie ist (die Vorlage ist dann ohnehin grau, ns.IsEntryKnown). Kennt der Spieler alle, bleibt der Text zeichengleich.
+local function StepKnown(arg)
+    local id = ns.PickSpell(arg)
+    return id == nil or ns.IsSpellKnown(id)
+end
+
+-- Ein Teil „[Bedingungen] reset=… A, B, C“ (Teile trennt „;“) → Teil ohne ungelernte Schritte, wurde gekürzt?
+local function LearnedPart(part)
+    local head, rest = "", part
+    while true do
+        local cond, after = rest:match("^(%s*%b[])(.*)$")
+        if not cond then break end
+        head, rest = head .. cond, after
+    end
+    local reset, after = rest:match("^(%s*reset=%S+)(.*)$")
+    if reset then head, rest = head .. reset, after end
+    local kept, dropped = {}, false
+    for step in (rest .. ","):gmatch("([^,]*),") do
+        local arg = step:match("^%s*!?{s:([%d|]+)}%s*$")
+        if arg and not StepKnown(arg) then
+            dropped = true
+        else
+            kept[#kept + 1] = step:match("^%s*(.-)%s*$")
+        end
+    end
+    if not dropped or #kept == 0 then return part, false end
+    return head .. " " .. table.concat(kept, ", "), true
+end
+
+function ns.LearnedSequence(template)
+    if type(template) ~= "string" or not template:find("/castsequence", 1, true) then return template end
+    local lines, changed = {}, false
+    for line in (template .. "\n"):gmatch("([^\n]*)\n") do
+        local command, rest = line:match("^(%s*/castsequence)(.*)$")
+        if command then
+            local parts, any = {}, false
+            for part in (rest .. ";"):gmatch("([^;]*);") do
+                local text, cut = LearnedPart(part)
+                parts[#parts + 1] = text
+                any = any or cut
+            end
+            if any then
+                line = command .. table.concat(parts, ";")
+                changed = true
+            end
+        end
+        lines[#lines + 1] = line
+    end
+    return changed and table.concat(lines, "\n") or template
+end
+
+-- Schritte aller /castsequence-Zeilen eines fertigen Makrotexts → { [Schritt] = Anzahl }, nil ohne /castsequence. Ein
+-- Schritt zählt so, wie Blizzards CastSequenceManager ihn vergleicht (CreateCanonicalActions: klein geschrieben, ohne „!“);
+-- ein Rang in Klammern („Name(Rang 2)“, Ranks.lua) zählt nicht mit, Bedingungen und reset= auch nicht.
+local function StepKey(step)
+    return (step:match("^%s*!*(.-)%s*$"):lower():gsub("%s*%([^()]*%)$", ""))
+end
+local function SequenceSteps(text)
+    if type(text) ~= "string" or not text:find("/castsequence", 1, true) then return nil end
+    local steps
+    for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+        local rest = line:match("^%s*/castsequence(.*)$")
+        if rest then
+            steps = steps or {}
+            for part in (rest .. ";"):gmatch("([^;]*);") do
+                while true do
+                    local after = part:match("^%s*%b[](.*)$")
+                    if not after then break end
+                    part = after
+                end
+                part = part:gsub("^%s*reset=%S+", "")
+                for step in (part .. ","):gmatch("([^,]*),") do
+                    step = StepKey(step)
+                    if step ~= "" then steps[step] = (steps[step] or 0) + 1 end
+                end
+            end
+        end
+    end
+    return steps
+end
+
+-- Hat der Text der Vorlage jetzt Schritte einer /castsequence, die im übernommenen Makro fehlen? (Nachbesserung
+-- P3-ezMacro-R1-3 der Prüfung vom 05.12.2026: ns.LearnedSequence nimmt nur gelernte Schritte; nach dem Lernen eines
+-- Totems oder wenn die Vorlage mehr Schritte bekommen hat, zeigt der Browser „Vorlage geändert“.) Schritte, die das
+-- Makro mehr hat als die Vorlage, zählen nicht – ein allgemeines Makro kann von einem Charakter stammen, der mehr kann
+-- (den Hinweis dazu gibt ns.SequenceUnknown).
+function ns.SequenceMissing(macroText, templateText)
+    local want = SequenceSteps(templateText)
+    if not want then return false end
+    local have = SequenceSteps(macroText) or {}
+    for step, count in pairs(want) do
+        if (have[step] or 0) < count then return true end
+    end
+    return false
+end
+
+-- Die Gegenrichtung (Nachbesserung P2-ezMacro-R1-5): Schritte einer /castsequence im übernommenen Makro, die dieser
+-- Charakter noch nicht kennt – etwa ein allgemeines Makro, das ein weiter fortgeschrittener Charakter übernommen oder
+-- aktualisiert hat. Blizzards CastSequenceManager bleibt bei diesem Charakter am ungelernten Schritt hängen (s.
+-- ns.LearnedSequence). Erkannt über die Schritte {s:…} der Vorlage, die der Charakter nicht kennt (bei „a|b“ keinen
+-- davon), unter ihrem Namen im Makro. → Namen in der Reihenfolge der Vorlage, ohne Doppelte; leer, wenn alles passt
+function ns.SequenceUnknown(macroText, templateText)
+    local have, list = SequenceSteps(macroText), {}
+    if not have or type(templateText) ~= "string" then return list end
+    local seen = {}
+    for line in (templateText .. "\n"):gmatch("([^\n]*)\n") do
+        if line:find("^%s*/castsequence") then
+            for arg in line:gmatch("{s:([%d|]+)}") do
+                if not StepKnown(arg) then
+                    for id in arg:gmatch("%d+") do
+                        local name = ns.SpellName(tonumber(id))
+                        local key = type(name) == "string" and StepKey(name)
+                        if key and key ~= "" and have[key] and not seen[key] then
+                            seen[key] = true
+                            list[#list + 1] = name
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return list
+end
+
+-- Folge, deren Schritte erst mit der Stufe kommen (Entscheidung des Nutzers vom 14.12.2026, „Ja (Empfohlen)“): eine
+-- /castsequence der Vorlage mit Schritten {s:…}, von denen ns.LearnedSequence nur die gelernten übernimmt, oder die
+-- Eröffnung {r:opener} aus ezCombat (Dynamic.OpenerLine: nur gelernte Schritte). Der Text hängt am Zauberbuch dieses
+-- Charakters; als allgemeines Makro bliebe die Folge bei einem Charakter, der einen Schritt nicht kennt, daran hängen
+-- (Blizzards CastSequenceManager, s. ns.LearnedSequence). Darum legt Import.DefaultPerChar sie beim Speicherort
+-- „Automatisch“ als Charakter-Makro an. Eigene Vorlagen und ezHeals Heil-Makros sind fertiger Text ohne Platzhalter
+-- und zählen nicht, ebenso eine Folge mit festen Namen. → true | false
+function ns.LevelSequence(entry)
+    if type(entry) ~= "table" or entry.custom or entry.tool or entry.heal or type(entry.body) ~= "string" then
+        return false
+    end
+    for line in (entry.body .. "\n"):gmatch("([^\n]*)\n") do
+        if line:find("^%s*/castsequence") and line:find("{s:", 1, true) then return true end
+        if line:find("{r:opener}", 1, true) then return true end
+    end
+    return false
+end
+
 -- Gibt den fertigen Text und eine Liste der IDs zurück, für die nur ein Ersatzname da war.
 function ns.Resolve(template)
     local missing = {}
-    local text = (template or ""):gsub("{(%a):([^}]+)}", function(kind, arg)
+    local text = (ns.LearnedSequence(template) or ""):gsub("{(%a):([^}]+)}", function(kind, arg)
         if kind == "s" then
             local id = ns.PickSpell(arg)
             local name, fromClient = ns.SpellName(id)
@@ -134,10 +281,32 @@ end
 -- Einträge
 ---------------------------------------------------------------------------
 
+-- Zauber, an dem hängt, ob die Vorlage nutzbar ist: entry.need (false = keiner), sonst der erste {s:…} des Texts.
+-- entry.need ist eine ID oder eine Liste von IDs, die alle gelernt sein müssen (Talent und Hauptzauber, z. B. Innerer
+-- Fokus und Großes Heilen; Prüfung aller Module vom 05.12.2026, P3-ezMacro-03). Bei einer Liste: der erste, der fehlt
+-- (den nennt der Browser als „noch nicht gelernt“), sonst der erste. Regel für need im Kopf von Data\Classes.lua.
 function ns.MainSpell(entry)
     if entry.need == false then return nil end
+    if type(entry.need) == "table" then
+        for _, id in ipairs(entry.need) do
+            if not ns.IsSpellKnown(id) then return id end
+        end
+        return entry.need[1]
+    end
     if entry.need then return entry.need end
     return ns.TemplateSpells(entry.body)[1]
+end
+
+-- Passt die Vorlage zu deinem Charakter? Klassen-Vorlagen nur der eigenen Klasse, Volks-Vorlagen nur des eigenen Volkes,
+-- Vorlagen mit Feld class (Volks-Klassenzauber, Ein-Klick-Helfer) nur dieser Klasse, alle übrigen ja. Eine Stelle für
+-- „Für mich“ (Browser.lua) und die Zauber, zu denen „Aus deinen Fähigkeiten“ kein Makro mehr anbietet
+-- (SpellMacros.Covered; P3-ezMacro-02).
+function ns.ForPlayer(entry)
+    if type(entry) ~= "table" then return false end
+    if entry.class ~= nil and entry.class ~= ns.playerClass then return false end
+    if entry.category == "class" then return entry.group == ns.playerClass end
+    if entry.category == "race" then return entry.group == ns.playerRace end
+    return true
 end
 
 -- entry.needs = "opener": nur nutzbar, wenn Dynamic.lua den Text bauen kann (Eröffnung aus ezCombat).
@@ -349,6 +518,19 @@ function ns.MouseoverOtherName(entry)
     return ns.Truncate(active and plain or full, ns.MACRO_NAME_MAX)
 end
 
+-- Früherer Name einer umgebauten Vorlage (entry.formerName = { deutsch, englisch }, z. B. „Tot-Falle“ → „Fallen“,
+-- P3-ezMacro-04), um ihr schon übernommenes Makro wiederzufinden (Import.FindEntry): Der Browser zeigt dann „Vorlage
+-- geändert“, „Aktualisieren“ schreibt es nach Rückfrage neu und benennt es um. nil ohne früheren Namen, bei angepasstem
+-- Namen, eigenen Vorlagen und Werkzeugen.
+function ns.FormerName(entry)
+    if type(entry) ~= "table" or entry.custom or entry.tool or type(entry.formerName) ~= "table" then return nil end
+    local edit = ns.db and ns.db.edits and ns.db.edits[entry.id]
+    if edit and type(edit.name) == "string" then return nil end
+    local name = ns.Text(entry.formerName)
+    if type(name) ~= "string" or name == "" then return nil end
+    return ns.Truncate(name, ns.MACRO_NAME_MAX)
+end
+
 -- Beschreibung für die Erklär-Seite: die Vorlagen sagen „unter der Maus, sonst Ziel“; ist die Maus für dieses Makro aus,
 -- sagt ein Satz dahinter, was jetzt gilt (statt jede Beschreibung doppelt zu führen)
 function ns.EntryDesc(entry)
@@ -458,6 +640,9 @@ function ns.UsedSpellIDs()
     for _, entry in ipairs(ns.MACROS) do
         for _, id in ipairs(ns.TemplateSpells(entry.body, true)) do ids[id] = true end
         if type(entry.need) == "number" then ids[entry.need] = true end
+        if type(entry.need) == "table" then
+            for _, id in ipairs(entry.need) do ids[id] = true end
+        end
     end
     return ids
 end

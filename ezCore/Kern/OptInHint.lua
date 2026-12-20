@@ -49,9 +49,16 @@ local Core = ezCore
       Core.OptInHint.Seen(id)          → true, wenn der Hinweis schon kam
       Core.OptInHint.MarkIds(liste)    → Anzahl; nur die Hinweise mit diesen Kennungen gelten als gesehen (die Einführung
                                          merkt so nur, was auf ihrer Seite bzw. in der Liste von „Allem zustimmen“ stand)
+      Core.OptInHint.UnmarkIds(liste)  → Anzahl; nur diese Hinweise wieder ungesehen (Spielprüfungen, die einen alten
+                                         Stand nachstellen; 03.12.2026)
       Core.OptInHint.Reset()           → Anzahl gesehener vorher; alle kommen wieder (Knopf „Hinweise erneut zeigen“,
                                          auch Core.ResetAllTours – „Alle Erklärungen erneut zeigen“)
       Core.OptInHint.Enabled()         Gesamtschalter OPT_optInHints (ezCoreDB.optIn.optInHints, ab Werk an)
+      Core.OptInHint.Never()           → true, wenn jetzt aus: stellt den Gesamtschalter aus wie ein Klick auf sein
+                                         Kästchen (kein neuer Wert), schließt offene Blasen, merkt nichts als gesehen
+                                         und nennt im Chat den Weg zum Wiedereinschalten – der Knopf „Keine Hinweise
+                                         mehr“ in der Blase (Antwort des Nutzers vom 19.12.2026: „Ja, Knopf in der
+                                         Blase (Empfohlen)“); Core.OptInHint.NeverTip() → Text seines Tooltips
       Core.OptInHint.AddSettings(page) Kästchen und Knopf unter „Erweitert“ der Seite „ezCollection“ (Page:Advanced
                                          der Elternseite ruft es einmal, Kern/Settings.lua)
     Fenster (OptInHint.WINDOWS): Händler und Briefkasten über ihre Ereignisse (MERCHANT_SHOW/CLOSED, MAIL_SHOW/CLOSED);
@@ -113,6 +120,7 @@ OptIn.SIDE = "right"       -- Lage der Blase zum Fenster (Core.NewHints: above, 
 OptIn.WIDTH = 300          -- breiter als Blizzards 226: je Funktion eine Zeile mit Knopf
 OptIn.TEXT_WIDTH = 270
 OptIn.BUTTON_WIDTH, OptIn.BUTTON_HEIGHT = 120, 22
+OptIn.OKAY_WIDTH, OptIn.NEVER_WIDTH = 110, 150   -- unten nebeneinander: „Verstanden“ links, „Keine Hinweise mehr“ rechts
 
 Core.OwnDefaults("optIn", { optInHints = true })
 
@@ -213,6 +221,22 @@ function OptIn.MarkIds(ids)
     for _, id in ipairs(ids) do
         if entries[id] and seen[id] ~= true then
             seen[id] = true
+            n = n + 1
+        end
+    end
+    return n
+end
+
+-- Gegenstück zu MarkIds: nur diese Hinweise wieder als ungesehen (03.12.2026, für Spielprüfungen wie ezSocials
+-- „/ez debug pruefe ablehner“, die einen alten Stand nachstellen – sonst schrieben sie selbst in ezCoreDB).
+-- → Anzahl vorher gesehener
+function OptIn.UnmarkIds(ids)
+    local seen = SeenStore()
+    if not seen or type(ids) ~= "table" then return 0 end
+    local n = 0
+    for _, id in ipairs(ids) do
+        if type(id) == "string" and seen[id] == true then
+            seen[id] = nil
             n = n + 1
         end
     end
@@ -340,6 +364,48 @@ local function HookAcknowledge(box)
     end
 end
 
+-- Knopf „Keine Hinweise mehr“ (19.12.2026): der vorhandene Gesamtschalter „Hinweise und Angebote zeigen“ aus – wie ein
+-- Klick auf sein Kästchen unter ezCollection » Erweitert (Core.ApplyOwnSetting; er gilt auch für das Angebot der
+-- Einführung und den Hinweis „Mithelfen“, das sagt der Tooltip). Die offenen Blasen gehen zu, und ihre
+-- Hinweise gelten nicht als gesehen – auch nicht, wenn die Blase schon länger als MIN_SEEN stand und OptIn.Show sie
+-- darum gemerkt hatte (Gegenprüfung 19.12.2026: wer erst liest und dann klickt, bekam sie nach dem Wiedereinschalten
+-- nicht mehr; in der Blase stehen nur bis dahin ungesehene Hinweise, OptIn.Pending). Was in einer früheren, schon
+-- geschlossenen Blase gesehen wurde, bleibt gesehen. Nur eine eigene Einstellung, kein geschützter Aufruf – im Kampf
+-- steht ohnehin keine Blase. → true, wenn die Hinweise jetzt aus sind
+function OptIn.NeverTip() return L().OPTIN_NEVER_TIP end
+
+function OptIn.Never()
+    -- die Hinweise der offenen Blasen vorweg einsammeln (ein Zuhörer am Schalter könnte die Blasen schon schließen)
+    local ids = {}
+    for window in pairs(OptIn.WINDOWS) do
+        local box = OptIn.Box(window)
+        for _, def in ipairs(box and type(box.optInList) == "table" and box.optInList or {}) do ids[#ids + 1] = def.id end
+    end
+    if Core.ApplyOwnSetting("optIn", "optInHints", false) == nil or OptIn.Enabled() then return false end
+    for window in pairs(OptIn.WINDOWS) do OptIn.Hide(window) end
+    OptIn.UnmarkIds(ids)
+    local where = Core.SettingsPathText and Core.SettingsPathText(nil, "SETTINGS_ADVANCED", "OPT_optInHints")
+        or L().OPTIN_WHERE:format(L().SETTINGS_ADVANCED)
+    Core.Print(Core.name, L().OPTIN_NEVER_DONE:format(where))
+    return true
+end
+
+local function NeverButton(box)
+    if box.optInNever then return box.optInNever end
+    local never = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
+    never:SetSize(OptIn.NEVER_WIDTH, OptIn.BUTTON_HEIGHT)
+    never:SetScript("OnClick", function()
+        Core.PlaySound("IG_MAINMENU_OPTION_CHECKBOX_OFF")
+        Core.Try(Core.name, "OptInHint.Never", OptIn.Never)
+    end)
+    never:SetScript("OnEnter", function(self)
+        if Core.ShowTip then Core.ShowTip(self, L().OPTIN_NEVER, OptIn.NeverTip(), "ANCHOR_TOP") end
+    end)
+    never:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    box.optInNever = never
+    return never
+end
+
 local function Build(window, frame, list)
     local H = Hints()
     if not H then return nil end
@@ -384,6 +450,18 @@ local function Build(window, frame, list)
     box.optInFoot:ClearAllPoints()
     box.optInFoot:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
     box.optInFoot:Show()
+    -- unten zwei Knöpfe nebeneinander (die Blase dieses Helfers ist 300 breit): „Verstanden“ von Core.NewHints links,
+    -- rechts „Keine Hinweise mehr“
+    local never = NeverButton(box)
+    never:SetText(L().OPTIN_NEVER)
+    never:ClearAllPoints()
+    never:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -15, 12)
+    never:Show()
+    if box.OkayButton then
+        box.OkayButton:SetWidth(OptIn.OKAY_WIDTH)
+        box.OkayButton:ClearAllPoints()
+        box.OkayButton:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 15, 12)
+    end
     height = height + 8 + Height(box.optInFoot, 24) + 10 + 22 + 12
     box:SetHeight(height)
     box.optInWindow = window

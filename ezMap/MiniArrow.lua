@@ -17,7 +17,10 @@ local Core = ezCore
     Anfangsfarbe der Route (Familie aus ns.RouteDraw, Gold für die Leveling-Route). Er steht am Rand der Minikarte in
     Richtung des Ziels, seine Spitze bei jeder Größe gleich weit vom Rand (MiniArrow.GAP); liegt das Ziel im
     Sichtbereich (C_Minimap.GetViewRadius), rückt er nach innen, bis seine Spitze auf dem Ziel steht, nie näher als
-    MiniArrow.INNER an die Mitte (dort steht dein eigener Pfeil). In der Nähe (MiniArrow.NEAR Yards) verschwindet er – mit
+    MiniArrow.INNER an die Mitte (dort steht dein eigener Pfeil). Der Rand folgt der Form der Minikarte je Viertel
+    (GetMinimapShape über ezCores MapPins.Shape und MapPins.MinimapRound; ezMaps „Eckige Minikarte“ meldet „SQUARE“): im
+    runden Viertel der Kreis, im eckigen die Quadratkante – dort steht die Spitze auch für ein Ziel in der Ecke darauf
+    (Prüfung vom 05.12.2026, P3-ezMap-05; vorher blieb der Pfeil dort auf dem Kreis). In der Nähe (MiniArrow.NEAR Yards) verschwindet er – mit
     near = "fade" verblasst er dort nur und verschwindet erst auf der Stelle (MiniArrow.HERE Yards, dort hätte er keine
     Richtung mehr). Nimmt keine Maus an – Klicks und Tooltips der Minikarte bleiben, wie sie sind.
     Sprung sichtbar (Wunsch des Nutzers vom 24.11.2026, „Ja, so bauen“): pulse = true lässt ihn MiniArrow.PULSE Sekunden
@@ -56,7 +59,7 @@ Arrow.TEXT_LINES = 3
 Arrow.EVERY = 0.1           -- Sekunden zwischen zwei Lagen
 Arrow.FAMILY = "gold"       -- Farbfamilie ohne eigene Angabe (wie Route.PATH_FAMILY)
 
-local sqrt, atan2, sin, cos, max, min = math.sqrt, math.atan2, math.sin, math.cos, math.max, math.min
+local sqrt, atan2, sin, cos, max, min, abs = math.sqrt, math.atan2, math.sin, math.cos, math.max, math.min, math.abs
 local targets = {}          -- [Besitzer] = { map, x, y, family, size, near, text }
 local frame, tex
 local textFrame, label      -- die Zeile in der Minikarte
@@ -111,13 +114,35 @@ function Arrow.Rotation()
     return true, f
 end
 
+-- Form der Minikarte (GetMinimapShape) über ezCores Punkteschicht – dieselbe Abfrage wie für die Punkte auf der
+-- Minikarte (MapPins.Shape: pcall, Rückfall "ROUND"); ohne sie (älteres ezCore) rund
+function Arrow.Shape()
+    local P = Core.MapPins
+    return P and type(P.Shape) == "function" and P.Shape() or "ROUND"
+end
+
+-- Wie weit die Mitte des Pfeils in Richtung angle höchstens von der Mitte der Minikarte steht → Bildpunkte. e, n: Lage
+-- des Ziels (rechts, oben) – sie bestimmen das Viertel. Rundes Viertel: radius (der Kreis). Eckiges Viertel
+-- (MapPins.MinimapRound der Form): die Spitze bleibt so weit vor der Quadratkante wie im runden vor dem Ring (GAP);
+-- zur Ecke hin wächst der Abstand mit 1 / max(|sin|, |cos|), auf den Achsen ist er gleich (Prüfung vom 05.12.2026,
+-- P3-ezMap-05)
+function Arrow.Reach(angle, e, n, radius, tip, shape)
+    local P = Core.MapPins
+    if not (P and type(P.MinimapRound) == "function") then return radius end
+    local quarter = (n >= 0 and "t" or "b") .. (e >= 0 and "r" or "l")
+    if P.MinimapRound(shape or Arrow.Shape())[quarter] ~= false then return radius end
+    local m = max(abs(sin(angle)), abs(cos(angle)))
+    return (radius + tip) / m - tip
+end
+
 -- Lage auf der Minikarte → winkel (auf dem Bildschirm, im Uhrzeigersinn von oben), dx, dy (Bildpunkte von der Mitte)
 -- oder nil, Grund ("where", "near", "facing"); vierter Wert true: verblasst (near = "fade"). Sichtradius und Drehung rechnet ezCores Punkteschicht
 -- (MapPins.MinimapRadius, MapPins.MinimapOffset) – dieselbe Geometrie wie die Punkte auf der Minikarte.
--- radius: so weit von der Mitte steht der Pfeil am Rand; half: halbe Breite der Minikarte (Standard radius) – der Maßstab
--- für ein Ziel in Sicht; tip: Spitze über der Mitte des Pfeils in Bildpunkten (Standard 0). In Sicht steht die Spitze auf
--- dem Ziel, am Rand fehlt nur GAP (Nutzer, 24.11.2026, zum Pfeil vor der wahren Stelle: „ja bitte“)
-function Arrow.Layout(target, radius, half, tip)
+-- radius: so weit von der Mitte steht der Pfeil am Rand (am Kreis); half: halbe Breite der Minikarte (Standard radius) –
+-- der Maßstab für ein Ziel in Sicht; tip: Spitze über der Mitte des Pfeils in Bildpunkten (Standard 0); shape: Form der
+-- Minikarte (Standard Arrow.Shape(); im eckigen Viertel gilt die Quadratkante, Arrow.Reach). In Sicht steht die Spitze
+-- auf dem Ziel, am Rand fehlt nur GAP (Nutzer, 24.11.2026, zum Pfeil vor der wahren Stelle: „ja bitte“)
+function Arrow.Layout(target, radius, half, tip, shape)
     local _, yards, east, south = Arrow.Bearing(target)
     if not yards then return nil, "where" end
     local near = yards < Arrow.NEAR
@@ -130,9 +155,10 @@ function Arrow.Layout(target, radius, half, tip)
     local e, n
     if P and type(P.MinimapOffset) == "function" then e, n = P.MinimapOffset(east, south, view, rotating and facing or nil) end
     if not e then return nil, "where" end
-    radius = radius or 0
+    radius, tip = radius or 0, tip or 0
     local angle = atan2(e, n)
-    local r = max(Arrow.INNER * radius, min(radius, (half or radius) * sqrt(e * e + n * n) - (tip or 0)))
+    local reach = Arrow.Reach(angle, e, n, radius, tip, shape)
+    local r = max(Arrow.INNER * radius, min(reach, (half or radius) * sqrt(e * e + n * n) - tip))
     return angle, r * sin(angle), r * cos(angle), near
 end
 
@@ -215,16 +241,19 @@ local function Place(force)
     local _, facing = Arrow.Rotation()
     local P = Core.MapPins
     local view = P and type(P.MinimapRadius) == "function" and (P.MinimapRadius()) or nil     -- Zoom der Minikarte
+    -- Form: „Eckige Minikarte“ an oder aus zeichnet neu, auch wenn du stehst (P3-ezMap-05)
+    local shape = Arrow.Shape()
     if not force and last.target == target and last.map == map and last.x == px and last.y == py
-        and last.facing == facing and last.width == width and last.view == view then return end
+        and last.facing == facing and last.width == width and last.view == view and last.shape == shape then return end
     last.target, last.map, last.x, last.y, last.facing, last.width, last.view = target, map, px, py, facing, width, view
+    last.shape = shape
     local size = target and target.size or Arrow.SIZE
     local angle, dx, dy, faded, radius = nil, nil, nil, nil, nil
     if target and width and width > 0 then
         local half = width / 2
         radius = half - Inset(size)
         -- zu kleine Minikarte: kein Pfeil statt verkehrt
-        if radius > 0 then angle, dx, dy, faded = Arrow.Layout(target, radius, half, size * Arrow.TIP) end
+        if radius > 0 then angle, dx, dy, faded = Arrow.Layout(target, radius, half, size * Arrow.TIP, shape) end
     end
     DrawText(target, angle and Arrow.TextSide(dy, radius, textFrame and textFrame.side) or nil)
     spot.angle, spot.dx, spot.dy, spot.faded = angle, dx, dy, faded

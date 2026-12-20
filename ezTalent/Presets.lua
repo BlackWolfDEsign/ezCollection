@@ -24,18 +24,28 @@ local _, ns = ...
       ZO  Zockify, Forever                    https://zockify.com/forever/
       ME  Method, WoW Forever                 https://method.gg/wow-forever/
       WG  wow.gg, Guides                      https://wow.gg/guides/
-    Hotfixes 05.–25.11.2026: Blizzard-Forum, Hotfix-Sammelthread https://us.forums.blizzard.com/en/wow/t/2403040
-    (gelesen 13.11.2026, erneut 14.11., 22.11. und 01.12.2026 – letzter Eintrag 25.11.; ns.PRESET_HOTFIX_READ). Bis zum
-    20.11. hat kein Hotfix ein Talent hinzugefügt, entfernt oder in Lage, Rang oder Voraussetzung geändert. Der Hotfix vom
-    25.11.2026 baut den Gleichgewichts-Baum des Druiden um (Improved Starfire 5 » 2 Ränge, Moonfury durch Dreamstate
-    ersetzt, Improved Wrath und Improved Moonfire umbenannt); die Vorlage „Gleichgewicht – Raid“ ist danach angepasst
-    (Kommentar dort). Andere Hotfixes ändern die Wirkung gewählter Talente (ns.PRESET_HOTFIXES unten). Das Nachlesen
+    Hotfixes 05.11.–18.12.2026: Blizzard-Forum, Hotfix-Sammelthread https://us.forums.blizzard.com/en/wow/t/2403040
+    (gelesen 13.11.2026, erneut 14.11., 22.11., 01.12., 05.12., 14.12., 15.12. und 19.12.2026 – letzter Eintrag 18.12.;
+    ns.PRESET_HOTFIX_READ). Bis
+    zum 20.11. hat kein Hotfix ein Talent hinzugefügt, entfernt oder in Lage, Rang oder Voraussetzung geändert. Der Hotfix
+    vom 25.11.2026 baut den Gleichgewichts-Baum des Druiden um (Improved Starfire 5 » 2 Ränge, Moonfury durch Dreamstate
+    ersetzt, Improved Wrath heißt Starlight Wrath, Improved Moonfire heißt Moon and Stars); die Vorlage „Gleichgewicht –
+    Raid“ ist danach angepasst (Kommentar dort). Die Einträge vom 01., 03. und 04.12. ändern keine Lage, keinen Rang und
+    keine Voraussetzung. Der Eintrag vom 07.12. entfernt Priester- und Jäger-Talente aus der frühen Entwicklung, die noch
+    erreichbar waren – laut Client-Tabellen (Build 1.60.1.71346) die Doppel abseits von Holy Specialization und Lightning
+    Reflexes sowie Improved Serpent Sting abseits; keine Vorauswahl nimmt eines davon. Die Einträge vom 08. bis 11.12.
+    und vom 14.12. ändern keine Lage, keinen Rang und keine Voraussetzung. Der Eintrag vom 15.12. macht Iron Will
+    (Krieger, Schutz) zu einem 3-Punkte-Talent (vorher 5); keine Vorauswahl nimmt es, die berechneten Verteilungen sind
+    am 19.12. mit Höchstrang 3 neu erzeugt (tools/talent_sim.lua, M.TREE_HOTFIXES). Die Einträge vom 16. bis 18.12.
+    ändern keine Lage, keinen Rang und keine Voraussetzung. Andere Hotfixes ändern die Wirkung gewählter Talente
+    (ns.PRESET_HOTFIXES unten). Das Nachlesen
     bleibt Daueraufgabe (docs/roadmap/ezTalent.md).
     Dazu seit dem 22.11.2026 die Client-Tabellen (Leitlinie 12; Entscheidung des Nutzers „Ja, Client zählt
-    (Empfohlen)“): Jede Vorauswahl ist gegen die Talentbäume von Build 1.60.1.71139 geprüft (Lage, Höchstrang, Schwelle,
-    Vorgänger, 51 Punkte – alle 43 gültig), und jeder Vermerk, dessen neue Werte dort stehen, nennt den Build. Den Umbau
-    vom 25.11. führen die Tabellen von 71139 noch nicht (Build vor dem Hotfix); die angepasste Vorlage ist darin trotzdem
-    gültig (Improved Starfire 2 von 5, Moonfury nicht gewählt).
+    (Empfohlen)“): Jede Vorauswahl ist gegen die Talentbäume von Build 1.60.1.71427 geprüft (Lage, Höchstrang, Schwelle,
+    Vorgänger, 51 Punkte – alle 43 gültig), und jeder Vermerk, dessen neue Werte dort stehen, nennt den Build. Seit
+    1.60.1.71309 führen die Tabellen den Umbau vom 25.11. (Improved Starfire 2 Ränge, Dreamstate, die neuen Namen und
+    Wirkungen); die angepasste Vorlage ist darin gültig. Seit 1.60.1.71346 führen sie die Jäger-Werte vom 04.12. und die
+    Klassen-Abstimmung vom 07.12.
 
     Nachführen am 14.11.2026 (Einstufung unverändert 19 „geprüft“, 24 „eine Quelle“; kein Baum neu):
       - kami-labs: alle sechs Seiten mit Vermerk „textdate“ erneut gelesen – weiter „Published on 14 septembre 2026“
@@ -60,7 +70,10 @@ local _, ns = ...
         punktgenau, der Kern meist mehrfach belegt) | "unchecked" (ungeprüft – derzeit kein Eintrag),
         purpose = { "leveling" | "solo" | "dungeon" | "raid" | "tank" | "healer" | "hybrid" … },
         read = Lesedatum, sources = { { site, path, stand, role, note } … },
-        talents = { { Baum, Rang, "englischer Name", "deutscher Name" (falls belegt), "anderer Name" (falls strittig) } … } }
+        talents = { { Baum, Rang, "englischer Name", "deutscher Name" (falls belegt), "anderer Name" (falls strittig) } … },
+        model (freiwillig) = { talents = { "englischer Name" … }, instead = { { "englischer Name", Rang, Zauber-ID } … },
+          hotfix = Datum } – Punkte nach ezTalents Rechenmodell statt aus den Quellen (nach einem Talent-Hotfix; der
+          Tooltip nennt sie samt dem, was sie ersetzen) }
       role: "exact" punktgenau · "core" im Kern gleich · "derived" punktgleich, vermutlich abgeleitet (zählt nicht als
             Bestätigung) · "extra" nur ergänzend
       note: "sitemap" Stand nur über die Sitemap belegt · "content" Seite neu, Inhalt vor dem Start · "textdate" Datum
@@ -131,66 +144,282 @@ ns.PRESET_SITES = {
 --     Weaponmaster (kam nach dem Tod im Schlachtfeld nicht zurück, 25.11.), Chain Lightning mit Clearcasting und fünf
 --     Stapeln Maelstrom Weapon (25.11., betrifft Clearcasting, nicht das Talent) – Randfälle. Intensity wirkt seit dem
 --     23.11. auf Incinerate (steht so in den Tabellen von 71139), ist aber in keiner Vorauswahl.
+--   Nachgelesen am 05.12.2026 (Einträge 01., 03. und 04.12.; 26.–30.11. und 02.12. hat der Thread keinen Eintrag): mit
+--     Vermerk Arcane Blast (01.12.: Frostfire Bolt bekommt nur noch den einfachen Nutzen der Stapel), Arcane
+--     Concentration (01.12.: Blizzard würfelt nur noch einmal je Welle und auf den unteren Rängen nicht mehr), Heating Up
+--     (01.12.: ein zweiter Pyroblast direkt danach nutzt die Stapel nicht mehr), Fingers of Frost (01.12.: einmal je Welle
+--     von Blizzard statt je Ziel), Bane of Havoc (01.12.: wirkt weiter nach Zielwechsel oder wenn das Ziel verschwindet),
+--     Preparation (03.12.: setzt auch die Abklingzeiten von Shank zurück), Lone Wolf (04.12.: 15 % statt 20 %), Trueshot
+--     Aura (04.12.: 90 statt 100 Fernkampf-Angriffskraft auf dem höchsten Rang), Summon Hawk (04.12.: etwa 25 % weniger
+--     Schaden); bewusst ohne Vermerk: Relentless Strikes (03.12.: wirkte mit weniger Punkten wie 5/5 – die Vorauswahl
+--     hat 5/5; seit dem 15.12. Vermerk nur unter 5/5, unten), Hack and Slash (01.12.: nach der Wiederbelebung im
+--     Schlachtfeld), Shadow Focus (01.12.: Mana Burn trifft öfter – Mana Burn steht in keiner Rotation), Spirit of Redemption (01.12.: Seelenstein danach), Demonic Sacrifice
+--     (01.12.: ging beim Einloggen mit einem Begleiter von Demonic Pact verloren), Demonic Aegis (03.12.: fiel beim
+--     Instanzwechsel ab), Wrack (01.12.: Aktionsleiste), Feral Charge (01.12.: brach Prowl bei „No Path“) – Anzeige
+--     bzw. Randfälle. Eye for an Eye (03.12.: traf das aktuelle Ziel statt des Angreifers) steht in keiner Vorauswahl
+--     (nur in berechneten Verteilungen; seit dem 15.12. mit Vermerk, unten); Arcane Shot, Hunter's Mark und Volley
+--     (04.12.) sind keine Talente.
+--     Nachgetragen am 05.12.2026 nach der Prüfung aller Module (die Begründung „in keiner Vorauswahl“ bzw. „kein
+--     Talent“ war falsch): mit Vermerk Sanctified Judgement (03.12.: gab mit Benediction zu viel Mana zurück – im Thread
+--     „Sanctified Judgements“; alle vier Vorauswahlen mit Sanctified Judgement haben auch Benediction) und Strider Kick
+--     (04.12.: teilt die Abklingzeit mit Aimed Shot und Multi-Shot; ein Talent, Überleben Zeile 5, Spalte 4 laut den
+--     Client-Tabellen). Beide ohne build: In 71309 hat Strider Kick 1317257 keine Kategorie, Aimed Shot 19434 und
+--     Multi-Shot 2643 teilen Kategorie 2 (SpellCategories); die Mana-Rückgabe hat keine eigene Tabellenzahl.
+--     „Überleben – Weben ohne Tier“ behält Strider Kick (Leitlinie 12, neu bewertet; Begründung nach der Gegenprüfung
+--     ergänzt). Die Vorlage webt Fern- und Nahkampf (0/18/33; in Treffsicherheit Careful Aim, Lone Wolf, Trueshot Aura,
+--     Mortal Shots 1/5 …), und ezCombats „Überleben (Nahkampf)“ zaubert Aimed Shot aus der Ferne vor. Ihre Quellen (WT
+--     10.11., RB 08.11.) sind älter als der Hotfix. Was der Tritt seit dem 04.12. kostet:
+--     - im Nahkampf (0–5 m, SpellRange 2) nichts: Aimed Shot und Multi-Shot gehen dort nicht (8–35 m, SpellRange 114);
+--     - beim Vorzaubern: Ein Tritt kurz vor Kampfende sperrt Aimed Shot für den nächsten Gegner – ezCombat sagt dann
+--       „aufheben“ und überspringt einen gesperrten Aimed Shot in der Eröffnung; umgekehrt sperrt der vorgezauberte
+--       Aimed Shot den ersten Tritt;
+--     - zurück auf Abstand: Beide Schüsse bleiben bis zum Ende der gemeinsamen Abklingzeit gesperrt – nach ezCombats
+--       Annahme bis zu 8 Sek. nach dem letzten Tritt (eigene Abklingzeit 8 Sek., die der Schüsse 6 Sek., SpellCooldowns;
+--       die Dauer der Sperre nennt der Hotfix nicht, ezCombats Prüfschritt „geteilt“ zeigt sie im Spiel). Arcane Shot
+--       (Kategorie 1173), Serpent Sting und der automatische Schuss bleiben frei. Das Tempo des Tritts (30 % für
+--       3 Sek.) bringt einen schneller auf Abstand – gerade dann sind die Schüsse aber gesperrt.
+--     Warum der Punkt trotzdem im Tritt liegt: Reihe 5 ist sonst voll (Resourcefulness, Expose Prey, Survivalist's
+--     Discipline je 2/2), eine andere Wahl in der Reihe gibt es nicht. Der Punkt ginge an Mortal Shots Rang 2 (+6 %
+--     kritischer Schaden, nur Schüsse – die Vorlage selbst nimmt davon nur einen Rang), an Deterrence (Verteidigung;
+--     Survivalist's Discipline verkürzt auch dessen Abklingzeit) oder an einen Verteidigungsrang (Deflection 4/5,
+--     Survivalist 1/5). Der Tritt ist darunter der einzige Schadensschlag: alle 8 Sek. 100 % Waffenschaden im Nahkampf, auf
+--     den die Vorlage gebaut ist (33 Punkte Überleben, Lacerating Strikes, Predator's Edge für zwei Waffen); er kostet
+--     höchstens eine verschobene Schuss-Gelegenheit je Wechsel auf Abstand. Dazu erkennt ezCombat („Nach Talentbaum“,
+--     pick.known = 1317257) die Vorlage am Tritt als Nahkampf – ohne ihn wählte es „Überleben (Fernkampf)“. Einen
+--     Vergleich in Zahlen gibt es nicht (keine berechnete Rotation kennt die Kopplung); die Wahl war darum eine Frage
+--     mit Empfehlung „behalten“; am 14.12.2026 entschieden: behalten. Der Vermerk nennt die Kopplung.
+--   Nachgelesen am 14.12.2026 (Einträge 07., 08., 09., 10. und 11.12.; 05. und 06.12. hat der Thread keinen Eintrag;
+--     Fundliste docs/build-71427.md): mit Vermerk die Klassen-Abstimmung vom 07.12. – Thick Hide (Rüstung je Stufe 1/2/3),
+--     Lacerate (20 % Waffenschaden je Stapel, weniger Bedrohung), Primal Bite (weniger Bedrohung), Improved Righteous Fury
+--     (4/8/12 % weniger Schaden), Holy Shock (+20 % Grundheilung), Oath of Light (etwa +50 %), Holy Shield (etwa 18 %
+--     weniger Schaden), Shadow Weaving (3 % je Stapel), Improved Mind Flay (laut Thread 18/25 %, laut Tabellen 18/35 %),
+--     Mutilate (100 % Waffenschaden, +50 % gegen vergiftete Ziele), Aggression (10/20/30 %), Hemorrhage (145/210 %,
+--     +40 % für Rupture und Garrote), Boot Knife (der nächste Finishing Move kostet 10 Energie weniger), Death Mark
+--     (Obergrenze des gespeicherten Schadens +50 %), Call of Thunder (50 % weniger Mana für Lightning Bolt und Chain
+--     Lightning), Lightning Mastery (Abklingzeit 2 statt 3 Minuten), Maelstrom Weapon (Zaubertreffer 1/3/5/7/9 %, Lightning
+--     Bolt je Stapel 3/6/9/12/15 % stärker); dazu Summon Hawk (08.12.: die Kürzung vom 04.12. war zu stark und ist
+--     berichtigt) und Ice Barrier (11.12.: Ränge 1–3 absorbieren mehr, Rang 4 unverändert – zählt beim Leveln). Damit
+--     verlieren Lacerate, Lightning Mastery und Boot Knife ihren Platz unter „bewusst ohne Vermerk“ oben (ihre älteren
+--     Einträge waren Anzeige bzw. Randfall). Bewusst ohne Vermerk: Entrapment (10.12.: wurde von Explosive Trap nicht
+--     ausgelöst) und Natural Reaction (07.12.: Ausweichen 2/4/6/8/10 %) – in keiner Vorauswahl (Natural Reaction seit dem 15.12. mit
+--     Vermerk für die berechneten, unten); Dual Wield
+--     Specialization des Schurken (Schaden der Schildhand-Waffe 50/100 % statt 25/50 % laut Tabellen von 71346) – der
+--     Thread nennt die Änderung nicht, die Vorauswahlen nehmen das Talent schon 2/2.
+--   Nachgelesen am 15.12.2026: alle Einträge des Threads (05.11.–14.12.) gegen die berechneten Verteilungen
+--     (ezTalent/Computed.lua; die Vermerke gelten für recherchierte und berechnete gleich, Templates.PresetHotfixes).
+--     Bisher war der Thread nur gegen die Talentnamen der Vorauswahl gelesen; 45 Talente stehen nur in berechneten
+--     Verteilungen. Mit Vermerk: Eye for an Eye (03.12.: traf das aktuelle Ziel statt des Angreifers und löste bei
+--     kritischer Heilung über Zeit aus; Vergeltung – berechnet, – Leveln, – PvP), Natural Reaction (07.12.: Ausweichen
+--     2/4/6/8/10 %; Bär, Katze – PvP, Katze – Überleben; „Wilder Kampf – Hybrid“ bleibt wie recherchiert ohne das
+--     Talent – Antwort des Nutzers vom 14.12.2026 auf die Sammelfrage „wie gebaut“: „Alle so lassen (Empfohlen)“),
+--     Relentless Strikes (03.12.: wirkte mit weniger Punkten wie 5/5 – Vermerk nur unter 5/5, below = 5:
+--     Meucheln 3/5, Meucheln – PvP 2/5; die Vorauswahlen mit 5/5 bleiben ohne). Neu im Thread ist der Eintrag vom
+--     14.12.: Winter's Chill – die Chance, mit Frostbolt auszulösen, richtet sich nach der Zauberzeit des gewirkten
+--     Frostbolts im Verhältnis zu dessen längster. Die Anmerkung der Entwickler rechnet vor: 1 Sek. mit Improved
+--     Frostbolt 40 %, 1,5 Sek. ohne 50 % – die längste zählt also samt Improved Frostbolt (2,5 bzw. 3 Sek.), und fünf
+--     Stapel sollen im Mittel so lange dauern wie fünf Frostbolts des höchsten Rangs, gleich mit welchem Rang. Vermerk
+--     in den drei Frost-Vorlagen, in keiner berechneten Verteilung.
+--     Neu bewertet am 15.12.2026 (Leitlinie 12; ein Vermerk allein genügt nicht): Alle drei Frost-Vorlagen nehmen
+--     Improved Frostbolt 5/5 (−0,1 Sek. je Rang, 11070) und Winter's Chill 5/5 (Chance 20/40/60/80/100 %, 11180; beides
+--     tools/daten/wago/talente.lua, Build 71427). Frostbolt hat ab Rang 5 (8406, Stufe 26) bis Rang 11 die volle
+--     Zauberzeit von 3 Sek. (zauber.lua; Rang 1–4: 1,5/1,8/2,2/2,6 Sek.), mit Improved Frostbolt 5/5 also 2,5 Sek. –
+--     genau die längste, auf die sich der Hotfix bezieht: 2,5/2,5 = 100 % der Chance wie vor dem Hotfix, bei
+--     „Frost – Tiefer Frost“, „Frost – Raid (Kältekegel)“ und „Frost – Leveln (mit Arkan)“ gleich. Auch beim Leveln:
+--     Winter's Chill liegt in Reihe 6 und braucht 25 Punkte in Frost (need = 25), also frühestens Stufe 34 (ein Punkt je
+--     Stufe ab 10) – dann wirkt jeder Magier ohne Absicht schon Rang 5 oder höher. Seltener wird es nur mit bewusst
+--     niedrigerem Rang: Rang 1–4 mit Improved Frostbolt 1,0/1,3/1,7/2,1 Sek. = 40/52/68/84 % der Chance (etwa Rang 1 als
+--     billige Verlangsamung). Ob Tempo mitzählt, sagt der Hotfix nicht. Ergebnis: Die drei Vorlagen gelten unverändert
+--     und ergeben weiter Sinn; der Vermerk bleibt, weil sich die Wirkung für niedrigere Ränge geändert hat. Das
+--     Rechenmodell bleibt ohne Eintrag in M.TREE_HOTFIXES: Es rechnet mit dem höchsten Rang, dessen Chance gleich bleibt,
+--     und wählt das Talent ohnehin nicht (sim-frost: 4,06 für 5 Punkte). Der übrige Eintrag
+--     vom 14.12. betrifft Schlachtzüge, Gegenstände und Quests. Bewusst ohne Vermerk, auch in den berechneten:
+--     Grundfähigkeiten, die ein Talent nur verbessert (Mend Pet und Health Funnel +25 %, 08.12.; Drain Life Ränge 1–5,
+--     11.12.; Arcane Shot, 10.11. und 04.12. – für Improved Mend Pet, Improved Health Funnel, Improved Drains, Improved
+--     Arcane Shot), Shadow Focus mit Mana Burn (01.12.; Mana Burn zählt auch im Rechenmodell nicht, Improved Mana Burn
+--     ändert sich nicht), die Randfälle oben (Thundering Strikes, Hack and Slash, Weaponmaster, Demonic Sacrifice,
+--     Demonic Aegis, Spirit of Redemption, Feral Charge) und Entrapment bzw. Intensity (in keiner Verteilung). Die
+--     übrigen Talente nur der berechneten Verteilungen nennt der Thread nicht.
 -- Ein Vermerk mit Hotfix-Tag „Datum“ nennt den Tag der letzten Wirkungsänderung laut Thread (je Talent eine Zeile; frühere
 -- Änderungen im Kommentar). build = „<Build>“ heißt: die neuen Werte stehen auch in den Client-Tabellen dieses Builds
 -- (laut wago.tools, Produkt wowf; Leitlinien 11 und 12) – nur dort gesetzt, wo der Wert in den Tabellen nachgeprüft ist:
 -- Wrack (Grundwert 36 » 25,2 = 30 % weniger, Wirkung 2 ohne Schadensaufschlag), Bane of Havoc (globale Abklingzeit
 -- 1,5 Sek.), Mental Dexterity (33/66/100 %), Maelstrom Weapon (20 % je Stapel auf allen Rängen), Stormstrike (100 %
--- Waffenschaden, Abklingzeit 8 Sek.), Summon Hawk (11 % Mana), Wild Growth (Koeffizient 0,066), Vampiric Embrace (10 %,
+-- Waffenschaden, Abklingzeit 8 Sek.), Wild Growth (Koeffizient 0,066), Vampiric Embrace (10 %,
 -- dazu 100 % mehr Heilung für dich selbst), Arcane Blast (Dauer 18 Sek.). build belegt die Werte, nicht jede Änderung
 -- des genannten Tages: bei Maelstrom Weapon und Wild Growth stammen die Werte vom 10. bzw. 13.11., der Tag 16.11. ist
--- eine Verhaltensänderung, bei Summon Hawk die Werte vom 10.11., der Tag 25.11. ebenso. Am 01.12.2026 gegen Build
--- 1.60.1.71139 nachgesehen: Die Werte stehen unverändert in den Tabellen (der Vergleich 71037 » 71139 nennt keines
--- dieser Talente und keinen ihrer Zauber). Ohne build ist der Thread die einzige Quelle; die meisten davon ändern Verhalten ohne eigene
+-- eine Verhaltensänderung, bei Arcane Blast und Bane of Havoc die Werte vom 06. bzw. 10.11., der Tag 01.12. ebenso. Am
+-- 05.12.2026 gegen Build 1.60.1.71309 nachgesehen: Die Werte stehen unverändert in den Tabellen (der Vergleich
+-- 71139 » 71309 nennt keines dieser Talente und keinen ihrer Zauber). Seit 71309 stehen auch die Werte vom 25.11. in den
+-- Tabellen: Starlight Wrath (Starfire in der Familienmaske), Moon and Stars (50/100 %), Improved Starfire (2 Ränge,
+-- 8/15 %), Eclipse (7/13/20 % Krit. für Wrath), Moonkin Form (+10 % Arkan- und Naturschaden), Genesis (Tranquility und
+-- Hurricane in den Familienmasken), Oath of Light (Dauer 3600 Sek.). Am 14.12.2026 gegen Build 1.60.1.71427 nachgesehen
+-- (dazwischen 71346): Die Werte all dieser Vermerke stehen unverändert in den Tabellen; seit 71346 dazu Lone Wolf (15 %),
+-- Trueshot Aura (90 auf dem höchsten Rang), Strider Kick (Kategorie 2 wie Aimed Shot und Multi-Shot) und die Werte vom
+-- 07.12. (Thick Hide, Lacerate, Improved Righteous Fury, Holy Shock, Oath of Light, Holy Shield, Shadow Weaving,
+-- Mutilate, Aggression, Hemorrhage, Boot Knife, Call of Thunder, Lightning Mastery, Maelstrom Weapon). Ohne build bleiben
+-- Summon Hawk (die Tabellen führen die Kürzung vom 04.12., 1293241 Grundwert 32 » 24, aber nicht die Berichtigung vom
+-- 08.12.), Primal Bite und Lacerates Bedrohung (keine Tabellenzahl), Improved Mind Flay (Tabellen 18/35 %, Thread
+-- 18/25 %), Death Mark (die Obergrenze hat keine Tabellenzahl) und Ice Barrier (11.12., in 71427 noch nicht). Am
+-- 15.12.2026 dazu: Natural Reaction mit build (2/4/6/8/10 % seit 71346, in 71427 unverändert); Eye for an Eye,
+-- Relentless Strikes und Winter's Chill ohne (Verhalten, keine Tabellenzahl; der 14.12. ist nach 71427). Ohne build
+-- ist der Thread die einzige Quelle; die meisten davon ändern Verhalten ohne eigene
 -- Tabellenzahl (was ein Talent auslöst, verbraucht oder trifft). Ob die Tabellen bei Two-Handed Weapon Specialization,
 -- Soul Siphon, Lightning Overload und Natural Instinct Werte führen (Schulmaske, Zauberauswahl, Grundwert), ist noch
 -- nicht nachgeprüft (docs/roadmap/ezTalent.md, „Offen“). Nach einem Build-Wechsel prüft
 -- Tests/run.lua, dass der Build hier zu ezTalent/Computed.lua passt (docs/wago-tools.md, „Neuer Client-Stand“).
-ns.PRESET_HOTFIX_READ = "2026-12-01"   -- so weit ist der Sammelthread gelesen (Tooltip der Vermerke nennt das Datum)
-local B = "1.60.1.71139"                -- Build der Client-Tabellen, gegen den die Werte der Vermerke geprüft sind
+--   Nachgelesen am 19.12.2026: Einträge vom 15., 16., 17. und 18.12. (kein Eintrag vom 19.12.), gegen Vorauswahl und
+--     berechnete Verteilungen. Die Tabellen von Build 71427 sind vom 14.12. – kein neuer Vermerk trägt build.
+--     15.12.: Paladin – Holy Shock (Grundheilung +100 %), Oath of Light (Bonus auf Holy Shock +74 %, auf Flash of Light
+--     +100 %, kostet kein Mana mehr), Infusion of Light (keine Aufladungen mehr: Holy Light 1 Sek. schneller für die
+--     vollen 15 Sek.), Illumination (70 % statt 50 % Mana zurück), Light's Vigil (alle Ränge 20 % weniger Mana).
+--     Priester – Soul Warding (60 % statt 15 % weniger Mana für Power Word: Shield), Penance (Grundheilung +100 %),
+--     Power Infusion (wirkt immer auch auf den Priester; Power Word: Shield profitiert davon). Schamane – Riptide
+--     (Abklingzeit 8 statt 12 Sek., 20 % statt 10 % Zaubermacht je Tick, erster Tick sofort, Bonus auf Chain Heal 50 %
+--     statt 25 %), Purification (dazu Zauberzeit von Healing Wave und Chain Heal −0,1 bis −0,5 Sek.), Tidal Focus
+--     (Heil-Manakosten −2 bis −10 % statt −1 bis −5 %), Mana Tide Totem (alle Ränge +25 % Mana). Krieger – Spearing
+--     Strike (erzeugt 15 Wut, statt 15 zu kosten, Abklingzeit 15 statt 20 Sek., der erhöhte Schaden gilt auch gegen
+--     Ziele mit körperlichem Absorptionsschild), Mortal Strike (150 % statt 100 % Waffenschaden), Enrage (30 % Chance auf
+--     2/4/6/8/10 % nach jedem erlittenen Treffer – so führen es die Tabellen schon –, dazu 100 % Chance auf
+--     5/10/15/20/25 % nach einem erlittenen kritischen Treffer; 16.12.: dieser Bonus stimmt jetzt), Iron Will (3 statt
+--     5 Punkte, 5/10/15 %; 18.12.: wirkt jetzt). 17.12.: Magier – Arcane Wrath profitiert von Arcane Subtlety und der
+--     Gnom-Volksfähigkeit Eureka!, Counterspell von Arcane Subtlety; Hexenmeister – der Kanal von Rain of Fire
+--     profitierte von Tempo (kein Talent). Der Rest der Einträge betrifft Berufe und Reittiere.
+--     Neu bewertet (Leitlinie 12): Jede betroffene Vorauswahl gilt (kein Talent verliert Lage, Rang oder Vorgänger;
+--     Iron Will steht in keiner), ist aktuell und ergibt weiter Sinn – jede Änderung stärkt ein gewähltes Talent oder
+--     senkt seine Kosten, keine Vorauswahl verliert dadurch ihren Zweck: „Furor – Zwei Waffen“, „Waffen – Zweihand“ und
+--     „Waffen – Leveln“ nehmen Enrage 5/5 und Spearing Strike bzw. Mortal Strike (alle stärker); „Heilig – Lichtwacht“
+--     nimmt Illumination, Infusion of Light, Oath of Light, Holy Shock und Light's Vigil; „Disziplin – Schild/Tank“
+--     und „– Leveln“ nehmen Soul Warding, Penance und Power Infusion; „Wiederherstellung – Heiler“ nimmt Tidal Focus,
+--     Purification und Riptide; „Arkan – Arkan/Feuer“ und die Frost- und Feuer-Vorlagen mit Arcane Subtlety behalten
+--     es (für Arcane Wrath jetzt auch wirksam). Keine frei gewordenen Punkte: nur Iron Will verliert Ränge. Berechnet
+--     ändern sich drei Krieger-Verteilungen (Computed.lua vom 19.12.): „Waffen – PvP“ und „Furor – PvP“ nehmen Iron
+--     Will 3/3 statt 2 (dafür Improved Bloodrage 1 statt 2), „Furor – Überleben“ Enrage 5 statt 4 (ohne Furious
+--     Precision). Bewusst ohne Vermerk: Iron Will – eine Änderung des Höchstrangs, keine Wirkungsänderung („der Baum
+--     bleibt gültig“ träfe nicht zu); die berechneten Verteilungen nennen den Hotfix in der Quelle ihrer Werte.
+--     Vermerke mit model = true: die Wirkung ist in den berechneten Verteilungen nach dem Hotfix-Text eingerechnet
+--     (M.TREE_HOTFIXES; ihre Quelle nennt den Hotfix) – der Vermerk gilt darum nur für recherchierte Vorauswahlen.
+ns.PRESET_HOTFIX_READ = "2026-12-19"   -- so weit ist der Sammelthread gelesen (Tooltip der Vermerke nennt das Datum)
+local B = "1.60.1.71427"                -- Build der Client-Tabellen, gegen den die Werte der Vermerke geprüft sind
 ns.PRESET_HOTFIXES = {
     WARRIOR = { { "Sweeping Strikes", "2026-11-10" },                                -- verliert keine Aufladung ohne zweites Ziel
         { "Unbridled Wrath", "2026-11-16" },                                         -- löst jetzt auch durch Cleave und Heroic Strike aus
         { "Flurry", "2026-11-16" },                                                  -- Cleave und Heroic Strike verbrauchen keine Stapel mehr
-        { "Reckless Swings", "2026-11-16" } },                                       -- löst jetzt auch durch Cleave und Heroic Strike aus
+        { "Reckless Swings", "2026-11-16" },                                         -- löst jetzt auch durch Cleave und Heroic Strike aus
+        { "Enrage", "2026-12-16", model = true },                                    -- 15.12.: dazu 100 % Chance auf 5/10/15/20/25 % nach
+                                                                                     -- einem erlittenen kritischen Treffer; 16.12.: der
+                                                                                     -- Bonus stimmt jetzt
+        { "Spearing Strike", "2026-12-15" },                                         -- erzeugt 15 Wut, statt 15 zu kosten; Abklingzeit
+                                                                                     -- 15 statt 20 Sek.
+        { "Mortal Strike", "2026-12-15" } },                                         -- 150 % statt 100 % Waffenschaden
     PALADIN = { { "Unsealed Wrath", "2026-11-11" },                                  -- im Thread „Unsealed Fury“: keine Echos mehr
                                                                                      -- durch Angriffe des Windzorntotems
         { "Two-Handed Weapon Specialization", "2026-11-19" },                        -- erhöht jetzt allen Heiligschaden mit Zweihandwaffe
-        { "Oath of Light", "2026-11-25" } },                                         -- Heilig: Dauer jetzt 60 Minuten
+        { "Oath of Light", "2026-12-15" },                                           -- 25.11.: Dauer jetzt 60 Minuten; 07.12.:
+                                                                                     -- Wirkung etwa +50 % (beides in den Tabellen);
+                                                                                     -- 15.12.: Bonus auf Holy Shock +74 %, auf Flash
+                                                                                     -- of Light +100 %, kostet kein Mana mehr (nicht
+                                                                                     -- in den Tabellen – darum ohne build)
+        { "Sanctified Judgement", "2026-12-03" },                                    -- gibt mit Benediction nicht mehr zu viel
+                                                                                     -- Mana zurück („Sanctified Judgements“)
+        { "Holy Shock", "2026-12-15" },                                              -- 07.12.: Grundheilung +20 % (in den Tabellen);
+                                                                                     -- 15.12.: Grundheilung +100 % (noch nicht)
+        { "Infusion of Light", "2026-12-15" },                                       -- keine Aufladungen mehr: Holy Light 1 Sek.
+                                                                                     -- schneller für die vollen 15 Sek.
+        { "Illumination", "2026-12-15", model = true },                              -- 70 % statt 50 % Mana zurück
+        { "Light's Vigil", "2026-12-15" },                                           -- alle Ränge 20 % weniger Mana
+        { "Improved Righteous Fury", "2026-12-07", build = B },                      -- 4/8/12 % statt 3/6/9 % weniger Schaden
+        { "Holy Shield", "2026-12-07", build = B },                                  -- etwa 18 % weniger Schaden
+        { "Eye for an Eye", "2026-12-03" } },                                        -- trifft den Angreifer statt des aktuellen Ziels, nicht
+                                                                                     -- mehr bei kritischer Heilung über Zeit (nur berechnet)
     WARLOCK = { { "Soul Siphon", "2026-11-10" },                                     -- Gebrechen: Wirkung umgebaut (06.11.: Wrack
         { "Wrack", "2026-11-10", build = B },                                        -- verstärkt sich nicht mehr selbst)
-        { "Bane of Havoc", "2026-11-10", build = B } },                              -- löst jetzt die globale Abklingzeit aus
+        { "Bane of Havoc", "2026-12-01", build = B } },                              -- 10.11.: löst die globale Abklingzeit aus; 01.12.:
+                                                                                     -- wirkt weiter nach Zielwechsel bzw. Verschwinden
     SHAMAN = { { "Mental Dexterity", "2026-11-10", build = B },                      -- Verstärkung: Werte (live 12.11.)
-        { "Maelstrom Weapon", "2026-11-16", build = B },                             -- Werte 10.11. (live 12.11.); 16.11.: wirkt nicht mehr auf zwei Zauber
+        { "Maelstrom Weapon", "2026-12-07", build = B },                             -- Werte 10.11. (live 12.11.); 16.11.: wirkt nicht mehr auf zwei
+                                                                                     -- Zauber; 07.12.: Zaubertreffer, Lightning Bolt je Stapel stärker
         { "Stormstrike", "2026-11-10", build = B },
         { "Lightning Overload", "2026-11-09" },                                      -- richtiger Schaden für Blitzschlag
-        { "Flurry", "2026-11-17" } },                                                -- verliert keine Stapel mehr durch Angriffe des Windzorntotems
-    HUNTER = { { "Summon Hawk", "2026-11-25", build = B } },                         -- Werte 10.11. (Manakosten, Falkenschaden); 25.11.:
+        { "Flurry", "2026-11-17" },                                                  -- verliert keine Stapel mehr durch Angriffe des Windzorntotems
+        { "Call of Thunder", "2026-12-07", build = B },                              -- dazu 50 % weniger Mana für Lightning Bolt
+                                                                                     -- und Chain Lightning
+        { "Lightning Mastery", "2026-12-07", build = B },                            -- Abklingzeit 2 statt 3 Minuten
+        { "Riptide", "2026-12-15", model = true },                                   -- Abklingzeit 8 statt 12 Sek., 20 % statt 10 %
+                                                                                     -- Zaubermacht je Tick, erster Tick sofort, Bonus
+                                                                                     -- auf Chain Heal 50 % statt 25 %
+        { "Purification", "2026-12-15", model = true },                              -- dazu Zauberzeit von Healing Wave und Chain Heal
+                                                                                     -- −0,1 bis −0,5 Sek.
+        { "Tidal Focus", "2026-12-15", model = true },                               -- Heil-Manakosten −2 bis −10 % statt −1 bis −5 %
+        { "Mana Tide Totem", "2026-12-15" } },                                       -- alle Ränge +25 % Mana (nur berechnet)
+    HUNTER = { { "Summon Hawk", "2026-12-08" },                                      -- Werte 10.11. (Manakosten, Falkenschaden); 25.11.:
                                                                                      -- greift auch bei passivem Begleiter das Ziel an,
-                                                                                     -- Krit. der Falken berichtigt
+                                                                                     -- Krit. der Falken berichtigt; 04.12.: etwa 25 %
+                                                                                     -- weniger Schaden (seit 71346 in den Tabellen);
+                                                                                     -- 08.12.: die Kürzung war zu stark (nicht in den
+                                                                                     -- Tabellen)
+        { "Lone Wolf", "2026-12-04", build = B },                                    -- 15 % statt 20 % mehr Schaden ohne Begleiter
+        { "Trueshot Aura", "2026-12-04", build = B },                                -- 90 statt 100 Fernkampf-Angriffskraft (höchster Rang)
+        { "Strider Kick", "2026-12-04", build = B } },                               -- teilt die Abklingzeit mit Aimed Shot und
+                                                                                     -- Multi-Shot (Kategorie 2)
     DRUID = { { "Nature's Swiftness", "2026-11-10" },                                -- wirkt auch auf Wild Growth
         { "Natural Instinct", "2026-11-09" },                                        -- gilt jetzt für Lacerate und Pounce
         { "Rend and Tear", "2026-11-11" },                                           -- wirkt auch auf die Blutung von Pounce
         { "Bloom", "2026-11-06" },                                                   -- heilt das Ziel jetzt richtig
         { "Wild Growth", "2026-11-16", build = B },                                  -- 13.11.: Heilwert 6,6 % statt 3,3 %, nicht mehr im
                                                                                      -- Laufen; 16.11.: die Ränge gehen in die Abklingzeit
-        { "Genesis", "2026-11-25" },                                                 -- 16.11.: auch die Blutung von Pounce; 25.11.: auch
+        { "Genesis", "2026-11-25", build = B },                                      -- 16.11.: auch die Blutung von Pounce; 25.11.: auch
                                                                                      -- Hurricane und Tranquility
-        { "Improved Wrath", "2026-11-25" },                                          -- heißt jetzt Starlight Wrath, verkürzt auch Starfire
-        { "Improved Moonfire", "2026-11-25" },                                       -- heißt jetzt Moon and Stars, Starfire verliert bei
+        { "Starlight Wrath", "2026-11-25", build = B },                              -- hieß Improved Wrath, verkürzt auch Starfire
+        { "Moon and Stars", "2026-11-25", build = B },                               -- hieß Improved Moonfire, Starfire verliert bei
                                                                                      -- Schaden seltener Zauberzeit
-        { "Improved Starfire", "2026-11-25" },                                       -- nur noch 2 Ränge (8/15 %); Vorlage angepasst
-        { "Eclipse", "2026-11-25" },                                                 -- erhöht dazu immer die Krit. von Wrath
-        { "Moonkin Form", "2026-11-25" } },                                          -- dazu +10 % Arkan- und Naturschaden
+        { "Improved Starfire", "2026-11-25", build = B },                            -- nur noch 2 Ränge (8/15 %); seit dem 15.12. in
+                                                                                     -- keiner Vorauswahl, nur in „Gleichgewicht
+                                                                                     -- (berechnet)“
+        { "Eclipse", "2026-11-25", build = B },                                      -- erhöht dazu immer die Krit. von Wrath
+        { "Moonkin Form", "2026-11-25", build = B },                                 -- dazu +10 % Arkan- und Naturschaden
+        { "Thick Hide", "2026-12-07", build = B },                                   -- Rüstung je Stufe 1/2/3 statt 0,67/1,33/2
+        { "Lacerate", "2026-12-07", build = B },                                     -- 20 % statt 10 % Waffenschaden je Stapel;
+                                                                                     -- weniger Bedrohung (nicht in den Tabellen)
+        { "Primal Bite", "2026-12-07" },                                             -- weniger Bedrohung (Faktor 2,1 statt 3)
+        { "Natural Reaction", "2026-12-07", build = B } },                           -- Ausweichen 2/4/6/8/10 % statt 1–5 % (nur berechnet)
     PRIEST = { { "Twilight Focus", "2026-11-11" },                                   -- wirkt in Schattengestalt
-        { "Power Infusion", "2026-11-09" },                                          -- bleibt auf Verbündeten bestehen
+        { "Power Infusion", "2026-12-15" },                                          -- 09.11.: bleibt auf Verbündeten bestehen; 15.12.:
+                                                                                     -- wirkt immer auch auf den Priester selbst
+        { "Soul Warding", "2026-12-15", model = true },                              -- 60 % statt 15 % weniger Mana für Power Word: Shield
+        { "Penance", "2026-12-15" },                                                 -- Grundheilung +100 %
         { "Dark Inspiration", "2026-11-23" },                                        -- gibt durch Mind Flay jetzt den richtigen Anteil
                                                                                      -- Willenskraft
-        { "Vampiric Embrace", "2026-11-16", build = B } },                           -- heilt 10 % statt 20 % des Schattenschadens, dich selbst
+        { "Vampiric Embrace", "2026-11-16", build = B },                             -- heilt 10 % statt 20 % des Schattenschadens, dich selbst
                                                                                      -- doppelt (laut Thread allein unverändert)
-    MAGE = { { "Arcane Concentration", "2026-11-09" },                               -- Chance auf Zauber und jedes Geschoss verteilt
-        { "Arcane Blast", "2026-11-06", build = B } },                               -- Dauer jetzt wie vorgesehen 18 Sekunden
-    ROGUE = { { "Blade Flurry", "2026-11-20" } },                                    -- Shank trifft jetzt ein weiteres Ziel
+        { "Shadow Weaving", "2026-12-07", build = B },                               -- 3 % statt 2 % Schattenschaden je Stapel
+        { "Improved Mind Flay", "2026-12-07" } },                                    -- laut Thread 18/25 %, laut Tabellen 18/35 %
+                                                                                     -- (statt 10/20 %) – darum ohne build
+    MAGE = { { "Arcane Concentration", "2026-12-01" },                               -- 09.11.: Chance auf Zauber und jedes Geschoss
+                                                                                     -- verteilt; 01.12.: Blizzard einmal je Welle
+        { "Arcane Blast", "2026-12-01", build = B },                                 -- 06.11.: Dauer wie vorgesehen 18 Sekunden; 01.12.:
+                                                                                     -- Frostfire Bolt nur noch mit einfachem Nutzen
+        { "Heating Up", "2026-12-01" },                                              -- zweiter Pyroblast direkt danach ohne die Stapel
+        { "Fingers of Frost", "2026-12-01" },                                        -- einmal je Welle von Blizzard statt je Ziel
+        { "Ice Barrier", "2026-12-11" },                                             -- Ränge 1–3 absorbieren mehr (Rang 4 gleich;
+                                                                                     -- in Build 71427 noch nicht in den Tabellen)
+        { "Arcane Wrath", "2026-12-17" },                                            -- profitiert jetzt von Arcane Subtlety und der
+                                                                                     -- Gnom-Volksfähigkeit Eureka!
+        { "Arcane Subtlety", "2026-12-17", model = true },                           -- gilt jetzt auch für Arcane Wrath und Counterspell
+        { "Winter's Chill", "2026-12-14" } },                                        -- Chance mit Frostbolt nach dessen Zauberzeit
+                                                                                     -- im Verhältnis zur längsten (samt Improved
+                                                                                     -- Frostbolt): Höchstrang wie vorher, niedrigere
+                                                                                     -- Ränge seltener (Bewertung oben)
+    ROGUE = { { "Blade Flurry", "2026-11-20" },                                      -- Shank trifft jetzt ein weiteres Ziel
+        { "Preparation", "2026-12-03" },                                             -- setzt auch die Abklingzeiten von Shank zurück
+        { "Mutilate", "2026-12-07", build = B },                                     -- 100 % Waffenschaden, +50 % gegen vergiftete Ziele
+        { "Aggression", "2026-12-07", build = B },                                   -- 10/20/30 % statt 5/10/15 %
+        { "Hemorrhage", "2026-12-07", build = B },                                   -- 145/210 % Waffenschaden, +40 % für Rupture
+                                                                                     -- und Garrote
+        { "Boot Knife", "2026-12-07", build = B },                                   -- der nächste Finishing Move kostet 10 Energie
+                                                                                     -- weniger
+        { "Death Mark", "2026-12-07" },                                              -- Obergrenze des gespeicherten Schadens +50 %
+        { "Relentless Strikes", "2026-12-03", below = 5 } },                         -- wirkte mit weniger Punkten wie 5/5 (Vermerk nur
+                                                                                     -- unter 5/5)
 }
 
 local function S(site, path, stand, role, note)
@@ -908,24 +1137,38 @@ P.DRUID = {
     -- (Computed.lua, sim-balance, Build 71139): Reflection 3/3 (Wert 7,5) und Heart of the Wild 5/5 (4,0) im Baum
     -- Wiederherstellung – dieselben, die die berechnete Verteilung nimmt; in Gleichgewicht wären Improved Entangling
     -- Roots 3/3 (1,13), Overgrowth und Dreamstate (ohne Wert im Modell) schwächer. Vorher 41/0/10 mit Improved Starfire
-    -- 5/5 und Moonfury 5/5. Die Client-Tabellen von 1.60.1.71139 führen den Umbau noch nicht (Build vor dem Hotfix);
-    -- die Quellen zeigen den Stand davor (Vermerk „hotfix“).
-    { key = "balance-raid", name = { de = "Gleichgewicht – Raid", en = "Balance – raid" }, tree = 1, split = "33/0/18",
+    -- 5/5 und Moonfury 5/5. Die Client-Tabellen von 1.60.1.71139 führten den Umbau noch nicht (Build vor dem Hotfix),
+    -- die von 1.60.1.71309 führen ihn (05.12.2026): Starlight Wrath und Moon and Stars heißen seither auch in der Vorlage
+    -- so (alter Name im fünften Feld), die Vorlage ist dort gültig. Die Quellen zeigen den Stand davor (Vermerk „hotfix“).
+    -- Umverteilt am 15.12.2026 (P3-ezTalent-06; Entscheidung des Nutzers vom 14.12.2026: „Ja, umverteilen
+    -- (Empfohlen)“): Improved Starfire bringt nur eine Betäubungschance (Client-Text 16850; 16922 trägt nur Aura 12
+    -- Betäubung, keinen Schaden), die im Schlachtzug nicht auf Bosse wirkt – das berichtigte Rechenmodell zählt sie als
+    -- Hilfswirkung (2/2 = 0,1). Die 2 Punkte nach dem Modell (Computed.lua, sim-balance, Build 71427): Natural
+    -- Shapeshifter 2/3 im Baum Wiederherstellung (0,91, weniger Mana für Gestaltwandel samt Mondkingestalt); in
+    -- Gleichgewicht wäre Improved Entangling Roots 2/3 (0,75) schwächer, Living Spirit (Reihe 5) mit 20 Punkten nicht
+    -- erreichbar. Moonkin Form bleibt mit genau 30 Punkten in den Reihen darüber erreichbar. Vorher 33/0/18.
+    -- Sichtbar seit dem Review vom 15.12.2026 (Leitlinie 11): model nennt die 10 Punkte nach dem Rechenmodell und was
+    -- sie in den Quellen ersetzen – Improved Starfire 5/5 und Moonfury 5/5 (16896, seit 71309 in keinem Talentbaum;
+    -- Name über SpellName) –, der Tooltip zeigt es unter der Einstufung (UI.ModelLine).
+    { key = "balance-raid", name = { de = "Gleichgewicht – Raid", en = "Balance – raid" }, tree = 1, split = "31/0/20",
       grade = "single", purpose = { "raid", "dungeon" }, read = R,
       sources = { S("IV", "balance-druid-ranged-dps-pve-spec-builds-talents", "2026-11-04", "exact", "hotfix"),
           S("KL", "build-druide-equilibre-wow-forever/", "2026-11-09", "core", "textdate"),
           S("RB", "druid/", "2026-11-08", "derived", "hotfix") },
+      model = { talents = { "Reflection", "Heart of the Wild", "Natural Shapeshifter" }, hotfix = "2026-11-25",
+          instead = { { "Improved Starfire", 5, 16850 }, { "Moonfury", 5, 16896 } } },
       talents = {
-          { 1, 5, "Improved Wrath", "Verb. Zorn", "Starlight Wrath" }, { 1, 5, "Genesis", "Genesis" },
+          { 1, 5, "Starlight Wrath", "Zorn des Sternenlichts", "Improved Wrath" }, { 1, 5, "Genesis", "Genesis" },
           { 1, 3, "Moonglow", "Mondschein" },
-          { 1, 2, "Improved Moonfire", "Verb. Mondfeuer", "Moon and Stars" }, { 1, 2, "Nature's Majesty", "Erhabenheit der Natur" },
+          { 1, 2, "Moon and Stars", "Mond und Sterne", "Improved Moonfire" }, { 1, 2, "Nature's Majesty", "Erhabenheit der Natur" },
           { 1, 2, "Nature's Reach", "Reichweite der Natur" }, { 1, 1, "Nature's Splendor", "Pracht der Natur" },
           { 1, 1, "Insect Swarm", "Insektenschwarm" }, { 1, 5, "Vengeance", "Rache" },
-          { 1, 2, "Improved Starfire", "Verb. Sternenfeuer" }, { 1, 1, "Nature's Grace", "Anmut der Natur" },
+          { 1, 1, "Nature's Grace", "Anmut der Natur" },
           { 1, 3, "Eclipse", "Finsternis" },
           { 1, 1, "Moonkin Form", "Mondkingestalt", "Moonkingestalt" },
           { 3, 5, "Nature's Focus", "Naturfokus" }, { 3, 5, "Naturalist", "Naturalist" },
           { 3, 5, "Heart of the Wild", "Herz der Wildnis" }, { 3, 3, "Reflection", "Reflexion" },
+          { 3, 2, "Natural Shapeshifter", "Schnellwandlung" },
       } },
     { key = "resto-healer", name = { de = "Wiederherstellung – Heiler", en = "Restoration – healer" }, tree = 3,
       split = "11/0/40", grade = "checked", purpose = { "healer" }, read = R,
@@ -933,7 +1176,7 @@ P.DRUID = {
           S("RB", "druid/", "2026-11-08", "core") },
       talents = {
           { 1, 5, "Genesis", "Genesis" }, { 1, 1, "Moonglow", "Mondschein" },
-          { 1, 2, "Improved Moonfire", "Verb. Mondfeuer", "Moon and Stars" },
+          { 1, 2, "Moon and Stars", "Mond und Sterne", "Improved Moonfire" },
           { 1, 2, "Nature's Majesty", "Erhabenheit der Natur" }, { 1, 1, "Nature's Splendor", "Pracht der Natur" },
           { 3, 5, "Nature's Focus", "Naturfokus" }, { 3, 5, "Heart of the Wild", "Herz der Wildnis" },
           { 3, 5, "Naturalist", "Naturalist" }, { 3, 3, "Reflection", "Reflexion" },

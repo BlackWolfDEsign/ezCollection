@@ -18,7 +18,8 @@ local Core = ezCore
 
     Arten und Felder:
       loot     link, id, n (Anzahl), q (Qualität), money (Kupfer bei Münzen), cur (Währungs-ID),
-               src = { type = "Creature"|"GameObject"|"Item"|"fishing"|"roll"|…, name, npc }, roll (gewonnener Wurf),
+               src = { type = "Creature"|"GameObject"|"Item"|"fishing"|"roll"|…, name, npc }, roll (gewonnener Wurf;
+               dazu rt = Art des Wurfs und rv = Zahl laut LOOT_ITEM_ROLL_WON, seit 15.12.2026),
                zone (Text), map (uiMapID), inst (Instanz-ID aus GetInstanceInfo),
                w (Nummer des Plündern-Fensters, gleich für alle Einträge und das Gold eines Fensters; Vorschlag von ezLoot)
       gold     d (Änderung in Kupfer, + oder −), m (Gold danach), src = "loot"|"mail"|"auction"|"merchant"|
@@ -37,10 +38,12 @@ local Core = ezCore
     History.KINDS nennt die Arten in fester Reihenfolge (für Auswahlen), History.KindLabel(art) ihren Namen
     („Beute“, „Gold“, „Post“, „Auktionen“, „Kämpfe“, „Einstellungen“), History.MAX[art] die Grenze je Art (sonst 1000).
 
-    Erfasst wird nur, was der Client ohnehin zeigt: Plündern-Fenster (LOOT_*), „Ihr habt gewonnen“ im
-    Chat, PLAYER_MONEY mit dem offenen Fenster als Quelle, gesendete Post (MAIL_SENT aus Inventory.lua) und
-    Entnahmen aus dem Posteingang (hooksecurefunc auf TakeInboxMoney, TakeInboxItem, AutoLootMailItem).
-    Geheime Werte werden ausgelassen.
+    Erfasst wird nur, was der Client ohnehin zeigt: Plündern-Fenster (LOOT_*; ein beim Öffnen gesperrter Platz – Wurf
+    läuft, Beute eines anderen – zählt beim Leeren nicht als eigene Beute), gewonnene Würfe (LOOT_ITEM_ROLL_WON),
+    PLAYER_MONEY mit dem offenen Fenster als Quelle, gesendete Post (MAIL_SENT aus Inventory.lua) und
+    Entnahmen aus dem Posteingang (hooksecurefunc auf TakeInboxMoney, TakeInboxItem, AutoLootMailItem; Gold aus Briefen
+    von Spielern gilt erst, wenn es ankam – Abschnitt „Post und Auktionen“, History.MailMoneyWatch; Währung im Brief
+    ist kein Gegenstand). Geheime Werte werden ausgelassen.
 ]]
 
 Core.History = Core.History or {}
@@ -419,6 +422,10 @@ end
 ---------------------------------------------------------------------------
 
 local loot, lootSource, lootWindow
+-- Zähler dieser Sitzung für den Prüfschritt „wuerfelbeute“: gewonnene Würfe (LOOT_ITEM_ROLL_WON), beim Öffnen gesperrte
+-- und darum nicht gemerkte Plätze
+local rollStats = { won = 0, locked = 0 }
+function History.RollStats() return { won = rollStats.won, locked = rollStats.locked } end
 local LOOT_MONEY = Enum and Enum.LootSlotType and Enum.LootSlotType.Money or 2
 local LOOT_CURRENCY = Enum and Enum.LootSlotType and Enum.LootSlotType.Currency or 3
 
@@ -456,13 +463,18 @@ local function SnapshotLoot()
     local firstGuid
     for slot = 1, Num(Core.Call(GetNumLootItems)) or 0 do
         local slotType = Num(Core.Call(rawget(_G, "GetLootSlotType"), slot))
-        local _, name, quantity, currencyID, quality = Core.Call(rawget(_G, "GetLootSlotInfo"), slot)
+        local _, name, quantity, currencyID, quality, locked = Core.Call(rawget(_G, "GetLootSlotInfo"), slot)
         local guid = Plain((Core.Call(rawget(_G, "GetLootSourceInfo"), slot)))
         if type(guid) ~= "string" or guid == "" then guid = nil end
         firstGuid = firstGuid or guid
         local src = fishing and { type = "fishing" } or History.Source(guid)
         lootSource = lootSource or src
-        if slotType ~= LOOT_MONEY then
+        -- Ein gesperrter Platz (6. Rückgabe wie Blizzards LootFrame.lua: ein Wurf läuft, oder die Beute gehört einem
+        -- anderen) wird nicht gemerkt: leert ihn das Spiel, hat ihn jemand gewonnen oder genommen – ein eigener Gewinn
+        -- kommt über LOOT_ITEM_ROLL_WON (P3-ezCore-22; vorher zählte jeder geleerte Platz als eigene Beute)
+        if Core.Bool(locked, false) == true and slotType ~= LOOT_MONEY then
+            rollStats.locked = rollStats.locked + 1
+        elseif slotType ~= LOOT_MONEY then
             local link = Plain(Core.Call(rawget(_G, "GetLootSlotLink"), slot))
             loot[slot] = { link = link or Plain(name), id = ItemID(link), n = Num(quantity) or 1, q = Num(quality),
                 cur = slotType == LOOT_CURRENCY and Num(currencyID) or nil, src = src }
@@ -490,17 +502,20 @@ local function LootSlotCleared(_, slot)
     History.Add("loot", e)
 end
 
-local wonPattern
-local function OnLootMessage(_, msg)
-    if Core.IsSecret(msg) or type(msg) ~= "string" then return end
-    if wonPattern == nil then wonPattern = LOOT_ROLL_YOU_WON and Core.FormatToPattern(LOOT_ROLL_YOU_WON) or false end
-    local link = wonPattern and msg:match(wonPattern)
-    if not link then return end
+-- Gewonnener Wurf (P3-ezCore-22): aus Blizzards Ereignis LOOT_ITEM_ROLL_WON (itemLink, rollQuantity, rollType, roll,
+-- upgraded; LootDocumentation.lua der Forever-Quelle, Blizzards AlertFrames.lua zeigt damit „gewonnen“), nicht mehr aus
+-- der Chat-Zeile LOOT_ROLL_YOU_WON – deren Vorlage beginnt in Build 71309 mit einem Verweis auf den Würfelverlauf
+-- („|HlootHistory:%d|h[Loot]|h: …“), die Zerlegung fing dessen Nummer statt des Gegenstands, die Varianten
+-- (_NO_SPAM_NEED, _GREED, _DE …) traf sie nicht, und die Menge war immer 1. Gesperrte Werte werden ausgelassen.
+local function OnLootMessage(_, link, quantity, rollType, roll)
+    if Core.IsSecret(link) or type(link) ~= "string" or link == "" then return end
     local id = ItemID(link)
     local quality = id and C_Item and C_Item.GetItemQualityByID and Num(C_Item.GetItemQualityByID(id)) or nil
     local zone, map, inst = Where()
-    History.Add("loot", { link = link, id = id, n = 1, q = quality, src = { type = "roll" }, roll = true,
-        zone = zone, map = map, inst = inst })
+    local n = Num(quantity)
+    rollStats.won = rollStats.won + 1
+    History.Add("loot", { link = link, id = id, n = n and n > 0 and n or 1, q = quality, src = { type = "roll" },
+        roll = true, rt = Num(rollType), rv = Num(roll), zone = zone, map = map, inst = inst })
 end
 
 ---------------------------------------------------------------------------
@@ -588,17 +603,21 @@ local function Invoice(index)
         deposit = Num(deposit), fee = Num(consignment), n = Num(count) }
 end
 
+-- Anhänge eines Briefs → Gegenstände { { i, l, c } … }, dazu je Gegenstand sein Platz im Brief. Währung (7. Wert von
+-- GetInboxItem, isCurrency; die Nummer ist dann eine Währungsnummer, wie in Blizzards MailFrame.lua, Forever-Quelle
+-- 1.60.1.71309) ist kein Gegenstand und kommt nicht in den Verlauf (Prüfung vom 05.12.2026, P3-ezMail-05).
 local function ItemsOf(index, only)
-    local items = {}
+    local items, slots = {}, {}
     local first, last = only or 1, only or (ATTACHMENTS_MAX_RECEIVE or 16)
     for att = first, last do
-        local _, itemID, _, count = GetInboxItem(index, att)
+        local _, itemID, _, count, _, _, isCurrency = GetInboxItem(index, att)
         itemID = Num(itemID)
-        if itemID then
+        if itemID and not Core.Bool(isCurrency, false) then
             items[#items + 1] = { i = itemID, l = GetInboxItemLink and Plain(GetInboxItemLink(index, att)), c = Num(count) or 1 }
+            slots[#items] = att
         end
     end
-    return items
+    return items, slots
 end
 
 -- W-56: geschätzter Verkaufszeitpunkt einer Auktion. Der Eintrag „auction“ entsteht beim Entnehmen der Post und trägt
@@ -612,6 +631,217 @@ function History.SoldAt(daysLeft, now)
     if not (left and at) or left <= 0 or left > History.AH_MAIL_DAYS then return nil end
     local sold = at - (History.AH_MAIL_DAYS - left) * 86400 - History.AH_MAIL_DELAY
     return math.floor(math.min(sold, at)), true
+end
+
+---------------------------------------------------------------------------
+-- Gold aus Briefen von Spielern gilt erst, wenn es ankam (Prüfung vom 05.12.2026, P3-ezMail-06)
+---------------------------------------------------------------------------
+--[[
+    Bei Gold von einem Spieler, den der Server als möglicherweise fremd einstuft, fragt Blizzard vor dem Nehmen nach
+    (Forever-Quelle 1.60.1.71309: Blizzard_SecureTransferUI.lua, Dialog TAKE_MONEY_FROM_STRANGER auf das Ereignis
+    SECURE_TRANSFER_CONFIRM_TAKE_MAIL_MONEY; GlobalStrings 71309 ID 60462 TAKE_MONEY_FROM_STRANGER_WARNING). Erst
+    „Annehmen“ nimmt das Gold (C_SecureTransfer.TakeMailMoney, für Addons nicht da), „Abbrechen“ lässt es im Brief.
+    Die Hooks auf TakeInboxMoney und AutoLootMailItem laufen aber schon beim Aufruf. Darum gilt Gold aus einem Brief,
+    der nicht vom Auktionshaus kommt (dort fragt Blizzard nicht), nur vorläufig:
+      - Liegt der Brief noch da und ist das Gold der Briefe mit diesem Schlüssel gesunken, kam es an – fertig.
+      - Ist der Brief weg (Blizzard löscht einen leeren Brief ohne Text), kam das Gold nur an, wenn seit der Entnahme
+        mindestens so viel Gold dazukam (Summe der Zuwächse bei PLAYER_MONEY; Ausgaben wie Porto zählen nicht dagegen).
+        Kommt das nicht binnen History.MAIL_MONEY_WAIT Sekunden ohne laufenden Post-Befehl, gilt es als nicht angekommen
+        (Brief abgelaufen). Gold anderer Briefe aus derselben Zeit zählt dabei mit – das kann nur täuschen, wenn ein
+        Brief ohne Zurückschicken oder Löschen verschwindet.
+      - Zurückgeschickt oder gelöscht (hooksecurefunc auf ReturnInboxItem und DeleteInboxItem – Blizzards Knopf, sein
+        Menü, ezMail und jedes andere Addon rufen diese): Liegt das Gold dabei noch im Brief, geht es an den Absender
+        bzw. mit dem Brief weg. Die Beobachtung endet als „nicht angekommen“; ein späteres Nehmen zählt neu.
+      - Steht es History.MAIL_MONEY_WAIT Sekunden nach der Entnahme ohne laufenden Post-Befehl unverändert da, nimmt
+        ezCore den Eintrag zurück (HISTORY_REMOVED); hatte er Anhänge, kommen sie ohne das Gold neu dazu.
+      - Kommt das Gold danach doch an (spätes „Annehmen“, Blizzards Gold-Knopf), trägt ezCore den Eintrag mit der Zeit
+        der Ankunft nach (HISTORY_ADDED).
+    Geprüft wird bei MAIL_INBOX_UPDATE, bei PLAYER_MONEY und, solange etwas offen ist, alle History.MAIL_MONEY_WAIT
+    Sekunden. Beim Schließen des Briefkastens enden die zurückgenommenen Beobachtungen (sie bleiben draußen); noch offene
+    warten History.MAIL_MONEY_WAIT Sekunden (solange ein Post-Befehl läuft, bis zu History.MAIL_CLOSE_MAX) auf das Gold –
+    kommt es nicht, nimmt ezCore den Eintrag zurück.
+      History.MailMoneyWatch() → { { who, money, state = "open" | "off" | "gone" | "closing", age = Sekunden seit der
+                                 Entnahme } … } (für ezMails Prüfschritt „postgold“; gone = Brief weg, wartet auf das
+                                 Gold; closing = Briefkasten zu, wartet auf das Gold)
+]]
+History.MAIL_MONEY_WAIT = 1
+History.MAIL_CLOSE_MAX = 5
+local moneyWatch = {}          -- je Brief-Schlüssel: { entry, n, sum, at, gained = Gold dazu seit at, gone = Brief weg seit,
+                               --   off = zurückgenommen, rest = Anhänge ohne Gold }
+local closingWatch = {}        -- nach MAIL_CLOSED: noch offene Beobachtungen → true (w.closed, w.limit)
+local mailMoney                -- Gold beim letzten PLAYER_MONEY (für gained; eigener Stand, unabhängig vom Gold-Verlauf)
+
+-- Zahl und Gold der Briefe mit diesem Schlüssel im Posteingang
+local function KeyMoney(key)
+    local n, sum = 0, 0
+    local okN, count = pcall(GetInboxNumItems)
+    for index = 1, (okN and Num(count)) or 0 do
+        local h = Core.Mail and Core.Mail.Header(index)
+        if h and MailKey(index, h) == key then n, sum = n + 1, sum + (Num(h.money) or 0) end
+    end
+    return n, sum
+end
+
+local CheckMailMoney
+
+-- Eine Prüfung je Beobachtung, höchstens eine geplante zugleich
+local function QueueMoneyCheck(w, delay)
+    if w.queued or not (C_Timer and C_Timer.After) then return end
+    w.queued = true
+    C_Timer.After(delay, function()
+        w.queued = nil
+        ns.Try("History mail", CheckMailMoney)
+    end)
+end
+
+local function Pending()
+    return Core.Mail and Core.Mail.CommandPending and Core.Mail.CommandPending() and true or false
+end
+
+-- Kam seit der Entnahme mindestens so viel Gold dazu, wie im Brief lag?
+local function GoldSeen(w)
+    return (w.gained or 0) >= (Num(w.entry.money) or 0)
+end
+
+-- Gold kam nicht an: Eintrag zurücknehmen (HISTORY_REMOVED); hatte er Anhänge, kommen sie ohne das Gold neu dazu.
+local function Withdraw(w)
+    if w.off then return end
+    w.off = true
+    History.Remove("mail", w.entry)
+    if w.entry.items then
+        w.rest = { dir = "in", who = w.entry.who, subj = w.entry.subj, items = w.entry.items, t = w.entry.t }
+        History.Add("mail", w.rest)
+    end
+end
+
+-- Gold kam an: War der Eintrag zurückgenommen, mit der Zeit der Ankunft nachtragen (HISTORY_ADDED).
+local function Arrived(w)
+    if not w.off then return end
+    w.off = nil
+    if w.rest then History.Remove("mail", w.rest) end
+    w.rest = nil
+    w.entry.t = Now()
+    History.Add("mail", w.entry)
+end
+
+function CheckMailMoney()
+    if next(moneyWatch) == nil then return end
+    local pending = Pending()
+    local wait = History.MAIL_MONEY_WAIT
+    local now = Clock()
+    for key, w in pairs(moneyWatch) do
+        local n, sum = KeyMoney(key)
+        if n >= w.n and sum < w.sum then
+            -- Brief liegt noch da, sein Gold ist weniger: angekommen
+            moneyWatch[key] = nil
+            Arrived(w)
+        elseif n < w.n then
+            -- Brief weg: angekommen nur mit dem Gold dazu (oben), sonst nach der Wartezeit nicht
+            if GoldSeen(w) then
+                moneyWatch[key] = nil
+                Arrived(w)
+            else
+                w.gone = w.gone or now
+                if not pending and now - w.gone >= wait - 0.01 then
+                    moneyWatch[key] = nil
+                    Withdraw(w)
+                else
+                    QueueMoneyCheck(w, pending and wait or math.max(0.1, wait - (now - w.gone)))
+                end
+            end
+        elseif not w.off then
+            w.gone = nil          -- Brief wieder da (Liste neu geladen): weiter wie oben
+            local elapsed = now - w.at
+            if not pending and elapsed >= wait - 0.01 then
+                Withdraw(w)
+            else
+                QueueMoneyCheck(w, pending and wait or math.max(0.1, wait - elapsed))
+            end
+        end
+    end
+end
+
+local function WatchMoney(key, entry)
+    local n, sum = KeyMoney(key)
+    if n == 0 then return end
+    if mailMoney == nil then mailMoney = Core.Characters.EventMoney() end
+    local w = { entry = entry, n = n, sum = sum, at = Clock(), gained = 0 }
+    moneyWatch[key] = w
+    QueueMoneyCheck(w, History.MAIL_MONEY_WAIT)
+end
+
+-- Zurückgeschickt oder gelöscht (oben): Liegt das Gold dabei noch im Brief, kam es nicht an.
+local function MailLeaves(index)
+    if next(moneyWatch) == nil then return end
+    local h = Core.Mail and Core.Mail.Header(index)
+    if not h or (Num(h.money) or 0) <= 0 then return end
+    local key = MailKey(index, h)
+    local w = moneyWatch[key]
+    if not w then return end
+    moneyWatch[key] = nil
+    Withdraw(w)
+    -- Lehnt der Server das Zurückschicken ab, bleibt der Brief samt Gold: ein späteres Nehmen zählt neu
+    local seen = taken[key]
+    if seen then seen.money = nil end
+end
+
+-- Nach MAIL_CLOSED: offene Beobachtungen warten auf das Gold (oben), dann zurücknehmen
+local function CheckClosing()
+    local now, pending = Clock(), Pending()
+    for w in pairs(closingWatch) do
+        if GoldSeen(w) then
+            closingWatch[w] = nil
+        elseif now >= w.closed + History.MAIL_MONEY_WAIT - 0.01 and (not pending or now >= w.limit - 0.01) then
+            closingWatch[w] = nil
+            Withdraw(w)
+        end
+    end
+    if next(closingWatch) and C_Timer and C_Timer.After then
+        C_Timer.After(History.MAIL_MONEY_WAIT, function() ns.Try("History mail", CheckClosing) end)
+    end
+end
+
+local function MailClosed()
+    local now = Clock()
+    local any = next(closingWatch) ~= nil
+    for _, w in pairs(moneyWatch) do
+        if not w.off and not GoldSeen(w) then
+            w.closed, w.limit = now, now + History.MAIL_CLOSE_MAX
+            closingWatch[w] = true
+        end
+    end
+    moneyWatch = {}
+    -- Läuft schon eine Prüfung für ältere Einträge, nimmt sie die neuen mit
+    if not any and next(closingWatch) and C_Timer and C_Timer.After then
+        C_Timer.After(History.MAIL_MONEY_WAIT, function() ns.Try("History mail", CheckClosing) end)
+    end
+end
+
+-- Zuwachs an Gold seit dem letzten PLAYER_MONEY: zählt für alle Beobachtungen (GoldSeen)
+local function MailMoneyChanged()
+    local money = Core.Characters.EventMoney()
+    if not money then return end
+    local before = mailMoney
+    mailMoney = money
+    if not before or money <= before then return end
+    if next(moneyWatch) == nil and next(closingWatch) == nil then return end
+    local d = money - before
+    for _, w in pairs(moneyWatch) do w.gained = (w.gained or 0) + d end
+    for w in pairs(closingWatch) do w.gained = (w.gained or 0) + d end
+    CheckMailMoney()
+end
+
+function History.MailMoneyWatch()
+    local out = {}
+    local now = Clock()
+    for _, w in pairs(moneyWatch) do
+        local state = w.off and "off" or (w.gone and "gone") or "open"
+        out[#out + 1] = { who = w.entry.who, money = w.entry.money, state = state, age = now - w.at }
+    end
+    for w in pairs(closingWatch) do
+        out[#out + 1] = { who = w.entry.who, money = w.entry.money, state = "closing", age = now - w.at }
+    end
+    return out
 end
 
 -- Eine Entnahme: money = true (Gold genommen), att = Platz oder "all" (alle Anhänge).
@@ -631,9 +861,9 @@ local function Took(index, money, att)
         entry.money = h.money
     end
     if att then
-        local items = ItemsOf(index, att ~= "all" and att or nil)
+        local items, at = ItemsOf(index, att ~= "all" and att or nil)
         for n, item in ipairs(items) do
-            local slot = att ~= "all" and att or n
+            local slot = at[n]
             if not seen.att[slot] then
                 seen.att[slot] = true
                 slots[#slots + 1] = slot
@@ -648,6 +878,8 @@ local function Took(index, money, att)
 
     -- Auktionshaus-Post: Verkauf (Gold), Kauf und Rückläufer (Gegenstand), überboten (Gold zurück)
     local kind, item = AuctionType(h.subject)
+    -- Gold aus anderen Briefen gilt erst, wenn es ankam (oben, P3-ezMail-06)
+    if entry.money and not kind then WatchMoney(key, entry) end
     if not kind then return end
     local inv = Invoice(index)
     local first = entry.items and entry.items[1]
@@ -697,6 +929,12 @@ local function HookMail()
     if type(AutoLootMailItem) == "function" then
         hooksecurefunc("AutoLootMailItem", function(index) ns.Try("History mail", Took, index, true, "all") end)
     end
+    -- Zurückgeschickt oder gelöscht: Gold, das noch im Brief lag, kam nicht an (Abschnitt oben, MailLeaves)
+    for _, name in ipairs({ "ReturnInboxItem", "DeleteInboxItem" }) do
+        if type(_G[name]) == "function" then
+            hooksecurefunc(name, function(index) ns.Try("History mail", MailLeaves, index) end)
+        end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -712,8 +950,9 @@ end
               AUCTION_CANCELED mit auctionID) | "mail" (Briefe des Auktionshauses, über Gegenstand und Menge),
               soldN (verkaufte Menge laut Briefen), got (Erlös brutto laut Briefen, Summe), net (netto, Summe),
               backN (zurückgekommene Menge laut Briefen), mail = true (mindestens ein Brief zugeordnet),
-              h (Auktionshaus „Realm-Fraktion“ beim Einstellen, Core.HouseKey; seit dem Gesamtreview vom 18.11.2026,
-              T4-NR6 – ältere Einträge ohne h gehören zum Haus ihres Charakters, Core.CharHouseKey)
+              h (Auktionshaus „Realm-Fraktion“ bzw. „Realm-Neutral“ beim Einstellen, Core.HouseKey; seit dem
+              Gesamtreview vom 18.11.2026, T4-NR6 – ältere Einträge ohne h gehören zum Haus der Fraktion ihres
+              Charakters, Core.CharHouseKey)
     Preise wie in Blizzards Forever-Quelle (Blizzard_AuctionHouseItemSellFrame.lua, GetTotalPrice = Menge × Sofortkauf
     bzw. Gebot): PostItem bekommt Gebot und Sofortkauf je Stück, PostCommodity den Stückpreis.
     Erfasst wird nur zuhörend (hooksecurefunc auf C_AuctionHouse.PostItem/PostCommodity – ezCore ruft nie selbst ein);
@@ -1040,7 +1279,8 @@ local function SoldUnit(e)
     return Num(e.unit)
 end
 
--- Haus einer Einstellung: gemerkt (h) oder, bei Einträgen vor T4-NR6, das Haus ihres Charakters (nil, wenn unbekannt).
+-- Haus einer Einstellung: gemerkt (h) oder, bei Einträgen vor T4-NR6, das Haus der Fraktion ihres Charakters (nil, wenn
+-- unbekannt) – auch während ein neutrales Haus offen ist (Core.CharHouseKey; das neutrale gibt es erst seit h).
 local function PostHouse(e)
     local h = type(e.h) == "string" and e.h or Core.CharHouseKey(e.c)
     return h and h:lower() or nil
@@ -1199,10 +1439,17 @@ ns.On("LOOT_CLOSED", function()
     loot = nil
     lootOpen = false
 end)
-ns.On("CHAT_MSG_LOOT", OnLootMessage)
+ns.On("LOOT_ITEM_ROLL_WON", OnLootMessage)
 ns.On("PLAYER_MONEY", OnMoney)
-ns.On("MAIL_CLOSED", function() taken, lastTake = {}, nil end)
-ns.On("MAIL_INBOX_UPDATE", function() ForgetGoneMail() end)
+ns.On("PLAYER_MONEY", function() ns.Try("History mail", MailMoneyChanged) end)
+ns.On("MAIL_CLOSED", function()
+    ns.Try("History mail", MailClosed)
+    taken, lastTake, moneyWatch = {}, nil, {}
+end)
+ns.On("MAIL_INBOX_UPDATE", function()
+    ns.Try("History mail", CheckMailMoney)
+    ForgetGoneMail()
+end)
 ns.On("MAIL_FAILED", function() TakeFailed() end)
 Core.Listen("MAIL_SENT", OnMailSent)
 -- Einstell-Verlauf (AH-21)

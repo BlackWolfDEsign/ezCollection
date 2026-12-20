@@ -308,8 +308,10 @@ local function Place(overlay, button, kind)
     overlay:ClearAllPoints()
     overlay:SetAllPoints(button)
     -- Schicht und Ebene des Knopfs über Core.Plain/Core.Num (V-186: seit 1.60.1 möglicherweise gesperrt); gesperrt
-    -- gilt die Schicht des Zauberbuchs. Ein Kind des Knopfs wird der Rahmen bewusst nicht: er wandert von Knopf zu
-    -- Knopf, und Blizzards Knöpfe bekommen keine fremden Kinder (Leitlinie 5).
+    -- gilt die Schicht des Zauberbuchs. Ein Kind des Knopfs wird der Rahmen nicht, weil er als Pool-Rahmen von Knopf
+    -- zu Knopf wandert. Eigene Kinder an Blizzards Knöpfen wären erlaubt (docs/blizzard-regeln.md, T8; Core.Glow macht
+    -- es so, wie Blizzard selbst sein Leuchten als Kind des Aktionsknopfs anlegt – Forever-Quelle,
+    -- Blizzard_ActionBar/Shared/ActionButtonSpellAlerts.lua).
     overlay:SetFrameStrata(Core.Plain(button:GetFrameStrata()) or "HIGH")
     overlay:SetFrameLevel((Core.Num(button:GetFrameLevel()) or 0) + 5)
     overlay:Show()

@@ -49,8 +49,9 @@ local L = Core.L
                                      mit kind = "fish") auf der Speicherkarte map, die (x, y) am nächsten liegt, im
                                      Umkreis yards (Standard G.JUST_YARDS; ohne Kartengröße 1 % der Karte); x, y auf
                                      der Speicherkarte – die Felder sx, sy der Punkte aus G.Nodes (Welle 23c, A34)
-      G.Items()                    → { { item, kind, harvests, sources, need, needHow } … } alle Gegenstände deiner
-                                     Ernten mit Art (herb, ore, fish, skin; chest nur mit Entdecker-Wissen), meiste
+      G.Items(art, opts)           → { { item, kind, harvests, sources, need, needHow } … } alle Gegenstände deiner
+                                     Ernten mit Art (herb, ore, fish, skin; chest nur mit Entdecker-Wissen oder
+                                     opts.explorer = true, seit 15.12.2026), meiste
                                      Ernten zuerst; need/needHow: kleinster nötiger Rang der Objekte (G.Required)
                                      – für „Wo am dichtesten?“ (Welle 23c, A36)
       G.ItemsOf(art)               → dieselben Einträge nur einer Art („Rohstoffe je Art“ für ezCraft; Welle 23c, A38)
@@ -96,6 +97,9 @@ Core.Gathering = G
 Core.FEATURES.gatherForgetSpot = true
 Core.FEATURES.gatherJustMaxAge = true
 Core.FEATURES.gatherNodesFish = true
+-- Prüfung vom 15.12.2026 (P4-ezMap-07/-08): G.Items, G.Progress und G.ProgressLines nehmen opts.explorer (Kisten auf
+-- ausdrücklichen Wunsch eines Moduls); G.Progress lässt Kisten ohne „Entdecker-Wissen“ weg
+Core.FEATURES.gatherExplorerOpt = true
 
 local providers = {}
 
@@ -355,14 +359,22 @@ end
 
 function G.ObjectKind(objectID) return G.ObjectKinds()(objectID) end
 
--- Art eines Rohstoffs laut Client (Handwerkswaren 7: Kraut 9 » herb, Metall und Stein 7 » ore; dieselbe Regel wie
--- Discovery.LootKind und G.Gatherable) → "herb" | "ore" | nil
-G.ITEM_CLASS_GATHER = 7
+-- Art eines Rohstoffs laut Client (Handwerkswaren 7: Kraut 9 » herb, Metall und Stein 7 » ore) – die eine Regel für
+-- G.Gatherable, Questies Sammel-Anbieter und Discovery.LootKind (dort „ore“ als „mine“). Was ein Beruf herstellt
+-- (Rezept-Produkt laut Client-Tabellen, ClientData.RecipesOf: Barren, Schleifsteine, Platten derselben Klasse 7/7),
+-- sammelt niemand: nil (P3-ezCore-42; in Build 1.60.1.71309 ist kein geerntetes Erz, kein Stein und kein Kraut ein
+-- Rezept-Produkt). api frei (Tabelle mit GetItemInfoInstant, für Prüfungen wie Core.ItemInstant). → "herb" | "ore" | nil
+G.ITEM_CLASS_GATHER = Core.ITEM_CLASS.Tradegoods   -- Handwerkswaren (Kern/EquipSlots.lua, aus Enum.ItemClass)
 G.ITEM_SUBCLASS_KIND = { [9] = "herb", [7] = "ore" }
-function G.ItemKind(itemID)
-    local classID, subclassID = Core.ItemClass(itemID)   -- Core.ItemInstant: sofort, ohne Server
-    if classID ~= G.ITEM_CLASS_GATHER then return nil end
-    return G.ITEM_SUBCLASS_KIND[subclassID]
+function G.ItemKind(itemID, api)
+    local id, _, _, _, _, classID, subclassID = Core.ItemInstant(itemID, api)   -- sofort, ohne Server
+    if Core.Num(classID) ~= G.ITEM_CLASS_GATHER then return nil end
+    local kind = G.ITEM_SUBCLASS_KIND[Core.Num(subclassID)]
+    if not kind then return nil end
+    local CD = Core.ClientData
+    id = Core.Num(id) or Core.Num(itemID)
+    if id and CD and CD.RecipesOf and #CD.RecipesOf(id) > 0 then return nil end
+    return kind
 end
 
 -- Welle 23c (A37): Angel-Gebiete je Gegenstand – Umkehr-Index aus drops fishing (Speicherkarte » Gebiet), nur im
@@ -1019,11 +1031,17 @@ local function ItemList(DB, m)
     return list
 end
 
-function G.Items(kind)
+-- opts.explorer = true: Kisten auch ohne „Entdecker-Wissen“ – der ausdrückliche Wunsch eines Moduls (ezMaps Haken
+-- „Kisten“; wie filter.explorer bei G.Nodes, P4-ezMap-08 der Prüfung vom 15.12.2026)
+local function WantsExplorer(DB, opts)
+    return type(opts) == "table" and opts.explorer == true or DB.Explorer() == true
+end
+
+function G.Items(kind, opts)
     local DB = DBReady()
     if not DB then return {} end
     kind = kind and (PUBLIC_ALIAS[kind] or kind)
-    local explorer = DB.Explorer()
+    local explorer = WantsExplorer(DB, opts)
     local out = {}
     for _, e in ipairs(ItemList(DB, Mem(DB))) do
         if (kind == nil or e.kind == kind) and (e.kind ~= "chest" or explorer) then
@@ -1568,10 +1586,11 @@ end
                                      neueste, t0 das älteste); opts.dry = true nur zählen, opts.map nur diese Karte;
                                      gezählt wird nur, was DB.Change wirklich geändert hat
       G.Stats()                      → { points, kinds = { art = n }, maps = n, bytes } (geschätzt: G.POINT_BYTES je Punkt)
-      G.Progress(map)                → { { kind, label, count, lastNew, lastSeen } … } je Art: Fundorte auf der
+      G.Progress(map, opts)          → { { kind, label, count, lastNew, lastSeen } … } je Art: Fundorte auf der
                                      Speicherkarte, jüngster neuer Punkt (t0, seit Welle 14 je neuem Punkt gesetzt) und
-                                     zuletzt gesehen (t); G.ProgressLines(map) → Texte („Erze: 37 Fundorte, zuletzt neu
-                                     vor 3 Tagen“) – Knopf „Fortschritt hier“
+                                     zuletzt gesehen (t); Kisten nur mit Entdecker-Wissen oder opts.explorer = true
+                                     (seit 15.12.2026); G.ProgressLines(map, opts) → Texte („Erze: 37 Fundorte, zuletzt
+                                     neu vor 3 Tagen“) – Knopf „Fortschritt hier“
       G.StatusLine()                 → Zeile für /ez status („Sammel-Fundorte: …“) oder nil ohne Datenbank
 ]]
 G.POINT_BYTES = 60          -- geschätzte Größe eines Fundorts in der Datei (xy, cnt, t, b, t0)
@@ -1743,12 +1762,16 @@ function G.Stats()
     return out
 end
 
-function G.Progress(map)
+-- Kisten sind Entdecker-Wissen (Leitlinie 11): nur mit „Entdecker-Wissen“ oder opts.explorer = true (P4-ezMap-07 der
+-- Prüfung vom 15.12.2026 – vorher nannte der Fortschritt der Zone sie ohne Wunsch)
+function G.Progress(map, opts)
     local DB = DBReady()
     map = Core.Num(map)
     if not (DB and map) then return {} end
+    local explorer = WantsExplorer(DB, opts)
     local by = {}
     EachSpot(DB, function(_, _, _, list, kind)
+        if kind == "chest" and not explorer then return end
         local e = by[kind]
         if not e then e = { kind = kind, label = L["GATHER_KIND_" .. kind], count = 0 } by[kind] = e end
         for _, el in ipairs(list) do
@@ -1765,9 +1788,9 @@ function G.Progress(map)
     return out
 end
 
-function G.ProgressLines(map)
+function G.ProgressLines(map, opts)
     local lines = {}
-    for _, e in ipairs(G.Progress(map)) do
+    for _, e in ipairs(G.Progress(map, opts)) do
         local count = Core.Plural(e.count, L.GATHER_SPOTS_ONE, L.GATHER_SPOTS_MANY)
         local when = e.lastNew and L.GATHER_PROGRESS_NEW:format(Core.Ago(e.lastNew, "server"))
             or (e.lastSeen and L.GATHER_PROGRESS_SEEN:format(Core.Ago(e.lastSeen, "server"))) or nil
@@ -2209,11 +2232,18 @@ local function VendorText(itemID)
     local K = Core.Knowledge
     local list = K and K.VendorSources and K.VendorSources(itemID) or {}
     if #list == 0 then return nil end
+    -- nur Händler, die zu dir passen; der Preis ist deiner, mit Quelle, wo er nicht dein eigener ist (P4-ezCore-06)
+    local fit = {}
+    for _, v in ipairs(list) do if v.fits ~= false then fit[#fit + 1] = v end end
+    list = fit
+    if #list == 0 then return nil end
     local parts = {}
     for i = 1, math.min(#list, VENDOR_MAX) do
         local v = list[i]
         local price = Core.Money(v.price, "coins")
         if (v.stack or 1) > 1 then price = L.GATHER_STACK:format(v.stack, price) end
+        local note = Core.Prices and Core.Prices.VendorFromText and Core.Prices.VendorFromText(v)
+        if note then price = price .. " " .. note end
         parts[#parts + 1] = L.GATHER_VENDOR_ENTRY:format(v.name or "?", v.zone or "?", price) .. (v.limited and (" " .. L.GATHER_LIMITED) or "")
     end
     local text = table.concat(parts, ", ")

@@ -16,8 +16,8 @@ local ADDON, ns = ...
                    Salvage, Sources, SourcesQuestie, OtherAddOns, RotationBuilds
       Datenbank    Entdecker-Datenbank und Preis-Schicht: DBKeys, DB, DBMarket, Discovery, DiscoveryView,
                    DiscoveryLegacy (nur hier stehen die Träger, Lint-Regel 10)
-      Werkzeuge    Fehlerliste, Diagnose, Daten-Probe, Sichern, Erster Start, Beitragen, Übersicht: ErrorList,
-                   Diagnose, Probe, ProbeStations, Backup, FirstStart, Contribute, Collection
+      Werkzeuge    Fehlerliste, Diagnose, Lastmessung, Daten-Probe, Sichern, Erster Start, Beitragen, Übersicht:
+                   ErrorList, Diagnose, Last, Probe, ProbeStations, Backup, FirstStart, Contribute, Collection
     Bindings.xml und Media bleiben im Ordner ezCore.
 
     Alles, was mehrere Module brauchen, gibt es genau einmal (SSOT/DRY):
@@ -61,6 +61,8 @@ local ADDON, ns = ...
       Diagnose.lua    /ez debug (Mitschnitt: Ereignisse, Nachrichten, Laufzeit je Zuhörer) und /ez test
                       (Selbsttest: Vorlagen, Atlanten, APIs, Anmeldungen der Module über Core.AddSelfTest und
                       Daten-Zeilen; bis Welle 11 SelfTests.lua)
+      Last.lua        Lastmessung /ez debug pruefe last: 20 s lang Bilddauer, Ruckler, Addon-Profiler und die teuersten
+                      Rückrufe der ezCollection (Fühler Core.SetProbe auch an Try, Throttle und Ticker)
       Probe.lua, ProbeStations.lua   /ez probe (Daten-Probe: was antwortet der Client wirklich? Stationen, Mitschnitt
                       der Ereignisse, Tempo-Messung, Dokumentation des Clients; Ablage ezCoreDB.probe)
       Backup.lua      alle Einstellungen der Module als ein Text sichern und übernehmen
@@ -262,7 +264,10 @@ end
     Core.PCallStack(fn, …) → wie pcall, merkt sich bei einem Fehler aber den Aufrufstapel an der Fehlerstelle
       (xpcall mit debugstack; Gesamtreview 18.11.2026, T7-2). Core.TakeErrorStack() → dieser Stapel (einmal, danach
       nil). Kennt der Client kein xpcall mit Argumenten oder kein debugstack, ist es pcall ohne Stapel.
-    Genutzt vom Ereignisverteiler, Core.Try, ns.Try, Core.Throttle und Core.AfterCombat.
+    Genutzt vom Ereignisverteiler, Core.Fire (Nachrichten-Zuhörer), Core.Try, ns.Try, Core.Throttle, Core.AfterCombat,
+    Core.WhenAddOnLoaded, page:Try, den Rückrufen des Profil-Gerüsts (P3-ezCore-25), den Zuhörern von EditMode
+    (OnChange, OnLayoutChange, OnSaved), den Mover-Rückrufen (onMove) und onDone von Core.FadeTo (#18a); die
+    vollständige Liste steht in docs/ezcore.md („Fehler mit Stapel“).
 ]]
 local lastStack
 local function StackHandler(err)
@@ -290,6 +295,68 @@ function Core.TakeErrorStack()
     return s
 end
 
+-- Messfühler für den Mitschnitt (/ez debug, Diagnose.lua) und die Lastmessung (/ez debug pruefe last, Last.lua):
+-- Solange einer gesetzt ist, meldet ezCore je gemessenem Aufruf fn(art, name, besitzer, ms, innen) – der Verteiler je
+-- Zuhörer eines Ereignisses ("event", Name des Ereignisses) und einer Nachricht ("message"), je gesendeter Nachricht
+-- "fire" (nur der Name), Core.Try und ns.Try ("try", Name = where), die Rückrufe von Core.Throttle ("throttle") und
+-- die Takte von Core.Ticker ("ticker"); bei diesen beiden ist der Name die Herkunft beim Anlegen (Core.CallerOrigin,
+-- einmal ermittelt, nicht je Aufruf). ms aus debugprofilestop; innen = true, wenn der Aufruf in einem anderen
+-- gemessenen lief (seine Zeit steckt dann auch im äußeren). Mehrere Fühler nebeneinander über den Schlüssel (Standard
+-- "debug"); jeder bekommt alle Arten und lässt weg, was er nicht braucht. Ohne Fühler kostet das einen Vergleich je
+-- Aufruf. Werte des Ereignisses werden nie weitergereicht (sie können gesperrt sein).
+local probe, probeClock
+local probeFns, probeKeys = {}, {}
+local probeDepth = 0
+
+local function ProbeAll(...)
+    for i = 1, #probeKeys do
+        local fn = probeFns[probeKeys[i]]
+        if fn then pcall(fn, ...) end
+    end
+end
+
+function Core.SetProbe(fn, key)
+    key = key == nil and "debug" or tostring(key)
+    fn = type(fn) == "function" and fn or nil
+    if fn and not probeFns[key] then probeKeys[#probeKeys + 1] = key end
+    if not fn and probeFns[key] then
+        for i = #probeKeys, 1, -1 do
+            if probeKeys[i] == key then table.remove(probeKeys, i) end
+        end
+    end
+    probeFns[key] = fn
+    if #probeKeys > 1 then probe = ProbeAll else probe = probeKeys[1] and probeFns[probeKeys[1]] or nil end
+    probeClock = rawget(_G, "debugprofilestop")
+    if type(probeClock) ~= "function" then
+        probeClock = function() return (GetTime and GetTime() or 0) * 1000 end
+    end
+    return fn ~= nil
+end
+-- Läuft ein Fühler? Mit Schlüssel: dieser.
+function Core.Probing(key)
+    if key ~= nil then return probeFns[tostring(key)] ~= nil end
+    return probe ~= nil
+end
+
+-- Gemessener Aufruf (nur mit Fühler): wie Core.PCallStack, danach die Meldung an den Fühler.
+local function ProbeDone(kind, name, owner, t0, ...)
+    probeDepth = probeDepth - 1
+    local fn = probe
+    if fn then pcall(fn, kind, name, owner, probeClock() - t0, probeDepth > 0) end
+    return ...
+end
+local function Probed(kind, name, owner, fn, ...)
+    probeDepth = probeDepth + 1
+    local t0 = probeClock()
+    return ProbeDone(kind, name, owner, t0, Core.PCallStack(fn, ...))
+end
+
+-- Für Core.Throttle (Util.lua): wie Core.PCallStack(fn, …), mit Fühler gemessen und gemeldet.
+function Core.ProbeCall(kind, name, owner, fn, ...)
+    if not probe then return Core.PCallStack(fn, ...) end
+    return Probed(kind, name, owner, fn, ...)
+end
+
 -- Rückruf geschützt ausführen (W-08): Ein Fehler steht immer in der Fehlerliste von owner (Standard ezCore), nicht
 -- nur im Diagnosemodus – für Rückrufe der Module, Timer und Hooks, die ezCore für andere ruft (vorher blanke
 -- pcall, deren Fehler niemand sah). → ok, Ergebnisse. Keine Funktion: false. Seit T7-2 mit Aufrufstapel.
@@ -301,6 +368,14 @@ end
 
 function Core.Try(owner, where, fn, ...)
     if type(fn) ~= "function" then return false end
+    if probe then return TryResult(owner, where, Probed("try", where, owner or ADDON, fn, ...)) end
+    return TryResult(owner, where, Core.PCallStack(fn, ...))
+end
+
+-- Wie Core.Try, dem Fühler aber unter eigener Art und eigenem Namen gemeldet (Core.Ticker: "ticker", Herkunft).
+function Core.TryAs(kind, name, owner, where, fn, ...)
+    if type(fn) ~= "function" then return false end
+    if probe then return TryResult(owner, where, Probed(kind, name, owner or ADDON, fn, ...)) end
     return TryResult(owner, where, Core.PCallStack(fn, ...))
 end
 
@@ -350,21 +425,7 @@ local function UnitMatches(units, unit)
     return type(unit) == "string" and units[unit] == true
 end
 
--- Messfühler für den Mitschnitt (/ez debug, Diagnose.lua): solange einer gesetzt ist, meldet der Verteiler je
--- Zuhörer Art ("event" | "message"), Name, Besitzer und Laufzeit in Millisekunden (debugprofilestop) und je
--- gesendeter Nachricht ("fire", Name). Ohne Fühler kostet das einen Vergleich je Aufruf. Werte des Ereignisses
--- werden nie weitergereicht (sie können gesperrt sein).
-local probe, probeClock
-function Core.SetProbe(fn)
-    probe = type(fn) == "function" and fn or nil
-    probeClock = rawget(_G, "debugprofilestop")
-    if type(probeClock) ~= "function" then
-        probeClock = function() return (GetTime and GetTime() or 0) * 1000 end
-    end
-    return probe ~= nil
-end
-function Core.Probing() return probe ~= nil end
-
+-- Messfühler (Core.SetProbe): siehe oben bei Core.Try.
 local function Dispatch(bus, event, ...)
     local list = bus.handlers[event]
     if not list then return end
@@ -374,9 +435,7 @@ local function Dispatch(bus, event, ...)
             local ok, err
             -- mit Aufrufstapel an der Fehlerstelle (Core.PCallStack, T7-2)
             if probe then
-                local t0 = probeClock()
-                ok, err = Core.PCallStack(entry.fn, event, ...)
-                pcall(probe, "event", event, entry.owner, probeClock() - t0)
+                ok, err = Probed("event", event, entry.owner, entry.fn, event, ...)
             else
                 ok, err = Core.PCallStack(entry.fn, event, ...)
             end
@@ -569,14 +628,13 @@ function Core.Fire(message, ...)
         local entry = list[i]
         if entry and not entry.dead then
             local ok, err
+            -- mit Aufrufstapel an der Fehlerstelle wie der Ereignisverteiler (Core.PCallStack, P3-ezCore-25)
             if probe then
-                local t0 = probeClock()
-                ok, err = pcall(entry.fn, ...)
-                pcall(probe, "message", message, entry.owner, probeClock() - t0)
+                ok, err = Probed("message", message, entry.owner, entry.fn, ...)
             else
-                ok, err = pcall(entry.fn, ...)
+                ok, err = Core.PCallStack(entry.fn, ...)
             end
-            if not ok then Core.Error(entry.owner, err, message) end
+            if not ok then Core.Error(entry.owner, err, message, nil, Core.TakeErrorStack()) end
         end
     end
 end
@@ -737,7 +795,8 @@ function Core.NewModule(name, mns, opts)
     function mns.Error(err, where) Core.Error(name, err, where) end
 
     function mns.Try(where, fn, ...)
-        local ok, err = Core.PCallStack(fn, ...)
+        local ok, err
+        if probe then ok, err = Probed("try", where, name, fn, ...) else ok, err = Core.PCallStack(fn, ...) end
         if not ok then Core.Error(name, err, where, nil, Core.TakeErrorStack()) end
         return ok
     end
@@ -866,10 +925,12 @@ function Core.NewModule(name, mns, opts)
     if mns.InCombat == nil then mns.InCombat = function() return Core.InCombat() end end
     if mns.IsLoaded == nil then mns.IsLoaded = function(addon) return Core.IsLoaded(addon) end end
     -- Welches fremde Addon übernimmt die Funktion? → Name, Schlüssel; nil: keines (Core.WhoHandles ist innen gesichert).
+    -- Gezählt wird das Weichen unter diesem Modul (P3-ezCore-43: vorher ohne Namen unter Core.FeatureOwner – ezPanels
+    -- Reparatur ohne ezMerchant zählte gar nicht, ezCrafts Preis-Frage als „ezAuction wich“).
     if mns.OtherFor == nil then
         mns.OtherFor = function(feature)
             if type(Core.WhoHandles) ~= "function" then return nil end
-            return Core.WhoHandles(feature)
+            return Core.WhoHandles(feature, name)
         end
     end
     -- Nur Auskunft (Hinweis am Schalter, das Modul bleibt an): zählt nicht als „gewichen“ (Gegenprüfung zu I2,

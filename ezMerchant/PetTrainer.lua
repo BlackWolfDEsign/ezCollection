@@ -513,6 +513,74 @@ end
 -- Kampfbeginn: Die Sperre greift erst nach PLAYER_REGEN_DISABLED – jetzt noch ausblenden und lösen.
 function P.TrainCombat() return P.TrainRelease() end
 
+-- Spielprüfung „tierknopf“ (03.12.2026, Spielbefund „die run befehle sind zu lang“; ersetzt die /dump-Zeilen in „Im Spiel
+-- prüfen (03.12.2026, Anker der „Wildtierausbildung“)“ in docs/roadmap/ezMerchant.md): erster Anker des Knopfs und
+-- Blizzards Fortschrittsbalken. Erwartet außerhalb des Kampfes TOPLEFT an ClassTrainerFrame (TOPLEFT, TRAIN_TOP.x/y);
+-- bei sichtbarem Balken RIGHT am Hinweis bzw. an ClassTrainerTrainButton (P.TrainPlace); im Kampf CENTER an UIParent
+-- (P.TrainDetach). Rein lesend, auch im Kampf; GetPoint über pcall, gesperrte Werte nie verglichen (Leitlinie 6).
+-- Ausgabe deutsch (Leitlinie 7, Diagnose).
+local function FrameName(frame)
+    if frame == nil then return nil end
+    if Core.IsSecret(frame) or type(frame) ~= "table" then return frame end
+    if frame == UIParent then return "UIParent" end
+    local ok, name = pcall(frame.GetName, frame)
+    if ok and not Core.IsSecret(name) and type(name) == "string" and name ~= "" then return name end
+    return "(ohne Namen)"
+end
+
+function P.CheckTrain(out)
+    local frame = train and train:Frame() or nil
+    if not frame then
+        return out("Knopf " .. P.TRAIN_BUTTON, "noch nicht angelegt (Tierausbilder mit gerufenem Begleiter öffnen)")
+    end
+    local combat = ns.InCombat()
+    out("im Kampf", combat)
+    -- außerhalb des Kampfes gibt es nur bei offenem Tierausbilder mit gerufenem Begleiter (und eingeschaltetem Knopf)
+    -- etwas zu prüfen; sonst ist der Knopf mit Absicht weg (Review vom 04.12.2026: keine falschen Abweichungen)
+    if not combat and not P.TrainWanted() then
+        out("Knopf zu sehen", P.TrainShown())
+        return out("Hinweis", "Tierausbilder mit gerufenem Begleiter öffnen (Knopf eingeschaltet), dann noch einmal")
+    end
+    out("Knopf zu sehen", P.TrainShown(), not combat)
+    local status = rawget(_G, "ClassTrainerStatusBar")
+    local barShown
+    if type(status) == "table" and type(status.IsShown) == "function" then
+        local okShown, value = pcall(status.IsShown, status)
+        if okShown then barShown = value end
+    end
+    out("ClassTrainerStatusBar:IsShown()", barShown, false)
+    local ok, point, relative, relPoint, x, y = pcall(frame.GetPoint, frame, 1)
+    if not ok then return out("Anker (GetPoint)", "gesperrt") end
+    if combat then
+        out("Punkt", point, "CENTER")
+        out("Bezug", FrameName(relative), "UIParent")
+        return
+    end
+    if Core.IsSecret(barShown) then
+        -- welcher Platz gilt, ist ohne den Balken nicht zu sagen: nur nennen
+        out("Punkt", point)
+        out("Bezug", FrameName(relative))
+        return
+    end
+    if barShown == true then
+        out("Punkt", point, "RIGHT")
+        out("Bezug", FrameName(relative), FrameName((hint and hint:IsShown()) and hint or rawget(_G, "ClassTrainerTrainButton")))
+        return
+    end
+    out("Punkt", point, "TOPLEFT")
+    out("Bezug", FrameName(relative), "ClassTrainerFrame")
+    out("Bezugspunkt", relPoint, "TOPLEFT")
+    out("x", x, TOP.x)
+    out("y", y, TOP.y)
+end
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("tierknopf", {
+        owner = ADDON, combat = true,
+        title = "Anker des Knopfs „Wildtierausbildung“: oben links im Lehrerfenster, im Kampf an UIParent",
+        run = function(out) P.CheckTrain(out) end,
+    })
+end
+
 ---------------------------------------------------------------------------
 -- Auffrischen
 ---------------------------------------------------------------------------

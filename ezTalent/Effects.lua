@@ -433,6 +433,22 @@ Effects.CONV_SKIP = Text.CONV_SKIP
 function Effects.ConversionsFromText(text, lang, spell) return Text.ConversionsFromText(text, lang, spell) end
 function Effects.WithoutConversions(text, lang) return Text.WithoutConversions(text, lang) end
 
+-- Einträge (Effects.Collect) des Klassenbaums, dann der Vermächtnis-Bäume (im Build 1.60.1.71037 ohne Wert-Auren – laut
+-- tools/effekt_pruefung.lua, „anderer-baum“ –, gelesen wird trotzdem, damit ein späterer Build nicht still fehlt) →
+-- Liste, Zahl der gelesenen Vermächtnis-Bäume. Eine Stelle für Effects.Learned und die Spielprüfung „gelernt“.
+function Effects.LearnedItems(configID, treeID)
+    local items, legacy = {}, 0
+    for _, item in ipairs(Effects.Collect(configID, treeID)) do items[#items + 1] = item end
+    for _, tree in ipairs(Traits.LegacyTrees and Traits.LegacyTrees() or {}) do
+        local legacyConfig = Traits.LegacyConfigID(tree.treeID)
+        if legacyConfig then
+            legacy = legacy + 1
+            for _, item in ipairs(Effects.Collect(legacyConfig, tree.treeID)) do items[#items + 1] = item end
+        end
+    end
+    return items, legacy
+end
+
 -- Gelernte (bestätigte) Talente des Klassenbaums und der Vermächtnis-Bäume (Traits.LegacyTrees) für ezGear, gelesen mit
 -- Core.EffectText.TalentEffects (Paket 6; aktive Fähigkeiten zählen nicht) →
 --   { stat = { str = 10, … } (Prozent auf die fünf Grundwerte),
@@ -481,17 +497,8 @@ function Effects.Learned(lang)
         end
         list[#list + 1] = name
     end
-    -- Klassenbaum, dann die Vermächtnis-Bäume (im Build 1.60.1.71037 ohne Wert-Auren – laut tools/effekt_pruefung.lua,
-    -- „anderer-baum“ –, gelesen wird trotzdem, damit ein späterer Build nicht still fehlt)
-    local items = {}
-    for _, item in ipairs(Effects.Collect(configID, treeID)) do items[#items + 1] = item end
-    for _, tree in ipairs(Traits.LegacyTrees and Traits.LegacyTrees() or {}) do
-        local legacyConfig = Traits.LegacyConfigID(tree.treeID)
-        if legacyConfig then
-            out.legacy = out.legacy + 1
-            for _, item in ipairs(Effects.Collect(legacyConfig, tree.treeID)) do items[#items + 1] = item end
-        end
-    end
+    local items
+    items, out.legacy = Effects.LearnedItems(configID, treeID)
     local forms = FormNames()
     local function Named(list, entry, name)
         entry.name = name
@@ -747,4 +754,94 @@ end
 function ns.API.LearnedEffects()
     local l = Effects.Learned()
     return l and Core.CopyTable(l) or nil
+end
+
+-- Spielprüfungen „gelernt“ und „gestalten“ (03.12.2026, Spielbefund „die run befehle sind zu lang“; ersetzen die zwei
+-- /dump-Zeilen in docs/roadmap/ezTalent.md, „Erledigt: Talenttexte vollständig“, Im Spiel prüfen 3 und 4): eine kurze
+-- Zusammenfassung statt der langen Ausgabe. Rein lesend, nur außerhalb des Kampfes; gesperrte Namen zählen als „?“ bzw.
+-- gar nicht (Leitlinie 6). Ausgabe deutsch (Leitlinie 7, Diagnose).
+local CHECK_FIELDS = { "pct", "targeted", "conditional", "critDamage" }
+local CHECK_LIST = 6   -- höchstens so viele Namen bzw. Schlüssel je Chatzeile, dann „…“
+
+local function ShortList(list, max)
+    local shown = {}
+    for i, value in ipairs(list) do
+        if i > (max or CHECK_LIST) then
+            shown[#shown + 1] = "…"
+            break
+        end
+        shown[#shown + 1] = Core.IsSecret(value) and "?" or tostring(value)
+    end
+    return table.concat(shown, ", ")
+end
+
+-- 0 bzw. „Anzahl (Name, Name …)“
+local function Counted(list)
+    if #list == 0 then return 0 end
+    return #list .. " (" .. ShortList(list) .. ")"
+end
+
+function Effects.CheckLearned(out)
+    local l = ns.API.LearnedEffects()
+    if not l then return out("LearnedEffects", "nicht lesbar (der Client liefert den Talentbaum noch nicht)") end
+    local missing = {}
+    for _, field in ipairs(CHECK_FIELDS) do
+        if type(l[field]) ~= "table" then missing[#missing + 1] = field end
+    end
+    out("Felder " .. table.concat(CHECK_FIELDS, ", "), #missing == 0 and "da" or ("fehlt: " .. table.concat(missing, ", ")),
+        "da")
+    local names = type(l.names) == "table" and l.names or {}
+    out("Talente mit Wirkung", Counted(names))
+    local keys = {}
+    for key in pairs(type(l.pct) == "table" and l.pct or {}) do keys[#keys + 1] = tostring(key) end
+    table.sort(keys)
+    out("pct", Counted(keys))
+    for _, field in ipairs({ "targeted", "conditional", "critDamage" }) do
+        out(field, type(l[field]) == "table" and #l[field] or nil)
+    end
+    out("ohne Text (unread)", l.unread, 0)
+    -- Aktive Fähigkeiten (C_Spell.IsSpellPassive = false, etwa „Verbrennung“) tragen nichts bei
+    local named = {}
+    for _, name in ipairs(names) do
+        if not Core.IsSecret(name) then named[name] = true end
+    end
+    local configID = Traits.ClassConfigID()
+    local treeID = configID and Traits.TreeOfConfig(configID)
+    local active, counted = {}, {}
+    if configID and treeID then
+        for _, item in ipairs((Effects.LearnedItems(configID, treeID))) do
+            local name = item.name
+            if (Core.Num(item.before) or 0) > 0 and not Passive(item.spellID) and type(name) == "string"
+                and not Core.IsSecret(name) then
+                active[#active + 1] = name
+                if named[name] then counted[#counted + 1] = name end
+            end
+        end
+    end
+    out("aktive Fähigkeiten gelernt", Counted(active))
+    out("davon mit Wirkung gezählt", Counted(counted), 0)
+end
+
+function Effects.CheckForms(out)
+    local list = FormNames()
+    local names = {}
+    for _, form in ipairs(list) do names[#names + 1] = form.name end
+    -- eine gesperrte Zahl heißt „gesperrt“ (nicht nil) und wird nie verglichen (Leitlinie 6; Review vom 04.12.2026)
+    local bar = Core.Call(rawget(_G, "GetNumShapeshiftForms"))
+    local secret = Core.IsSecret(bar)
+    if not secret then bar = Core.Num(bar) end
+    out("Gestalten auf der Leiste (GetNumShapeshiftForms)", bar)
+    out("Gestalten mit Namen (ezCore.Spells.FormNames)", #list, (not secret) and bar or nil)
+    out("Namen", #names > 0 and ShortList(names, 10) or "keine")
+end
+
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("gelernt", {
+        owner = ADDON, title = "Gelernte Talente für ezGear (LearnedEffects): Felder, Anzahl, aktive Fähigkeiten",
+        run = function(out) Effects.CheckLearned(out) end,
+    })
+    Core.Debug.AddCheck("gestalten", {
+        owner = ADDON, title = "Gestalten der Leiste mit Namen (ezCore.Spells.FormNames)",
+        run = function(out) Effects.CheckForms(out) end,
+    })
 end

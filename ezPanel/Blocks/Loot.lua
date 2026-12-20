@@ -1,6 +1,10 @@
 local _, ns = ...
 local L = ns.L
 
+-- In einer Gruppe? ezCores eine Stelle (Core.InGroup: über Core.Call, gesperrt heißt nein; Folgepunkt von
+-- P4-uebergreifend-01, 16.12.2026 – vorher fragte der Baustein IsInGroup() an sechs Stellen roh ab)
+local function InGroup() return ezCore.InGroup() == true end
+
 --[[
     Beute (Titan LootType): Plündermethode und -schwelle der Gruppe, Würfeln,
     Würfelergebnisse der Gruppe, Instanzen zurücksetzen.
@@ -47,28 +51,80 @@ local block = ns.RegisterBlock({
     end,
 })
 
--- Neue API (Zahl) und alte (Text) auf einen Schlüssel abbilden.
-local BY_NUMBER = { [0] = "freeforall", [1] = "roundrobin", [2] = "master", [3] = "group", [4] = "needbeforegreed", [5] = "personalloot" }
-local NUMBER_OF = { freeforall = 0, roundrobin = 1, master = 2, group = 3, needbeforegreed = 4, personalloot = 5 }
+-- Zahl der Enum.LootMethod ↔ Schlüssel: ezCores Liste (Core.LOOT_METHODS, eine Stelle mit Core.LootMethod; Rest
+-- P3-ezCore-12 (1), 15.12.2026 – vorher eine eigene Kopie hier), daraus die Gegenrichtung für SetLootMethod und
+-- IsLootMethodAvailable.
+local BY_NUMBER = ezCore.LOOT_METHODS or {}
+local NUMBER_OF = {}
+for number, name in pairs(BY_NUMBER) do NUMBER_OF[name] = number end
+-- Namen wie in Blizzards Menü am eigenen Porträt (wow-ui-source, Zweig forever, 71309:
+-- Blizzard_UnitPopup/Mainline/UnitPopupButtons.lua, GetText der Einträge): Plündermeister heißt dort MASTER_LOOTER,
+-- Persönliche Beute DEFAULT („Standard“). Gelesen erst beim Zeigen; fehlt Blizzards Text, gilt ezPanels
+-- L.LOOT_<methode> (P3-ezPanel-R1-3).
 local METHOD_TEXT = {
-    freeforall = LOOT_FREE_FOR_ALL, roundrobin = LOOT_ROUND_ROBIN, master = LOOT_MASTER_LOOTER,
-    group = LOOT_GROUP_LOOT, needbeforegreed = LOOT_NEED_BEFORE_GREED, personalloot = LOOT_PERSONAL_LOOT,
+    freeforall = "LOOT_FREE_FOR_ALL", roundrobin = "LOOT_ROUND_ROBIN", master = "MASTER_LOOTER",
+    group = "LOOT_GROUP_LOOT", needbeforegreed = "LOOT_NEED_BEFORE_GREED", personalloot = "DEFAULT",
 }
 
+-- Die Nummern der Plündermeister gibt ezCore ungeprüft weiter: ein gesperrter Wert zählt als unbekannt (Leitlinie 6).
+local function MasterNumber(value)
+    if ezCore.IsSecret(value) then return nil end
+    return ns.Num(value)
+end
+
+-- Beuteregel der Gruppe → Schlüssel, Plündermeister der Gruppe, des Schlachtzugs; nil, wenn ezCore sie nicht lesen kann
+-- (Abfrage fehlt, gesperrt, Fehler, unbekannte Zahl). Liest ezCore (Core.LootMethod, eine Stelle mit ezLoot; Rest
+-- P3-ezCore-12 (1), 15.12.2026). Vorher fragte ezPanel C_PartyInfo.GetLootMethod selbst –
+-- mit einem Vergleich des möglicherweise gesperrten Werts mit nil (Leitlinie 6) – und fiel auf das alte globale
+-- GetLootMethod zurück, das Forevers Client nicht mehr kennt (ezCore, Kopf von Core.LootMethod).
 local function Method()
-    if C_PartyInfo and C_PartyInfo.GetLootMethod then
-        local ok, method, partyMaster, raidMaster = pcall(C_PartyInfo.GetLootMethod)
-        if ok and method ~= nil then
-            if type(method) == "number" then method = BY_NUMBER[method] end
-            return method, partyMaster, raidMaster
-        end
-    end
-    if GetLootMethod then return GetLootMethod() end
-    return nil
+    if type(ezCore.LootMethod) ~= "function" then return nil end
+    local method, _, partyMaster, raidMaster = ezCore.LootMethod()
+    if method == nil then return nil end
+    return method, MasterNumber(partyMaster), MasterNumber(raidMaster)
 end
 
 local function MethodText(method)
-    return (method and (METHOD_TEXT[method] or L["LOOT_" .. method])) or "?"
+    if not method then return "?" end
+    local name = METHOD_TEXT[method]
+    local text = name and _G[name]
+    if type(text) == "string" and text ~= "" then return text end
+    return L["LOOT_" .. method] or "?"
+end
+
+-- Welche Plündermethoden der Gruppenleiter wählen kann, sagt der Client – wie in Blizzards Menü am eigenen Porträt
+-- (wow-ui-source, Zweig forever, 71309: Blizzard_UnitPopup/Mainline/UnitPopupButtons.lua, für camelot geladen laut
+-- Blizzard_UnitPopup.toc; UnitPopupLootMethodButtonMixin): Reihenfolge wie dort (GetEntries), je Eintrag
+-- C_PartyInfo.IsLootMethodAvailable; die Auswahl selbst aus C_PartyInfo.GetAvailableLootMethods (Zahlen der
+-- Enum.LootMethod 0–5, LootConstantsDocumentation.lua). Fehlt GetAvailableLootMethods (alter Client), gilt die frühere
+-- feste Liste (ohne Persönliche Beute), weiter je Eintrag mit IsLootMethodAvailable, sofern vorhanden (P3-ezPanel-04).
+local MENU_ORDER = { "freeforall", "roundrobin", "master", "group", "needbeforegreed", "personalloot" }
+local FALLBACK_METHODS = { freeforall = true, roundrobin = true, master = true, group = true, needbeforegreed = true }
+
+local function AvailableMethods()
+    local P = C_PartyInfo
+    local offered
+    if P and P.GetAvailableLootMethods then
+        local ok, methods = pcall(P.GetAvailableLootMethods)
+        if ok and type(methods) == "table" and not ns.IsSecret(methods) then
+            offered = {}
+            for _, n in ipairs(methods) do
+                local key = not ns.IsSecret(n) and BY_NUMBER[n]
+                if key then offered[key] = true end
+            end
+        end
+    end
+    local list = {}
+    for _, method in ipairs(MENU_ORDER) do
+        local show
+        if offered then show = offered[method] == true else show = FALLBACK_METHODS[method] == true end
+        if show and P and P.IsLootMethodAvailable then
+            local ok, available = pcall(P.IsLootMethodAvailable, NUMBER_OF[method])
+            if ok and not ns.IsSecret(available) then show = available == true end
+        end
+        if show then list[#list + 1] = method end
+    end
+    return list
 end
 
 local function Threshold()
@@ -100,8 +156,36 @@ local function RollPattern()
     return rollPattern
 end
 
+--[[
+    Würfe während der Chat-Sperre (P4-ezPanel-02): Die Würfe kommen nur als Systemzeile (CHAT_MSG_SYSTEM mit Blizzards
+    RANDOM_ROLL_RESULT). Laut Blizzards Forever-Doku ist sie während der Chat-Sperre für Addons geheim
+    (tools/daten/blizzard/api.lua, Build 1.60.1.71427: „gesperrt:ChatMessagingLockdown“; SecretPredicatesDocumentation.lua:
+    Bosskampf, Mythisch+, PvP-Match, Dungeon und Schlachtzug) – also gerade dort, wo um Beute gewürfelt wird. Bis zum
+    15.12.2026 fiel jede gesperrte Zeile still weg, und der Tooltip behauptete „Noch keine Würfe“. Jetzt merkt sich der
+    Baustein die letzte gesperrte Zeile (rollLock; ns.NoteSecret("rolls") nennt sie im Status), und der Tooltip sagt
+    während der Sperre (ezCores Core.ChatBlocked) bzw. bis ROUND_GAP Sekunden nach einer gesperrten Zeile, warum keine
+    Würfe dastehen. Eine lesbare Systemzeile beendet den Merker. Ob eine gesperrte Zeile ein Wurf war, lässt sich nicht
+    sagen – darum zählt der Hinweis keine Würfe, sondern nennt nur die Sperre.
+]]
+local rollLock = { at = nil, count = 0 }   -- at: Uptime der letzten gesperrten Systemzeile seit der letzten lesbaren
+
+-- Sind die Würfe gerade nicht lesbar? → true, Grund ("blocked": Sperre laut ezCore, "seen": gesperrte Zeile in den
+-- letzten ROUND_GAP Sekunden) | false
+function block.RollsLocked()
+    if type(ezCore.ChatBlocked) == "function" and ezCore.ChatBlocked() then return true, "blocked" end
+    if rollLock.at and ezCore.Uptime() - rollLock.at <= ROUND_GAP then return true, "seen" end
+    return false
+end
+block.rollLock = rollLock
+
 ns.On("CHAT_MSG_SYSTEM", function(_, msg)
-    if type(msg) ~= "string" or ns.IsSecret(msg) then return end
+    if ns.IsSecret(msg) then        -- zuerst prüfen: einen gesperrten Wert nie vergleichen (Leitlinie 6)
+        rollLock.at, rollLock.count = ezCore.Uptime(), rollLock.count + 1
+        ns.NoteSecret("rolls")
+        return ns.QueueUpdate(block)
+    end
+    if type(msg) ~= "string" then return end
+    rollLock.at = nil               -- eine lesbare Systemzeile: die Sperre ist vorbei
     local pattern = RollPattern()
     if not pattern then return end
     local name, roll, low, high = msg:match(pattern)
@@ -137,7 +221,7 @@ end
 ---------------------------------------------------------------------------
 
 function block:GetText()
-    if not IsInGroup() then
+    if not InGroup() then
         if self.cfg.hideSolo then return nil end
         return ns.Grey(L.LOOT_SOLO)
     end
@@ -149,7 +233,7 @@ function block:GetText()
 end
 
 function block:OnTooltip(tooltip)
-    if IsInGroup() then
+    if InGroup() then
         local method, partyMaster, raidMaster = Method()
         ns.TipDoubleLine(tooltip, L.LOOT_METHOD, MethodText(method), "normal", "highlight")
         tooltip:AddDoubleLine(L.LOOT_THRESHOLD, QualityText(Threshold()))
@@ -165,10 +249,13 @@ function block:OnTooltip(tooltip)
     if self.cfg.history then self:AddHistory(tooltip) end
 
     local list = SortedRolls()
-    if #list == 0 and IsInGroup() then
+    -- Während der Chat-Sperre statt „Noch keine Würfe“ der Grund (P4-ezPanel-02); gemerkte Würfe von vorher bleiben
+    -- stehen, der Hinweis folgt darunter.
+    local locked = block.RollsLocked()
+    if #list == 0 and (InGroup() or locked) then
         tooltip:AddLine(" ")
         ns.TipLine(tooltip, L.LOOT_ROLLS, "normal")
-        ns.TipLine(tooltip, L.LOOT_ROLLS_NONE, "hint", true)
+        ns.TipLine(tooltip, locked and L.LOOT_ROLLS_LOCKED or L.LOOT_ROLLS_NONE, "hint", true)
     end
     if #list > 0 then
         tooltip:AddLine(" ")
@@ -184,7 +271,44 @@ function block:OnTooltip(tooltip)
                 ns.TipDoubleLine(tooltip, name, right, "highlight", "highlight")
             end
         end
+        if locked then ns.TipLine(tooltip, L.LOOT_ROLLS_LOCKED_MORE, "hint", true) end
     end
+end
+
+-- Prüfschritt „wuerfe“ (/ez debug pruefe wuerfe, nur lesen, auch im Kampf): Sieht ezPanel die Chat-Sperre, kamen
+-- gesperrte Systemzeilen an, und was sagt der Tooltip? Für den Spieltest „/roll im Dungeon“ (P4-ezPanel-02).
+if ezCore.Debug and ezCore.Debug.AddCheck then
+    ezCore.Debug.AddCheck("wuerfe", {
+        owner = "ezPanel", combat = true,
+        title = "Würfelergebnisse im Baustein „Beute“: Chat-Sperre, gesperrte Systemzeilen, was der Tooltip zeigt",
+        run = function(out)
+            out("Chat-Sperre laut ezCore (Core.ChatBlocked)", type(ezCore.ChatBlocked) == "function"
+                and ezCore.ChatBlocked() or "fehlt")
+            out("Blizzards InChatMessagingLockdown (Core.ChatLocked)", ezCore.ChatLocked())
+            for _, kind in ipairs(ezCore.CHAT_LOCK_KINDS or {}) do
+                local state = ezCore.RestrictionState and ezCore.RestrictionState(kind)
+                out("Addon-Sperre „" .. kind .. "“", state or "unbekannt")
+            end
+            out("Gesperrte Systemzeilen seit dem Laden", rollLock.count)
+            out("Letzte gesperrte seit der letzten lesbaren", rollLock.at
+                and ezCore.L.AGO:format(ezCore.Seconds(math.floor(ezCore.Uptime() - rollLock.at))) or "keine")
+            local locked, why = block.RollsLocked()
+            out("Würfe gerade nicht lesbar", locked and ("ja (" .. tostring(why) .. ")") or "nein")
+            out("Gemerkte Würfe", #rolls)
+            local grouped = InGroup() and true or false
+            out("In einer Gruppe", grouped)
+            local shows
+            if locked then
+                shows = #rolls > 0 and "die gemerkten Würfe, darunter den Hinweis auf die Chat-Sperre"
+                    or "den Hinweis auf die Chat-Sperre"
+            elseif #rolls > 0 then
+                shows = "die gemerkten Würfe"
+            else
+                shows = grouped and "„Noch keine Würfe in der Gruppe“" or "keinen Abschnitt Würfelergebnisse"
+            end
+            out("Tooltip zeigt", shows)
+        end,
+    })
 end
 
 function block:OnClick(button)
@@ -197,10 +321,15 @@ function block:OnClick(button)
     end
 end
 
+-- success = false (laut PartyInfoDocumentation.lua gibt SetLootMethod das zurück): ein kurzer Hinweis statt eines
+-- stummen Klicks (P3-ezPanel-04). Ältere Fassungen ohne Rückgabe (nil) gelten als ausgeführt.
 local function SetMethod(method)
     if C_PartyInfo and C_PartyInfo.SetLootMethod then
-        local ok = pcall(C_PartyInfo.SetLootMethod, NUMBER_OF[method], method == "master" and UnitName("player") or nil)
-        if ok then return end
+        local ok, success = pcall(C_PartyInfo.SetLootMethod, NUMBER_OF[method], method == "master" and UnitName("player") or nil)
+        if ok then
+            if not ns.IsSecret(success) and success == false then ns.Print(L.LOOT_METHOD_FAILED:format(MethodText(method))) end
+            return
+        end
     end
     if SetLootMethod then SetLootMethod(method, method == "master" and UnitName("player") or nil) end
 end
@@ -247,14 +376,18 @@ end, "ezPanel")
 
 function block:OnMenu(root)
     local cfg = self.cfg
-    if IsInGroup() and IsLeader() then
+    if InGroup() and IsLeader() then
         local current = Method()
-        local m = root:CreateButton(L.LOOT_METHOD)
-        for _, method in ipairs({ "group", "needbeforegreed", "freeforall", "roundrobin", "master" }) do
-            m:CreateRadio(MethodText(method), function() return current == method end, function()
-                SetMethod(method)
-                C_Timer.After(0.3, function() ns.QueueUpdate(self) end)
-            end, method)
+        -- nur die Methoden, die der Client anbietet; wie bei Blizzard erst ab zwei (AvailableMethods, P3-ezPanel-04)
+        local methods = AvailableMethods()
+        if #methods > 1 then
+            local m = root:CreateButton(L.LOOT_METHOD)
+            for _, method in ipairs(methods) do
+                m:CreateRadio(MethodText(method), function() return current == method end, function()
+                    SetMethod(method)
+                    C_Timer.After(0.3, function() ns.QueueUpdate(self) end)
+                end, method)
+            end
         end
         local t = root:CreateButton(L.LOOT_THRESHOLD)
         local q = Threshold()
@@ -272,7 +405,7 @@ function block:OnMenu(root)
             ns.QueueUpdate(self)
         end)
     end
-    if ResetInstances and (not IsInGroup() or IsLeader()) then
+    if ResetInstances and (not InGroup() or IsLeader()) then
         -- ezCores Dialog statt Blizzards CONFIRM_RESET_INSTANCES: so bleibt dessen Popup unberührt (kein Taint).
         root:CreateButton(L.LOOT_RESET_INSTANCES, AskResetInstances)
     end

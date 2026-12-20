@@ -286,6 +286,10 @@ end
 
 Core.TIP_TOP_ROOM = 160      -- so viel Platz braucht ein Tooltip über seinem Besitzer (Bildschirm-Punkte)
 Core.TIP_WRAP_CHARS = 48     -- längere Titel brechen um
+-- Gegenstands-Tooltips (Core.Tooltip.Line/Pair, Wächter in Tooltip.RunSections): längere Zeilen brechen um, damit
+-- ezCollection den Tooltip nicht über Blizzards eigene Zeilen hinaus verbreitert (Spielbefund vom 03.12.2026:
+-- „ausrüstungen ist zu breit“). Sichtbare Zeichen ohne Farb- und Link-Codes, ein Symbol zählt zwei.
+Core.TIP_LINE_CHARS = 56
 
 -- Seite für einen Tooltip nach der Lage des Besitzers (FP-08; Spieltest: der Tooltip der Rotationsliste am Zauberbuch
 -- ragte über den rechten Bildschirmrand): rechte Bildschirmhälfte » nach links, zu nah am oberen Rand » nach unten.
@@ -508,6 +512,10 @@ end
       abschnitt Überschrift: Text oder Schlüssel in Core.L („SETTINGS_ADVANCED“) bzw. in den Texten des Moduls
       option    Name der Einstellung: Text oder Schlüssel („OPT_…“); so veraltet der Weg nicht beim Umbenennen
       texts     (5. Wert, freiwillig) Texte des Moduls (ns.L), in denen Schlüssel zuerst gesucht werden
+      Steht die Einstellung auf einer Unterseite mit Knopf (page:Fine, page:Sub(titel, { link = true })), nennt der Weg
+      sie hinter dem Modul: „… » ezQuest » Feinheiten » Leveling-Route » „Reihenfolge der Route“.“ – abgeleitet aus der
+      Seite der Zeile (Core.SettingsSubTitle, Kern/Settings.lua), kein Aufrufer nennt die Unterseite selbst. Heißt der
+      Abschnitt wie die Unterseite (ezMap „Karte: was zeigen“), steht der Name einmal.
     Core.KeyBindPathText(gruppe) → „Tastaturbelegung: Esc » Optionen » Tastaturbelegung » AddOns » <gruppe>.“ – der eine
       Weg zu Blizzards Tastaturbelegung (Standard: ezCollection; vorher „Esc » Tastaturbelegung“ und andere Formen).
 ]]
@@ -527,8 +535,10 @@ function Core.SettingsPathText(module, section, option, texts)
     local page = Label(module, texts)
     if page and page ~= Core.TITLE then parts[#parts + 1] = page end
     local head = Label(section, texts)
-    if head then parts[#parts + 1] = head end
     local name = Label(option, texts)
+    local sub = Core.SettingsSubTitle and Core.SettingsSubTitle(module, option, name) or nil
+    if sub then parts[#parts + 1] = sub end
+    if head and head ~= sub then parts[#parts + 1] = head end
     if name then parts[#parts + 1] = Core.L.SETTINGS_PATH_OPTION:format(name) end
     if #parts == 0 then parts[1] = Core.L.SETTINGS_GENERAL end
     -- L.OPTIN_WHERE nennt den Weg bis „ezCollection »“ selbst
@@ -1363,20 +1373,153 @@ function Core.Positions(create)
     return type(db.positions) == "table" and db.positions or nil
 end
 
--- Gemerkte Lage eines Schlüssels oder nil.
-function Core.StoredPosition(key)
-    local positions = key ~= nil and Core.Positions(false)
+-- Lagen je Layout des Bearbeitungsmodus (Prüfung aller Module vom 05.12.2026, P3-ezCore-58; Entscheidung „Je
+-- Layout“): ezCoreDB.positionsByLayout[Layout][key] = Lage | false (Standardplatz in diesem Layout). Schlüssel des
+-- Layouts von ezCore.EditMode.LayoutKey (Vorlage, Konto- oder Charakter-Layout). Nur Teile von ezCore.Mover schreiben
+-- hier; Fenster (Core.NewWindow) und MoveFrames („blizz:…“) behalten eine Lage für alle Layouts. ezCoreDB.positions
+-- bleibt die gemeinsame Lage und gilt in jedem Layout ohne eigenen Eintrag – so gilt jede bisher gemerkte Lage weiter
+-- (Übernahme ohne Verlust), bis man das Teil in einem Layout verschiebt oder zurücksetzt.
+function Core.LayoutPositions(create)
+    local db = Core.db
+    if type(db) ~= "table" then return nil end
+    if type(db.positionsByLayout) ~= "table" and create then db.positionsByLayout = {} end
+    return type(db.positionsByLayout) == "table" and db.positionsByLayout or nil
+end
+
+-- Eintrag eines Schlüssels in einem Layout: nil (erbt die gemeinsame Lage), false (Standardplatz) oder die Lage.
+function Core.LayoutPosition(layout, key)
+    if layout == nil or key == nil then return nil end
+    local all = Core.LayoutPositions(false)
+    local entries = all and all[layout]
+    if type(entries) ~= "table" then return nil end
+    local own = entries[key]
+    if own == false or type(own) == "table" then return own end
+    return nil
+end
+
+-- Eintrag setzen (nil löscht ihn; leere Layouts fallen weg).
+function Core.SetLayoutPosition(layout, key, value)
+    if layout == nil or key == nil then return end
+    if value ~= false and type(value) ~= "table" then value = nil end
+    local all = Core.LayoutPositions(value ~= nil)
+    if not all then return end
+    local own = all[layout]
+    if type(own) ~= "table" then
+        if value == nil then return end
+        own = {}
+        all[layout] = own
+    end
+    own[key] = value
+    if next(own) == nil then all[layout] = nil end
+end
+
+local function CopyEntry(value)
+    if type(value) ~= "table" then return value end
+    local out = {}
+    for k, v in pairs(value) do out[k] = v end
+    return out
+end
+
+-- Neues oder kopiertes Layout (Nachbesserung zu P3-ezCore-58): Blizzard legt es als Kopie seiner Vorlage an, die ez-Teile
+-- folgen – das Ziel wird eine Kopie der Einträge der Vorlage (Lagen kopiert, false bleibt false; ohne Einträge erbt es
+-- wie die Vorlage die gemeinsame Lage). Alte Einträge unter demselben Schlüssel (ein früher gelöschtes Layout mit
+-- diesem Namen) fallen dabei weg. → Anzahl übernommener Einträge
+function Core.CopyLayoutPositions(from, to)
+    if from == nil or to == nil or from == to then return 0 end
+    local all = Core.LayoutPositions(false)
+    if not all then return 0 end
+    local source, copy, n = all[from], {}, 0
+    if type(source) == "table" then
+        for key, value in pairs(source) do
+            if value == false or type(value) == "table" then copy[key], n = CopyEntry(value), n + 1 end
+        end
+    end
+    all[to] = n > 0 and copy or nil
+    return n
+end
+
+-- Umbenanntes Layout: die Einträge ziehen unter den neuen Schlüssel um und ersetzen, was dort steht – wie bei
+-- CopyLayoutPositions. Unter dem neuen Namen können nur Einträge eines früher gelöschten Layouts gleichen Namens stehen:
+-- ezCore erkennt das Umbenennen einen Frame danach (ezCore.EditMode hört auf Blizzards „EditMode.SavedLayouts“),
+-- dazwischen verschiebt der Spieler nichts (Nachbesserung zu P3-ezCore-58, Review der Runde 2). Ohne Einträge erbt das
+-- umbenannte Layout wieder die gemeinsame Lage. Der alte Schlüssel fällt weg. → Anzahl umgezogener Einträge
+function Core.MoveLayoutPositions(from, to)
+    if from == nil or to == nil or from == to then return 0 end
+    local n = Core.CopyLayoutPositions(from, to)
+    local all = Core.LayoutPositions(false)
+    if all then all[from] = nil end
+    return n
+end
+
+-- Jede gemerkte Lage eines Schlüssels anpassen – die gemeinsame und die eigene jedes Layouts (false = Standardplatz
+-- bleibt): fn(lage) → neue Lage { point, relPoint, x, y } oder nil (unverändert). Für Nachführungen, die für alle
+-- Layouts gelten (ezCombat: die Mitte bleibt bei geänderter Größe; Nachbesserung zu P3-ezCore-58); legt keinen
+-- neuen Eintrag an. → Anzahl geänderter Lagen
+function Core.AdjustPositions(key, fn)
+    if key == nil or type(fn) ~= "function" then return 0 end
+    local n = 0
+    local positions = Core.Positions(false)
+    if positions and type(positions[key]) == "table" then
+        local new = fn(positions[key])
+        if type(new) == "table" then positions[key], n = new, n + 1 end
+    end
+    for _, entries in pairs(Core.LayoutPositions(false) or {}) do
+        if type(entries) == "table" and type(entries[key]) == "table" then
+            local new = fn(entries[key])
+            if type(new) == "table" then entries[key], n = new, n + 1 end
+        end
+    end
+    return n
+end
+
+local function ActiveLayout()
+    local editMode = Core.EditMode
+    return editMode and editMode.LayoutKey and editMode.LayoutKey() or nil
+end
+
+-- Gemerkte Lage eines Schlüssels oder nil. layout: nil = das aktive Layout, false = nur die gemeinsame Lage, sonst
+-- der Schlüssel eines Layouts. Ein eigener Eintrag des Layouts geht vor (false = Standardplatz).
+function Core.StoredPosition(key, layout)
+    if key == nil then return nil end
+    if layout == nil then layout = ActiveLayout() end
+    if layout then
+        local own = Core.LayoutPosition(layout, key)
+        if own == false then return nil end
+        if type(own) == "table" then return own end
+    end
+    local positions = Core.Positions(false)
     local pos = positions and positions[key]
     return type(pos) == "table" and pos or nil
 end
 
 -- Lage merken: frame (Lage nach Bildschirmviertel), fertige Tabelle { point, relPoint, x, y } oder nil (vergessen).
+-- Teile von ezCore.Mover merken sie im aktiven Layout (P3-ezCore-58): nil heißt dort „Standardplatz in diesem Layout“
+-- (false, solange es eine gemeinsame Lage gibt). Ohne bekanntes Layout und für alle anderen Schlüssel gilt die
+-- gemeinsame Lage; nil vergisst dann auch die Einträge des Schlüssels in allen Layouts.
 function Core.StorePosition(key, what)
     if key == nil then return end
     local pos = what
     if type(what) == "table" and what.GetPoint then pos = Core.QuadrantPos(what) end
+    if type(pos) ~= "table" then pos = nil end
+    local mover = Core.Mover
+    local layout = mover and mover.Get and mover.Get(key) and ActiveLayout()
+    if layout then
+        if pos then
+            Core.SetLayoutPosition(layout, key, pos)
+        else
+            -- Standardplatz in diesem Layout: false, solange eine gemeinsame Lage sonst gälte; sonst genügt nil
+            local positions = Core.Positions(false)
+            local value = nil
+            if positions and type(positions[key]) == "table" then value = false end
+            Core.SetLayoutPosition(layout, key, value)
+        end
+        return
+    end
     local positions = Core.Positions(pos ~= nil)
-    if positions then positions[key] = type(pos) == "table" and pos or nil end
+    if positions then positions[key] = pos end
+    if pos == nil then
+        for layoutKey in pairs(Core.LayoutPositions(false) or {}) do Core.SetLayoutPosition(layoutKey, key, nil) end
+    end
 end
 
 -- Die neun Ankerpunkte, die SetPoint kennt (Gesamtreview 18.11.2026, T6-3: ein unbekannter Punkt aus einem
@@ -1415,12 +1558,15 @@ function Core.CleanPosition(pos, lenient)
 end
 
 -- Alte Lage eines Moduls einmal übernehmen ({ point, relPoint, x, y } oder Liste), nur wenn unter key noch
--- nichts gemerkt ist und sie gültig ist (Core.CleanPosition). Rückgabe: true, wenn übernommen.
+-- nichts gemerkt ist und sie gültig ist (Core.CleanPosition). Rückgabe: true, wenn übernommen. Die alte Lage galt
+-- für alle Layouts: sie wird die gemeinsame Lage (P3-ezCore-58), nie ein Eintrag des gerade aktiven Layouts.
 function Core.ImportPosition(key, old)
-    if key == nil or type(old) ~= "table" or Core.StoredPosition(key) then return false end
+    if key == nil or type(old) ~= "table" or Core.StoredPosition(key, false) then return false end
     local clean = Core.CleanPosition(old, true)
     if not clean then return false end
-    Core.StorePosition(key, clean)
+    local positions = Core.Positions(true)
+    if not positions then return false end
+    positions[key] = clean
     return true
 end
 

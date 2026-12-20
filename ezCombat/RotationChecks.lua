@@ -16,7 +16,7 @@ local CHECKS = Rotation.CHECKS
 local CONDITIONS = Rotation.CONDITIONS
 
 -- Feste Reihenfolge der Prüfungen (billige und nie gesperrte zuerst – ein „falsch“ beendet die Prüfung).
-Rotation.NEED_ORDER = { "combat", "target", "solo", "grouped", "leveling", "level", "known", "unknown", "seen",
+Rotation.NEED_ORDER = { "combat", "target", "solo", "grouped", "leveling", "level", "known", "unknown", "talent", "seen",
     "aoe", "stealth", "pet", "form", "weapon", "item", "queued", "usable", "unusable", "moving", "inrange",
     "outrange", "enemy", "totem", "counter", "cp", "rage", "energy", "mana", "aura", "noaura" }
 
@@ -111,6 +111,19 @@ function CHECKS.known(value)
 end
 function CHECKS.unknown(value)
     return Each(value, function(id) return not Spells.IsKnown(id) end)
+end
+
+-- Talent mit vollem Rang gewählt (P3-ezCombat-02: Hexenmeister, Schatten und Flamme 426316). Rang und Höchstrang nennt
+-- Blizzards C_Traits über ezCore (Core.Talents.Rank, außerhalb des Kampfes gelesen); kennt der Client den Rang nicht,
+-- gilt wie vorher „gelernt“ (Spells.IsKnown) – die Höchstzahl steht nie in den Daten.
+function CHECKS.talent(value)
+    local Talents = Core.Talents
+    return Each(value, function(id)
+        local rank, max = nil, nil
+        if Talents and Talents.Rank then rank, max = Talents.Rank(id) end
+        if type(rank) == "number" and type(max) == "number" and max > 0 then return rank >= max end
+        return Spells.IsKnown(id)
+    end)
 end
 
 -- Diese Aura hatte der Charakter schon einmal (Ersatz, wenn ein Talent nicht abfragbar ist).
@@ -297,7 +310,8 @@ local function UnitReady(value)
     return Rotation.UnitPresent("pettarget")
 end
 
--- { id, unit, mine, filter, min, max, left = { min, max } }: Aura liegt; min/max Stapel, left Restzeit (Sekunden).
+-- { id, unit, mine, filter, min, max, nocount, left = { min, max } }: Aura liegt; min/max Stapel, left Restzeit
+-- (Sekunden); nocount: Stapel bzw. Ladungen stehen nicht in den Client-Tabellen – eine 0 heißt unbekannt, nicht 1.
 function CHECKS.aura(value, step, ctx)
     if type(value) ~= "table" then value = { id = value } end
     local ready = UnitReady(value)
@@ -321,6 +335,9 @@ function CHECKS.aura(value, step, ctx)
     end
     if value.min or value.max then
         if aura.secret then return nil end
+        -- nocount (P4-ezCombat-23, Eisige Finger 400669): Die Aura hat laut Client-Tabellen weder Stapel noch Ladungen –
+        -- meldet das Spiel 0 (oder nichts), zählt es sie nicht: unbekannt statt „1“ (vorher galt „höchstens 1“ immer)
+        if value.nocount and (aura.count or 0) <= 0 then return nil end
         local stacks = InRange(math.max(aura.count or 0, 1), value)
         if stacks ~= true then return stacks end
     end

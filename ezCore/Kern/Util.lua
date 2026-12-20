@@ -48,9 +48,11 @@ function Core.Num(value)
     return value
 end
 
--- Feld einer Tabelle lesen, die gesperrt sein oder einem fremden Addon gehören kann: geheime Tabelle, keine
--- Tabelle oder ein Fehler beim Lesen (Metatabelle, gesperrte Aura) → nil. Vorher je eine Kopie in Auras.lua (Peek)
--- und Sources.lua (Field).
+-- Feld einer Tabelle lesen, die gesperrt sein oder einem fremden Addon gehören kann: Tabelle selbst gesperrt
+-- (issecretvalue/canaccessvalue), keine Tabelle oder ein Fehler beim Lesen (Metatabelle, gesperrte Aura) → nil. Das
+-- gelesene Feld kann geheim sein, auch bei Tabellen mit gesperrtem Inhalt (issecrettable): vor jedem Vergleich durch
+-- Core.Plain, Num, Bool oder IsSecret führen, nur zum Anzeigen unverändert weiterreichen (gewollt: Auras.lua legt so das
+-- gesperrte Symbol für SetTexture ab; P3-ezCore-33). Vorher je eine Kopie in Auras.lua (Peek) und Sources.lua (Field).
 local function RawField(t, key) return t[key] end
 
 function Core.Peek(t, key)
@@ -101,8 +103,8 @@ end
 -- Fehlerprotokoll von owner (Standard: ezCore), statt den Aufrufer abzubrechen (vorher ezCombat).
 function Core.WhenAddOnLoaded(name, fn, owner)
     local function Run()
-        local ok, err = pcall(fn)
-        if not ok then Core.Error(owner or Core.name, err, name) end
+        local ok, err = Core.PCallStack(fn)   -- mit Aufrufstapel an der Fehlerstelle (P3-ezCore-25)
+        if not ok then Core.Error(owner or Core.name, err, name, nil, Core.TakeErrorStack()) end
     end
     if Core.IsLoaded(name) then
         Run()
@@ -127,6 +129,20 @@ function Core.CVar(name)
     return GetCVar and GetCVar(name)
 end
 
+-- Ein Bit einer Bitfeld-CVar (etwa nameplateEnemyNpcAuraDisplay; index wie Blizzards Enum, ab 1). Dieselbe Lesart wie
+-- Blizzards CVarCallbackRegistry:GetCVarBitfieldIndex (Blizzard_SharedXMLBase/CvarUtil.lua, Forever 1.60.1.71427: das
+-- erste Zeichen ist Kopf, danach sechs Bits je Zeichen), aber ohne Blizzards Zwischenspeicher. → true/false, nil wenn
+-- die CVar fehlt oder gesperrt ist.
+function Core.CVarBit(name, index)
+    local ok, value = pcall(Core.CVar, name)
+    if not ok or Core.IsSecret(value) or type(value) ~= "string" or type(index) ~= "number" then return nil end
+    local bitIndex = index - 1
+    if bitIndex < 0 or bitIndex >= (#value - 1) * 6 then return false end
+    local byte = value:byte(2 + math.floor(bitIndex / 6))
+    if not byte then return false end
+    return math.floor(byte / 2 ^ (bitIndex % 6)) % 2 == 1
+end
+
 -- Geschützte CVars (z. B. im Kampf) werfen keinen Fehler (vorher ezCombat). Rückgabe: true bei Erfolg.
 function Core.SetCVar(name, value)
     local set = (C_CVar and C_CVar.SetCVar) or SetCVar
@@ -135,8 +151,68 @@ function Core.SetCVar(name, value)
     return ok and result ~= false
 end
 
+-- Anklickbarer Knopf in einer Chatzeile (20.12.2026, ezCombat: Hinweis mit Knopf, vom Nutzer: „Ja, Knopf im Hinweis“).
+--   Core.AddonLink(owner, key, text, fn) → Text „[text]“ als Link vom Typ „addon“, nur lokal erzeugt
+-- Blizzard reicht einen Klick auf solche Links an EventRegistry „SetItemRef“ weiter (Forever-Quelle,
+-- Blizzard_UIPanels_Game/Shared/ItemRefHandlersShared.lua, LinkTypes.AddOn: „local links only“); ezCore hört einmal zu
+-- und ruft fn(button) über Core.Try unter owner. Form des Links: addon:ezCore:<owner>:<key> (ezChats eigene Links
+-- heißen addon:ezChat:…, beide sehen nur ihre eigenen). Ohne EventRegistry kein Link, nur der Text.
+local addonLinks, addonLinksHeard = {}, false
+local function HearAddonLinks()
+    if addonLinksHeard then return true end
+    local registry = rawget(_G, "EventRegistry")
+    if type(registry) ~= "table" or type(registry.RegisterCallback) ~= "function" then return false end
+    addonLinksHeard = true
+    registry:RegisterCallback("SetItemRef", function(_, link, _, button)
+        if Core.IsSecret(link) or type(link) ~= "string" then return end
+        local id = link:match("^addon:ezCore:(.+)$")
+        local entry = id and addonLinks[id]
+        if entry then Core.Try(entry.owner, "AddonLink " .. id, entry.fn, button) end
+    end, addonLinks)
+    return true
+end
+Core.HearAddonLinks = HearAddonLinks
+
+function Core.AddonLink(owner, key, text, fn)
+    owner, key = tostring(owner or Core.name or "ezCore"), tostring(key)
+    if type(fn) ~= "function" or not HearAddonLinks() then return "[" .. tostring(text) .. "]" end
+    local id = owner .. ":" .. key
+    addonLinks[id] = { owner = owner, fn = fn }
+    local Style = Core.Style       -- Farbe der Rolle „link“ (Bausteine/Style.lua, erst beim Aufruf geladen)
+    local r, g, b = Style and Style.Color and Style.Color("link")
+    local color = type(r) == "number" and Core.ColorCode(r, g, b) or ""
+    return ("%s|Haddon:ezCore:%s|h[%s]|h|r"):format(color, id, tostring(text))
+end
+
 function Core.InCombat()
     return InCombatLockdown and InCombatLockdown() == true
+end
+
+-- Darf Addon-Code einen Rahmen bewegen, in der Größe ändern oder klemmen? Im Kampf nicht, wenn er geschützt ist
+-- (IsProtected, auch mitgeschützt über ein geschütztes Kind) oder wenn ein geschützter Rahmen über seine Anker-Kette
+-- an ihm hängt (IsAnchoringRestricted; Fehlertexte des Clients „Can't move restricted frames“, „Can't resize
+-- restricted frames“ – Prüfung der Anker geschützter Rahmen vom 03.12.2026). Eine gesperrte (geheime) Antwort und
+-- ein Fehler beim Fragen zählen als gesperrt; fehlt die Methode im Client, zählt sie nicht.
+--   Core.FrameProtected(frame) → true | false      nur IsProtected – für Zeigen, Ausblenden, Raise und Maus:
+--                                                   das sperrt der Client nur an geschützten Rahmen, nicht an
+--                                                   anchor-restricted (Leitlinie 6: statt frame:IsProtected() direkt)
+--   Core.FrameRestricted(frame) → true | false     geschützt oder anchor-restricted, ohne Blick auf den Kampf
+--   Core.FrameLocked(frame) → true | false         im Kampf und Core.FrameRestricted (dann nach dem Kampf nachholen)
+local function FrameSays(frame, method)
+    local fn = type(frame) == "table" and frame[method]
+    if type(fn) ~= "function" then return false end
+    local ok, value = pcall(fn, frame)
+    if not ok or Core.IsSecret(value) then return true end
+    return value and true or false
+end
+function Core.FrameProtected(frame)
+    return FrameSays(frame, "IsProtected")
+end
+function Core.FrameRestricted(frame)
+    return Core.FrameProtected(frame) or FrameSays(frame, "IsAnchoringRestricted")
+end
+function Core.FrameLocked(frame)
+    return Core.InCombat() and Core.FrameRestricted(frame) or false
 end
 
 -- Spieleinstellung auf Klick umstellen (Schalter in Menüs, Bausteinen, Knöpfen): nie im Kampf (T1-9/T2-5,
@@ -343,15 +419,37 @@ function Core.SortedKeys(map, byText)
     return keys
 end
 
--- Kurz gesammelt ausführen: viele Ereignisse in einem Bild lösen fn nur einmal aus (vorher ezCombat).
+-- Herkunft eines Aufrufs für den Messfühler (Core.SetProbe, Lastmessung): „Ordner/Datei.lua:Zeile“ ohne
+-- „Interface/AddOns/“, der erste Eintrag des Aufrufstapels außerhalb von ezCores Kern/Core.lua und Kern/Util.lua (dort
+-- stehen Core.Throttle, Core.Ticker und die Hüllen ns.Throttle, ns.Ticker). Ohne debugstack oder Fund: nil. Teuer
+-- genug, um es nur beim Anlegen zu rufen, nie je Aufruf.
+local ORIGIN_SKIP = { ["ezCore/Kern/Core.lua"] = true, ["ezCore/Kern/Util.lua"] = true }
+function Core.CallerOrigin()
+    local stack = rawget(_G, "debugstack")
+    if type(stack) ~= "function" then return nil end
+    local ok, text = pcall(stack, 1, 12, 0)
+    if not ok or type(text) ~= "string" then return nil end
+    for line in text:gmatch("[^\n]+") do
+        local path, number = line:match("AddOns[/\\]([^\"%]:]-%.lua)[\"%]]*:(%d+)")
+        if path then
+            path = path:gsub("\\", "/")
+            if not ORIGIN_SKIP[path] then return path .. ":" .. number end
+        end
+    end
+    return nil
+end
+
+-- Kurz gesammelt ausführen: viele Ereignisse in einem Bild lösen fn nur einmal aus (vorher ezCombat). Den Rückruf
+-- misst der Fühler (Core.SetProbe) als "throttle" unter der Herkunft beim Anlegen (Core.CallerOrigin).
 function Core.Throttle(fn, delay, owner)
     local pending = false
+    local origin = Core.CallerOrigin() or "Throttle"
     return function()
         if pending then return end
         pending = true
         C_Timer.After(delay or 0.05, function()
             pending = false
-            local ok, err = Core.PCallStack(fn)
+            local ok, err = Core.ProbeCall("throttle", origin, owner or Core.name, fn)
             if not ok then Core.Error(owner or Core.name, err, "Throttle", nil, Core.TakeErrorStack()) end
         end)
     end
@@ -363,12 +461,14 @@ end
 -- active läuft er immer. where: Name in der Fehlerliste (Standard „Ticker“). → Griff:
 --   griff:Update()   startet bzw. hält an nach active() – etwa aus OnSettingChanged. → läuft?
 --   griff:Start(), griff:Stop(), griff:Running(), griff:Fire() (ein Takt sofort; → ok wie Core.Try)
--- Ohne C_Timer.NewTicker (Prüf-Stub ohne Takte) bleibt der Griff angehalten; Fire geht trotzdem.
+-- Ohne C_Timer.NewTicker (Prüf-Stub ohne Takte) bleibt der Griff angehalten; Fire geht trotzdem. Den Takt misst der
+-- Fühler (Core.SetProbe) als "ticker"; Name ist die Herkunft beim Anlegen (Core.CallerOrigin), mit eigenem where davor
+-- („DepositTick (ezAuction/SellTab.lua:1998)“).
 local TickerMethods = {}
 TickerMethods.__index = TickerMethods
 
 function TickerMethods:Fire()
-    return Core.Try(self.owner, self.where, self.fn)
+    return Core.TryAs("ticker", self.probeName, self.owner, self.where, self.fn)
 end
 
 function TickerMethods:Running()
@@ -400,8 +500,11 @@ function TickerMethods:Update()
 end
 
 function Core.Ticker(owner, seconds, fn, active, where)
+    local origin = Core.CallerOrigin()
+    local probeName = origin or where or "Ticker"
+    if origin and where then probeName = ("%s (%s)"):format(where, origin) end
     local griff = setmetatable({ owner = owner or Core.name, seconds = tonumber(seconds) or 1, fn = fn,
-        active = active, where = where or "Ticker" }, TickerMethods)
+        active = active, where = where or "Ticker", probeName = probeName }, TickerMethods)
     griff:Update()
     return griff
 end
@@ -418,8 +521,8 @@ local function FadeDone(region, fade)
     fades[region] = nil
     region:SetAlpha(fade.to)
     if fade.onDone then
-        local ok, err = pcall(fade.onDone, region, fade.to)
-        if not ok then Core.Error(fade.owner or Core.name, err, "FadeTo") end
+        local ok, err = Core.PCallStack(fade.onDone, region, fade.to)   -- mit Stapel der Fehlerstelle (#18a, 17.12.2026)
+        if not ok then Core.Error(fade.owner or Core.name, err, "FadeTo", nil, Core.TakeErrorStack()) end
     end
 end
 
@@ -1144,6 +1247,16 @@ function Core.PlayerLevel()
     return Core.Num((Core.Call(rawget(_G, "UnitLevel"), "player")))
 end
 
+-- Wirksame Stufe des eigenen Charakters wie Blizzard für Farben nach Stufe (Stufensynchronisierung, Zeitwanderung;
+-- Forever-Quelle Blizzard_FrameXMLUtil/Mainline/DifficultyUtil.lua rechnet mit UnitEffectiveLevel("player")): ohne sie
+-- oder mit 0 die echte Stufe (Core.PlayerLevel), nil, solange der Client keine kennt. Core.PlayerLevel bleibt die echte
+-- Stufe (Klasse und Stufe, Lernbares, Talente). Vorher hatte nur ezSocial eine eigene Fassung (Prüfung vom 05.12.2026).
+function Core.EffectivePlayerLevel()
+    local effective = Core.Num((Core.Call(rawget(_G, "UnitEffectiveLevel"), "player")))
+    if effective and effective > 0 then return effective end
+    return Core.PlayerLevel()
+end
+
 function Core.PlayerPosition(mapID)
     if not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition) then return nil end
     if mapID == nil then
@@ -1432,6 +1545,8 @@ end
           Nur zusätzliche Zeichen für „unbekannt“: „nicht gesperrt“ ersetzt nie das Lesen (Core.Auras.Scan zählt
           gesperrte und unlesbare Auren selbst). Ohne C_Secrets: nil.
       Core.InGroup()                  → bool             in einer Gruppe oder einem Schlachtzug
+      Core.GroupUnits(opts)           → { "player", "party1" … } bzw. { "raid1" … }: Einheiten der Gruppe in Blizzards
+                                        Reihenfolge; opts.self = false ohne dich (P4-uebergreifend-01)
       Core.InInstance()               → drin, art        drin: true/false/nil (unbekannt); art: "party" | "raid" | "pvp" |
                                         "arena" | "scenario" | "none" oder nil (IsInInstance; W-14, vorher acht
                                         Fassungen in den Modulen)
@@ -1511,6 +1626,33 @@ function Core.InGroup()
     return Core.Plain(Core.Call(inGroup)) == true or Core.Plain(Core.Call(inRaid)) == true
 end
 
+-- Einheiten der Gruppe bzw. des Schlachtzugs in Blizzards Reihenfolge – die eine Schleife für alle Module
+-- (P4-uebergreifend-01; vorher je eine in ezBuff, ezHeal, ezQuest, ezChat und Core.Inspect, jede mit eigener Regel für
+-- „du selbst“). Im Schlachtzug raid1 … raidN (GetNumGroupMembers, höchstens 40), sonst "player" und party1 … partyN wie
+-- Blizzards Gruppenrahmen (GetNumSubgroupMembers, höchstens 4; fehlt die Abfrage, GetNumGroupMembers − 1). opts.self =
+-- false: ohne dich – in der Gruppe ohne "player", im Schlachtzug ohne die raidN-Einheit, die du bist (Core.UnitIs).
+-- Gesperrte oder fehlende Antworten zählen wie keine Gruppe (Core.PlainCall, Leitlinie 6): mit dir bleibt { "player" },
+-- ohne dich {}. → neue Liste
+local GROUP_MAX_RAID, GROUP_MAX_PARTY = 40, 4   -- Blizzards Grenzen (MAX_RAID_MEMBERS, MAX_PARTY_MEMBERS)
+function Core.GroupUnits(opts)
+    local withSelf = not (type(opts) == "table" and opts.self == false)
+    local units = {}
+    if Core.PlainCall(rawget(_G, "IsInRaid")) == true then
+        local count = Core.Num(Core.PlainCall(rawget(_G, "GetNumGroupMembers"))) or 0
+        for i = 1, math.min(count, GROUP_MAX_RAID) do
+            local unit = "raid" .. i
+            if withSelf or Core.UnitIs(unit, "player") ~= true then units[#units + 1] = unit end
+        end
+        if withSelf and #units == 0 then units[1] = "player" end
+        return units
+    end
+    if withSelf then units[1] = "player" end
+    local count = Core.Num(Core.PlainCall(rawget(_G, "GetNumSubgroupMembers")))
+    if not count then count = (Core.Num(Core.PlainCall(rawget(_G, "GetNumGroupMembers"))) or 1) - 1 end
+    for i = 1, math.min(math.max(count, 0), GROUP_MAX_PARTY) do units[#units + 1] = "party" .. i end
+    return units
+end
+
 -- In einer Instanz? Beide Antworten zuerst über Core.IsSecret; ein gesperrter oder fehlender Wert heißt unbekannt.
 function Core.InInstance()
     local fn = rawget(_G, "IsInInstance")
@@ -1559,14 +1701,22 @@ end
 
 ---------------------------------------------------------------------------
 -- Addon-Sperre des Spiels (ADDON_RESTRICTION_STATE_CHANGED, C_RestrictedActions) – EINE Stelle (EC-99; vorher hörte
--- ezCombat selbst zu). Blizzards Abfrage antwortet während des Ereignisses immer „nein“ und liefert keinen
--- Anfangszustand: ezCore merkt sich deshalb den Zustand aus dem Ereignis und fragt nur, solange es keinen kennt.
+-- ezCombat selbst zu). Laut Forever-Quelle (RestrictedActionsDocumentation.lua, RestrictedActionsConstantsDocumentation
+-- .lua): Das Ereignis kommt vor dem Beginn einer Sperre mit „activating“ (1) und nach ihrem Ende mit „inactive“ (0); ein
+-- zweites Ereignis mit „active“ (2) kommt nicht. GetAddOnRestrictionState liefert immer den aktuellen Zustand (während
+-- des Ereignisses „activating“, danach „active“), IsAddOnRestrictionActive sagt während des Ereignisses immer „nein“.
+-- Das Ereignis liefert keinen Anfangszustand. ezCore fragt darum zuerst GetAddOnRestrictionState und nimmt den Zustand
+-- aus dem Ereignis nur, wenn die Abfrage fehlt oder nichts liefert; „activating“ zählt als aktiv (P3-ezCore-50).
 ---------------------------------------------------------------------------
 
 -- Enum.AddOnRestrictionType (Combat 0, Encounter 1, ChallengeMode 2, PvPMatch 3, Map 4, Chat 5)
 Core.RESTRICTIONS = { "combat", "encounter", "challenge", "pvp", "map", "chat" }
 local RESTRICTION_STATES = { [0] = "inactive", [1] = "activating", [2] = "active" }
 local restrictionID, restrictionSeen = {}, {}
+-- [id] = { n = Anzahl, list = die letzten Zustände aus dem Ereignis, at = Core.Uptime() } – für den Prüfschritt
+-- „sperre“ (Folgt auf „activating“ ein zweites Ereignis?)
+local restrictionLog = {}
+local RESTRICTION_LOG_MAX = 8
 for index, key in ipairs(Core.RESTRICTIONS) do restrictionID[key] = index - 1 end
 
 local function RestrictionID(kind)
@@ -1580,27 +1730,33 @@ end
 function Core.RestrictionState(kind)
     local id = RestrictionID(kind)
     if not id then return nil end
-    if restrictionSeen[id] then return restrictionSeen[id] end
     local api = rawget(_G, "C_RestrictedActions")
+    if type(api) == "table" then
+        local state = Core.Num(Core.Call(api.GetAddOnRestrictionState, id))
+        if state and RESTRICTION_STATES[state] then return RESTRICTION_STATES[state] end
+    end
+    if restrictionSeen[id] then return restrictionSeen[id] end
     if type(api) ~= "table" then return nil end
-    local state = Core.Num(Core.Call(api.GetAddOnRestrictionState, id))
-    if state and RESTRICTION_STATES[state] then return RESTRICTION_STATES[state] end
     local active = Core.Bool(Core.Call(api.IsAddOnRestrictionActive, id), nil)
     if active == nil then return nil end
     return active and "active" or "inactive"
 end
+
+-- Gilt die Sperre? „activating“ zählt mit (dieselbe Regel wie Core.PvPPossible): Sie greift, sobald das Ereignis
+-- abgearbeitet ist.
+local function Restricting(state) return state == "active" or state == "activating" end
 
 function Core.RestrictionActive(kind)
     if Core.IsSecret(kind) then return nil end       -- zuerst prüfen: einen gesperrten Wert nie mit nil vergleichen
     if kind ~= nil then
         local state = Core.RestrictionState(kind)
         if state == nil then return nil end
-        return state == "active"
+        return Restricting(state)
     end
     local known = false
     for _, key in ipairs(Core.RESTRICTIONS) do
         local state = Core.RestrictionState(key)
-        if state == "active" then return true end
+        if Restricting(state) then return true end
         if state ~= nil then known = true end
     end
     if known then return false end
@@ -1611,6 +1767,17 @@ function Core.OnRestrictionChanged(fn, owner)
     return Core.Listen("RESTRICTION_CHANGED", fn, owner)
 end
 
+-- Ereignisse dieser Sitzung je Art (Prüfschritt „sperre“): → Anzahl, Liste der letzten Zustände (Kopie, älteste
+-- zuerst), Core.Uptime() des letzten Ereignisses; ohne Ereignis 0, {}, nil.
+function Core.RestrictionLog(kind)
+    local id = RestrictionID(kind)
+    local log = id and restrictionLog[id]
+    if not log then return 0, {}, nil end
+    local list = {}
+    for i, state in ipairs(log.list) do list[i] = state end
+    return log.n, list, log.at
+end
+
 -- PvP möglich? Entscheidung des Nutzers vom 22.11.2026 zu Restschaden und Weg A („Ganz aus (Empfohlen)“): alles, was
 -- nachrechnet oder Daten austauscht, ist aus, sobald Kampf mit der anderen Fraktion möglich ist. Eine gesperrte
 -- Antwort oder ein Fehler heißt „möglich“; fehlt eine Abfrage im Client ganz, zählt sie nicht.
@@ -1619,8 +1786,7 @@ local PVP_FLAGS = { { "UnitIsPVP", "flag" }, { "UnitIsPVPFreeForAll", "ffa" } }
 function Core.PvPPossible()
     local _, kind = Core.InInstance()
     if kind == "pvp" or kind == "arena" then return true, "instance" end
-    local match = Core.RestrictionState("pvp")
-    if match == "active" or match == "activating" then return true, "match" end
+    if Restricting(Core.RestrictionState("pvp")) then return true, "match" end
     for _, flag in ipairs(PVP_FLAGS) do
         local fn = rawget(_G, flag[1])
         if type(fn) == "function" then
@@ -1639,8 +1805,38 @@ ns.On("ADDON_RESTRICTION_STATE_CHANGED", function(_, kind, state)
     local text = state and RESTRICTION_STATES[state] or nil
     if not id or not text then return end
     restrictionSeen[id] = text
-    Core.Fire("RESTRICTION_CHANGED", Core.RESTRICTIONS[id + 1], text == "active", text)
+    local log = restrictionLog[id]
+    if not log then log = { n = 0, list = {} } restrictionLog[id] = log end
+    log.n = log.n + 1
+    log.list[#log.list + 1] = text
+    if #log.list > RESTRICTION_LOG_MAX then table.remove(log.list, 1) end
+    log.at = Core.Uptime and Core.Uptime() or nil
+    Core.Fire("RESTRICTION_CHANGED", Core.RESTRICTIONS[id + 1], text ~= "inactive", text)
 end)
+
+---------------------------------------------------------------------------
+-- Beuteregel der Gruppe – EINE Stelle (Folgepunkt der Prüfung vom 05.12.2026, mit P3-ezCore-12; vorher fragten
+-- ezLoot und ezPanel je selbst). Enum.LootMethod laut Forever-Quelle LootConstantsDocumentation.lua, Abfrage
+-- C_PartyInfo.GetLootMethod (PartyInfoDocumentation.lua). Das alte globale GetLootMethod kennt Build 71309 nicht
+-- (tools/api_pruefung.lua) – kein Rückfall. Namen wie im alten Client ("personalloot" für Persönliche Beute).
+---------------------------------------------------------------------------
+
+Core.LOOT_METHODS = { [0] = "freeforall", [1] = "roundrobin", [2] = "master", [3] = "group", [4] = "needbeforegreed",
+    [5] = "personalloot" }
+
+-- → Name, Blizzards Zahl; nil, wenn die Abfrage fehlt, wirft, gesperrt ist (Leitlinie 6: zuerst IsSecret) oder etwas
+-- Unbekanntes liefert. Danach die übrigen Werte der Abfrage (masterLootPartyID, masterLooterRaidID), ungeprüft.
+function Core.LootMethod()
+    local P = rawget(_G, "C_PartyInfo")
+    local fn = type(P) == "table" and P.GetLootMethod or nil
+    if type(fn) ~= "function" then return nil end
+    local ok, method, partyMaster, raidMaster = pcall(fn)
+    if not ok or Core.IsSecret(method) then return nil end
+    local number = Core.Num(method)
+    local name = number and Core.LOOT_METHODS[number]
+    if not name then return nil end
+    return name, number, partyMaster, raidMaster
+end
 
 ---------------------------------------------------------------------------
 -- Einheit: Einstufung und Kreaturentyp
@@ -1848,6 +2044,19 @@ end
         der alte Wert wird als store[MerkerWas] = true gemerkt (für den Hinweis „beim Update ausgeschaltet“). store
         Standard db; „migrated“ = db.migrated (wird angelegt).
         Wer danach selbst einschaltet, behält es (der Merker flag verhindert ein zweites Umstellen).
+        Jeder Aufruf meldet seine Schlüssel für „Alles übernehmen“ an (auch wenn die Umstellung schon lief): Core.ImportAll
+        lässt ein „an“ für sie aus einem Text weg, der älter ist als die Umstellung (Prüfung vom 15.12.2026,
+        P4-ezCore-01, Entscheidung „Alt nie, neu mit Namen“).
+      Core.OptInKeys(db) → { [einstellung] = flag } der Umstellungen dieses Speichers (db wie bei OptInOnce, also mns.db)
+        oder nil – die Anmeldungen von Core.OptInOnce in dieser Sitzung
+      Core.LegacyImport(values, steps, owner) → values: Baustein für ns.ImportLegacy (P4-ezCore-01, für Module wie ezMap
+        und ezQuest, P4-ezMap-01). Ein Modul, das Schalter umgebaut hat, stellt damit einen älteren Sicherungstext so um,
+        wie seine Einmal-Umstellung beim Laden den Speicher umstellt. steps = { { keys = { "alterSchlüssel", … },
+        run = fn(values) } | { when = fn(values) → bool, run = fn(values) }, … } in fester Reihenfolge: ein Schritt läuft
+        nur, wenn einer seiner alten Schlüssel im Text steht (keys) bzw. when wahr liefert; run ändert values (eine
+        Kopie – Core.ImportAll übergibt sie). Ein Fehler landet in der Fehlerliste von owner, die übrigen Schritte laufen
+        weiter. Für Umstellungen „ab Werk an → aus“ (Core.OptInOnce) braucht ein Modul keinen Schritt: Core.ImportAll lässt
+        deren „an“ aus älteren Texten selbst weg.
       Core.Migrated(key) → true, wenn ezCore die einmalige Übernahme key (ezCoreDB.migrated[key]) erledigt hat – die
         Auskunft für Module statt eines Blicks in ezCores Speicher (Form von ezCoreDB.migrated darf sich ändern).
 ]]
@@ -1863,8 +2072,25 @@ function Core.MigrateOnce(store, flag, fn)
     return result
 end
 
+-- [db] = { [einstellung] = flag }: angemeldet von Core.OptInOnce, gelesen von Core.ImportAll (schwache Schlüssel: ein
+-- Speicher aus einem Test oder ein ersetztes db hält nichts fest)
+local optInKeys = setmetatable({}, { __mode = "k" })
+
+function Core.OptInKeys(db)
+    return type(db) == "table" and optInKeys[db] or nil
+end
+
 function Core.OptInOnce(db, flag, keys, store)
     if type(db) ~= "table" or type(db.settings) ~= "table" or type(keys) ~= "table" then return nil end
+    -- anmelden, bevor Core.MigrateOnce prüft, ob die Umstellung schon lief (sie gilt für jeden späteren Import)
+    if type(flag) == "string" then
+        local known = optInKeys[db] or {}
+        optInKeys[db] = known
+        for k, v in pairs(keys) do
+            local key = type(k) == "number" and type(v) == "table" and v[1] or k
+            if type(key) == "string" then known[key] = flag end
+        end
+    end
     if store == "migrated" then
         if type(db.migrated) ~= "table" then db.migrated = {} end
         store = db.migrated
@@ -1895,13 +2121,37 @@ function Core.OptInOnce(db, flag, keys, store)
     end)
 end
 
+function Core.LegacyImport(values, steps, owner)
+    if type(values) ~= "table" or type(steps) ~= "table" then return values end
+    for index, step in ipairs(steps) do
+        if type(step) == "table" and type(step.run) == "function" then
+            local due = false
+            if type(step.keys) == "table" then
+                for _, key in ipairs(step.keys) do
+                    if values[key] ~= nil then due = true break end
+                end
+            elseif type(step.when) == "function" then
+                local ok, yes = pcall(step.when, values)
+                if not ok and Core.Error then Core.Error(owner or Core.name or "ezCore", yes, "LegacyImport " .. index) end
+                due = ok and yes == true
+            end
+            if due then
+                local ok, err = pcall(step.run, values)
+                if not ok and Core.Error then Core.Error(owner or Core.name or "ezCore", err, "LegacyImport " .. index) end
+            end
+        end
+    end
+    return values
+end
+
 function Core.Migrated(key)
     local db = Core.db
     local done = type(db) == "table" and db.migrated or nil
     return type(done) == "table" and key ~= nil and done[key] ~= nil and done[key] ~= false or false
 end
 
--- Rolle des Spielers: "TANK" | "HEALER" | "DAMAGER" | nil (unbekannt), dazu die Quelle ("group" | "talents" | "leveling").
+-- Rolle des Spielers: "TANK" | "HEALER" | "DAMAGER" | nil (unbekannt), dazu die Quelle ("group" | "form" | "talents" |
+-- "leveling").
 -- Spieltest 20.11.2026 (ezCombat, Kampfanzeige am Rahmen): „angezeigt wird am rahmen nur, was den spieler betrifft“.
 -- Reihenfolge:
 --   1. Rolle in der Gruppe (UnitGroupRolesAssigned("player"), „NONE“ zählt nicht). Laut Datenkatalog kann das Spiel
@@ -1911,10 +2161,32 @@ end
 --      vom 24.11.2026: „Ja, umstellen“). Bis dahin die der Spezialisierung: Forever führt je Klasse nur eine, Rolle Schaden
 --      (Client-Tabelle ChrSpecialization) – ein Heiler ohne Gruppenrolle hieß Schaden.
 --   3. Noch keine Talentpunkte: Schaden (wie ezGears Leveling-Rolle). Talente (noch) nicht lesbar: unbekannt.
+--   Druide mit Hauptbaum Wilder Kampf (2) oder noch ohne Talentpunkte: Die Punkte verraten die Gestalt nicht
+--   (Talents.TREES: Schaden). In Bär- oder Terrorbärgestalt (Core.Spells.FormActive über FORM_IDS, offen gelesen) tankt
+--   er: "TANK" mit der Quelle "form" (P3-ezCore-41, Prüfung vom 05.12.2026: sonst schwieg ezCombats Aggro-Hinweis für
+--   Tanks bei einem Bären ohne Gruppenrolle; ohne Talentpunkte seit dem Review vor dem Merge, 14.12.2026 – ein Druide
+--   beim Leveln tankt in Bärengestalt genauso). Katze, Normalgestalt und eine unbekannte Gestalt bleiben beim Talentbaum
+--   bzw. bei „Schaden (Leveln)“; die Gruppenrolle geht vor; Gleichgewicht und Wiederherstellung bleiben beim Baum.
 -- Blizzards Abfragen werden nur gelesen, per pcall, jeder Wert zuerst auf geheim geprüft (Leitlinie 6).
 Core.ROLES = { TANK = true, HEALER = true, DAMAGER = true }
+local BEAR_FORM_SPELL = 5487    -- Bärengestalt; Core.Spells.FormActive kennt über FORM_IDS auch den Terrorbären
 -- Klassen, die heilen können (Blizzards Klassen-Kennungen) – für „Rolle unbekannt“: wer nicht heilen kann, heilt nicht.
-Core.HEAL_CLASSES = { PRIEST = true, DRUID = true, PALADIN = true, SHAMAN = true, MONK = true, EVOKER = true }
+-- Abgeleitet aus Core.Talents.TREES (eine Klasse heilt, wenn einer ihrer Bäume die Rolle "HEALER" hat; SSOT, P3-ezCore-27
+-- – vorher von Hand mit MONK und EVOKER, die es im Forever-Build laut ChrClasses nicht gibt). Talents.lua lädt nach
+-- dieser Datei: Die Tabelle füllt sich beim ersten Lesen eines Schlüssels (Core.HEAL_CLASSES[klasse]); vorher liefert
+-- pairs nichts.
+Core.HEAL_CLASSES = setmetatable({}, { __index = function(list, class)
+    local talents = rawget(Core, "Talents")
+    local trees = type(talents) == "table" and talents.TREES or nil
+    if type(trees) ~= "table" then return nil end
+    setmetatable(list, nil)
+    for key, entry in pairs(trees) do
+        for _, tree in ipairs(type(entry) == "table" and entry or {}) do
+            if type(tree) == "table" and tree[1] == "HEALER" then rawset(list, key, true) end
+        end
+    end
+    return rawget(list, class)
+end })
 local lastGroupRole = nil
 local function KnownRole(role)
     if Core.IsSecret(role) or type(role) ~= "string" then return nil end
@@ -1939,6 +2211,10 @@ function Core.PlayerRole()
     end
     local tree, known = Core.Talents.MainTree()
     if not known then return nil end
+    if (tree == 2 or tree == nil) and Core.PlayerClass() == "DRUID" and Core.Spells
+        and type(Core.Spells.FormActive) == "function" and Core.Spells.FormActive(BEAR_FORM_SPELL) == true then
+        return "TANK", "form"
+    end
     if not tree then return "DAMAGER", "leveling" end
     role = KnownRole((Core.Talents.Role(Core.PlayerClass(), tree)))
     if role then return role, "talents" end

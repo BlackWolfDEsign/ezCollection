@@ -9,7 +9,8 @@ local Core = ezCore
 
     Leitlinie 10: Nichts wird kopiert oder gespeichert. Jede Abfrage liest zur Laufzeit nur das eine Feld, nach dem
     gefragt wird, per pcall, prüft seine Form und baut daraus eine neue, eigene Antwort; in die Tabellen der Addons
-    wird nie geschrieben, nachladbare Teile werden nie von hier aus geladen.
+    wird nie geschrieben, nachladbare Teile werden nie ungefragt geladen – nur AtlasLoots Bossbeute auf den Klick des
+    Spielers (Sources.AtlasLoot.Load, SourcesAtlasLoot.lua; Antwort des Nutzers „Wenn geladen + Knopf“, 15.12.2026).
 
     Reihenfolge (EC-03, DG-27, RM-08; Entscheidung des Nutzers 14.11.2026 „Ja, und Questie empfehlen“): zuerst der
     Client (fragt das Modul selbst bzw. die eigene Quelle unten), dann die eigene Entdecker-Datenbank (Quelle „own“,
@@ -70,6 +71,10 @@ local Core = ezCore
           Einträge; n nennt die ganze Zahl. Erst die eigene Datenbank, dann QuestieDB, dann Beiträge. Verschleiert der Client den
           Gegenstand noch (keine Antwort, nicht enthüllt), antwortet QuestieDB nur mit dem Schalter „Entdecker-Wissen“
           (OPT_explorer, ab Werk aus; DG-18). opts.all = true: alle Quellen (AskAll) statt der ersten.
+      Core.Sources.Brief(itemID, opts) → { item, kind, count, entry, place, elite, recipe, boss, source, sourceKey, label }
+          | nil – Kurzform von „Woher?“ für Listen (15.12.2026, ezGear-Ausrüstungsziele): vorrangige Art (Quest, Händler,
+          Beute, Objekt, Behälter, sonst Boss laut AtlasLoot, sonst Rezept), Zahl je Art und ein Ort zum Zeigen
+          (Core.Where.Best; beim Boss der Eingang der Instanz, Core.Dungeons.EntranceMap)
       Core.Sources.RecipesUsing(itemID) → { { recipeID, spell, name, count, product, source, sourceKey } … } nach
           Name (EC-97, ST-17): wofür der Gegenstand Zutat ist – zuerst selbst Gesehenes (Knowledge.RecipesUsing),
           sonst AtlasLoot zur Laufzeit (AtlasLoot hat keinen Rückweg Zutat » Rezepte: begrenzte Suche über die
@@ -100,7 +105,9 @@ local Core = ezCore
                      dazu AtlasLoot.Data.Recipe.GetRecipeForSpell (im Spiel bestätigt: 118 → 2330 – den Zauber gibt es
                      auf Forever nicht, dort stellt Erste Hilfe 118 her, 1244431: AtlasLoots Classic-Daten); recipesUsing über
                      dieselben Abfragen als Umkehr-Index im Arbeitsspeicher (Sources.ForgetRecipesUsing);
-                     openFor über SlashCmdList.ATLASLOOT("") – öffnet nur das Fenster (generic)
+                     openFor über SlashCmdList.ATLASLOOT("") – öffnet nur das Fenster (generic); die Bossbeute der
+                     Instanzen liest Sources.AtlasLoot (SourcesAtlasLoot.lua) nur mit geladenem Modul – keine Auskunft
+                     über Ask, sondern für Brief und ezGears Ausrüstungsziele
 ]]
 
 local ADDON = "ezCore"
@@ -484,6 +491,66 @@ function Sources.WhereFrom(itemID, opts)
     if opts ~= nil and type(opts) ~= "table" then opts = nil end
     if opts and opts.all then return Sources.AskAll("whereFrom", itemID, opts) end
     return Sources.Ask("whereFrom", itemID, opts)
+end
+
+-- Kurzform von „Woher?“ für Listen (15.12.2026, ezGear „Ausrüstungsziele“, Teil T2): die vorrangige Art, die Zahl je Art
+-- und ein Ort zum Zeigen. → { item, kind ("quest" | "vendor" | "drop" | "object" | "container" | "boss" | "craft"), count =
+-- { [Art] = Zahl }, entry (erster Eintrag der Art), place (Eintrag mit Karte und Lage, dein Gebiet zuerst – Core.Where.Best),
+-- elite (true: ein Gegner der Beute hat einen Rang – Elite, Boss), boss (erster Boss laut AtlasLoot: { instance, boss,
+-- npc, instanceID, lo, hi }, auch neben anderen Arten), recipe (bei „craft“: RecipeFor), source, sourceKey, label
+-- (Sources.Label, kurz) } | nil. Reihenfolge der Arten: Sources.BRIEF_ORDER (Quest, Händler, Beute, Objekt, Behälter),
+-- ohne Eintrag der Boss laut AtlasLoot (nur mit geladenem Modul, Sources.AtlasLoot), dann das Rezept (Sources.RecipeFor).
+-- opts wie WhereFrom.
+Sources.BRIEF_ORDER = { "quests", "vendors", "drops", "objects", "containers" }
+Sources.BRIEF_KIND = { quests = "quest", vendors = "vendor", drops = "drop", objects = "object", containers = "container" }
+function Sources.Brief(itemID, opts)
+    itemID = ID(itemID)
+    if not itemID then return nil end
+    local r = Sources.WhereFrom(itemID, opts)
+    if type(r) == "table" then
+        local out = { item = itemID, count = {}, source = r.source, sourceKey = r.sourceKey, label = Sources.Label(r, true) }
+        local placed = {}
+        for _, list in ipairs(Sources.BRIEF_ORDER) do
+            local entries = r[list]
+            if type(entries) == "table" and #entries > 0 then
+                local kind = Sources.BRIEF_KIND[list]
+                out.count[kind] = Number(r.n and r.n[list]) or #entries
+                if not out.kind then out.kind, out.entry = kind, entries[1] end
+                for _, e in ipairs(entries) do
+                    placed[#placed + 1] = e
+                    if list == "drops" and Number(e.rank) and e.rank > 0 then out.elite = true end
+                end
+            end
+        end
+        if out.kind then
+            out.place = Core.Where and Core.Where.Best and Core.Where.Best(placed) or nil
+            local bosses = Sources.AtlasLoot and Sources.AtlasLoot.BossesFor(itemID)
+            out.boss = bosses and bosses[1] or nil
+            return out
+        end
+    end
+    local bosses = Sources.AtlasLoot and Sources.AtlasLoot.BossesFor(itemID)
+    if bosses and bosses[1] then
+        local first = bosses[1]
+        local out = { item = itemID, kind = "boss", count = { boss = #bosses }, boss = first,
+            entry = { kind = "npc", id = first.npc, name = first.boss, instance = first.instance },
+            source = Sources.AtlasLoot.SOURCE, sourceKey = Sources.AtlasLoot.SOURCE_KEY }
+        out.label = Sources.Label(out, true)
+        local D = Core.Dungeons
+        if first.instanceID and D and type(D.EntranceMap) == "function" then
+            local ok, map, x, y = pcall(D.EntranceMap, first.instanceID)
+            if ok and Number(map) and Number(x) and Number(y) then
+                out.place = { map = map, x = x, y = y, name = first.instance }
+            end
+        end
+        return out
+    end
+    local recipe = Sources.RecipeFor(itemID)
+    if type(recipe) == "table" then
+        return { item = itemID, kind = "craft", count = { craft = 1 }, recipe = recipe, source = recipe.source,
+            sourceKey = recipe.sourceKey, label = Sources.Label(recipe, true) }
+    end
+    return nil
 end
 
 -- Zuerst selbst Gesehenes, sonst AtlasLoot – jeder Eintrag nennt seine Quelle (für „Zutat für: … (laut AtlasLoot)“).

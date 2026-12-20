@@ -307,13 +307,23 @@ function ns.OpenBarMenu(bar)
 
         root:CreateDivider()
         local function Toggle(key, text)
-            root:CreateCheckbox(text, function() return ns.S[key] end, function()
+            return root:CreateCheckbox(text, function() return ns.S[key] end, function()
                 ns.SetSetting(key, not ns.S[key])
                 return MenuResponse and MenuResponse.Refresh
             end)
         end
         Toggle("autoHideTop", L.OPT_autoHideTop)
         Toggle("locked", L.OPT_locked)
+        -- „Platz oben für die Leiste“ (19.12.2026, G4.2c; Antwort des Nutzers Nr. 12): derselbe Schalter wie auf der
+        -- Einstellungsseite, ab Werk aus; ns.ApplyTopSpace wartet im Kampf selbst (TopSpace.lua). Mit dem Tooltip des
+        -- Schalters (nennt „automatisch ausblenden“ und den Kampf) und grau, solange „Automatisch ausblenden“ an ist –
+        -- dann belegt die Leiste keinen Platz (ns.ReservedHeight = 0) und der Haken bewirkte nichts (Gegenprüfung vom
+        -- 19.12.2026). Die Bedingung ist eine Funktion: Blizzards Menü fragt sie nach dem Klick auf den Haken darüber neu.
+        local reserve = Toggle("reserveTop", L.OPT_reserveTop)
+        ezCore.Menu.Tip(reserve, L.OPT_reserveTop, L.OPT_reserveTop_TIP)
+        if type(reserve) == "table" and type(reserve.SetEnabled) == "function" then
+            pcall(reserve.SetEnabled, reserve, function() return not ns.S.autoHideTop end)
+        end
         if ns.Profiles then
             local P = ns.Profiles.P
             P.FillMenu(root:CreateButton(L.PROFILE_MENU:format(P.Label())))

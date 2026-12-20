@@ -13,22 +13,32 @@ local Core = ezCore
       * Jäger: Lernzauber des Begleiters mit Lernstufe und dem, was sie lehren (Client-Tabelle classSpells, Art 1; id =
         der gelehrte Zauber). Kosten führt der Client nicht;
         ob der Tierausbilder sie lehrt oder das Zähmen, sagt er auch nicht – das sagt erst das Lehrerfenster (dann gelten
-        dessen Daten, Core.Spells.Trainer).
+        dessen Daten, Core.Spells.Trainer). Welches Tier was lernen kann, sagen die Client-Tabellen über die Linien
+        „Pet - <Familie>“ (CreatureFamily.SkillLine_0/_1, SkillLineAbility; ausgeliefert in PetBooks.lua, Feld families –
+        15.12.2026, Prüfung aller Module vom 05.12.2026, P3-ezCore-57; vorher stand hier, der Client sage es nicht): Ist
+        ein Tier gerufen und seine Familie offen lesbar (UnitCreatureFamily, zuerst über Core.IsSecret), zeigt die Liste
+        nur, was diese Familie lernen kann; Zauber, die in keiner Familie stehen (Kobrareflexe 25076), bleiben drin. Ohne
+        Tier, mit gesperrtem Wert oder ohne die Tabelle bleibt alles wie vorher.
       * Was er schon kann: Begleiter-Zauberbuch (Core.Spells.PetBook). Es nennt nur den gerufenen Begleiter; je Dämon merkt
         ezCore im Datensatz des Charakters, was er je konnte (petSpells = { [Linie] = { [Zauber] = Rang } }; vereint, nicht
         ersetzt: ein Dämon verlernt nichts, aber ein halb geladenes Zauberbuch nennt zu wenig). Nie gerufen (seit ezCore
         läuft): unbekannt, dann zählt nichts als „jetzt“. Ein versklavter Dämon (UnitIsCharmed) gilt nicht als eigener.
 
       PetSpells.List(stufe) → { kind = "book" | "trainer", now = { eintrag … }, open = { eintrag … }, later = { eintrag … },
-                  unknown = { { line, owner, count } … }, source } | nil (Klasse ohne Begleiter, ohne Daten). eintrag =
-                  { id, item, name, rank, level, cost, icon, line, owner, book | tables }: now = Stufe erreicht, der Dämon
-                  kann es nicht; open = Stufe erreicht, aber ob er es kann oder lernen kann, weiß ezCore nicht (dieser Dämon
-                  war noch nie gerufen, je Dämon gezählt in unknown; beim Jäger alles Erreichte, je Fähigkeit nur der höchste
-                  Rang: der Client sagt nicht, welches Tier was lernen kann); later = ab einer höheren Stufe. Nach Stufe,
-                  Name, Rang.
+                  unknown = { { line, owner, count } … }, source, family, familyID } | nil (Klasse ohne Begleiter, ohne
+                  Daten). eintrag = { id, item, name, rank, level, cost, icon, line, owner, book | tables }: now = Stufe
+                  erreicht, der Dämon kann es nicht; open = Stufe erreicht, aber ob er es kann oder lernen kann, weiß ezCore
+                  nicht (dieser Dämon war noch nie gerufen, je Dämon gezählt in unknown; beim Jäger alles Erreichte, je
+                  Fähigkeit nur der höchste Rang – ob das Tier es schon kann, sagt erst sein Zauberbuch); later = ab einer
+                  höheren Stufe. Nach Stufe, Name, Rang. family, familyID: nur beim Jäger, wenn die Liste auf die Familie
+                  des gerufenen Tiers beschränkt ist (Name laut Client, Kennung laut CreatureFamily).
+      PetSpells.Family(einheit?) → Kennung, Name der Familie des gerufenen Begleiters (UnitCreatureFamily; ohne einheit
+                                 deiner, sonst etwa „partypet1“) | nil (kein Tier, gesperrt, unbekannt)
+      PetSpells.FamilySpells(kennung) → { [Zauber] = true }, was diese Familie lernen kann | nil (keine Tabelle, Familie
+                                 ohne Daten)
       PetSpells.Waiting(stufe) → Anzahl, Kosten, Liste (now), Art ("book" | "trainer" | nil ohne Daten)
       PetSpells.Owner(linie)   → Name des Dämons (Wichtel …) | nil
-      PetSpells.Remember()     → das Zauberbuch des gerufenen Dämons merken; → Linie | nil
+      PetSpells.Remember()     → das Zauberbuch des gerufenen Dämons merken; → Linie, Zahl neu gemerkter Zauber | nil
 ]]
 
 local PetSpells = {}
@@ -80,6 +90,46 @@ local function Entries()
     return nil
 end
 
+-- Tierfamilien (P3-ezCore-57): Familie des gerufenen Begleiters und was sie lernen kann. unit (optional, Prüfung vom
+-- 15.12.2026, P4-ezBuff-01): der Begleiter eines Mitspielers („partypet1“, „raidpet3“) – ezBuff fragt, ob ein
+-- Hexenmeister seinen Teufelsjäger dabeihat; ohne Angabe dein Begleiter („pet“).
+function PetSpells.Family(unit)
+    local fn = rawget(_G, "UnitCreatureFamily")
+    if type(fn) ~= "function" then return nil end
+    if Core.IsSecret(unit) then return nil end
+    local ok, name, id = pcall(fn, type(unit) == "string" and unit or "pet")
+    if not ok or Core.IsSecret(name) or Core.IsSecret(id) then return nil end
+    id = Num(id)
+    if not id then return nil end
+    return id, type(name) == "string" and name ~= "" and name or nil
+end
+
+local function Families()
+    local t = ns.ClientTables and ns.ClientTables.petBooks
+    return type(t) == "table" and type(t.families) == "table" and t.families or nil
+end
+
+function PetSpells.FamilySpells(id)
+    local families = Families()
+    local list = families and Num(id) and families[Num(id)]
+    if type(list) ~= "table" or #list == 0 then return nil end
+    local set = {}
+    for _, spell in ipairs(list) do set[spell] = true end
+    return set
+end
+
+-- Alle Zauber irgendeiner Familie (einmal je Sitzung): was in keiner steht, lernt jedes Tier (bleibt in der Liste)
+local anyFamily
+local function AnyFamily()
+    if anyFamily == nil then
+        anyFamily = {}
+        for _, list in pairs(Families() or {}) do
+            for _, spell in ipairs(type(list) == "table" and list or {}) do anyFamily[spell] = true end
+        end
+    end
+    return anyFamily
+end
+
 local function Sort(list)
     table.sort(list, function(a, b)
         if a.level ~= b.level then return a.level < b.level end
@@ -128,11 +178,15 @@ function PetSpells.Remember()
     -- nur was es als Grimoire gibt, unter der Zauber-Kennung des Rangs (der Name hinge an der Sprache); zu dem, was schon
     -- gemerkt ist (ein halb geladenes Zauberbuch darf nichts vergessen lassen)
     local store = type(char.petSpells[line]) == "table" and char.petSpells[line] or {}
+    local added = 0
     for _, e in ipairs(entries) do
-        if e.line == line and known[e.name] and known[e.name] >= math.max(e.rank, 1) then store[e.id] = e.rank end
+        if e.line == line and known[e.name] and known[e.name] >= math.max(e.rank, 1) then
+            if store[e.id] == nil then added = added + 1 end
+            store[e.id] = e.rank
+        end
     end
     char.petSpells[line] = store
-    return line
+    return line, added
 end
 
 function PetSpells.List(level)
@@ -144,6 +198,16 @@ function PetSpells.List(level)
     local store = type(char) == "table" and type(char.petSpells) == "table" and char.petSpells or {}
     local out = { kind = kind, now = {}, open = {}, later = {}, unknown = {},
         source = Core.ClientData.SourceText(kind == "book" and "petBooks" or "classSpells") }
+    -- Jäger mit gerufenem Tier: nur, was seine Familie lernen kann (P3-ezCore-57)
+    local allowed, any
+    if kind == "trainer" then
+        local familyID, familyName = PetSpells.Family()
+        allowed = familyID and PetSpells.FamilySpells(familyID)
+        if allowed then
+            any = AnyFamily()
+            out.familyID, out.family = familyID, familyName
+        end
+    end
     local count, top = {}, {}              -- je Dämon die offenen; je Fähigkeit des Jägers der Platz in open
     for _, e in ipairs(Sort(entries)) do
         local knows
@@ -157,7 +221,8 @@ function PetSpells.List(level)
         elseif known and known[e.name] and known[e.name] >= math.max(e.rank, 1) then
             knows = true
         end
-        if knows ~= true then
+        local never = allowed ~= nil and any[e.id] == true and not allowed[e.id]   -- dieses Tier lernt es nie
+        if knows ~= true and not never then
             if e.level > level then
                 out.later[#out.later + 1] = e
             elseif knows == false then
@@ -188,4 +253,39 @@ function PetSpells.Waiting(level)
 end
 
 -- Begleiter gerufen, Fähigkeit gelernt: den Stand dieses Dämons merken
-Core.Listen("SPELLS_KNOWN_CHANGED", function() Core.Try("ezCore", "PetSpells.Remember", PetSpells.Remember) end, "ezCore.PetSpells")
+-- Kam etwas dazu, sieht das Item-Wissen seine Grimoires neu an (19.12.2026, Paket petbuch; Core.Learnable.Refresh)
+local function RememberNow()
+    local _, added = PetSpells.Remember()
+    local LN = Core.Learnable
+    if (added or 0) > 0 and LN and type(LN.Refresh) == "function" then LN.Refresh() end
+end
+Core.Listen("SPELLS_KNOWN_CHANGED", function() Core.Try("ezCore", "PetSpells.Remember", RememberNow) end, "ezCore.PetSpells")
+
+-- Spielprüfung „/ez debug pruefe tierfamilie“ (P3-ezCore-57; Entwicklerwerkzeug, Ausgabe deutsch): Familie des gerufenen
+-- Tiers laut Client (UnitCreatureFamily), ob die Client-Tabellen sie kennen und wie viele Fähigkeiten „Was kommt wann“
+-- damit noch zeigt. Nur lesen, auch im Kampf. Angemeldet beim Anmelden (Werkzeuge/Diagnose.lua lädt nach dieser Datei).
+ns.On("PLAYER_LOGIN", function()
+    local debug = Core.Debug
+    if not (debug and debug.AddCheck) then return end
+    debug.AddCheck("tierfamilie", {
+        owner = Core.name, combat = true,
+        title = "Begleiter des Jägers: Tierfamilie und was sie lernen kann",
+        run = function(out)
+            local id, name = PetSpells.Family()
+            out("Tierfamilie (UnitCreatureFamily)", id and (tostring(name or "?") .. " (" .. id .. ")") or "kein Tier gerufen oder gesperrt")
+            local families = Families()
+            local count = 0
+            for _ in pairs(families or {}) do count = count + 1 end
+            out("Familien in den Client-Tabellen", count)
+            local set = id and PetSpells.FamilySpells(id)
+            local n = 0
+            for _ in pairs(set or {}) do n = n + 1 end
+            out("Fähigkeiten dieser Familie", id and (set and n or "Familie unbekannt – Liste ungefiltert") or "–")
+            local res = PetSpells.List()
+            if not res then return out("Was kommt wann", "keine Liste (keine Begleiter-Klasse)") end
+            out("Art der Liste", tostring(res.kind))
+            out("gefiltert nach Familie", res.family and tostring(res.family) or (res.familyID and tostring(res.familyID)) or "nein")
+            out("jetzt / offen / später", ("%d / %d / %d"):format(#res.now, #res.open, #res.later))
+        end,
+    })
+end)

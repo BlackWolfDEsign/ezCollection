@@ -121,6 +121,13 @@ local function SpellLabel(value)
     return value
 end
 
+-- Erste Kennung einer Aura-Angabe: In einer Liste steht die gefragte Wirkung vorn, die übrigen gelten mit (Magier Frost,
+-- Eisbarriere: aura = { 1326891, 11426 } – Frostige Macht, sonst der Schild). Spickzettel und Dauer nennen die erste.
+local function FirstAura(value)
+    if type(value) == "table" then return value[1] end
+    return value
+end
+
 local function SpellList(value)
     if type(value) ~= "table" then return SpellLabel(value) end
     local names = {}
@@ -152,12 +159,45 @@ local function Range(minKey, maxKey)
     end
 end
 
+-- Sekunden einer Restzeit („4 Sek.“ / „4 s“, Bruchteile mit einer Stelle) über ezCores Core.Seconds.
+local function SecondsText(value)
+    local number = tonumber(value)
+    if not number then return "?" end
+    return Core.Seconds(number, number == math.floor(number) and 0 or 1)
+end
+
+-- need.aura / need.noaura in Worten, mit allem, was RotationChecks prüft (P4-ezCombat-20; vorher nur Name und
+-- „(5 Stapel)“): Einheit („am Ziel“, „am Begleiter“, „am Ziel des Begleiters“; ohne Angabe der Spieler), bei aura dazu
+-- Stapel (min „ab 5 Stapeln“, max „höchstens 2 Stapel“) und Restzeit (left.min „noch mindestens 4 Sek.“, left.max
+-- „läuft in höchstens 3 Sek. aus“). noaura prüft weder Stapel noch Restzeit (CHECKS.noaura) und nennt sie nicht.
+local AURA_UNITS = { target = true, pet = true, pettarget = true }
 local function AuraNeed(key)
     return function(value)
         local id = value
-        if type(value) == "table" and value.id ~= nil then id = value.id end
-        local text = Fmt(L["ROTATION_NEED_" .. key], SpellList(id))
-        if type(value) == "table" and value.min then text = text .. " (" .. Fmt(L.ROTATION_STACKS, value.min) .. ")" end
+        local tbl = type(value) == "table" and value or nil
+        if tbl and tbl.id ~= nil then id = tbl.id end
+        local unit = tbl and AURA_UNITS[tbl.unit] and tbl.unit or nil
+        local text = Fmt(L["ROTATION_NEED_" .. key .. (unit and ("_" .. unit) or "")], SpellList(id))
+        if key ~= "aura" or not tbl then return text end
+        local extra = {}
+        local min, max = tonumber(tbl.min), tonumber(tbl.max)
+        if min and max then
+            extra[#extra + 1] = Fmt(L.ROTATION_NEED_aura_stacks_range, min, max)
+        elseif min then   -- Einzahl bei genau 1 (Core.Plural; vorher „at most 1 stacks“, Arkanschlag und Eislanze)
+            extra[#extra + 1] = Core.Plural(min, L.ROTATION_NEED_aura_stacks_min_ONE, L.ROTATION_NEED_aura_stacks_min)
+        elseif max then
+            extra[#extra + 1] = Core.Plural(max, L.ROTATION_NEED_aura_stacks_max_ONE, L.ROTATION_NEED_aura_stacks_max)
+        end
+        local left = type(tbl.left) == "table" and tbl.left or nil
+        local leftMin, leftMax = left and tonumber(left.min), left and tonumber(left.max)
+        if leftMin and leftMax then
+            extra[#extra + 1] = Fmt(L.ROTATION_NEED_aura_left_range, SecondsText(leftMin), SecondsText(leftMax))
+        elseif leftMin then
+            extra[#extra + 1] = Fmt(L.ROTATION_NEED_aura_left_min, SecondsText(leftMin))
+        elseif leftMax then
+            extra[#extra + 1] = Fmt(L.ROTATION_NEED_aura_left_max, SecondsText(leftMax))
+        end
+        if #extra > 0 then text = text .. " (" .. table.concat(extra, ", ") .. ")" end
         return text
     end
 end
@@ -178,6 +218,7 @@ local NEED_TEXT = {
     end,
     known = Named("known"),
     unknown = Named("unknown"),
+    talent = Named("talent"),
     seen = Named("seen"),
     aoe = Flag("aoe"),
     stealth = Flag("stealth"),
@@ -235,7 +276,7 @@ local function DurationText(step)
         if key then minutes, source = Spells.BuffMinutes(key) end
     end
     if not minutes then
-        seconds = Spells.AuraSeconds(step.aura or step.id)
+        seconds = Spells.AuraSeconds(FirstAura(step.aura) or step.id)
         if seconds then minutes, source = seconds / 60, "aura" end
     end
     if not minutes then return nil end
@@ -253,11 +294,11 @@ function Book.ConditionText(step)
     local text
     if when == "proc" then
         local key = step.unit == "target" and "ROTATION_WHEN_proc_TARGET" or "ROTATION_WHEN_proc"
-        text = Fmt(L[key], step.aura and ns.SpellName(step.aura) or "?")
+        text = Fmt(L[key], step.aura and ns.SpellName(FirstAura(step.aura)) or "?")
     elseif when == "buff" and Rotation.KindOf(step) == "longbuff" then
         text = L.ROTATION_WHEN_longbuff
-    elseif (when == "dot" or when == "buff") and step.aura and ns.SpellName(step.aura) then
-        text = Fmt(L["ROTATION_WHEN_" .. when .. "_AURA"], ns.SpellName(step.aura))
+    elseif (when == "dot" or when == "buff") and step.aura and ns.SpellName(FirstAura(step.aura)) then
+        text = Fmt(L["ROTATION_WHEN_" .. when .. "_AURA"], ns.SpellName(FirstAura(step.aura)))
     elseif when == "finisher" then
         text = Fmt(L.ROTATION_WHEN_finisher, step.cp or 5)
     elseif when == "rage" or when == "energy" or when == "mana" then
@@ -305,7 +346,7 @@ function Book.ConditionText(step)
         end
     end
     if Rotation.IsBurst(step) then
-        parts[#parts + 1] = L["ROTATION_CD_" .. (ns.S and ns.S.rotationCooldowns or "always")]
+        parts[#parts + 1] = L["ROTATION_CD_" .. Rotation.CooldownMode()]
     end
     if step.race then table.insert(parts, 1, L.ROTATION_RACIAL) end
     return table.concat(parts, SEP)
@@ -449,9 +490,31 @@ local function TextLine(text, field)
     return line
 end
 
--- Zeile mit einem Knopf (key für Book.Button): Text darüber, Beschriftung, Tooltip; Höhe aus ezCores Ansicht.
+-- Knöpfe, die die Rotation ändern (Book.Button): im Kampf gesperrt und grau (Book.Locked). Bis zur Prüfung vom
+-- 15.12.2026 (P4-ezCombat-05) sperrten nur Tauschen, Ziehen und die Menüs; Rechtsklick, Kästchen, Pfeile und die Knöpfe
+-- liefen auch im Kampf und setzten den Motor zurück (State.Reset). Flächenmodus („aoe“) bleibt frei: Seine Taste ist
+-- für den Kampf gedacht; Ablegen auf die Leisten sperrt RotationBars selbst.
+Book.EDIT_KEYS = { toggle = true, up = true, down = true, reset = true, remove = true, add = true, create = true,
+    saveown = true, import = true, delete = true, rename = true }
+
+-- Im Kampf gesperrter Knopf: grau, der Tooltip sagt warum (Core.CombatText).
+local function CombatLocked(key)
+    return Book.EDIT_KEYS[key] == true and ns.InCombat() and true or false
+end
+Book.CombatLocked = CombatLocked
+
+local function LockedTip(tip)
+    local why = Core.CombatText(L.ROTATION_STEP_EDIT_WHAT)
+    if type(tip) == "string" and tip ~= "" then return tip .. "\n" .. why end
+    return why
+end
+
+-- Zeile mit einem Knopf (key für Book.Button): Text darüber, Beschriftung, Tooltip; Höhe aus ezCores Ansicht. Im Kampf
+-- sind die Knöpfe aus Book.EDIT_KEYS grau.
 local function ActionLine(key, text, button, tip, disabled)
-    return { kind = "action", left = text, button = button, key = key, tip = tip, disabled = disabled and true or false }
+    local locked = CombatLocked(key)
+    return { kind = "action", left = text, button = button, key = key, tip = locked and LockedTip(tip) or tip,
+        disabled = (disabled or locked) and true or false, locked = locked or nil }
 end
 
 -- Alle Quellen einer Rotation: die Hauptquelle, dann die weiteren Seiten (ohne Doppelte).
@@ -518,6 +581,14 @@ function Book.AddGroupTip(tooltip, step, rotation)
     if #names > 0 then tooltip[#tooltip + 1] = Tip(Fmt(L.ROTATION_GROUP_TIP, table.concat(names, ", ")), "highlight") end
 end
 
+-- Volksfähigkeit (Blutrausch, Berserker, Kriegsdonner …)? Rotation.Template setzt sie vor jede Rotation, auch vor eigene,
+-- mit dem Schlüssel „racial:<ID>“; eine eigene Rotation speichert sie nie (Own.Effective). Tauschen und Bedingung gehen
+-- deshalb nicht – bis zur Prüfung vom 15.12.2026 (P4-ezCombat-08) bot der Klick „Fähigkeit tauschen“ an, legte bei
+-- einer Vorlage eine eigene Kopie an und tauschte dann nichts. Ein- und Ausschalten und Ziehen bleiben.
+function Book.IsRacial(step)
+    return type(step) == "table" and step.race ~= nil
+end
+
 -- Bearbeiten direkt auf der Seite (Entscheidung des Nutzers vom 20.11.2026, „Klick tauscht, Ziehen schiebt“): der
 -- Tooltip eines Schritts nennt Klick (Fähigkeit tauschen; eigene Rotation: auch die Bedingung), Ziehen (Reihenfolge im
 -- selben Abschnitt, mit dessen Namen – auf dem Spickzettel sind die Abschnitte sonst nicht zu sehen) und – im Kampf –
@@ -528,9 +599,15 @@ function Book.JoinTip(tip)
     return tip
 end
 
-function Book.AddEditTips(tooltip, own, sectionKey)
-    tooltip[#tooltip + 1] = Tip(ns.ClickText(own and L.ROTATION_STEP_CLICK_OWN_TIP or L.ROTATION_STEP_CLICK_TIP, "left"),
-        "good")
+-- step (freiwillig): Bei einer Volksfähigkeit (step.race) steht statt „Fähigkeit tauschen“, dass ezCombat sie selbst
+-- einreiht – tauschen geht dort nicht (P4-ezCombat-08, Book.IsRacial).
+function Book.AddEditTips(tooltip, own, sectionKey, step)
+    if Book.IsRacial(step) then
+        tooltip[#tooltip + 1] = Tip(L.ROTATION_STEP_RACIAL_TIP, "good")
+    else
+        tooltip[#tooltip + 1] = Tip(ns.ClickText(own and L.ROTATION_STEP_CLICK_OWN_TIP or L.ROTATION_STEP_CLICK_TIP,
+            "left"), "good")
+    end
     local section = sectionKey and L["ROTATION_SECTION_" .. sectionKey] or "?"
     tooltip[#tooltip + 1] = Book.JoinTip(Tip(Fmt(L.ROTATION_STEP_DRAG_TIP, section), "good"))
     if ns.InCombat() then
@@ -733,7 +810,7 @@ local function StepLine(rotation, section, entry, index, count, ctx, info, rank)
     if state ~= "" then tooltip[#tooltip + 1] = Tip(state, "blue") end   -- Zustand (vorher STATE_COLOR, T9-6)
     -- Klick: Menü zum Tauschen (eigene Rotation: dazu die Bedingung), Ziehen: Reihenfolge; selbst hinzugefügte
     -- Schritte entfernt das Kreuz
-    Book.AddEditTips(tooltip, own, section.key)
+    Book.AddEditTips(tooltip, own, section.key, step)
     -- selbst hinzugefügt bzw. getauscht: Kreuz statt Kästchen, Rechtsklick schaltet trotzdem aus und ein
     if added then
         tooltip[#tooltip + 1] = Book.JoinTip(Tip(L.ROTATION_OWN_REMOVE_TIP, "good"))
@@ -747,16 +824,22 @@ local function StepLine(rotation, section, entry, index, count, ctx, info, rank)
         first = { key = "remove", texture = REMOVE_ICON, disabledTexture = REMOVE_ICON, title = label, place = "CENTER",
             tip = L.ROTATION_OWN_REMOVE_TIP }
     end
+    -- Im Kampf ist die ganze Knopfspalte grau (P4-ezCombat-05; Book.Button sperrt zusätzlich)
+    local combat = CombatLocked("toggle")
+    local upTip, downTip = ns.ClickText(L.ROTATION_BTN_UP_TIP), ns.ClickText(L.ROTATION_BTN_DOWN_TIP)
+    if combat then
+        first.disabled, first.tip = true, LockedTip(first.tip)
+        upTip, downTip = LockedTip(upTip), LockedTip(downTip)
+    end
     return { kind = "spell", name = (rank and (rank .. ". ") or "– ") .. label, sub = condition,
         detail = state, icon = Spells.Icon(shown.id), spellID = shown.id, title = label,
         style = lit and "known" or "future",
         tooltip = tooltip, tipWide = true, drag = true,
         buttons = {
             first,
-            { key = "up", arrow = "Up", place = "TOP", title = label, tip = ns.ClickText(L.ROTATION_BTN_UP_TIP),
-                disabled = index == 1 },
-            { key = "down", arrow = "Down", place = "BOTTOM", title = label, tip = ns.ClickText(L.ROTATION_BTN_DOWN_TIP),
-                disabled = index == count },
+            { key = "up", arrow = "Up", place = "TOP", title = label, tip = upTip, disabled = combat or index == 1 },
+            { key = "down", arrow = "Down", place = "BOTTOM", title = label, tip = downTip,
+                disabled = combat or index == count },
         },
         step = step, stepKey = entry.key, rotation = rotation.key, section = section.key, rank = rank,
         state = stateKey, enabled = entry.enabled, own = own, added = added }
@@ -958,7 +1041,7 @@ function Book.EditLines()
         lines[#lines + 1] = { kind = "header", left = section.title, right = section.right, section = section.key }
         if section.key == "aoe" then
             lines[#lines + 1] = ActionLine("aoe", L.ROTATION_BOOK_AOE_LABEL,
-                Rotation.Aoe() and L.ROTATION_BOOK_AOE_OFF or L.ROTATION_BOOK_AOE_ON, L.ROTATION_BOOK_AOE_TIP)
+                Rotation.AoeManual() and L.ROTATION_BOOK_AOE_OFF or L.ROTATION_BOOK_AOE_ON, L.ROTATION_BOOK_AOE_TIP)
             lines[#lines].section = section.key
         end
         local visible = Book.VisibleSteps(section, counters)
@@ -1038,6 +1121,25 @@ function Book.EasyBlock(sectionKey, entry)
 end
 Book.EASY_BLOCKS = { "prep", "fight", "tight" }
 
+-- „Im Kampf“ in der Rangfolge des Motors (Prüfung vom 15.12.2026, P4-ezCombat-06): Rotation.Evaluate läuft über die
+-- flache Liste der Schritte – der erste fällige gewinnt, die Abschnitte spielen keine Rolle. Gefüllt wurde der Block
+-- aber Abschnitt für Abschnitt (Eröffnung, Im Kampf, Abklingzeiten, Mehrere Gegner); stand eine Abklingzeit oder ein
+-- Flächenschritt in den Daten vor den Kampfschritten, kam er im Spiel zuerst, auf dem Spickzettel aber zuletzt, mit der
+-- höchsten Nummer – gegen „Von oben nach unten: Das Erste, das geht, drückst du“. Die Rangnummer aus Rotation.Sections
+-- (entry.rank) ist genau die Folge des Motors; Einträge ohne Rang behalten ihren Platz dahinter. Die Nummer auf dem
+-- Spickzettel zählt danach die gezeigten Einträge von oben (1, 2, 3 …). Sortiert items an Ort und Stelle; → items
+function Book.RankOrder(items)
+    local place = {}
+    for index, item in ipairs(items) do place[item] = index end
+    table.sort(items, function(a, b)
+        local rankA, rankB = a.entry and a.entry.rank, b.entry and b.entry.rank
+        if rankA and rankB and rankA ~= rankB then return rankA < rankB end
+        if (rankA ~= nil) ~= (rankB ~= nil) then return rankA ~= nil end
+        return place[a] < place[b]
+    end)
+    return items
+end
+
 local function EasyLine(rotation, item, number, ctx, info)
     local entry, shown, section = item.entry, item.shown, item.section
     local step = entry.step
@@ -1061,7 +1163,7 @@ local function EasyLine(rotation, item, number, ctx, info)
     AddSharedTip(tooltip, shown.id, step)
     if nowText then tooltip[#tooltip + 1] = Tip(nowText, "good") end
     local own = Rotation.IsOwn(rotation)
-    Book.AddEditTips(tooltip, own, section.key)
+    Book.AddEditTips(tooltip, own, section.key, step)
     tooltip[#tooltip + 1] = Book.JoinTip(Tip(ns.ClickText(L.ROTATION_EASY_OFF_TIP, "right"), "good"))
     return { kind = "spell", name = (number and (number .. ". ") or "– ") .. label, sub = sentence,
         detail = nowText and Core.Style.ColorText("good", nowText) or nil, icon = Spells.Icon(shown.id),
@@ -1107,8 +1209,10 @@ function Book.EasyLines()
         chooserOpen and L.ROTATION_EASY_CHOOSE_CLOSE or L.ROTATION_EASY_CHOOSE, L.ROTATION_EASY_CHOOSE_TIP)
     lines[#lines].easy = true
     if Own then
-        lines[#lines].second = { key = "create", button = L.ROTATION_EASY_CREATE, disabled = full,
-            tip = full and Fmt(L.ROTATION_OWN_SAVE_FULL, Own.MAX) or L.ROTATION_EASY_CREATE_TIP }
+        local tip = full and Fmt(L.ROTATION_OWN_SAVE_FULL, Own.MAX) or L.ROTATION_EASY_CREATE_TIP
+        local locked = CombatLocked("create")
+        lines[#lines].second = { key = "create", button = L.ROTATION_EASY_CREATE, disabled = (full or locked) and true or false,
+            tip = locked and LockedTip(tip) or tip }
     end
     if chooserOpen then
         local first = #lines + 1
@@ -1160,6 +1264,7 @@ function Book.EasyLines()
             end
         end
     end
+    Book.RankOrder(blocks.fight)
     for _, key in ipairs(Book.EASY_BLOCKS) do
         local items = blocks[key]
         if #items > 0 then
@@ -1244,7 +1349,7 @@ function Book.ToolLines(lines, rotation, hasAoe, full)
             L.ROTATION_BOOK_RESET, L.ROTATION_BOOK_RESET_TIP, edits == 0))
     end
     if hasAoe then
-        Add(ActionLine("aoe", L.ROTATION_BOOK_AOE_LABEL, Rotation.Aoe() and L.ROTATION_BOOK_AOE_OFF or L.ROTATION_BOOK_AOE_ON,
+        Add(ActionLine("aoe", L.ROTATION_BOOK_AOE_LABEL, Rotation.AoeManual() and L.ROTATION_BOOK_AOE_OFF or L.ROTATION_BOOK_AOE_ON,
             L.ROTATION_BOOK_AOE_TIP))
     end
     if own and Own then
@@ -1279,11 +1384,16 @@ end
 -- Eigene Rotation (RotationOwn.lua): Namen abfragen, teilen, übernehmen, Menüs für Zauber und Bedingung
 ---------------------------------------------------------------------------
 
+-- Rückfragen und Menüs, die vor dem Kampf aufgingen, bleiben im Kampf offen (StaticPopup, Textdialog und Menü schließen
+-- dabei nicht): Ihre Bestätigung prüft die Sperre darum noch einmal (Book.Locked, P4-ezCombat-05, Nachbesserung) – wie
+-- StepMenu und ConditionMenu.
+
 -- „Als eigene Rotation speichern“: Name abfragen (Vorschlag „<Vorlage> (eigene)“), dann Kopie anlegen und wählen.
 function Book.AskSave(rotation)
     local Own = ns.RotationOwn
     if not (Own and rotation) then return false end
     Core.AskText(L.ROTATION_OWN_SAVE_PROMPT, Own.DefaultName(rotation), function(name)
+        if Book.Locked(true) then return end
         local key, reason, detail = Own.Create(rotation, name, true)
         if key then
             ns.Print(Fmt(L.ROTATION_OWN_SAVED, Rotation.Name(Rotation.Find(key))))
@@ -1298,7 +1408,10 @@ function Book.AskRename(rotation)
     local Own = ns.RotationOwn
     if not (Own and Rotation.IsOwn(rotation)) then return false end
     local key = rotation.key
-    Core.AskText(L.ROTATION_OWN_RENAME_PROMPT, rotation.own.name, function(name) Own.Rename(key, name) end, Own.NAME_MAX)
+    Core.AskText(L.ROTATION_OWN_RENAME_PROMPT, rotation.own.name, function(name)
+        if Book.Locked(true) then return end
+        Own.Rename(key, name)
+    end, Own.NAME_MAX)
     return false
 end
 
@@ -1312,13 +1425,15 @@ function Book.ShowExport(rotation)
     return false
 end
 
--- Übernehmen: Text einfügen, „Übernehmen“ prüft (Own.Import); ein Fehler hält den Dialog offen und steht im Chat.
+-- Übernehmen: Text einfügen, „Übernehmen“ prüft (Own.Import); ein Fehler hält den Dialog offen und steht im Chat –
+-- ebenso die Kampfsperre (der eingefügte Text bleibt stehen, nach dem Kampf noch einmal „Übernehmen“).
 function Book.ShowImport()
     local Own = ns.RotationOwn
     if not Own then return false end
     Core.TextDialog({ owner = "ezCombat", title = L.ROTATION_OWN_IMPORT_TITLE, hint = L.ROTATION_OWN_IMPORT_HINT,
         text = "", accept = true, maxLetters = 0,   -- „Übernehmen“: ezCores Standardtext (T18-22)
         onAccept = function(text)
+            if Book.Locked(true) then return false end
             local key, reason, detail = Own.Import(text)
             if not key then
                 ns.Print(Own.ReasonText(reason, detail))
@@ -1336,6 +1451,7 @@ function Book.AskDelete(rotation)
     if not (Own and Rotation.IsOwn(rotation)) then return false end
     local key, name = rotation.key, Rotation.Name(rotation)
     Core.Confirm(Fmt(L.ROTATION_OWN_DELETE_ASK, name), function()
+        if Book.Locked(true) then return end
         if Own.Delete(key) then ns.Print(Fmt(L.ROTATION_OWN_DELETED, name)) end
     end, { alert = true })
     return false
@@ -1367,6 +1483,7 @@ function Book.AddMenu(line, owner)
             local sub = group.label and Menu.Button(parent, group.label) or parent
             for _, spell in ipairs(group.spells) do
                 Menu.Button(sub, spell.name, function()
+                    if Book.Locked(true) then return end
                     if Own.AddStep(key, into, spell.id) then
                         ns.Print(Fmt(L.ROTATION_OWN_ADDED, spell.name, L["ROTATION_SECTION_" .. into]))
                     end
@@ -1408,12 +1525,14 @@ function Book.Locked(notify)
     return true
 end
 
--- Fähigkeit des Schritts einer Zeile gegen spellID tauschen. → true, wenn getauscht
+-- Fähigkeit des Schritts einer Zeile gegen spellID tauschen. → true, wenn getauscht. Eine Volksfähigkeit kommt in einer
+-- eigenen Rotation nie vor (Book.IsRacial): dann gar nichts, auch keine Kopie (P4-ezCombat-08).
 function Book.Swap(line, spellID)
     if Book.Locked(true) then return false end
     local Own = ns.RotationOwn
     local rotation = RotationOf(line)
     if not (Own and rotation and type(line) == "table" and line.stepKey and type(spellID) == "number") then return false end
+    if Book.IsRacial(line.step) then return false end
     local key = rotation.key
     if not Rotation.IsOwn(rotation) then
         local created, reason, detail = Own.Create(rotation, nil, true)
@@ -1475,7 +1594,8 @@ function Book.Drop(from, to)
 end
 
 -- Menü eines Schritts (Klick): Fähigkeit tauschen (gelernte Zauber, ab MENU_CHUNK in Untermenüs), bei einer eigenen
--- Rotation die Bedingung, dann Aus/Ein und – selbst hinzugefügt – Entfernen.
+-- Rotation die Bedingung, dann Aus/Ein und – selbst hinzugefügt – Entfernen. Eine Volksfähigkeit (Book.IsRacial) hat
+-- nur Aus/Ein, mit dem Satz, dass ezCombat sie selbst einreiht (P4-ezCombat-08).
 function Book.StepMenu(line, owner)
     local Menu = Core.Menu
     local rotation = RotationOf(line)
@@ -1483,11 +1603,17 @@ function Book.StepMenu(line, owner)
     if Book.Locked(true) then return false end
     local Own = ns.RotationOwn
     local own = Rotation.IsOwn(rotation)
-    local groups = Book.AddMenuGroups()
+    local racial = Book.IsRacial(line.step)
+    local groups = racial and {} or Book.AddMenuGroups()
     Menu.Open(owner, function(root)
-        Menu.Title(root, Fmt(L.ROTATION_STEP_SWAP_TITLE, line.title or "?"))
-        if not own then Menu.Title(root, L.ROTATION_STEP_SWAP_COPY) end
-        if #groups[1].spells == 0 then Menu.Title(root, L.ROTATION_OWN_ADD_NONE) end
+        if racial then
+            Menu.Title(root, line.title or "?")
+            Menu.Title(root, L.ROTATION_STEP_RACIAL_TIP)
+        else
+            Menu.Title(root, Fmt(L.ROTATION_STEP_SWAP_TITLE, line.title or "?"))
+            if not own then Menu.Title(root, L.ROTATION_STEP_SWAP_COPY) end
+            if #groups[1].spells == 0 then Menu.Title(root, L.ROTATION_OWN_ADD_NONE) end
+        end
         for _, group in ipairs(groups) do
             local sub = group.label and Menu.Button(root, group.label) or root
             for _, spell in ipairs(group.spells) do
@@ -1496,7 +1622,7 @@ function Book.StepMenu(line, owner)
                 end
             end
         end
-        if own and Own then
+        if own and Own and not racial then
             local entries, custom = Book.ConditionEntries(line)
             local key, stepKey = rotation.key, line.stepKey
             Menu.Divider(root)
@@ -1544,6 +1670,7 @@ function Book.ConditionMenu(line, owner)
     local Own, Menu = ns.RotationOwn, Core.Menu
     local rotation = RotationOf(line)
     if not (Own and Menu and Rotation.IsOwn(rotation) and line.step) then return false end
+    if Book.IsRacial(line.step) then return Book.StepMenu(line, owner) end   -- keine Bedingung (P4-ezCombat-08)
     local key, stepKey = rotation.key, line.stepKey
     local entries, custom = Book.ConditionEntries(line)
     Menu.Open(owner, function(root)
@@ -1574,9 +1701,12 @@ end
 -- gelernt auf/zu), "offlist" (Ausgeschaltet auf/zu); Liste aller Schritte: "done" (Fertig), "saveown", "import"; eigene
 -- Rotation: "rename", "export", "delete", "add" (Menü der Zauber), "remove" (selbst hinzugefügten Schritt entfernen).
 -- owner: der Knopf (für Menüs). → true, wenn sich etwas geändert hat. Wirkt nie einen Zauber.
+-- Was die Rotation ändert (Book.EDIT_KEYS), geht im Kampf nicht – mit Hinweis im Chat (Book.Locked; P4-ezCombat-05).
+-- Darüber laufen auch Rechtsklick und Klick unter „Ausgeschaltet“ (Book.Click).
 function Book.Button(line, key, owner)
     if type(line) ~= "table" then return false end
     key = key or line.key
+    if Book.EDIT_KEYS[key] and Book.Locked(true) then return false end
     if key == "edit" or key == "done" then return Book.SetEditing(key == "edit") end
     if key == "choose" then
         chooserOpen = not chooserOpen
@@ -1598,7 +1728,7 @@ function Book.Button(line, key, owner)
     if key == "import" then return Book.ShowImport() end
     local rotation = RotationOf(line)
     if key == "aoe" then
-        Rotation.SetAoe(not Rotation.Aoe())
+        Rotation.SetAoe(not Rotation.AoeManual())   -- der Schalter des Spielers (V-2)
         return true
     end
     if not rotation then return false end

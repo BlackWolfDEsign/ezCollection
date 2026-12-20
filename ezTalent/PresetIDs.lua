@@ -39,7 +39,7 @@ local _, ns = ...
       (survey2ids zählt die Zahlen der Fassung 2 neu: der Hexenmeister hatte dort Zeilen wie 62 und 121, der Jäger im
       Baum Überleben 61 bis 361). Die Paarung „englischer Name ↔ Zauber-ID“: wo ezTalent das Talent im deutschen Client
       schon über den Namen fand, aus der Erhebung selbst; sonst von Hand, Grund am Eintrag (Hexenmeister 36, Paladin 45,
-      Schurke 2, Krieger 1, Magier 1, Druide 2 – Liste und Befunde in docs/roadmap/ezTalent.md). Aus einem neuen
+      Schurke 2, Krieger 1, Magier 1, Druide 3 – Liste und Befunde in docs/roadmap/ezTalent.md). Aus einem neuen
       Erhebungstext macht ezTalent/Tests/survey2ids.lua die Zeilen für diese Datei (luajit Tests/survey2ids.lua <Datei>).
 ]]
 
@@ -416,12 +416,18 @@ ns.PRESET_IDS.WARLOCK = {
     ["3:Incinerate"] = { spell = 412758, row = 7, col = 2 },    -- Verbrennen · von Hand: Name (Verbrennen = Incinerate)
 }
 
--- DRUID – 45 Talente; davon 2 von Hand gepaart (Grund am Eintrag), die übrigen hat ezTalent beim Erheben über den Namen zugeordnet
+-- DRUID – 45 Talente; davon 3 von Hand gepaart (Grund am Eintrag), die übrigen hat ezTalent beim Erheben über den Namen zugeordnet.
+-- 15.12.2026 (P3-ezTalent-06): Natural Shapeshifter für „Gleichgewicht – Raid“ – Zauber-ID und Lage aus der Erhebung
+-- (16833, Baum 3, Zeile 2, Spalte 3, „Schnellwandlung“), der englische Name laut SpellName der Client-Tabellen (Build
+-- 1.60.1.71427, laut wago.tools) – dort mit derselben Zauber-ID und Lage.
+-- 05.12.2026 (Build 1.60.1.71309, Umbau vom 25.11.2026): Improved Wrath heißt Starlight Wrath, Improved Moonfire heißt
+-- Moon and Stars (Zauber-ID und Lage gleich, Name laut SpellName); Moonfury 16896 steht in keinem Talentbaum mehr und in
+-- keiner Vorauswahl – der Eintrag ist entfallen (an seiner Stelle Dreamstate 408258, in keiner Vorauswahl)
 ns.PRESET_IDS.DRUID = {
-    ["1:Improved Wrath"] = { spell = 16814, row = 1, col = 2 },    -- Verbesserter Zorn
+    ["1:Starlight Wrath"] = { spell = 16814, row = 1, col = 2 },    -- Zorn des Sternenlichts (bis 25.11.2026 Verbesserter Zorn)
     ["1:Genesis"] = { spell = 1223081, row = 1, col = 3 },    -- Genesis
     ["1:Moonglow"] = { spell = 16845, row = 2, col = 1 },    -- Mondschein
-    ["1:Improved Moonfire"] = { spell = 16821, row = 2, col = 2 },    -- Verbessertes Mondfeuer
+    ["1:Moon and Stars"] = { spell = 16821, row = 2, col = 2 },    -- Mond und Sterne (bis 25.11.2026 Verbessertes Mondfeuer)
     ["1:Nature's Majesty"] = { spell = 1223082, row = 2, col = 3 },    -- Erhabenheit der Natur
     ["1:Nature's Reach"] = { spell = 16819, row = 2, col = 4 },    -- Reichweite der Natur
     ["1:Nature's Splendor"] = { spell = 1223083, row = 3, col = 3 },    -- Pracht der Natur
@@ -430,7 +436,6 @@ ns.PRESET_IDS.DRUID = {
     ["1:Improved Starfire"] = { spell = 16850, row = 4, col = 3 },    -- Verbessertes Sternenfeuer
     ["1:Nature's Grace"] = { spell = 16880, row = 5, col = 2 },    -- Anmut der Natur
     ["1:Eclipse"] = { spell = 408248, row = 5, col = 3 },    -- Finsternis
-    ["1:Moonfury"] = { spell = 16896, row = 6, col = 2 },    -- Mondfuror
     ["1:Moonkin Form"] = { spell = 24858, row = 7, col = 2 },    -- Moonkingestalt
     ["2:Ferocity"] = { spell = 16934, row = 1, col = 2 },    -- Wildheit
     ["2:Furor"] = { spell = 17056, row = 1, col = 3 },    -- Ingrimm
@@ -454,6 +459,7 @@ ns.PRESET_IDS.DRUID = {
     ["3:Heart of the Wild"] = { spell = 17003, row = 1, col = 3 },    -- Herz der Wildnis
     ["3:Naturalist"] = { spell = 17069, row = 2, col = 1 },    -- Naturalist
     ["3:Reflection"] = { spell = 17106, row = 2, col = 2 },    -- Reflexion
+    ["3:Natural Shapeshifter"] = { spell = 16833, row = 2, col = 3 },    -- Schnellwandlung · von Hand: Name laut Client-Tabellen (SpellName, 71427), ID und Lage wie die Erhebung
     ["3:Gift of Nature"] = { spell = 17104, row = 3, col = 3 },    -- Geschenk der Natur
     ["3:Bloom"] = { spell = 1328621, row = 3, col = 4 },    -- Blüte · von Hand: Name und Text; Vorauswahl nannte „Erblühen“
     ["3:Improved Rejuvenation"] = { spell = 17111, row = 4, col = 3 },    -- Verbesserte Verjüngung

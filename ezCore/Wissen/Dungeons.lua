@@ -19,7 +19,9 @@ local Dungeons = Core.Dungeons
       Dungeons.ForLevel(stufe, art) → Einträge, deren empfohlener Bereich die Stufe enthält (ohne Stufe: die eigene;
                                      art "dungeon" oder "raid" grenzt ein)
       Dungeons.Current()           → Eintrag der Instanz, in der der Spieler gerade ist
-      Dungeons.Difficulty(min, max, stufe) → "red" (zu schwer), "white" (passt), "grey" (zu leicht)
+      Dungeons.Difficulty(min, max, stufe) → "red" (zu schwer), "white" (passt), "grey" (zu leicht); ohne Stufe gilt hier
+                                     und in ForLevel, DifficultyOf, Label, ZoneDifficulty die wirksame eigene Stufe
+                                     (Core.EffectivePlayerLevel, wie Blizzards Farben; seit 05.12.2026, vorher UnitLevel)
       Dungeons.DifficultyOf(eintrag, stufe), Dungeons.Color(schlüssel) → r, g, b
       Dungeons.ZoneLevels(uiMapID) → min, max, quelle: "client" (C_Map.GetMapLevels) bzw. "tables" (Client-Tabellen:
                                      Erkundungsstufen der Teilgebiete, ClientData.Zones) oder nil, grund: "invalid"
@@ -409,7 +411,7 @@ end
 -- Stufe zählt wie keine Angabe.
 function Dungeons.ForLevel(level, kind)
     if Core.IsSecret(level) then level = nil end
-    level = Core.Num(level) or tonumber(level) or Core.PlayerLevel() or 1
+    level = Core.Num(level) or tonumber(level) or Core.EffectivePlayerLevel() or 1
     local out = {}
     for _, entry in ipairs(Ensure()) do
         if (kind == nil or entry.kind == kind) and type(entry.name) == "string" and entry.name ~= ""
@@ -434,8 +436,11 @@ end
 
 local COLORS = { red = { 1, 0.25, 0.25 }, white = { 1, 1, 1 }, grey = { 0.55, 0.55, 0.55 } }
 
+-- Ohne Stufe die wirksame eigene (Core.EffectivePlayerLevel) – dieselbe wie Blizzards Farben nach Stufe und wie ezSocials
+-- „Durchsuchen“; vorher UnitLevel, dann färbten Reiter „Aus dem Chat“, ezQuest und ezMap bei Stufensynchronisierung
+-- anders als „Durchsuchen“ (Prüfung vom 05.12.2026).
 function Dungeons.Difficulty(minLevel, maxLevel, level)
-    level = tonumber(level) or (UnitLevel and Core.Num(UnitLevel("player"))) or 1
+    level = tonumber(level) or Core.EffectivePlayerLevel() or 1
     if not (minLevel and maxLevel) then return nil end
     if level < minLevel then return "red" end
     if level > maxLevel then return "grey" end
@@ -468,8 +473,10 @@ end
 
 -- Zone der Client-Tabellen zu einer Karte: die Tabellen kennen Gebiete (AreaTable), die Karte dazu nennt
 -- Core.Sources.Questie.MapForArea (Name laut Client, sonst QuestieDBs bzw. Questies Zuordnung). Das Verzeichnis
--- Karte » Zone wird behalten, sobald jede Zone ihre Karte hat; bis dahin (Questie noch nicht bereit, QuestieDB fehlt)
--- wird beim nächsten Mal neu gefragt. → Zeile von ClientData.Zones oder nil
+-- Karte » Zone wird behalten, sobald keine Zone mehr „später“ meldet (Questie noch nicht bereit); bis dahin wird beim
+-- nächsten Mal neu gefragt. Eine Zone ohne Karte und ohne „später“ (kein Name passt, keine Zuordnung – etwa ein neues
+-- Forever-Gebiet wie Zephras Isle, wenn der Kartenbaum es anders nennt) hält das Merken nicht mehr auf (P3-ezCore-44;
+-- vorher baute ezCore das Verzeichnis dann bei jedem Aufruf neu). → Zeile von ClientData.Zones oder nil
 local zoneByMap
 local function TableZone(uiMapID)
     if zoneByMap then return zoneByMap[uiMapID] end
@@ -480,11 +487,29 @@ local function TableZone(uiMapID)
     for area in pairs(zones) do areas[#areas + 1] = area end
     table.sort(areas)
     for _, area in ipairs(areas) do
-        local map = Q.MapForArea(area)
-        if not map then complete = false elseif not out[map] then out[map] = zones[area] end
+        local map, later = Q.MapForArea(area)
+        if map then
+            if not out[map] then out[map] = zones[area] end
+        elseif later then
+            complete = false
+        end
     end
     if complete and next(out) then zoneByMap = out end
     return out[uiMapID]
+end
+
+-- Karte jeder Zone der Client-Tabellen für den Prüfschritt „zonenkarte“ → { { area, name, map, later } … } nach Gebiet
+function Dungeons.ZoneMaps()
+    local CD, Q = Core.ClientData, Core.Sources and Core.Sources.Questie
+    local list = {}
+    if not (CD and CD.Zones and Q and Q.MapForArea) then return list end
+    for area, z in pairs(CD.Zones()) do
+        local map, later = Q.MapForArea(area)
+        local name = Core.DB and Core.DB.Keys and Core.DB.Keys.AreaText and Core.DB.Keys.AreaText(area)
+        list[#list + 1] = { area = area, name = name, map = map, later = later == true, zone = z }
+    end
+    table.sort(list, function(a, b) return a.area < b.area end)
+    return list
 end
 
 -- Gemerkte Lagen der Client-Tabellen vergessen (nur für Prüfungen): Verzeichnis Karte » Zone und Eingänge
@@ -655,17 +680,21 @@ function Dungeons.EntranceMap(id)
     return nil
 end
 
--- Text zum Eingang mit Quelle: „Westfall (bei dir)“ aus dem eigenen Fund, sonst das Gebiet aus der Tabelle
--- (EntranceZone), zuletzt die Karte laut Client-Tabellen. → Text, Quelle ("own" | "data" | "tables") oder nil
+-- Text zum Eingang mit Quelle (Leitlinie 11, P3-ezCore-46): „Westfall (bei dir)“ aus dem eigenen Fund, sonst die Karte
+-- laut Client-Tabellen („Westfall (laut Client-Tabellen)“; liegt der Punkt auf der Karte des Gebiets aus ezCores Liste,
+-- etwa Schwarzfels, deren Name – TableEntrance), zuletzt nur ohne Eingang im Client (Naxxramas, Lagen außerhalb aller
+-- Zonenkarten) das Gebiet aus ezCores Liste Dungeons.ENTRANCES mit eigenem Vermerk („… (ezCore-Liste, ungeprüft)“).
+-- Vorher kam die Liste vor den Client-Tabellen und ohne Quelle. Den Vermerk trägt der Text selbst, damit ezQuest und
+-- ezMap ihn ohne Änderung übernehmen. → Text, Quelle ("own" | "tables" | "data") oder nil
 function Dungeons.EntranceLabel(id)
     local map, _, _, source = Dungeons.EntranceMap(id)
     local info = map and Core.Map.Info(map)
     local name = type(info) == "table" and Core.Plain(info.name) or nil
     if type(name) ~= "string" or name == "" then name = nil end
     if name and source == "own" then return Core.L.DB_ENTRANCE_OWN:format(name), "own" end
+    if name and source == "tables" then return Core.L.DB_ENTRANCE_TABLES:format(name), "tables" end
     local zone = Dungeons.EntranceZone(id)
-    if zone then return zone, "data" end
-    if name then return Core.L.DB_ENTRANCE_TABLES:format(name), "tables" end
+    if zone then return Core.L.DB_ENTRANCE_LIST:format(zone), "data" end
     return nil
 end
 

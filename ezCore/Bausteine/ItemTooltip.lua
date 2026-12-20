@@ -5,15 +5,15 @@ local Core = ezCore
     Abschnitte „Anzahl bei Twinks“ und „Item-Wissen“ im Gegenstands-Tooltip – in ezCore (ST-05, entschieden in der
     Sammelrunde 13.11.2026). Vorher meldete nur ezBag sie an (ezBag/Inventory.lua: "ezBag.counts", "ezBag.knowledge");
     ohne ezBag fehlten sie, obwohl die Daten in ezCore liegen. Schalter auf ezCores Seite unter „Tooltip“
-    (OPT_ttCounts, OPT_ttKnowledge). Solange ezBag dieselben Abschnitte noch selbst anmeldet, weichen ezCores Abschnitte
-    (keine Zeile doppelt); ezBag stellt in seinem Paket um und verweist dann auf diese Schalter.
+    (OPT_ttCounts, OPT_ttKnowledge). ezBag meldet die Abschnitte seit 2638c29b (15.11.2026) nicht mehr selbst an;
+    die Absicherung für eine ältere ezBag-Fassung (ezCore las dazu ezBags Einstellungen) ist seit dem 14.12.2026 fort
+    (P3-ezCore-52: kein Modul greift auf ns eines anderen zu; die erste öffentliche Fassung kam erst danach).
 
-      ItemTooltip.CountsActive(), ItemTooltip.KnowledgeActive()   → zeigt ezCore den Abschnitt gerade selbst?
+      ItemTooltip.CountsActive(), ItemTooltip.KnowledgeActive()   → zeigt ezCore den Abschnitt (Schalter an)?
       ItemTooltip.AddCounts(tooltip, itemID), ItemTooltip.AddKnowledge(tooltip, itemID, data)
       ItemTooltip.KnowledgeLine(zeile) → Text einer Zeile von Knowledge.DescribeLines (mit Quelle in Grau)
-      ItemTooltip.MigrateFromEzBag()   → ezBags Schalter tooltipCounts/itemInfo übernehmen: bei jedem Anmelden, solange
-                                         ezBag seine Abschnitte noch selbst anmeldet (dann gilt sein Schalter), danach ein
-                                         letztes Mal (migrated.ezBagTooltip)
+      ItemTooltip.MigrateFromEzBag()   → ezBags alte Schalter tooltipCounts/itemInfo (ezBagDB.settings) einmal
+                                         übernehmen (migrated.ezBagTooltip)
 
     Eine Aussage je Zeile (FP-06): ezCore meldet bei Core.Tooltip.ClaimLine an, welche Aussagen das Item-Wissen zeigt –
     "level" (Tragbar/Benutzbar ab Stufe), "class" (Nicht für deine Klasse), "usable" (eins von beiden). ezGear lässt
@@ -31,22 +31,17 @@ local function Enabled(key)
 end
 
 function ItemTooltip.CountsActive()
-    return Enabled("counts") and not Core.Tooltip.HasSection("ezBag.counts")
+    return Enabled("counts")
 end
 
 function ItemTooltip.KnowledgeActive()
-    return Enabled("knowledge") and not Core.Tooltip.HasSection("ezBag.knowledge")
+    return Enabled("knowledge")
 end
 
--- Zeigt überhaupt ein Abschnitt das Item-Wissen (ezCores oder noch ezBags)? Für Knowledge.ShowsLine.
+-- Zeigt der Abschnitt das Item-Wissen? Für Knowledge.ShowsLine (Knowledge.lua).
 local K = Core.Knowledge
 if K then
     function K.SectionActive()
-        if Core.Tooltip.HasSection("ezBag.knowledge") then
-            local bag = Core.Module and Core.Module("ezBag")
-            local S = bag and bag.ns and bag.ns.S
-            return not (type(S) == "table" and S.itemInfo == false)
-        end
         return Enabled("knowledge")
     end
 end
@@ -87,7 +82,8 @@ local function CharRow(tooltip, row)
     if kinds > 1 or (Core.Num(row.bags) or 0) == 0 or (kinds > 0 and not row.isMe) then
         right = Core.GREY .. "(" .. table.concat(parts, ", ") .. ")|r  " .. right
     end
-    tooltip:AddDoubleLine(Core.CharName(row.c, row.key, "-"), right)
+    -- über Core.Tooltip.Pair: eine lange Zeile (viele Orte, langer Name) bricht um statt den Tooltip zu verbreitern
+    Core.Tooltip.Pair(tooltip, Core.CharName(row.c, row.key, "-"), right)
 end
 
 function ItemTooltip.AddCounts(tooltip, itemID)
@@ -106,12 +102,11 @@ function ItemTooltip.AddCounts(tooltip, itemID)
     end
     for _, row in ipairs(guilds) do
         local name = type(row.g) == "table" and row.g.name or row.key
-        tooltip:AddDoubleLine(Tone("guild", L.TTC_GUILD_BANK:format(tostring(name))), Core.WHITE .. row.total .. "|r")
+        Core.Tooltip.Pair(tooltip, Tone("guild", L.TTC_GUILD_BANK:format(tostring(name))), Core.WHITE .. row.total .. "|r")
         n = n + 1
     end
     if #chars + #guilds > 1 then
-        local r, g, b = Core.Style.Color("normal")
-        tooltip:AddDoubleLine(L.TTC_TOTAL, Core.WHITE .. all.total .. "|r", r, g, b)
+        Core.Tooltip.Pair(tooltip, L.TTC_TOTAL, Core.WHITE .. all.total .. "|r", "normal")
     end
     return n
 end
@@ -197,10 +192,9 @@ if K and K.ShowsLine then
 end
 
 ---------------------------------------------------------------------------
--- ezBags Schalter übernehmen; Kästchen auf der Seite „ezCollection“ unter „Tooltip“. Solange ezBag seine Abschnitte
--- selbst anmeldet, gilt sein Schalter (TTC_BAG_NOTE): bei jedem Anmelden beide Werte nachziehen (an und aus). Erst
--- wenn ezBag umgestellt hat, ein letztes Mal übernehmen und den Haken migrated.ezBagTooltip setzen – so geht keine
--- spätere Wahl in ezBag verloren (Fund der Gegenprüfung).
+-- ezBags alte Schalter einmal übernehmen; Kästchen auf der Seite „ezCollection“ unter „Tooltip“. ezBag meldet seine
+-- Abschnitte nicht mehr an (seit 2638c29b): darum gleich beim ersten Anmelden mit ezBagDB übernehmen und den Haken
+-- migrated.ezBagTooltip setzen (P3-ezCore-52; vorher bei jedem Anmelden nachgezogen, solange ezBag noch anmeldete).
 ---------------------------------------------------------------------------
 
 function ItemTooltip.MigrateFromEzBag()
@@ -221,8 +215,7 @@ function ItemTooltip.MigrateFromEzBag()
             own.knowledge, changed = S.itemInfo ~= false, true
         end
     end
-    local bagShows = Core.Tooltip.HasSection("ezBag.counts") or Core.Tooltip.HasSection("ezBag.knowledge")
-    if not bagShows then db.migrated.ezBagTooltip = true end
+    db.migrated.ezBagTooltip = true
     return changed
 end
 
@@ -235,11 +228,8 @@ function ItemTooltip.AddSettings(cat)
     if not (cat and Settings and Settings.RegisterAddOnSetting and Settings.CreateCheckbox) then return end
     local page = Core.ParentPage()
     if not page then return end
-    local function Note()
-        return (Core.Tooltip.HasSection("ezBag.counts") or Core.Tooltip.HasSection("ezBag.knowledge")) and L.TTC_BAG_NOTE or nil
-    end
-    page:OwnCheckbox("tooltip", "counts", { text = "ttCounts", variable = "ezCore_tt_counts", note = Note() })
-    page:OwnCheckbox("tooltip", "knowledge", { text = "ttKnowledge", variable = "ezCore_tt_knowledge", note = Note() })
+    page:OwnCheckbox("tooltip", "counts", { text = "ttCounts", variable = "ezCore_tt_counts" })
+    page:OwnCheckbox("tooltip", "knowledge", { text = "ttKnowledge", variable = "ezCore_tt_knowledge" })
     -- „Tooltip immer ausführlich“ (Entscheidung des Nutzers vom 01.12.2026, Core.Tooltip.Detail): gilt für alle Module
     page:OwnCheckbox("tooltip", "detail", { text = "ttDetail", variable = "ezCore_tt_detail" })
 end

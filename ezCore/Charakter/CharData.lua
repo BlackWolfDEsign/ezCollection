@@ -33,6 +33,10 @@ local Core = ezCore
                                          Namen in der Liste fehlt; für SetWatchedFactionIndex)
       Core.Factions.Watched()        → beobachtete Fraktion (Datensatz wie Info) oder nil
       Core.Factions.Count()          → Zahl der Zeilen im Ruf-Fenster
+      Core.Factions.PvPRank()        → season, lifetime: PvP-Rang 0 … 14 der laufenden Saison (Ruhm-Stand der Fraktion
+                                         2800 wie Blizzards PvP-Reiter) und der höchste überhaupt (GetPVPLifetimeStats);
+                                         nil = nicht lesbar (14.12.2026, P3-ezCore-15). Seit dem 15.12.2026 eine
+                                         Weiterleitung an Core.PvPRank.Ranks() (Charakter/PvPRank.lua, eine Quelle)
     Bekannte Fraktionen je Charakter (me.knownFactions = { [factionID] = { name, header } }; Frage 12, 14.11.2026:
     „Je Charakter in ezCore“; die Auswahl „welche zeige ich“ bleibt im Profil von ezPanel):
       Core.Factions.Known(charKey)   → die Tabelle (nur lesen) oder nil; ohne charKey dieser Charakter (legt sie an)
@@ -262,6 +266,19 @@ Core.Factions = Factions
 local known = {}       -- factionID → true (auch aus eingeklappten Abschnitten, sobald einmal gesehen)
 local snapshot = {}    -- factionID → Ruf beim letzten Vergleich
 
+-- Ruhm-Fraktionen (Prüfung vom 15.12.2026, P4-ezCore-09): Laut Faction.csv 1.60.1.71427 haben zwei einen Platz in der
+-- Ruf-Liste – 2800 „PvP Rank Points“ (ReputationIndex 69, RenownCurrencyID 3473) und 2802 „Legacy Track“ (ReputationIndex
+-- 64, RenownCurrencyID 3485 „Renown - Legacy Rank“, MaxQty 90; Blizzards LEGACY_REWARD_TRACK_FACTION_ID). Blizzards
+-- Camelot/ReputationFrame.lua (Forever) zeichnet sie über C_Reputation.IsMajorFaction eigens – ihr Wert ist Ruhm, keine
+-- Rufstufe. Ob sie im Spiel in der Liste stehen, zeigt der Prüfschritt „ruhm“. → true nur, wenn der Client es sagt
+function Factions.IsMajor(id)
+    id = Core.Num(id)
+    local R = rawget(_G, "C_Reputation")
+    if not (id and id ~= 0 and type(R) == "table" and type(R.IsMajorFaction) == "function") then return false end
+    local ok, yes = pcall(R.IsMajorFaction, id)
+    return ok and not Core.IsSecret(yes) and yes == true
+end
+
 local function Standing(id)
     local R = C_Reputation
     if R and R.GetFactionDataByID then
@@ -304,6 +321,8 @@ function Factions.Scan()
     local me = Core.me
     if not me then return nil end
     CollectKnown()
+    -- Ruhm-Fraktionen sind nie „zuletzt geändert“ (P4-ezCore-09): ein früher so gemerkter Eintrag fällt weg
+    if Core.Num(me.lastFaction) and Factions.IsMajor(me.lastFaction) then me.lastFaction = nil end
     if Core.Num(me.lastFaction) then known[me.lastFaction] = true end
     if type(me.knownFactions) == "table" then
         for id in pairs(me.knownFactions) do
@@ -312,7 +331,7 @@ function Factions.Scan()
     end
     local changed, delta
     for id in pairs(known) do
-        local value = Standing(id)
+        local value = not Factions.IsMajor(id) and Standing(id) or nil
         if value then
             local before = snapshot[id]
             if before ~= nil and before ~= value then
@@ -352,6 +371,8 @@ local function Normalize(d)
         watched = Core.Bool(d.isWatched, false) == true, collapsed = Core.Bool(d.isCollapsed, false) == true }
     local id = Core.Num(d.factionID)
     f.id = id and id ~= 0 and id or nil
+    -- Ruhm statt Rufstufe (P4-ezCore-09, Factions.IsMajor): Anzeigen zeigen dafür keine gewöhnliche Rufstufe
+    if f.id and Factions.IsMajor(f.id) then f.major = true end
     local secret, s = false, false
     f.reaction, s = Field(d.reaction) secret = secret or s
     f.min, s = Field(d.currentReactionThreshold) secret = secret or s
@@ -448,6 +469,22 @@ function Factions.Watched()
     if name == nil then return nil end
     return Normalize({ name = name, reaction = reaction, currentReactionThreshold = lo, nextReactionThreshold = hi,
         currentStanding = value, factionID = id, isWatched = true })
+end
+
+---------------------------------------------------------------------------
+-- PvP-Rang (14.12.2026, Prüfung aller Module vom 05.12.2026, P3-ezCore-15: Gegenstände mit RequiredPVPRank)
+---------------------------------------------------------------------------
+
+-- Forevers PvP-Rang ist der Ruhm-Stand der Fraktion „PvP Rank Points“ (2800); daneben nennt GetPVPLifetimeStats() den
+-- höchsten Rang überhaupt. Welcher der beiden einen Gegenstand freigibt, ist auf Forever unbestätigt – darum nennt ezCore
+-- beide. Seit dem 15.12.2026 liest beides nur noch Core.PvPRank (Charakter/PvPRank.lua: Season, Lifetime, Ranks; eine
+-- Quelle nach Leitlinie 2, vorher stand hier eine zweite Abfrage mit eigener Fraktion 2800). Die Funktion bleibt als
+-- Weiterleitung (Leitlinie 8). PvPRank.lua lädt nach dieser Datei – gefragt wird erst beim Aufruf.
+-- → season, lifetime: Rang 0 … 14 der laufenden Saison bzw. der höchste überhaupt; nil = nicht lesbar (fehlt, gesperrt)
+function Factions.PvPRank()
+    local P = Core.PvPRank
+    if type(P) ~= "table" or type(P.Ranks) ~= "function" then return nil, nil end
+    return P.Ranks()
 end
 
 ---------------------------------------------------------------------------

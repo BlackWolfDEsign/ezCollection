@@ -105,7 +105,9 @@ Spells.MACRO_LOGIC = {
         { key = "formHeal", kind = "oneKey", unit = "help", chain = { "mouseover", "target", "player" }, pre = { "cancelform" },
             steps = { { spell = 8936 } } },
         -- Shift: Vergiftung aufheben (2893, wie Spells.DISPELS.DRUID.poison), sonst Fluch aufheben (Welle 23a, A57).
-        -- Die Teilung „im Kampf Wiedergeburt, sonst Wiederbeleben“ bei rebirth entfällt: 50769 gibt es auf Forever nicht.
+        -- rebirth bleibt Wiedergeburt allein: Wiederbelebung (437138, nur außerhalb des Kampfes; 50769 gibt es auf
+        -- Forever nicht) steht als eigener Eintrag revive unten. Die Teilung „im Kampf Wiedergeburt, sonst
+        -- Wiederbelebung“ baut ezHeals Makro „Wiederbeleben“ aus Spells.RESURRECTS (P3-ezCore-04).
         { key = "decurse", kind = "mouseover", unit = "help", steps = { { spell = 2893, when = { mod = "shift" } },
             { spell = 2782 } } },
         -- Spieltest 20.11.2026 (Abgleich aller Klassen gegen die Client-Tabellen, wowf 1.60.1.70938): Wiederbeleben

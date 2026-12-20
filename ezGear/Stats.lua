@@ -70,6 +70,19 @@ Stats.CHANCE_KEYS = Core.ItemEffects and Core.ItemEffects.CHANCE_KEYS or {}
 -- 02.12.2026): Mana beim Zaubern, Tempo je Bereich, weniger erlittener Schaden – ebenfalls aus ezCore
 Stats.PERCENT_KEYS = Core.ItemEffects and Core.ItemEffects.PERCENT_KEYS or {}
 
+-- Prozentpunkte einer Chance (Anlegen-Zauber, Waffenart-Talente) in Punkten des Gegenstandswerts key: Treffer, Krit,
+-- Tempo, Ausweichen, Parieren und Blocken zählt ezGear je Wertungspunkt (Prüfung aller Module vom 05.12.2026,
+-- P3-ezGear-06; ezCore PlayerStats.RatingPct, erster Bereich der Liste) – „+1 % Krit“ aus einem Anlegen-Zauber steht
+-- darum wie 14 Wertung da, sonst zählte es nur ein Vierzehntel. Keine Wertung bzw. ezCore ohne die Regel: unverändert.
+function Stats.RatingPoints(key, pct)
+    pct = ns.Num(pct)
+    if not pct then return nil end
+    local P = Core.PlayerStats
+    local per = P and type(P.RatingPct) == "function" and ns.Num((P.RatingPct(key))) or nil
+    if not (per and per > 0) then return pct end
+    return pct / per
+end
+
 -- Gegenstandswert einer Wirkung, die ezCore nicht als festen Wert liest (Rest von ToItemStats): Chancen
 -- (Stats.CHANCE_KEYS) und – nur in Prozent – Stats.PERCENT_KEYS; mit Schule keiner → Schlüssel | nil
 function Stats.RestKey(e)
@@ -80,7 +93,8 @@ end
 --[[
     Stats.EquipEffects(link, facts?) → added, unreadable, name, covered, skills: Anlegen-Effekte, die GetItemStats nicht als Wert nennt
     (Knowledge facts.equipEffects: der Rest der Anlegen-Zauber aus den Client-Tabellen, Paket 5 des Plans „Wirkung auf dich
-    vollständig“). added = { [Schlüssel] = Prozentpunkte } für Chancen und Prozent-Werte (Stats.RestKey: CHANCE_KEYS,
+    vollständig“). added = { [Schlüssel] = Punkte des Werts – Prozentpunkte, bei Wertungen seit 14.12.2026 umgerechnet
+    (Stats.RatingPoints) } für Chancen und Prozent-Werte (Stats.RestKey: CHANCE_KEYS,
     seit Paket 5 vom 02.12.2026 auch PERCENT_KEYS) – nur, wenn das Spiel denselben
     Wert nicht schon nennt (sonst zählte er doppelt; Annahme EQUIP_EFFECT bis zur Probe A18); unreadable = { Wirkung … }
     (Prozente auf andere Werte, einzelne Schulen …) für „Nicht bewertet“; name = Name des Gegenstands; covered = Zahl der
@@ -103,7 +117,8 @@ function Stats.EquipEffects(link, facts)
             skills[line] = (skills[line] or 0) + (ns.Num(e.value) or 0)
         elseif value then
             if value ~= 0 and game[key] == nil then
-                added[key] = (added[key] or 0) + value
+                -- in Punkten des Werts (Wertung, P3-ezGear-06), damit Prozent und Wertung dieselbe Einheit haben
+                added[key] = (added[key] or 0) + Stats.RatingPoints(key, value)
             elseif value ~= 0 then
                 covered = covered + 1
             end

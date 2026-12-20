@@ -63,6 +63,32 @@ local function ItemIDAt(location)
     return Core.Call(C_Item.GetItemID, location)
 end
 
+-- Link des Exemplars an einem Ort (Blizzards C_Item.GetItemLink) – für alles, was je Abwandlung gilt („Zuletzt“, Preise;
+-- F.1-2b/F.1-2c vom 19.12.2026). nil ohne gültigen Ort oder bei einem gesperrten Wert.
+local function LinkAt(location)
+    if not location then return nil end
+    if location.IsValid and not Core.Call(location.IsValid, location) then return nil end
+    local link = C_Item.GetItemLink and Core.Call(C_Item.GetItemLink, location)
+    if type(link) ~= "string" or Core.IsSecret(link) then return nil end
+    return link
+end
+Sell.LinkAt = LinkAt
+
+-- Schlüssel einer Zeile der Taschenliste (19.12.2026, Antwort „Ja, nach Spielwert“): Blizzards itemKey (ns.KeyString),
+-- dazu bei einer Abwandlung („des Bären“) ezCores Schlüssel aus dem Link des Exemplars (ns.PostVariant, „x<Bonus-ID>“).
+-- Spielwert vom 19.12.2026: Blizzards itemKey trägt an einem Suffix-Teil itemSuffix 14332 (≠ 0) – Blizzard führt die
+-- Abwandlung getrennt; ob zwei Abwandlungen je ein anderes itemSuffix tragen, zeigt der Wert nicht, darum trennt der
+-- Schlüssel aus dem Link sie auf jeden Fall. Ohne itemKey gilt die itemID. location ist der Taschenplatz, link optional
+-- (sonst vom Platz gelesen). → Text | nil
+function Sell.KeyOf(location, itemID, link, itemKey)
+    itemKey = itemKey or (location and Core.Call(C_AuctionHouse.GetItemKeyFromItem, location))
+    itemID = Core.Num(itemID) or (type(itemKey) == "table" and Core.Num(itemKey.itemID)) or nil
+    local key = itemKey and ns.KeyString(itemKey) or (itemID and tostring(itemID))
+    if not key then return nil end
+    local variant = itemID and ns.PostVariant(itemID, link or LinkAt(location))
+    return variant and (key .. "|" .. variant) or key
+end
+
 ---------------------------------------------------------------------------
 -- Taschenliste
 ---------------------------------------------------------------------------
@@ -133,15 +159,18 @@ function Sell.Collect(filter)
             return
         end
         local junk = isJunk ~= nil and Core.Call(isJunk, bag, slot) == true
-        local itemKey = Core.Call(C_AuctionHouse.GetItemKeyFromItem, location)
-        local key = itemKey and ns.KeyString(itemKey) or tostring(info.itemID)
+        -- Je Abwandlung eine Zeile (Sell.KeyOf): „des Wals“ und „des Affen“ gleicher Stufe stehen getrennt, jede mit
+        -- ihrer Stückzahl, ihrem Link und ihrem Platz. Bis zum 19.12.2026 fasste Blizzards Schlüssel sie zusammen, wenn
+        -- itemSuffix 0 war (group.mixed: dann galt der Gegenstand statt des Links).
+        local key = Sell.KeyOf(location, info.itemID, info.hyperlink)
         local group = groups[key]
         if not group then
             local link = info.hyperlink
             local name = Core.ItemName(link) or Core.ItemNameByID(info.itemID)
             group = { key = key, itemID = info.itemID, name = name or ("#" .. info.itemID), link = link,
                 icon = info.iconFileID, quality = info.quality or 1, count = 0, location = location,
-                pinned = Sell.IsPinned(info.itemID), back = returned[info.itemID] }
+                pinned = Sell.IsPinned(info.itemID), back = returned[info.itemID],
+                variant = ns.PostVariant(info.itemID, link) or false }
             groups[key] = group
             order[#order + 1] = group
             group.junk = junk
@@ -166,6 +195,16 @@ function Sell.Collect(filter)
     return result, count
 end
 
+-- Link einer Zeile der Taschenliste für alles, was je Abwandlung gilt (F.1-2b/F.1-2c): der Link ihres Exemplars –
+-- nil, wenn die Zeile keinen Link hat; dann gilt der Gegenstand. Seit dem 19.12.2026 steht jede Abwandlung in einer
+-- eigenen Zeile (Sell.KeyOf) – das frühere Feld group.mixed (Zeile mit mehreren Abwandlungen) gibt es nicht mehr.
+function Sell.GroupLink(group)
+    if type(group) ~= "table" then return nil end
+    local link = group.link
+    if type(link) ~= "string" or Core.IsSecret(link) then return nil end
+    return link
+end
+
 ---------------------------------------------------------------------------
 -- Rückläufer (AH-28): Vorschläge „zum letzten Preis“ und „Regel neu“
 ---------------------------------------------------------------------------
@@ -177,12 +216,15 @@ end
 function Sell.ReturnSuggest(group)
     if type(group) ~= "table" or not group.itemID then return {} end
     local s = ns.S
-    local last = ns.Enabled("rememberPost") and ns.LastPost(group.itemID)
+    local link = Sell.GroupLink(group)
+    local last = ns.Enabled("rememberPost") and ns.LastPost(group.itemID, link)
     local out = { last = type(last) == "table" and Core.Num(last.price) or (type(group.back) == "table" and group.back.price) or nil }
-    local info = ns.PriceInfo(group.itemID)
+    -- F.1-2c: Preis und Tief der Abwandlung dieses Exemplars (ezCores Prices.Get kennt sie nur mit Link)
+    local item = ns.Scan.PriceItem(group.itemID, link)
+    local info = ns.PriceInfo(item)
     out.rule = ns.RulePrice({ rule = s.priceRule ~= "blizzard" and s.priceRule or "undercut", percent = s.undercutPercent,
         lowest = info and Core.Num(info.min), market = info and Core.Num(info.market), vendor = Core.VendorPrice(group.itemID),
-        floor = s.neverBelowVendor, trendLow = (Sell.TrendFloor(group.itemID)), step = ns.Step() })
+        floor = s.neverBelowVendor, trendLow = (Sell.TrendFloor(item)), step = ns.Step() })
     return out
 end
 
@@ -217,9 +259,10 @@ end
 
 -- Zweite Zeile in der Taschenliste: eigener letzter Preis, sonst Marktwert, sonst Händlerpreis.
 local function BasePriceHint(group)
-    local last = ns.Enabled("rememberPost") and ns.LastPost(group.itemID)
+    local link = Sell.GroupLink(group)
+    local last = ns.Enabled("rememberPost") and ns.LastPost(group.itemID, link)
     if last then return L.SELL_LAST:format(ns.Money(last.price)) end
-    local info = ns.PriceInfo(group.itemID)
+    local info = ns.PriceInfo(ns.Scan.PriceItem(group.itemID, link))
     if info and info.market then return L.SELL_MARKET:format(ns.Money(info.market)) end
     local vendor = Core.VendorPrice(group.itemID)
     if vendor and vendor > 0 then return L.SELL_VENDOR:format(ns.Money(vendor)) end
@@ -245,25 +288,28 @@ Sell.PriceHint = PriceHint
 
 -- Alle bekannten Preise eines Gegenstands als Tooltip-Zeilen, mit Quelle der erfassten Preise. Ist gar kein Preis
 -- bekannt, sagt eine Zeile, woher er käme – kein leerer Tooltip ohne Erklärung (Regel „Datenquellen“, 13.11.2026).
--- Rückgabe: Anzahl der Preiszeilen (0 = nur die Erklärung).
-function Sell.AddPriceLines(itemID)
+-- Rückgabe: Anzahl der Preiszeilen (0 = nur die Erklärung). link (freiwillig): das Exemplar – „Zuletzt“ (F.1-2b),
+-- Marktwert, Tiefstpreis, Verlauf und Verfügbarkeit (F.1-2c) gelten dann für seine Abwandlung; kennt das Preis-Wissen
+-- sie nicht, antwortet ezCore mit dem Satz des Gegenstands.
+function Sell.AddPriceLines(itemID, link)
     local shown = 0
-    local last = ns.Enabled("rememberPost") and ns.LastPost(itemID)
+    local last = ns.Enabled("rememberPost") and ns.LastPost(itemID, link)
     if last then
         Core.TipDoubleLine(GameTooltip, L.PRICE_LAST_TITLE, ns.Money(last.price), "normal", "highlight")
         shown = shown + 1
     end
-    local info = ns.PriceInfo(itemID)
+    local item = ns.Scan.PriceItem(itemID, link)
+    local info = ns.PriceInfo(item)
     if info and (info.market or info.min) then shown = shown + 1 end
     if info and info.market then Core.TipDoubleLine(GameTooltip, L.TIP_MARKET, ns.Money(info.market), "normal", "highlight") end
     if info and info.min then Core.TipDoubleLine(GameTooltip, L.TIP_LOWEST, ns.Money(info.min), "normal", "highlight") end
-    local low, high, days = ns.Scan.Trend(itemID)
+    local low, high, days = ns.Scan.Trend(item)
     if low then
         Core.TipDoubleLine(GameTooltip, L.TIP_TREND:format(days), L.TIP_TREND_RANGE:format(ns.Money(low), ns.Money(high)),
             "normal", "highlight")
     end
     -- Verfügbarkeit (AUC-03): „Gesehen an 9 von 12 erfassten Tagen“, übliche Menge – aus ezCore.Prices.Stats
-    for _, line in ipairs(ns.Market and ns.Market.Availability(itemID) or {}) do
+    for _, line in ipairs(ns.Market and ns.Market.Availability(item) or {}) do
         Core.TipLine(GameTooltip, line, "highlight", true)
     end
     local source = info and (info.market or info.min) and ns.Scan.SourceText(info)
@@ -340,7 +386,7 @@ local function BuildRow(row)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(ns.ColoredName(group.name, group.quality))
         if group.other then return Sell.OtherTip(group) end
-        AddPriceLines(group.itemID)
+        AddPriceLines(group.itemID, Sell.GroupLink(group))
         -- AUC-19: „Entzaubern ≈ …“, nur wenn es mehr bringt als der Auktionspreis (der Link zählt mit seiner Stufe)
         local salvage = ns.Market and ns.Market.SalvageLines(group.link or group.itemID) or {}
         if salvage[1] then Core.TipLine(GameTooltip, salvage[1], "good", true) end
@@ -427,8 +473,9 @@ Sell.InitRow = InitRow
 -- Rückgabe: { { other = true, itemID, name, quality, icon, count, value, where = { { key, c, loc, n } … }, hint } … }
 -- filter: derselbe Suchtext wie in Sell.Collect (Teil des Namens); er wirkt vor der Preisabfrage, damit ein Tastendruck
 -- im Filter nicht für jeden fremden Gegenstand das Preis-Wissen fragt.
--- Nur Twinks am selben Auktionshaus (ezCore.SameHouse: gleicher Realm und gleiche Fraktion; Gesamtreview 18.11.2026,
--- T4-NR5) – der Wert stammt aus dem Preis-Wissen dieses Hauses, für Twinks anderer Häuser gälte er nicht.
+-- Nur Twinks am selben Auktionshaus (ezCore.SameHouse: gleicher Realm und gleiche Fraktion, am neutralen Haus nur gleicher
+-- Realm; Gesamtreview 18.11.2026, T4-NR5) – der Wert stammt aus dem Preis-Wissen dieses Hauses, für Twinks anderer
+-- Häuser gälte er nicht.
 Sell.OTHER_MAX = 30
 Sell.OTHER_LOCATIONS = { "bags", "bank", "mail" }
 
@@ -534,8 +581,18 @@ function Sell.Pick(group)
         ns.Print(L.SELL_PICK_T1:format(ns.ColoredName(group.name, group.quality)))
         return false
     end
+    Sell.Note("Einlegen", Sell.PlaceText(location), true)
     AuctionHouseFrame:SetPostItem(location)
     return true
+end
+
+-- „Tasche 1, Platz 2“ eines Orts (Blizzards ItemLocation:GetBagAndSlot) – nur für den Prüfschritt „kaution“ (deutsch wie
+-- alle Diagnosen); nil ohne Ort
+function Sell.PlaceText(location)
+    if type(location) ~= "table" then return nil end
+    local bag, slot = Core.Call(location.GetBagAndSlot, location)
+    if bag == nil then return nil end
+    return ("Tasche %s, Platz %s"):format(tostring(bag), tostring(slot))
 end
 
 -- Zwischenspeicher je Aufbau (Gesamtreview 18.11.2026, T8-10; vorher rechnete jeder Tastendruck im Filter die Taschen,
@@ -743,7 +800,9 @@ end
 -- Preisfeld: Regel und letzter Preis
 ---------------------------------------------------------------------------
 
--- Günstigstes Angebot aus Blizzards geladenen Angeboten: Preis (je Stück bzw. je Auktion), eigenes?
+-- Günstigstes Angebot aus Blizzards geladenen Angeboten: Preis (je Stück bzw. je Auktion), eigenes? Eigen heißt wie bei
+-- Blizzard auch: von einem anderen Charakter des Kontos (ns.IsOwnRow, P3-ezAuction-01) – die Preisregel unterbietet
+-- ihn dann nicht.
 function Sell.Lowest(frame)
     local location = frame and frame:GetItem()
     local itemID = ItemIDAt(location)
@@ -754,7 +813,8 @@ function Sell.Lowest(frame)
         for index = 1, count do
             local result = Core.Call(C_AuctionHouse.GetCommoditySearchResultInfo, itemID, index)
             if result and result.unitPrice then
-                local mine = (result.numOwnerItems or 0) >= (result.quantity or 0) and (result.quantity or 0) > 0
+                local mine = ns.IsOwnRow(result)
+                    or ((result.numOwnerItems or 0) >= (result.quantity or 0) and (result.quantity or 0) > 0)
                 if not mine then return result.unitPrice, false end
                 if index == 1 then return result.unitPrice, true end
             end
@@ -764,17 +824,17 @@ function Sell.Lowest(frame)
     -- Einzelstücke: Blizzards eigene Wahl des günstigsten passenden Angebots (gleiche Gegenstandsstufe).
     local best = frame.GetBestEntry and Core.Call(frame.GetBestEntry, frame)
     if type(best) == "table" and type(best.buyoutAmount) == "number" and best.buyoutAmount > 0 then
-        return best.buyoutAmount, best.containsOwnerItem == true
+        return best.buyoutAmount, ns.IsOwnRow(best)
     end
     return nil
 end
 
 -- Untergrenze „Nie unter dem Tief der erfassten Tage“ (Schalter floorTrend, AUC-13): Tief und Zahl der Tage aus
 -- Scan.Trend (ezCore.Prices.History, 14 Kalendertage); nil, solange der Schalter aus ist oder es keinen Verlauf
--- über mindestens zwei Tage gibt.
-function Sell.TrendFloor(itemID)
-    if not (ns.S.floorTrend and itemID) then return nil end
-    local low, _, days = ns.Scan.Trend(itemID)
+-- über mindestens zwei Tage gibt. item: itemID oder Link des Exemplars (dann der Verlauf seiner Abwandlung, F.1-2c).
+function Sell.TrendFloor(item)
+    if not (ns.S.floorTrend and item) then return nil end
+    local low, _, days = ns.Scan.Trend(item)
     return low, days
 end
 
@@ -784,11 +844,14 @@ function Sell.RulePriceFor(frame, rule)
     if not itemID then return nil end
     local s = ns.S
     local lowest, mine = Sell.Lowest(frame)
-    local last = s.rememberPost and ns.LastPost(itemID)
-    local info = ns.PriceInfo(itemID)
+    local link = LinkAt(frame:GetItem())
+    local last = s.rememberPost and ns.LastPost(itemID, link)
+    -- F.1-2c: Marktwert und Tief der Abwandlung des eingelegten Exemplars
+    local item = ns.Scan.PriceItem(itemID, link)
+    local info = ns.PriceInfo(item)
     return ns.RulePrice({ rule = rule or s.priceRule, percent = s.undercutPercent, lowest = lowest, mineIsLowest = mine,
         last = last and last.price, market = info and info.market, vendor = Core.VendorPrice(itemID),
-        floor = s.neverBelowVendor, trendLow = (Sell.TrendFloor(itemID)), step = ns.Step() })
+        floor = s.neverBelowVendor, trendLow = (Sell.TrendFloor(item)), step = ns.Step() })
 end
 
 -- Tooltip der Regel am Preisfeld: was sie tut, der Preis jetzt (mit Grund, wenn das Tief ihn angehoben hat), Tief
@@ -798,7 +861,9 @@ function Sell.RuleTip(frame)
     local price, raised = Sell.RulePriceFor(frame, ns.S.priceRule ~= "blizzard" and ns.S.priceRule or "undercut")
     local body = L.PRICE_RULE_TIP
     if price then body = body .. "\n" .. L.PRICE_RULE_NOW:format(ns.Money(price)) end
-    local low, high, days = ns.Scan.Trend(itemID)
+    -- F.1-2c: Verlauf und Quelle der Abwandlung des eingelegten Exemplars (wie Sell.RulePriceFor)
+    local item = itemID and ns.Scan.PriceItem(itemID, LinkAt(frame:GetItem()))
+    local low, high, days = ns.Scan.Trend(item)
     if raised == "trend" then body = body .. "\n" .. L.PRICE_RULE_RAISED:format(days or 0) end
     local note = ns.S.neverBelowVendor and itemID and (Core.VendorPrice(itemID) or 0) > 0 and Core.Prices.FeeNote()
     if note then body = body .. "\n" .. L.PRICE_RULE_FLOOR:format(note) end
@@ -813,7 +878,7 @@ function Sell.RuleTip(frame)
     if judgement then body = body .. "\n" .. Market.JudgeText(judgement) end
     local advice = Market and lowest and Market.SellAdvice(itemID, lowest, nil, variant)
     if advice then body = body .. "\n" .. advice.text end
-    local info = ns.PriceInfo(itemID)
+    local info = ns.PriceInfo(item)
     local source = info and (info.market or info.min) and ns.Scan.SourceText(info)
     if source then body = body .. "\n" .. source end
     return body
@@ -823,8 +888,22 @@ end
 -- zurück (und Blizzard wählt daraufhin erneut), darf das keinen zweiten Durchlauf auslösen – darum die Sperre,
 -- und gesetzt wird nur, wenn sich der Betrag ändert (Vollprüfung V-155).
 local applying = false
+
+-- Eingriffe von ezAuction in Blizzards Verkaufsbereich, jüngster zuerst (höchstens Sell.LOG_MAX): { at = GetTime(),
+-- what = "Einlegen" | "Dauer" | "Menge" | "Preis" | "Startgebot", value, done = eingetragen?, why = Grund, wenn nicht }.
+-- Nur für den Prüfschritt „kaution“ (Fehlerberichte vom 05.12.2026: Kaution nil mit eingeschaltetem ezAuction) – so
+-- sieht der Spieler im Spiel, ob ezAuction kurz vor Blizzards Fehler etwas eingetragen hat.
+Sell.LOG_MAX = 8
+Sell.log = {}
+function Sell.Note(what, value, done, why)
+    local log = Sell.log
+    table.insert(log, 1, { at = GetTime(), what = what, value = value, done = done == true, why = why })
+    while #log > Sell.LOG_MAX do table.remove(log) end
+end
+
 local function WritePrice(frame, price)
     frame.PriceInput:SetAmount(price)
+    Sell.Note("Preis", price, true)
     if frame.UpdatePostState then frame:UpdatePostState() end
 end
 
@@ -844,6 +923,129 @@ function Sell.DepositReady(frame)
     return deposit ~= nil
 end
 
+-- Blizzards Kaution dieses Verkaufsbereichs, wenn Dauer bzw. Menge die gegebenen wären (nil = Blizzards jetziger Wert):
+-- dieselbe Rechnung wie Blizzards GetDepositAmount (Forever-Quelle, Blizzard_AuctionHouseUI/Shared: Waren
+-- CommoditiesSellFrame.lua Zeile 78–88 – ohne gültigen Gegenstand 0, sonst C_AuctionHouse.CalculateCommodityDeposit mit
+-- der itemID; Einzelstücke ItemSellFrame.lua Zeile 426–436 – ohne Gegenstand 0, sonst CalculateItemDeposit mit dem Ort).
+-- Hier steht nur, was Blizzards Bereich liest (Gegenstand, Art, Dauer, Menge) und „ohne Gegenstand 0“; gerechnet wird an
+-- ezCores einer Stelle, Prices.Deposit, in Blizzards Lesart (DEPOSIT_LIKE_BLIZZARD): auch ohne Blick auf ezCores
+-- „Haus offen“, die Antwort des Clients unverändert (nil ebenso wie ein gesperrter Wert, den Sell.DepositOK als vorhanden
+-- wertet); gesperrte oder fehlende Angaben gehen nicht an den Client (→ nil). Bei Waren nur die Waren-Rechnung, wie bei
+-- Blizzard. Gefragt wird nur der Client, in Blizzards Bereich wird nichts geschrieben. → Kupfer | nil (der Client rechnet
+-- nicht); zweite Rückgabe "noapi", wenn dem Client die Rechnung fehlt (oder ezCore Prices.Deposit nicht hat).
+local DEPOSIT_LIKE_BLIZZARD = { always = true, raw = true }
+function Sell.DepositWith(frame, duration, qty)
+    if type(frame) ~= "table" or type(frame.GetItem) ~= "function" then return nil, "noapi" end
+    local _, goods = SellFrames()
+    local isGoods = goods ~= nil and frame == goods
+    local item = frame:GetItem()
+    if item == nil then return 0 end
+    if isGoods and not Core.Call(item.IsValid, item) then return 0 end
+    local prices = Core.Prices
+    if type(prices) ~= "table" or type(prices.Deposit) ~= "function" then return nil, "noapi" end
+    -- gesperrte Werte nie mit nil vergleichen (Leitlinie 6)
+    if not Core.IsSecret(duration) and duration == nil then
+        duration = frame.Duration and Core.Call(frame.Duration.GetDuration, frame.Duration)
+    end
+    if not Core.IsSecret(qty) and qty == nil then
+        qty = frame.QuantityInput and Core.Call(frame.QuantityInput.GetQuantity, frame.QuantityInput)
+    end
+    local itemID, location
+    if isGoods then itemID = ItemIDAt(item) else location = item end
+    local deposit, why = prices.Deposit(itemID, location, isGoods, duration, qty, DEPOSIT_LIKE_BLIZZARD)
+    if why == "noapi" then return nil, "noapi" end
+    return deposit
+end
+
+-- Darf ezAuction Dauer bzw. Menge so eintragen? Nur, wenn Blizzard die Kaution danach rechnen kann (Fehlerberichte vom
+-- 05.12.2026: dieselben zwei Fehler wie am 03.12.2026, diesmal mit eingeschaltetem ezAuction). Sell.DepositReady prüfte
+-- nur den Stand VOR dem Eintragen; ezAuction trägt aber andere Werte ein (Menge und Dauer vom letzten Mal oder als
+-- Standard, die Menge bis zu allen Stapeln der Tasche), und Blizzards UpdatePostState rechnet danach mit genau diesen.
+-- Ohne die Funktion im Client gilt die alte Regel (Sell.DepositReady).
+function Sell.DepositOK(frame, duration, qty)
+    local deposit, why = Sell.DepositWith(frame, duration, qty)
+    if why == "noapi" then return Sell.DepositReady(frame) end
+    if Core.IsSecret(deposit) then return true end   -- gesperrt heißt: es gibt einen Wert (Leitlinie 6)
+    return deposit ~= nil
+end
+
+-- Kann Blizzard die Kaution des Verkaufsbereichs mit seinen jetzigen Werten nicht rechnen, und woran liegt es
+-- vermutlich? → nil (rechenbar bzw. kein Gegenstand) | "qty" (Menge leer oder 0 – Blizzard prüft die Menge erst nach
+-- der Kaution, SellFrame.lua Zeile 477 und 483) | "duration" (keine Dauer, die Blizzards Auswahl kennt) | "other".
+-- Nur gelesen: Die Zeile unter „Auktion erstellen“ sagt es (Blizzards Fehler kann ezAuction nicht verhindern, ohne in
+-- Blizzards Tabellen zu schreiben – Leitlinie 5).
+function Sell.DepositProblem(frame)
+    if type(frame) ~= "table" or type(frame.GetItem) ~= "function" or frame:GetItem() == nil then return nil end
+    if Sell.DepositReady(frame) then return nil end
+    local qty = frame.QuantityInput and Core.Num(Core.Call(frame.QuantityInput.GetQuantity, frame.QuantityInput))
+    if not qty or qty < 1 then return "qty" end
+    local duration = frame.Duration and Core.Call(frame.Duration.GetDuration, frame.Duration)
+    if Sell.CleanDuration(duration) == nil then return "duration" end
+    return "other"
+end
+
+-- Genauer (Spieltest vom 06.12.2026, Fehlerberichte vom 14.12.2026): Woran scheitert Blizzards Kaution, und welche Werte
+-- gingen? Gegenproben über dieselbe Rechnung wie Blizzards GetDepositAmount (Sell.DepositWith → ezCores Prices.Deposit,
+-- nur gelesen). → nil (rechenbar bzw. kein Gegenstand) | { kind, qty, duration, max, durations }:
+--   "qty"       Menge leer oder 0 · "duration" keine Dauer 1–3 (wie Sell.DepositProblem)
+--   "qtymax"    mit Blizzards Dauer rechnet der Client bis Menge max, darüber nicht
+--   "durations" mit Blizzards Menge rechnet der Client nur mit den Dauern in durations
+--   "item"      der Client rechnet für diesen Gegenstand mit keiner Dauer, auch nicht mit Menge 1
+--   "path"      dieselben Werte direkt gefragt ergeben eine Kaution, Blizzards GetDepositAmount nicht (ein Hook oder ein
+--               Ersatz von Blizzards Methode durch ein anderes Addon?)
+--   "other"     sonst (oder dem Client fehlt die Rechnung)
+-- Gesperrte Werte zählen als „rechnet“ (Leitlinie 6). Je Stand (Gegenstand, Menge, Dauer) wird höchstens alle
+-- Sell.CAUSE_FRESH Sekunden gerechnet (der Takt fragt viermal je Sekunde; die Mengensuche braucht bis zu 14 Fragen).
+Sell.CAUSE_FRESH = 2
+local causeCache = setmetatable({}, { __mode = "k" })
+function Sell.DepositCause(frame)
+    if type(frame) ~= "table" or type(frame.GetItem) ~= "function" or frame:GetItem() == nil then return nil end
+    if Sell.DepositReady(frame) then return nil end
+    local qty = frame.QuantityInput and Core.Num(Core.Call(frame.QuantityInput.GetQuantity, frame.QuantityInput))
+    -- nur geprüfte Zahlen in die Ursache (Leitlinie 6): Menge über Core.Num, Dauer 1–3 oder nil
+    local duration = Sell.CleanDuration(frame.Duration and Core.Call(frame.Duration.GetDuration, frame.Duration))
+    local cause = { kind = "other", qty = qty, duration = duration }
+    if not qty or qty < 1 then cause.kind = "qty" return cause end
+    if duration == nil then cause.kind = "duration" return cause end
+    local key = table.concat({ tostring(ItemIDAt(frame:GetItem())), qty, duration }, ":")
+    local cached, now = causeCache[frame], GetTime()
+    if cached and cached.key == key and now - cached.at < Sell.CAUSE_FRESH then return cached.cause end
+    local noapi = false
+    local function Computes(d, q)
+        local v, why = Sell.DepositWith(frame, d, q)
+        if why == "noapi" then noapi = true return false end
+        return Core.IsSecret(v) or v ~= nil
+    end
+    if Computes(duration, qty) then
+        cause.kind = "path"
+    elseif not noapi then
+        if qty > 1 and Computes(duration, 1) then
+            local low, high = 1, qty - 1   -- low rechnet, qty nicht
+            while low < high do
+                local mid = math.floor((low + high + 1) / 2)
+                if Computes(duration, mid) then low = mid else high = mid - 1 end
+            end
+            cause.kind, cause.max = "qtymax", low
+        else
+            local works = {}
+            for d = 1, Sell.DURATIONS do
+                if d ~= duration and Computes(d, qty) then works[#works + 1] = d end
+            end
+            if #works > 0 then
+                cause.kind, cause.durations = "durations", works
+            else
+                local any = false
+                for d = 1, Sell.DURATIONS do
+                    if Computes(d, 1) then any = true end
+                end
+                if not any then cause.kind = "item" end
+            end
+        end
+    end
+    causeCache[frame] = { key = key, cause = cause, at = now }
+    return cause
+end
+
 -- „Nur vorschlagen, nichts eintragen“ (AH-38): dann bleibt Blizzards Feld, wie es ist, und „Vorschlag: …“ steht daneben.
 -- Ebenso, solange Tor T1 für den Verkaufsbereich nicht „geht“ meldet (Prüfung auf Blizzards Regeln vom 17.11.2026,
 -- Risiko 15): Preisregel, „Zuletzt“, Menge und Dauer schreiben erst nach dem Spieltest in Blizzards Felder.
@@ -855,6 +1057,7 @@ local function SetPrice(frame, price)
     local st = state[frame] or {}
     state[frame] = st
     if Suggesting() or not Sell.DepositReady(frame) then
+        if not Suggesting() then Sell.Note("Preis", price, false, "Kaution nil") end
         st.suggestPrice = price
         if Sell.UpdateExtras then Sell.UpdateExtras(frame) end
         return
@@ -879,7 +1082,8 @@ function Sell.ApplyRule(frame)
 end
 
 function Sell.ApplyLast(frame)
-    local last = ns.LastPost(ItemIDAt(frame:GetItem()))
+    local location = frame:GetItem()
+    local last = ns.LastPost(ItemIDAt(location), LinkAt(location))
     if last then SetPrice(frame, last.price) end
 end
 
@@ -965,8 +1169,9 @@ end
 
 -- Tooltip von „Zuletzt“: der letzte Preis mit Zeit, Menge und Dauer, darunter die Preise davor (AUC-20, VP-75 –
 -- die letzten ns.POST_PRICES Einstellpreise, aus den eigenen Verkäufen dieses Auktionshauses). nil ohne Preis.
-function Sell.LastTip(itemID)
-    local posts = ns.PostPrices(itemID)
+-- link (freiwillig): das Exemplar – die Preise seiner Abwandlung (F.1-2b).
+function Sell.LastTip(itemID, link)
+    local posts = ns.PostPrices(itemID, link)
     local last = posts[1]
     if not last then return nil end
     local lines = { L.PRICE_LAST_TIP:format(Core.Ago(last.time), last.qty or 1, DurationText(last.duration)) }
@@ -989,7 +1194,7 @@ local function BuildPriceButtons(frame)
     parts.last:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 2, 3)
     parts.last:SetScript("OnClick", function() Sell.ApplyLast(frame) end)
     parts.last:SetScript("OnEnter", function(self)
-        local body = Sell.LastTip(ItemIDAt(frame:GetItem()))
+        local body = Sell.LastTip(ItemIDAt(frame:GetItem()), LinkAt(frame:GetItem()))
         if body then Core.ShowTip(self, L.PRICE_LAST_TITLE, body) end
     end)
     parts.rule = ns.TextButton(input)
@@ -1004,7 +1209,7 @@ function Sell.UpdatePriceButtons(frame)
     local parts = priceButtons[frame] or BuildPriceButtons(frame)
     if not parts then return end
     local itemID = ItemIDAt(frame:GetItem())
-    local last = itemID and ns.Enabled("rememberPost") and ns.LastPost(itemID)
+    local last = itemID and ns.Enabled("rememberPost") and ns.LastPost(itemID, LinkAt(frame:GetItem()))
     parts.last:SetShown(last ~= nil and last ~= false)
     if last then parts.last:SetLabel(L.PRICE_LAST_BUTTON:format(ns.Money(last.price))) end
     -- Pfeil an „Zuletzt“ (AH-19: Standardwerte, Startgebot) – steht auch ohne gemerkten Preis an dessen Platz
@@ -1045,50 +1250,242 @@ function Sell.CleanDuration(duration)
     return nil
 end
 
-local function WriteDuration(frame, duration)
-    duration = Sell.CleanDuration(duration)
-    if duration and frame.Duration and frame.Duration.SetDuration and frame.Duration:GetDuration() ~= duration then
-        frame.Duration:SetDuration(duration)
+-- Menge als ganze Zahl ab 1 → Zahl | nil (gemerkte Einträge von früher, Vorschläge)
+function Sell.CleanQuantity(qty)
+    qty = Core.Num(qty)
+    if qty and qty >= 1 then return math.floor(qty) end
+    return nil
+end
+
+-- Dauer des Spielers (P3-ezAuction-08; Entscheidung des Nutzers vom 14.12.2026 „Blizzards Dauer zurück (Empfohlen)“).
+-- Blizzard führt die Dauer zweimal (Blizzard_AuctionHouseSellFrame.lua, Forever 71309): je Verkaufsbereich ein eigenes
+-- Duration-Objekt mit eigenem Wert (durationIndex; Vorlage Zeile 241 der XML) und eine gemeinsame Vorgabe, die CVar
+-- auctionHouseDurationDropdown. SetDuration schreibt beide (Zeile 187–191); OnShow übernimmt die CVar nur, solange der
+-- Bereich keinen eigenen Wert hat, also beim ersten Zeigen (Zeile 175–180); GetDuration fällt ohne eigenen Wert auf sie
+-- zurück (Zeile 183–185). Ohne Rückgabe wurde so die für Gegenstand A gemerkte Dauer Blizzards Vorgabe für jeden späteren
+-- Gegenstand ohne eigenen Wert – auch im anderen Bereich, den Blizzard danach zum ersten Mal zeigt (eine Ware mit gemerkter
+-- Dauer, danach ein Einzelstück). Darum führt ezAuction beides ebenso, als „was ohne ezAuction dastünde“, und gibt die
+-- Dauer des Spielers über Blizzards eigenes SetDuration zurück – beim nächsten Gegenstand ohne eigenen Wert und beim
+-- Schließen des Auktionshauses. Keine eigene Schreibstelle für die CVar: die schreibt Blizzard dabei selbst.
+--   durations[Verkaufsbereich] = { player = Dauer des Spielers in diesem Bereich (nil: noch keine gesehen – dann gilt
+--     wie bei Blizzards erstem Zeigen die Vorgabe des Spielers), wrote = die Dauer, die ezAuction zuletzt eingetragen hat
+--     (nil: die jetzige stammt nicht von ezAuction) }
+--   shared = { player = die Vorgabe des Spielers (Blizzards CVar ohne ezAuctions Einträge), cvar = was ezAuction zuletzt
+--     über SetDuration in die CVar gebracht hat (nil: die CVar ist die Vorgabe des Spielers) }
+local CVAR_DURATION = "auctionHouseDurationDropdown"
+local durations = setmetatable({}, { __mode = "k" })
+local shared = {}
+local writingDuration = false
+
+local function DurationState(frame)
+    local d = durations[frame]
+    if not d then
+        d = {}
+        durations[frame] = d
+    end
+    return d
+end
+
+local function CurrentDuration(frame)
+    return Sell.CleanDuration(frame and frame.Duration and Core.Call(frame.Duration.GetDuration, frame.Duration))
+end
+
+-- Blizzards Vorgabe (die CVar, ein Text wie bei Blizzards tonumber(GetCVar(…))), nur gelesen → 1 … Sell.DURATIONS | nil
+local function CVarDuration()
+    local value = Core.CVar(CVAR_DURATION)
+    if Core.IsSecret(value) then return nil end   -- Leitlinie 6
+    return Sell.CleanDuration(tonumber(value))
+end
+
+-- Steht in der CVar nicht mehr, was ezAuction hineinbrachte, hat sie seither der Spieler gesetzt (Blizzards Menü; auch,
+-- wenn Blizzards Fehler bei Kaution nil den Hook unten übersprang): dann ist sie seine Vorgabe.
+local function SyncCVar()
+    local value = CVarDuration()
+    if shared.cvar == nil or value ~= shared.cvar then
+        shared.cvar = nil
+        shared.player = value or shared.player
     end
 end
 
-local function WriteQuantity(frame, qty)
-    qty = Core.Num(qty)
-    local quantity = frame.QuantityInput
-    if qty and qty >= 1 and quantity and quantity:IsShown() and frame.GetMaxQuantity then
-        local maximum = Core.Num(Core.Call(frame.GetMaxQuantity, frame)) or qty
-        quantity:SetQuantity(math.max(1, math.min(math.floor(qty), maximum)))
-        if frame.UpdatePostState then frame:UpdatePostState() end
+-- Nach Blizzards SetDuration aus ezAuction steht value in der CVar: ezAuctions, wenn es nicht die Vorgabe des Spielers ist
+local function NoteCVar(value)
+    if value ~= nil and value == shared.player then shared.cvar = nil else shared.cvar = value end
+end
+
+-- Stand der Dauer eines Verkaufsbereichs (für den Prüfschritt und Prüfungen): Kopie { player, wrote } | nil
+function Sell.DurationState(frame)
+    local d = durations[frame]
+    return d and { player = d.player, wrote = d.wrote } or nil
+end
+
+-- Gemeinsamer Stand beider Bereiche (für den Prüfschritt und Prüfungen): Kopie { player, cvar }
+function Sell.SharedDuration()
+    return { player = shared.player, cvar = shared.cvar }
+end
+
+-- Neue Sitzung wie nach /reload: nichts gemerkt (für Prüfungen, die Blizzards erstes Zeigen eines Bereichs nachstellen)
+function Sell.ForgetDurations()
+    for frame in pairs(durations) do durations[frame] = nil end
+    shared.player, shared.cvar = nil, nil
+end
+
+-- Blizzards jetzige Dauer als die des Spielers merken, wenn sie nicht von ezAuction stammt (auch, wenn der Spieler nach
+-- ezAuctions Eintrag selbst gewählt hat – dann hat Blizzards Fehler bei Kaution nil den Hook unten übersprungen). Kennt
+-- ezAuction für den Bereich noch keine Dauer des Spielers und steht darin gerade ezAuctions Wert aus der CVar, hat
+-- Blizzards OnShow beim ersten Zeigen ihn übernommen: Dann ist es ezAuctions Eintrag, nicht die Wahl des Spielers.
+-- Aufgerufen vor jedem Eintrag (Sell.AfterSetItem) und bei jedem Zeigen des Duration-Objekts (Hook auf OnShow, unten).
+function Sell.NotePlayerDuration(frame)
+    SyncCVar()
+    local d = DurationState(frame)
+    local now = CurrentDuration(frame)
+    if d.wrote ~= nil and now == d.wrote then return d end   -- ezAuctions Eintrag steht noch da
+    d.wrote = nil
+    if d.player == nil and shared.cvar ~= nil and now == shared.cvar then
+        d.wrote = now
+    else
+        d.player = now or d.player
     end
+    return d
+end
+
+-- Hook auf Blizzards SetDuration (unten, ns.OnAuctionHouse): eine Wahl ohne ezAuctions Merker ist die des Spielers –
+-- für diesen Bereich und, weil Blizzard sie auch in die CVar schreibt, als seine Vorgabe.
+function Sell.OnSetDuration(frame, index)
+    if writingDuration then return end
+    local d = DurationState(frame)
+    local value = Sell.CleanDuration(index)
+    d.player = value or d.player
+    d.wrote = nil
+    shared.player = value or shared.player
+    shared.cvar = nil
+end
+
+-- Blizzards SetDuration aus ezAuction (mit Merker, damit der Hook es nicht für eine Wahl des Spielers hält). Blizzard
+-- schreibt Wert und CVar vor OnDurationUpdated, also auch dann, wenn danach UpdatePostState scheitert.
+local function SetBlizzardDuration(frame, duration)
+    writingDuration = true
+    local ok, err = pcall(frame.Duration.SetDuration, frame.Duration, duration)
+    writingDuration = false
+    NoteCVar(duration)
+    if not ok then error(err, 0) end
+end
+
+-- Dauer eintragen (Blizzards SetDuration löst über OnDurationUpdated Blizzards UpdatePostState aus) – nur, wenn Blizzard
+-- die Kaution mit der neuen Dauer rechnen kann (Sell.DepositOK). → true, wenn sie danach so dasteht
+local function WriteDuration(frame, duration)
+    duration = Sell.CleanDuration(duration)
+    if not (duration and frame.Duration and frame.Duration.SetDuration) then return false end
+    if frame.Duration:GetDuration() == duration then return true end
+    if not Sell.DepositOK(frame, duration, nil) then
+        Sell.Note("Dauer", duration, false, "Kaution nil")
+        return false
+    end
+    SyncCVar()   -- vor ezAuctions Eintrag: die Vorgabe des Spielers festhalten
+    DurationState(frame).wrote = duration
+    SetBlizzardDuration(frame, duration)
+    Sell.Note("Dauer", duration, true)
+    return true
+end
+
+-- Die Dauer des Spielers zurückgeben, wenn gerade ezAuctions Dauer dasteht (nächster Gegenstand ohne eigenen Wert,
+-- Schließen des Auktionshauses): die dieses Bereichs, sonst die Vorgabe des Spielers. Über Blizzards SetDuration, nur
+-- mit Tor T1 „geht“ und nur, wenn Blizzard die Kaution damit rechnen kann. → true, wenn zurückgegeben
+function Sell.RestoreDuration(frame)
+    local d = durations[frame]
+    if not (d and d.wrote) or not (frame.Duration and frame.Duration.SetDuration) then return false end
+    local now = CurrentDuration(frame)
+    if now ~= d.wrote then
+        d.wrote = nil   -- inzwischen gewählt (Spieler) oder zurückgesetzt: nichts zurückzugeben
+        return false
+    end
+    SyncCVar()
+    local player = d.player or shared.player
+    if player == nil then return false end
+    if player == now then
+        d.wrote = nil
+        return false
+    end
+    if not ns.SellSetsValues() then return false end
+    if not Sell.DepositOK(frame, player, nil) then
+        Sell.Note("Dauer zurück", player, false, "Kaution nil")
+        return false
+    end
+    SetBlizzardDuration(frame, player)
+    d.wrote = nil
+    Sell.Note("Dauer zurück", player, true)
+    return true
+end
+
+-- Menge eintragen (bis Blizzards Höchstzahl, danach Blizzards UpdatePostState) – nur, wenn Blizzard die Kaution mit der
+-- neuen Menge rechnen kann (Sell.DepositOK). → true, wenn eingetragen
+local function WriteQuantity(frame, qty)
+    qty = Sell.CleanQuantity(qty)
+    local quantity = frame.QuantityInput
+    if not (qty and quantity and quantity:IsShown() and frame.GetMaxQuantity) then return false end
+    local maximum = Core.Num(Core.Call(frame.GetMaxQuantity, frame)) or qty
+    qty = math.max(1, math.min(qty, maximum))
+    if not Sell.DepositOK(frame, nil, qty) then
+        Sell.Note("Menge", qty, false, "Kaution nil")
+        return false
+    end
+    quantity:SetQuantity(qty)
+    Sell.Note("Menge", qty, true)
+    if frame.UpdatePostState then frame:UpdatePostState() end
+    return true
+end
+
+-- Dauer und Menge eintragen, jede nur, wenn Blizzard die Kaution danach rechnen kann. Zuerst die Dauer; geht sie mit
+-- Blizzards jetziger Menge nicht – etwa mit der Stapelgröße, die die Waren nach Blizzards eigener Rechnung mit Menge 1
+-- ohne neue Rechnung setzen (CommoditiesSellFrame.lua Zeile 173) –, dann noch einmal nach der Menge.
+-- → Dauer steht so da?, Menge eingetragen?
+local function WriteDurationQuantity(frame, duration, qty)
+    local wroteDuration = WriteDuration(frame, duration)
+    local wroteQty = WriteQuantity(frame, qty)
+    if wroteQty and not wroteDuration and Sell.CleanDuration(duration) then wroteDuration = WriteDuration(frame, duration) end
+    return wroteDuration, wroteQty
 end
 
 function Sell.AfterSetItem(frame, location)
     local st = { auto = location ~= nil }
     state[frame] = st
+    -- vor jedem Eintrag: steht gerade nicht ezAuctions Dauer da, ist es die des Spielers (P3-ezAuction-08)
+    if location then Sell.NotePlayerDuration(frame) end
+    -- Blizzards SetPostItem leert vor jedem Einlegen den Bereich (ClearPostItem → SetItem(nil)): die Chat-Hinweise zur
+    -- Kaution gelten für das nächste Einlegen wieder
+    if location == nil then Sell.ForgetDepositWarnings() end
+    local own = false   -- steht danach eine eigene Dauer dieses Gegenstands (letztes Mal bzw. Standard)?
     local itemID = ItemIDAt(location)
-    local last = itemID and ns.Enabled("rememberPost") and ns.LastPost(itemID)
-    -- Kann Blizzard die Kaution nicht rechnen, schreibt ezAuction nichts (Sell.DepositReady) – nur Vorschläge
-    local write = not Suggesting() and Sell.DepositReady(frame)
-    if last then
-        if not write then
-            st.suggestDuration, st.suggestQty = Sell.CleanDuration(last.duration), last.qty
-        else
-            WriteDuration(frame, last.duration)
-            WriteQuantity(frame, last.qty)
-        end
+    local last = itemID and ns.Enabled("rememberPost") and ns.LastPost(itemID, LinkAt(location))
+    -- Nur, wenn Blizzard genau diesen Ort übernommen hat: Blizzards SetItem bricht bei einem Ort, der nicht verkauft werden
+    -- darf, ab, bevor es ihn merkt – die Waren setzen danach trotzdem die Menge (CommoditiesSellFrame.lua Zeile 156 und
+    -- 172–173). Dann gehört alles hier zum Gegenstand, der wirklich im Bereich liegt, und es gibt nichts einzutragen.
+    local held = itemID ~= nil and frame:GetItem() == location
+    -- Eingetragen wird je Wert nur, wenn Blizzard die Kaution danach rechnen kann (Sell.DepositOK); sonst Vorschlag
+    local write = held and not Suggesting()
+    if last and held then
+        local duration, qty = Sell.CleanDuration(last.duration), Sell.CleanQuantity(last.qty)
+        local wroteDuration, wroteQty = false, false
+        if write then wroteDuration, wroteQty = WriteDurationQuantity(frame, duration, qty) end
+        own = own or (wroteDuration and duration ~= nil)
+        if not wroteDuration then st.suggestDuration = duration end
+        if not wroteQty then st.suggestQty = qty end
     end
     -- AH-19: Standard je Gegenstand bzw. Kategorie – eingetragen nur mit Tor T1 „geht“, sonst als Vorschlag
-    local default = itemID and Sell.DefaultFor(itemID)
+    local default = held and Sell.DefaultFor(itemID)
     if default then
+        -- der Standard geht dem letzten Mal vor: eingetragen, verdrängt er auch dessen Vorschlag
+        local wroteDuration, wroteQty = false, false
         if ns.SellSetsValues() and write then
-            WriteDuration(frame, default.duration)
-            WriteQuantity(frame, default.qty)
-        else
-            st.suggestDuration = default.duration or st.suggestDuration
-            st.suggestQty = default.qty or st.suggestQty
+            wroteDuration, wroteQty = WriteDurationQuantity(frame, default.duration, default.qty)
         end
+        own = own or (wroteDuration and default.duration ~= nil)
+        if default.duration then st.suggestDuration = not wroteDuration and default.duration or nil end
+        if default.qty then st.suggestQty = not wroteQty and default.qty or nil end
     end
+    -- ohne eigene Dauer: die des Spielers statt der des vorigen Gegenstands (P3-ezAuction-08)
+    if held and write and not own then Sell.RestoreDuration(frame) end
     if location then Sell.lastKey = nil end
+    Sell.depositTicker:Update()
     Sell.UpdateNext()
     -- Angebote schon geladen (Gegenstand erneut gewählt)? Dann gleich.
     if location then Sell.AfterPriceSelection(frame) else Sell.UpdatePriceButtons(frame) end
@@ -1133,7 +1530,8 @@ function Sell.Remember(location, duration, quantity, price)
         local previous = ns.LastPost(itemID) or false
         -- Zweiter Versuch desselben Gegenstands vor der Antwort: der Stand vor dem ersten gilt weiter als „vorher“.
         if pending and pending.itemID == itemID and pending.key == ns.PostKey() then previous = pending.previous end
-        ns.RememberPost(itemID, price, duration, quantity)
+        -- mit dem Link des Exemplars: der Preis gilt für seine Abwandlung (F.1-2b); previous ist der ganze Eintrag
+        ns.RememberPost(itemID, price, duration, quantity, LinkAt(location))
         Sell.pending = { itemID = itemID, previous = previous, key = ns.PostKey(), at = GetTime() }
         Sell.Refresh()
     end
@@ -1250,8 +1648,7 @@ function Sell.UpdateNext(groups)
     local frame = Sell.ActiveFrame()
     local nextGroup
     local location = frame and frame:GetItem()
-    local itemKey = location and Core.Call(C_AuctionHouse.GetItemKeyFromItem, location)
-    local current = itemKey and ns.KeyString(itemKey) or nil
+    local current = location and Sell.KeyOf(location) or nil
     if current and current == Sell.askedKey then Sell.askedKey = nil end
     if frame and ns.Enabled("nextItem") then
         local key = current or Sell.lastKey
@@ -1302,13 +1699,13 @@ function Sell.SellFromBag(bag, slot)
         return false, "item"
     end
     if not ns.SellSetsValues() then
-        local itemKey = Core.Call(C_AuctionHouse.GetItemKeyFromItem, location)
-        Sell.askedKey = itemKey and ns.KeyString(itemKey) or nil
+        Sell.askedKey = Sell.KeyOf(location)
         Sell.Refresh()
         return false, "t1"
     end
     if not (AuctionHouseFrame and AuctionHouseFrame.SetPostItem) then return false, "missing" end
     Sell.askedKey = nil
+    Sell.Note("Einlegen", Sell.PlaceText(location), true)
     AuctionHouseFrame:SetPostItem(location)
     return true
 end
@@ -1430,7 +1827,7 @@ function Sell.DefaultsEntries(frame)
         for _, percent in ipairs({ 50, 70, 80, 90 }) do options[#options + 1] = { percent, Core.Percent(percent) } end
         entries[#entries + 1] = { choice = options, text = L.OPT_bidPercent }
     end
-    if ns.Enabled("rememberPost") and ns.LastPost(itemID) then
+    if ns.Enabled("rememberPost") and ns.LastPost(itemID, LinkAt(frame:GetItem())) then
         entries[#entries + 1] = { text = L.SELL_DEFAULT_LAST, fn = function() Sell.ApplyLast(frame) end }
     end
     return entries
@@ -1481,7 +1878,9 @@ local function BuildExtras(frame)
     x.warnMark:SetPoint("LEFT", input.MoneyInputFrame or input, "RIGHT", 4, 0)
     x.warnMark:SetScript("OnEnter", function(self) Core.ShowTip(self, L.SELL_WARN_TITLE, x.warnText or "") end)
     x.warnMark:Hide()
-    -- Zeilen im freien Raum unter Blizzards Einstellen-Knopf
+    -- Zeilen im freien Raum unter Blizzards Einstellen-Knopf: Kaution nicht rechenbar (Sell.DepositProblem), Warnung
+    x.deposit = Line(frame, "GameFontRedSmall")
+    x.deposit:SetWidth(320)
     x.warn = Line(frame, "GameFontRedSmall")
     x.warn:SetWidth(320)
     -- Pfeil an „Zuletzt“: Standard-Menge, -Dauer und Startgebot (AH-19)
@@ -1515,7 +1914,7 @@ end
 local function Stack(frame, x)
     local anchor = Core.Peek(frame, "PostButton")
     local y = -4
-    for _, line in ipairs({ x.warn }) do
+    for _, line in ipairs({ x.deposit, x.warn }) do
         if line:IsShown() then
             line:ClearAllPoints()
             if type(anchor) == "table" then
@@ -1529,6 +1928,126 @@ local function Stack(frame, x)
 end
 
 local writingBid = false
+
+-- Was der Spieler tun kann, nach der Ursache aus Sell.DepositCause (seit dem 14.12.2026 genauer als Sell.DepositProblem:
+-- welche Menge bzw. Dauer Blizzard rechnen kann). → Satz
+function Sell.DepositAdvice(cause)
+    if type(cause) ~= "table" then return nil end
+    if cause.kind == "qtymax" and cause.max then return L.SELL_DEPOSIT_NIL_QTYMAX:format(cause.max) end
+    if cause.kind == "durations" and type(cause.durations) == "table" and #cause.durations > 0 then
+        local names = {}
+        for i, duration in ipairs(cause.durations) do names[i] = DurationText(duration) end
+        return L.SELL_DEPOSIT_NIL_DURATIONS:format(table.concat(names, L.SELL_DEPOSIT_OR))
+    end
+    if cause.kind == "item" then return L.SELL_DEPOSIT_NIL_ITEM end
+    if cause.kind == "qty" then return L.SELL_DEPOSIT_NIL_QTY end
+    if cause.kind == "duration" then return L.SELL_DEPOSIT_NIL_DURATION end
+    return L.SELL_DEPOSIT_NIL_OTHER
+end
+
+-- Zeile unter „Auktion erstellen“ zur Ursache (nil: keine Zeile)
+function Sell.DepositText(cause)
+    local advice = Sell.DepositAdvice(cause)
+    return advice and L.SELL_DEPOSIT_NIL:format(advice) or nil
+end
+
+-- Zuletzt gesehener Stand ohne rechenbare Kaution (für den Prüfschritt „kaution“, auch wenn der Spieler danach schon
+-- etwas geändert hat): { at = zuerst gesehen, seen = zuletzt gesehen, itemID, qty, duration, kind, max, durations }
+Sell.lastNil = nil
+-- [Gegenstand:Ursache:Bereich] = true: Chat-Hinweis zu dieser Ursache schon gegeben (bis zum nächsten Einlegen)
+local warned = {}
+-- Der Chat-Hinweis kommt erst, wenn derselbe Stand so lange steht (Sekunden): Tippt der Spieler eine Menge Ziffer für
+-- Ziffer (1 → 15 → 150), bekommt kein Zwischenstand einen eigenen Satz; die rote Zeile folgt jedem Stand sofort.
+Sell.DEPOSIT_CHAT_REST = 1
+
+-- Neu eingelegt bzw. Auktionshaus zu: die Chat-Hinweise gelten wieder (je Ursache einmal je Einlegen)
+function Sell.ForgetDepositWarnings() warned = {} end
+
+-- Stand ohne Kaution (für Sell.lastNil): Gegenstand, Menge, Dauer, Bereich
+local function CauseKey(frame, cause)
+    return table.concat({ tostring(ItemIDAt(frame:GetItem())), tostring(cause.qty), tostring(cause.duration),
+        tostring(IsGoods(frame)) }, ":")
+end
+
+-- Ursache für den Chat-Hinweis: Gegenstand, Art der Ursache, Bereich (ohne Menge und Dauer – einmal je Einlegen)
+local function WarnKey(frame, cause)
+    return table.concat({ tostring(ItemIDAt(frame:GetItem())), tostring(cause.kind), tostring(IsGoods(frame)) }, ":")
+end
+
+-- Die Zeile setzen und – steht der Stand seit Sell.DEPOSIT_CHAT_REST Sekunden – einmal je Ursache im Chat sagen, was
+-- „Auktion erstellen“ gleich täte (Spieltest vom 06.12.2026: die Zeile unter dem Knopf allein fiel nicht auf).
+-- x: ezAuctions Teile des Bereichs. → Ursache | nil
+local function ShowDepositCause(frame, x)
+    local cause = Sell.DepositCause(frame)
+    SetText(x.deposit, Sell.DepositText(cause))
+    if not cause then return nil end
+    local key = CauseKey(frame, cause)
+    local now = GetTime()
+    local last = Sell.lastNil
+    if last and last.key == key then
+        last.seen = now
+    else
+        last = { key = key, at = now, seen = now, itemID = ItemIDAt(frame:GetItem()), qty = cause.qty,
+            duration = cause.duration, kind = cause.kind, max = cause.max, durations = cause.durations }
+        Sell.lastNil = last
+    end
+    local warnKey = WarnKey(frame, cause)
+    if not warned[warnKey] and now - last.at >= Sell.DEPOSIT_CHAT_REST then
+        warned[warnKey] = true
+        local itemID = ItemIDAt(frame:GetItem())
+        local name = itemID and (Core.ItemNameByID(itemID) or ("#" .. itemID)) or "?"
+        ns.Print(L.SELL_DEPOSIT_CHAT:format(name, tostring(cause.qty or "?"), DurationText(cause.duration),
+            Sell.DepositAdvice(cause)))
+    end
+    return cause
+end
+
+-- Nur diese Zeile neu und die Zeilen unter „Auktion erstellen“ neu stapeln – für den Fall, dass Sell.UpdateExtras nicht
+-- läuft: Scheitert Blizzards UpdatePostState an der Kaution (SellFrame.lua Zeile 339 → 500), läuft der Hook auf
+-- UpdatePostState nicht. Aufgerufen vom eigenen Takt (Sell.DepositTick). Nur gelesen. → Ursache (Sell.DepositProblem) | nil
+function Sell.UpdateDepositLine(frame)
+    local x = frame and frame.PriceInput and Sell.Extras(frame)
+    if not x then return nil end
+    local before = x.deposit:IsShown() and x.deposit:GetText() or nil
+    ShowDepositCause(frame, x)
+    local after = x.deposit:IsShown() and x.deposit:GetText() or nil
+    if after ~= before then Stack(frame, x) end   -- der Takt fragt viermal je Sekunde: neu stapeln nur bei Änderung
+    return Sell.DepositProblem(frame)
+end
+
+-- Eigener Takt, solange der Reiter Verkaufen offen ist (Sell.depositTicker): die Zeile „Kaution nicht rechenbar“ neu. Bis
+-- zum 14.12.2026 kam sie über einen Hook auf Blizzards GetDepositAmount – die einzige Stelle der ezCollection, an der
+-- ein Hook eine Methode umschloss, deren Rückgabe Blizzard weiterrechnet (UpdateDeposit, CanPostItem). Ob hooksecurefunc
+-- die Rückgabe auf Forever unverändert durchreicht, war im Spiel nie belegt, und Blizzards Fehler bestanden danach weiter
+-- (Spieltest vom 06.12.2026, Fehlerberichte vom 14.12.2026). Darum nimmt ezAuction Blizzards GetDepositAmount nicht mehr in
+-- die Hand; der Takt liest nur.
+Sell.DEPOSIT_TICK = 0.25
+
+-- Der Verkaufsbereich, für den der Takt läuft: nur bei offenem Auktionshaus. Blizzards OnHide blendet die Teilflächen
+-- nicht aus (Blizzard_AuctionHouseFrame.lua Zeile 448–462, erst OnShow schaltet auf Kaufen, Zeile 394; Forever 71309) –
+-- nach dem Schließen im Reiter Verkaufen bleibt IsShown des Bereichs wahr. → Bereich | nil
+local function TickFrame()
+    if not ns.AuctionHouseShown() then return nil end
+    return Sell.ActiveFrame()
+end
+
+function Sell.DepositTick()
+    local frame = TickFrame()
+    if not frame then
+        if Sell.depositTicker then Sell.depositTicker:Stop() end
+        return
+    end
+    if frame:GetItem() == nil then
+        local x = extras[frame]
+        if x and x.deposit:IsShown() then
+            SetText(x.deposit, nil)
+            Stack(frame, x)
+        end
+        return
+    end
+    Sell.UpdateDepositLine(frame)
+end
+Sell.depositTicker = ns.Ticker(Sell.DEPOSIT_TICK, Sell.DepositTick, function() return TickFrame() ~= nil end, "DepositTick")
 
 -- Alle eigenen Teile des Verkaufsbereichs neu (nach Blizzards UpdatePostState, nach Regel und „Zuletzt“).
 function Sell.UpdateExtras(frame)
@@ -1551,6 +2070,7 @@ function Sell.UpdateExtras(frame)
         and type(x.bidInput.SetAmount) == "function" then
         if bidShown ~= bid and not writingBid then
             writingBid = true
+            Sell.Note("Startgebot", bid, true)
             ns.Try("SetBid", x.bidInput.SetAmount, x.bidInput, bid)
             writingBid = false
         end
@@ -1558,6 +2078,8 @@ function Sell.UpdateExtras(frame)
     else
         SetText(x.suggestBid, bid and bidShown ~= bid and L.SUGGEST_BID:format(ns.Money(bid)) or nil)
     end
+    -- Blizzard kann die Kaution nicht rechnen (Fehlerberichte vom 05.12.2026): sagen, was „Auktion erstellen“ täte
+    if has then ShowDepositCause(frame, x) else SetText(x.deposit, nil) end
     -- Warnung (AH-20)
     local warning = has and Sell.Warning(frame)
     x.warnText = warning and table.concat(warning, "\n") or nil
@@ -1572,6 +2094,18 @@ ns.OnAuctionHouse(function()
     local items, goods = SellFrames()
     for _, frame in ipairs({ items, goods }) do
         if frame then
+            -- Scheitert Blizzards UpdatePostState an einer Kaution nil, läuft der Hook auf UpdatePostState nicht: die
+            -- Zeile „Kaution nicht rechenbar“ kommt dann über den eigenen Takt (Sell.DepositTick). An Blizzards Knopf
+            -- „Auktion erstellen“ hängt ezAuction sich bewusst nicht (kein Skript vor Blizzards Einstellen).
+            -- Wahl der Dauer in Blizzards Menü: die Dauer des Spielers (P3-ezAuction-08, Sell.RestoreDuration); beim
+            -- Zeigen (nach Blizzards OnShow, das beim ersten Mal die CVar übernimmt) ansehen, woher die Dauer stammt
+            local duration = Core.Peek(frame, "Duration")
+            if type(duration) == "table" and duration.SetDuration then
+                hooksecurefunc(duration, "SetDuration", function(_, index) Sell.OnSetDuration(frame, index) end)
+            end
+            if type(duration) == "table" and duration.HookScript then
+                duration:HookScript("OnShow", function() ns.Try("NoteDuration", Sell.NotePlayerDuration, frame) end)
+            end
             if frame.SetItem then
                 hooksecurefunc(frame, "SetItem", function(self, location) Sell.AfterSetItem(self, location) end)
             end
@@ -1599,12 +2133,27 @@ end)
 ns.On("AUCTION_HOUSE_AUCTION_CREATED", function() Sell.PostConfirmed() end)
 ns.On("AUCTION_HOUSE_SHOW_ERROR", function(_, code) Sell.PostFailed(code) end)
 ns.Listen("AH_CLOSED", function() Sell.pending = nil end)
-ns.Listen("AH_MODE", function() Sell.UpdatePanel() end)
+ns.Listen("AH_MODE", function()
+    Sell.UpdatePanel()
+    Sell.depositTicker:Update()
+end)
 ns.Listen("PRICES_UPDATED", function() Sell.Refresh() end)
 ns.Listen("AH_SHOW", function() Sell.UpdatePanel() end)
 ns.Listen("AH_HIDE", function()
     Sell.askedKey = nil
     if panel then panel:Hide() end
+    -- die Dauer des Spielers zurück, damit auch Blizzards gemerkte Vorgabe wieder seine ist (P3-ezAuction-08)
+    local items, goods = SellFrames()
+    if items then ns.Try("RestoreDuration", Sell.RestoreDuration, items) end
+    if goods then ns.Try("RestoreDuration", Sell.RestoreDuration, goods) end
+    Sell.ForgetDepositWarnings()
+    Sell.depositTicker:Update()
+end)
+-- Abmelden bzw. /reload bei offenem Auktionshaus (dann kommt kein AH_HIDE): Blizzards gemerkte Dauer ebenso zurück
+ns.On("PLAYER_LOGOUT", function()
+    local items, goods = SellFrames()
+    if items then ns.Try("RestoreDuration", Sell.RestoreDuration, items) end
+    if goods then ns.Try("RestoreDuration", Sell.RestoreDuration, goods) end
 end)
 ns.On("BAG_UPDATE_DELAYED", ns.Throttle(function() Sell.Refresh() end, 0.2))
 -- ezCore trägt Auktionspost und Einstellungen ein: Marke „zurück“ und Erfolgsquote folgen (Welle 15)
@@ -1623,3 +2172,171 @@ ns.OnSettingChanged(function(key)
         Sell.Refresh()
     end
 end)
+
+---------------------------------------------------------------------------
+-- Prüfschritt „kaution“ (/ez debug pruefe kaution; Fehlerberichte vom 05.12.2026, Kaution nil mit eingeschaltetem
+-- ezAuction). Bei offenem Reiter „Verkaufen“: womit Blizzard die Kaution rechnet (Gegenstand, Ort, Menge, Dauer), was der
+-- Client dafür antwortet – dazu die Gegenprobe mit Menge 1 je Dauer und mit der Höchstmenge, damit sich „Client kennt
+-- den Gegenstand nicht“, „Menge“ und „Dauer“ unterscheiden lassen – und ezAuctions letzte Eingriffe (Sell.log). Nur
+-- gelesen. Ausgabe deutsch wie alle Diagnosen. out wie bei ezCore.Debug.AddCheck. → Tabelle der Werte (für Prüfungen)
+-- Seit dem 14.12.2026 (Spieltest vom 06.12.2026, Fehlerberichte vom 14.12.2026) dazu, damit die Ursache eindeutig wird:
+-- geladen?, Händlerpreis, Stapelgröße, verkaufbar laut Client; je Dauer die Gegenprobe mit Blizzards Menge und mit der
+-- Stapelgröße; dieselbe Rechnung direkt neben Blizzards GetDepositAmount; wer Blizzards Methode, Dauer und Ort gesetzt hat
+-- (issecurevariable); Angebote geladen?; das Urteil der Gegenproben (Sell.DepositCause); der zuletzt gesehene Stand ohne
+-- Kaution (Sell.lastNil) und die Dauer des Spielers (P3-ezAuction-08).
+---------------------------------------------------------------------------
+
+local function DepositShown(deposit)
+    if Core.IsSecret(deposit) then return deposit end   -- out schreibt „gesperrt“ (Leitlinie 6)
+    if deposit == nil then return "nil (der Client rechnet nicht)" end
+    return deposit
+end
+
+-- Wer hat tbl[key] gesetzt? Blizzards issecurevariable (nur gelesen) → Text
+local function SetBy(tbl, key)
+    local check = rawget(_G, "issecurevariable")
+    if type(check) ~= "function" or type(tbl) ~= "table" then return "nicht prüfbar (ohne issecurevariable)" end
+    local ok, secure, by = pcall(check, tbl, key)
+    if not ok then return "nicht prüfbar" end
+    if secure ~= false then return "Blizzard (sicher)" end
+    return "Addon " .. tostring(by or "?")
+end
+
+-- Ist frame.GetDepositAmount noch Blizzards eigene Methode (aus dem Mixin, nicht ersetzt oder umschlossen)?
+local function OwnDepositMethod(frame, goods)
+    local mixin = rawget(_G, goods and "AuctionHouseCommoditiesSellFrameMixin" or "AuctionHouseItemSellFrameMixin")
+    if type(mixin) ~= "table" or type(mixin.GetDepositAmount) ~= "function" then return "nicht prüfbar (Mixin fehlt)" end
+    if rawget(frame, "GetDepositAmount") == mixin.GetDepositAmount then return "Blizzards eigene" end
+    return "ersetzt oder umschlossen (" .. SetBy(frame, "GetDepositAmount") .. ")"
+end
+
+local function CauseText(cause)
+    if type(cause) ~= "table" then return "keine (rechenbar)" end
+    if cause.kind == "qtymax" then return ("Menge: bis %d rechnet der Client, darüber nicht"):format(cause.max or 0) end
+    if cause.kind == "durations" then
+        return "Dauer: mit dieser Menge rechnet der Client nur mit Dauer " .. table.concat(cause.durations or {}, ", ")
+    end
+    if cause.kind == "item" then return "Gegenstand: keine Dauer, auch nicht mit Menge 1" end
+    if cause.kind == "path" then return "Aufruf: direkt rechnet der Client, Blizzards GetDepositAmount nicht" end
+    if cause.kind == "qty" then return "Menge leer oder 0" end
+    if cause.kind == "duration" then return "keine Dauer 1 bis 3" end
+    return "andere"
+end
+
+function Sell.DepositCheck(out)
+    local frame = Sell.ActiveFrame()
+    local v = { open = frame ~= nil }
+    out("Reiter Verkaufen mit Gegenstand", frame ~= nil and frame:GetItem() ~= nil, true)
+    if frame then
+        local _, goods = SellFrames()
+        v.kind = frame == goods and "Waren" or "Einzelstücke"
+        out("Bereich", v.kind)
+        local item = frame:GetItem()
+        v.place = Sell.PlaceText(item)
+        out("Ort", v.place or "kein Gegenstand")
+        if item ~= nil then
+            v.valid = Core.Call(item.IsValid, item) == true
+            out("Ort gültig", v.valid, true)
+            v.itemID = ItemIDAt(item)
+            out("itemID", v.itemID)
+            out("Ware laut Client (GetItemCommodityStatus)", Core.Call(C_AuctionHouse.GetItemCommodityStatus, item))
+            out("Verkaufbar laut Client (IsSellItemValid)", Core.Call(C_AuctionHouse.IsSellItemValid, item, false))
+            out("Stapel an diesem Platz", Core.Call(C_Item.GetStackCount, item))
+            if v.itemID then
+                v.cached = Core.Call(C_Item.IsItemDataCachedByID, v.itemID)
+                out("Gegenstand geladen (IsItemDataCachedByID)", v.cached)
+                v.vendor = Core.VendorPrice(v.itemID)
+                out("Händlerpreis (Kupfer)", v.vendor or "keiner")
+                local stack, known = Core.MaxStack(v.itemID, nil)
+                v.stack = known and stack or nil
+                out("Stapelgröße laut Client", v.stack or "unbekannt")
+            end
+            out("Ort gesetzt von", SetBy(frame, "itemLocation"))
+        end
+        v.qty = frame.QuantityInput and Core.Call(frame.QuantityInput.GetQuantity, frame.QuantityInput)
+        out("Menge (Blizzard)", v.qty)
+        out("Menge ab 1", (Core.Num(v.qty) or 0) >= 1, true)
+        v.max = Core.Num(Core.Call(frame.GetMaxQuantity, frame))
+        out("Höchstmenge (alle Stapel)", v.max)
+        v.duration = frame.Duration and Core.Call(frame.Duration.GetDuration, frame.Duration)
+        out("Dauer (Blizzard)", v.duration)
+        out("Dauer 1 bis 3", Sell.CleanDuration(v.duration) ~= nil, true)
+        out("Dauer gemerkt (CVar auctionHouseDurationDropdown)", Core.CVar(CVAR_DURATION))
+        out("Dauer gesetzt von", SetBy(frame.Duration, "durationIndex"))
+        local durationState = Sell.DurationState(frame)
+        out("Dauer des Spielers (von ezAuction gemerkt)", durationState and durationState.player or "keine")
+        out("Dauer von ezAuction eingetragen", durationState and durationState.wrote or "keine")
+        local sharedState = Sell.SharedDuration()
+        out("Vorgabe des Spielers (beide Bereiche)", sharedState.player or "keine")
+        out("CVar von ezAuction gesetzt", sharedState.cvar or "nein")
+        v.method = OwnDepositMethod(frame, frame == goods)
+        out("GetDepositAmount", v.method)
+        -- ohne „and/or“ über den Wert: ein gesperrter Wert darf nicht in eine Bedingung (Leitlinie 6)
+        local ok, deposit = pcall(frame.GetDepositAmount, frame)
+        if ok then
+            v.deposit = deposit
+            out("Kaution (Blizzards GetDepositAmount)", DepositShown(deposit))
+        else
+            out("Kaution (Blizzards GetDepositAmount)", "Fehler: " .. tostring(deposit))
+        end
+        v.direct = Sell.DepositWith(frame)
+        out("Dieselbe Rechnung direkt (Blizzards Menge und Dauer)", DepositShown(v.direct))
+        v.ready = Sell.DepositReady(frame)
+        out("Kaution rechenbar", v.ready, true)
+        v.problem = Sell.DepositProblem(frame)
+        out("Vermutete Ursache", v.problem or "keine")
+        v.cause = Sell.DepositCause(frame)
+        out("Ursache laut Gegenproben", CauseText(v.cause))
+        if item ~= nil then
+            v.probe, v.probeQty, v.probeStack = {}, {}, {}
+            local qty = Core.Num(v.qty)
+            for duration = 1, Sell.DURATIONS do
+                v.probe[duration] = Sell.DepositWith(frame, duration, 1)
+                out(("Gegenprobe Menge 1, Dauer %d"):format(duration), DepositShown(v.probe[duration]))
+                if qty and qty > 1 then
+                    v.probeQty[duration] = Sell.DepositWith(frame, duration, qty)
+                    out(("Gegenprobe Blizzards Menge %d, Dauer %d"):format(qty, duration), DepositShown(v.probeQty[duration]))
+                end
+                if v.stack and v.stack > 1 and v.stack ~= qty then
+                    v.probeStack[duration] = Sell.DepositWith(frame, duration, v.stack)
+                    out(("Gegenprobe Stapelgröße %d, Dauer %d"):format(v.stack, duration), DepositShown(v.probeStack[duration]))
+                end
+            end
+            if v.max then out("Gegenprobe Höchstmenge, Dauer wie Blizzard", DepositShown(Sell.DepositWith(frame, nil, v.max))) end
+            v.offers = Sell.OffersLoaded(frame)
+            out("Angebote dieses Gegenstands geladen", v.offers)
+        end
+        out("Nachrichten an den Server frei (IsThrottledMessageSystemReady)",
+            Core.Call(C_AuctionHouse.IsThrottledMessageSystemReady))
+        out("Gold (Kupfer)", Core.Call(GetMoney))
+    end
+    out("Tor T1 Verkaufen", ns.T1 and ns.T1.sell)
+    out("Nur vorschlagen (suggestOnly)", ns.Enabled("suggestOnly") == true)
+    local log, now = Sell.log, GetTime()
+    local lastNil = Sell.lastNil
+    v.lastNil = lastNil
+    if lastNil then
+        out("Zuletzt ohne Kaution", ("vor %s (zuerst vor %s): itemID %s, Menge %s, Dauer %s – %s"):format(
+            Core.Seconds(math.max(0, math.floor(now - lastNil.seen + 0.5)), 0, true),
+            Core.Seconds(math.max(0, math.floor(now - lastNil.at + 0.5)), 0, true),
+            tostring(lastNil.itemID), tostring(lastNil.qty), tostring(lastNil.duration), CauseText(lastNil)))
+    else
+        out("Zuletzt ohne Kaution", "nie seit /reload")
+    end
+    if #log == 0 then out("Eingriffe von ezAuction", "keine seit /reload") end
+    for index, entry in ipairs(log) do
+        out(("Eingriff %d (vor %s)"):format(index, Core.Seconds(math.max(0, math.floor(now - entry.at + 0.5)), 0, true)),
+            ("%s %s – %s"):format(entry.what, tostring(entry.value),
+                entry.done and "eingetragen" or ("nicht eingetragen (" .. tostring(entry.why) .. ")")))
+    end
+    v.log = #log
+    return v
+end
+
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("kaution", {
+        owner = "ezAuction",
+        title = "Verkaufen: Kaution, Gegenstand, Menge, Dauer und die letzten Eingriffe von ezAuction",
+        run = function(out) Sell.DepositCheck(out) end,
+    })
+end

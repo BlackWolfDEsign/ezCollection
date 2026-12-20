@@ -75,18 +75,11 @@ local function RankOf(spell)
     return S and type(S.Rank) == "function" and Num(S.Rank(spell)) or 0
 end
 
--- Reittier des Zaubers gesammelt? (die Reittiere der Hexenmeister und Paladine stehen in der Sammlung, nicht im Zauberbuch)
-local function MountCollected(spell)
-    local id = Num((Core.Call(Fn("C_MountJournal", "GetMountFromSpell"), spell)))
-    if not id then return false end
-    return Core.Bool((select(11, Core.Call(Fn("C_MountJournal", "GetMountInfoByID"), id))), false) == true
-end
-
 function SpellSources.Learned(spell, rank)
     spell = Num(spell)
     if not spell then return false end
     if Core.KnowsSpell(spell) then return true end
-    if MountCollected(spell) then return true end
+    if Core.MountCollected(spell) then return true end     -- Reittiere stehen in der Sammlung (Core.MountCollected)
     -- ein höherer Rang zählt auch; ohne Rang gilt nur genau dieser Zauber (der Name allein reicht nicht: wer Frostblitz
     -- Rang 1 kann, kann Rang 11 nicht)
     rank = Num(rank) or RankOf(spell)
@@ -211,7 +204,7 @@ local function AskAgain()
 end
 
 -- Fähigkeiten laut Faktenliste (Core.QuestSpells), nur solche, die der Client deiner Klasse und deinem Volk zuschreibt;
--- für die gekennzeichneten Ausnahmen (extra: Reittiere, Gifte) genügt ein Zauber mit Namen. → { spells, … } | nil
+-- für die gekennzeichneten Ausnahmen (extra: Reittier des Hexenmeisters, Untote spüren) genügt ein Zauber mit Namen. → { spells, … } | nil
 local function Fact(class, q)
     local QS = Core.QuestSpells
     local hit = QS and type(QS.Find) == "function" and (QS.Find(class, q.base, q.level) or QS.Find(class, q.name, q.level)) or nil

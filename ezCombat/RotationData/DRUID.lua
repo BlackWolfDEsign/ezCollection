@@ -29,6 +29,15 @@ local T = ns.RotationData.T
 -- den, der sie noch nicht gelernt hat.
 -- Bedarf: Die Stellung hinter dem Ziel ist nicht lesbar – der Aufbauer von hinten ist deshalb ein Schritt zum
 --         Einschalten (optional), und der Zauber auf den Gratis-Proc gilt nur in der Gruppe.
+-- Feenfeuer 770 in Katze und Bär (Prüfung aller Module vom 05.12.2026, P3-ezCombat-08; bis dahin als [V] vermerkt):
+--   laut Client-Tabelle SpellShapeshift (wago.tools, wowf 1.60.1.71309, Zeile 39383) Maske ShapeshiftMask_0 = 0x40000091
+--   (Bit = Gestalt-Nummer − 1: Bit 0 Katze 1, Bit 7 Bär und Terrorbär 8, Bit 30 Mondkin 31; Bit 4 ist die Bären-Nummer 5
+--   anderer Fassungen) und Ausschluss ShapeshiftExclude_0 = 2 (Bit 1, Baum des Lebens 2) – wirkbar in Normalgestalt,
+--   Katze, Bär und Mondkin. Gestalt-Nummern laut Blizzards Forever-Quelle (DRUID_CAT_FORM 1, DRUID_TREE_FORM 2,
+--   DRUID_MOONKIN_FORM_1 31 in Blizzard_FrameXMLBase/Constants.lua, DRUID_BEAR_FORM 8 in dessen Camelot-Fassung; so
+--   auch ezCore.Spells.FORM_IDS). Gegenprobe in derselben Tabelle: Krallenhieb 1822, Klaue 1082, Schreddern 5221
+--   Maske 1 (nur Katze); Zermalmen 6807, Prankenhieb 779, Demoralisierendes Gebrüll 99 Maske 144 (nur Bär); Zorn 5176
+--   Maske 0x40000000 mit Ausschluss 2.
 
 ns.RotationData.Add("DRUID", {
     ---------------------------------------------------------------------------------------------------------------
@@ -45,7 +54,10 @@ ns.RotationData.Add("DRUID", {
       counters = {
           -- Ladungen des Talents: gelesen aus der eigenen Aura; gesperrt: aus den eigenen Zaubern gezählt.
           -- Rückfall für den Verfall (Tooltip des Talents), solange der Client die Dauer nicht geliefert hat.
-          eclipse = { aura = 408248, known = 408248, max = 4, gain = { [5176] = 2 }, spend = { [2912] = 1 },
+          -- Die Ladungen trägt laut Client die Aura 408255 „Eclipse“ (SpellAuraOptions CumulativeAura 4, Dauer 15 Sek.;
+          -- Text des Talents: „Stores up to $408255u charges. Lasts $408255d.“); 408248 ist das passive, verborgene
+          -- Talent (SpellMisc Attributes_0 464, keine Stapel) – gelernt bleibt das Talent (P4-ezCombat-18, Build 1.60.1.71427).
+          eclipse = { aura = 408255, known = 408248, max = 4, gain = { [5176] = 2 }, spend = { [2912] = 1 },
               fallback = { seconds = 15 } },
       },
       steps = {
@@ -113,7 +125,7 @@ ns.RotationData.Add("DRUID", {
           text = T("Verstohlen von hinten, solange {6785} fehlt.", "From stealth and behind until you learn {6785}.") },    -- Schreddern / Shred
         -- Im Kampf (Reihenfolge = Rang) ----------------------------------------------------------------------------
         { id = 770, kind = "maintain", when = "dot", mine = false, refresh = "missing",
-          text = T("Auf dem Ziel halten; egal von wem es stammt.", "Keep it on the target; anyone's counts.") },    -- Feenfeuer / Faerie Fire [V in Tiergestalt]
+          text = T("Auf dem Ziel halten; egal von wem es stammt.", "Keep it on the target; anyone's counts.") },    -- Feenfeuer / Faerie Fire
         -- Schwellen (Rest der Blutung in Sekunden, Energie): Icy Veins. Nur auf Höchststufe: Die Regel hängt am Talent
         -- Predatory Discipline, die Level-Rotation von Icy Veins kennt den Biss nicht.
         { id = 1328618, key = "bite", kind = "priority", when = "finisher", cp = 5,
@@ -182,7 +194,7 @@ ns.RotationData.Add("DRUID", {
           guess = T("„Wutmangel“ ist als höchstens 10 Wut geschätzt.", "“Starved for rage” is estimated as at most 10 rage."),
           text = T("Allein bei Wutmangel; senkt deine Rüstung.", "Solo when starved for rage; lowers your armor.") },    -- Wutanfall / Enrage
         { id = 770, kind = "maintain", when = "dot", mine = false, refresh = "missing",
-          text = T("Auf dem Ziel halten; egal von wem es stammt.", "Keep it on the target; anyone's counts.") },    -- Feenfeuer / Faerie Fire [V in Tiergestalt]
+          text = T("Auf dem Ziel halten; egal von wem es stammt.", "Keep it on the target; anyone's counts.") },    -- Feenfeuer / Faerie Fire
         { id = 99, kind = "maintain", when = "dot", mine = false, refresh = "missing",
           text = T("Fehlt es: setzen – außer jemand hält es schon.", "Missing: apply – unless someone already keeps it up.") },    -- Demoralisierendes Gebrüll / Demoralizing Roar
         { id = 1328617, key = "rescue:1328617", kind = "maintain", when = "ready",

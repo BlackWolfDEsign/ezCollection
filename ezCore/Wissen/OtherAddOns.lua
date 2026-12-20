@@ -10,7 +10,8 @@ local Core = ezCore
       Core.WhoHandles(funktion)          → Name des Addons, das die Funktion gerade übernimmt, sonst nil
       Core.OtherAddOn(name, funktion)    → true/false, Anzeigename   (funktion nil = nur „läuft es?“)
       Core.OtherAddOns()                 → { { key, label, features = { funktion … } } … } laufende, für /ez status
-      Core.OTHER_ADDONS[name]            → Eintrag: label, folders, features = { funktion = Prüfung }
+      Core.OTHER_ADDONS[name]            → Eintrag: label, folders, globals (wahlfrei: Namen globaler Schnittstellen, wenn
+                                           der Ordner nicht belegt ist), features = { funktion = Prüfung }
                                            Prüfung: true (immer, solange es läuft) oder function(addon) → bool
 
     Funktionen (Name → wer sie nutzt):
@@ -29,9 +30,9 @@ local Core = ezCore
       lfgBoard (ezSocial)  betaHints unitTooltip unitItemLevel moveFrames cameraZoom (ezCore)
       trainAll (ezMerchant)  zoneLevels rareAlerts battlegroundTimers (ezMap)  clickCast healFrames (ezHeal)
       rarePins (ezMap; Kartenpunkte seltener Gegner und Schätze – getrennt von rareAlerts, der Chat-Meldung; T5-1)
-      groupBuffs (ezBuff)  damageMeter (ezCombat)  unitLoot (ezLoot)  petTrainerHint (ezMerchant)
+      groupBuffs (ezBuff)  damageMeter plateAuras (ezCombat; plateAuras: eigene Namensplaketten samt deiner Debuffs)  unitLoot (ezLoot)  petTrainerHint (ezMerchant)
       salvageValue (ezCraft)  pullTimer (ezMacro)  minimapShape (ezMap)
-      fishing barProfiles (ezMacro)  talentTemplates (ezTalent)  slotLevels (ezGear)  itemSource (ezCore)
+      fishing barProfiles (ezMacro)  talentTemplates (ezTalent)  slotLevels inspectLevels gearGoals (ezGear)  itemSource (ezCore)
       clickLegend (ezHeal)  bookPins (ezMap)  questItemSource (ezCore)  auctionScan (ezCore, Prices.ScanYields)
       unitQuestLines (ezCore; ein Addon hängt eigene Quest-Blöcke an NPC-Tooltips – ezCores Einheiten-Pipeline setzt
         die Abschnitte der Module dann dahinter, S-1811-Tooltipabstand)
@@ -373,6 +374,35 @@ Core.OTHER_ADDONS = {
     -- WinterEssentials laut seiner Projektseite („AddOns\WinterEssentials\WinterEssentials.toc“). Schlüssel slotLevels
     -- für ezGear (W-38, Frage 24 – Empfehlung umgesetzt, Antwort offen)
     WinterEssentials = { label = "Winter Essentials", folders = { "WinterEssentials" }, features = { slotLevels = true } },
+    -- Prüfung aller Module vom 05.12.2026 (P3-ezCore-47): Simple Item Level (Kemayo, BSD laut „## X-License“ der TOC;
+    -- Ordner SimpleItemLevel laut „package-as“ in .pkgmeta, SimpleItemLevel.toc führt Interface 16001;
+    -- github.com/kemayo/wow-simpleitemlevel, nur TOC, .pkgmeta und README gelesen am 14.12.2026): Itemlevel an den
+    -- Plätzen des Charakterfensters und beim Betrachten (README: „The character panel“, „The inspect panel“; eigener
+    -- Schlüssel inspectLevels, denn für Winter Essentials ist das Betrachten nicht belegt), Upgrade-Pfeile in den
+    -- Taschen. Nur „läuft es?“ – seine Einstellungen (SimpleItemLevelDB) liest ezCore nicht.
+    SimpleItemLevel = { label = "Simple Item Level", folders = { "SimpleItemLevel" },
+        features = { slotLevels = true, inspectLevels = true, bagArrows = true } },
+    -- GearQuest Forever (weber8210, „All Rights Reserved“ laut Projektseite – Quelltext bleibt zu): Rang-Zeile im
+    -- Gegenstands-Tooltip neben dem Angelegten; Ordner GearQuestForever laut Installationshinweis der Projektseite
+    -- (curseforge.com/wow/addons/gearquest-forever). Nur „läuft es?“. Pfeile an Taschen und Questbelohnungen nennt die
+    -- Seite nicht – darum nur upgradeTooltip. Läuft neben ezGear (docs/fremd-addons.md, Abschnitt 3; Antwort des
+    -- Nutzers vom 14./15.12.2026 „kann daneben laufen aber ezgear kann dessen funktion übernehmen“): ezGear hält sich
+    -- nur bei der Rang-Zeile im Tooltip zurück; Pfeile, Itemlevel und Sets bleiben an.
+    -- Seit 15.12.2026 dazu gearGoals: die Liste der besten Ausrüstung je Platz und Stufe (ezGears Seitenteil
+    -- „Ausrüstungsziele“) – läuft eines der drei Ausrüstungs-Addons, blendet ezGear seine Liste aus und zeigt nur einen
+    -- Hinweis (Antwort des Nutzers vom 15.12.2026 „ezGear blendet aus“, abweichend von der Empfehlung „beide zeigen“).
+    GearQuestForever = { label = "GearQuest Forever", folders = { "GearQuestForever" },
+        features = { upgradeTooltip = true, gearGoals = true } },
+    -- Forever Leveling BiS (Projektseite curseforge.com/wow/addons/forever-leveling-bis, „All Rights Reserved“ – Quelltext
+    -- bleibt zu; gelesen am 15.12.2026): Rangfolge der Ausrüstung je Platz für die eigene Stufe neben dem Charakterfenster.
+    -- Den Ordner nennt die Seite nicht – „ForeverLevelingBiS“ ist eine Vermutung; sicher ist die dort genannte
+    -- Schnittstelle ForeverLevelingBiS_API (Feld globals: läuft, sobald es sie gibt). Nur „läuft es?“.
+    ForeverLevelingBiS = { label = "Forever Leveling BiS", folders = { "ForeverLevelingBiS" },
+        globals = { "ForeverLevelingBiS_API" }, features = { gearGoals = true } },
+    -- Pathwise: Gear (pathwise-nn; Projektseite „All Rights Reserved“, README im Quelltext GPL-3.0 – widersprüchlich, darum
+    -- wie „alle Rechte vorbehalten“ behandelt): Ordner Pathwise_Gear laut Ordnerliste und TOC-Namen des öffentlichen
+    -- Quelltexts (github.com/pathwise-nn/pathwise, nur die Dateinamen gelesen am 15.12.2026). Nur „läuft es?“.
+    PathwiseGear = { label = "Pathwise: Gear", folders = { "Pathwise_Gear" }, features = { gearGoals = true } },
     Manners = { label = "Manners", folders = { "Manners" }, features = { rebuffThanks = true } },
     Bartender4 = { label = "Bartender4", folders = { "Bartender4" }, features = { actionBars = true } },
     Dominos = { label = "Dominos", folders = { "Dominos" }, features = { actionBars = true } },
@@ -499,6 +529,12 @@ Core.OTHER_ADDONS = {
     Details = { label = "Details! Damage Meter", folders = { "Details" }, features = { damageMeter = true } },
     -- ForeverMeter (GPL-3.0-or-later): Ordner ForeverMeter laut TOC im öffentlichen Quelltext (ForeverMeter.toc)
     ForeverMeter = { label = "ForeverMeter", folders = { "ForeverMeter" }, features = { damageMeter = true } },
+    -- Namensplaketten-Addons (20.12.2026, ezCombat: deine DoTs an fremden Plaketten): sie zeichnen eigene Plaketten samt
+    -- deiner Debuffs auf Blizzards Grundrahmen – ezCombat hält sich dann zurück. Ordner laut Aufbau der öffentlichen
+    -- Ablagen (kesava-wow/kuinameplates2: Kui_Nameplates; Tercioo/Plater-Nameplates: Plater.toc); eine Lizenz nennen
+    -- beide dort nicht, gelesen wurde nur die Ordnerliste, kein Quelltext – nur „läuft es?“. Ordner im Spiel bestätigen.
+    KuiNameplates = { label = "Kui Nameplates", folders = { "Kui_Nameplates" }, features = { plateAuras = true } },
+    Plater = { label = "Plater Nameplates", folders = { "Plater" }, features = { plateAuras = true } },
     -- Does It Die (MIT): Ordner DoesItDie laut TOC im öffentlichen Quelltext (DoesItDie.toc, „## Interface: 16001“);
     -- zeigt den Restschaden eigener DoTs am Lebensbalken des Ziels. Vorerst nur „läuft es?“.
     DoesItDie = { label = "Does It Die", folders = { "DoesItDie" }, features = {} },
@@ -561,7 +597,9 @@ Core.OTHER_ORDER = { "LeatrixPlus", "ForeverTweaks", "TweaksForever", "Questie",
     "MoveAny", "ItemRack", "WinterEssentials", "AtlasBIStooltips", "OneForAll", "TalentedForever", "Myslot", "ElvUI",
     "ForeverBooks", "ClickCastingTooltip", "ForeverMeter", "BigWigs", "FishingOneKey", "Angleur",
     -- Welle 13 (SAM-09)
-    "GatherMate2", "GathererReforged" }
+    "GatherMate2", "GathererReforged",
+    -- Prüfung vom 05.12.2026 (P3-ezCore-47)
+    "SimpleItemLevel", "GearQuestForever" }
 
 -- Einträge, die in der Reihenfolge fehlen, kommen hinten dazu – eine neue Erkennung geht so nie verloren.
 do
@@ -574,9 +612,15 @@ do
     for _, key in ipairs(extra) do Core.OTHER_ORDER[#Core.OTHER_ORDER + 1] = key end
 end
 
+-- Läuft das Addon? Ein geladener Ordner (folders) oder – wenn der Ordnername nicht belegt ist – eine öffentliche
+-- Schnittstelle des Addons (globals, Namen globaler Tabellen bzw. Funktionen; 15.12.2026, Forever Leveling BiS)
 local function Loaded(entry)
     for _, folder in ipairs(entry.folders or {}) do
         if Core.IsLoaded(folder) then return true end
+    end
+    for _, name in ipairs(entry.globals or {}) do
+        local v = type(name) == "string" and rawget(_G, name) or nil
+        if v ~= nil and (type(v) == "table" or type(v) == "function") then return true end
     end
     return false
 end
@@ -600,7 +644,9 @@ end
 -- Rücksicht-Zähler (AH-14, Welle 13): wie oft ist ein Modul je Funktion und Addon gewichen?
 --   Core.WhoHandles(funktion, modul)  zählt, wenn es ein übernehmendes Addon nennt: je Funktion, Addon und (falls
 --                                     angegeben) fragendem Modul; ohne modul zählt es unter Core.FeatureOwner(funktion),
---                                     sofern dieses Modul läuft (bzw. ezCore ist).
+--                                     sofern dieses Modul läuft (bzw. ezCore ist). ns.OtherFor aus dem Gerüst gibt den
+--                                     Namen des fragenden Moduls mit (P3-ezCore-43); wer nur Auskunft gibt (Tooltip,
+--                                     Status), fragt ns.OtherInfo und zählt nicht.
 --                                     Gezählt wird je Sitzung (nicht gespeichert) und höchstens einmal je
 --                                     Core.YIELD_SECONDS je Funktion, Addon und Modul – ein Tooltip fragt bei jedem
 --                                     Neuaufbau, das wäre sonst kein „gewichen“, sondern ein Bildzähler.
@@ -785,3 +831,27 @@ end
 -- Gatherer Reforged und GatherMate2 stehen hier nicht mehr (SAM-27, Welle 16): Fundorte kommen aus den eigenen Ernten,
 -- die beiden bekommen nur noch Rücksicht (Einträge oben, Funktion gatherPins).
 Core.AddCompanion("ezCore", { key = "Questie", why = Core.L.COMPANION_WHY_QUESTIE_SOURCE })
+
+-- Spielprüfung „/ez debug pruefe fremdaddons“ (P3-ezCore-47; Entwicklerwerkzeug, Ausgabe deutsch): welche fremden
+-- Addons ezCore gerade erkennt und welche Funktionen sie übernehmen – dazu je eine Zeile für Simple Item Level und
+-- GearQuest Forever, die seit dem 14.12.2026 erkannt werden. Nur lesen. Angemeldet beim Anmelden (Werkzeuge/Diagnose.lua
+-- lädt nach dieser Datei).
+ns.On("PLAYER_LOGIN", function()
+    local debug = Core.Debug
+    if not (debug and debug.AddCheck) then return end
+    debug.AddCheck("fremdaddons", {
+        owner = Core.name, combat = true,
+        title = "Fremde Addons: erkannt und übernommene Funktionen",
+        run = function(out)
+            for _, key in ipairs({ "SimpleItemLevel", "GearQuestForever" }) do
+                local running, label = Core.OtherAddOn(key)
+                out(tostring(label or key), running and "läuft" or "nicht geladen")
+            end
+            local list = Core.OtherAddOns()
+            if #list == 0 then return out("erkannt", "keines") end
+            for _, e in ipairs(list) do
+                out(tostring(e.label), #e.features > 0 and table.concat(e.features, ", ") or "läuft, übernimmt nichts")
+            end
+        end,
+    })
+end)

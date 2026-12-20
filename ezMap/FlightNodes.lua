@@ -29,9 +29,13 @@ local Core = ezCore
 
     Sichtbar (Leitlinie 3): Untermenü „Flugpunkte, die dir fehlen“ im ezMap-Knopf der Weltkarte (für den Kontinent der
     gezeigten Karte, darunter je Twink), Schalter flightMissing im Baum (Gruppe „Reisen und Flugmeister“, Einstellungen
-    und Kartenfilter) und eine Zeile im Tooltip von Blizzards Flugpunkten auf der Weltkarte („Noch nicht entdeckt von:
-    …“ – nur Twinks; ob du selbst ihn kennst, sagt Blizzards Tooltip schon). Kein eigenes Fenster, keine eigenen
-    Kartensymbole, nichts in Blizzards Tabellen (Leitlinien 1 und 5).
+    und Kartenfilter) und ein Tooltip an Blizzards Flugpunkten auf der Weltkarte („Noch nicht entdeckt von: …“ – nur
+    Twinks). Blizzard zeigt dort keinen Tooltip, nur Name und Beschreibung oben auf der Karte (BaseMapPoiPinMixin:
+    UseTooltip gibt false, FlightPointPinMixin ändert das nicht; Blizzard_SharedMapDataProviders, Build 1.60.1.71309).
+    Darum öffnet ezMap GameTooltip selbst – nur wenn ein Twink den Punkt nicht kennt, mit Blizzards Name und
+    Beschreibung als Kopf (die sagt bei einem dir unbekannten Punkt „Unentdeckter Flugpunkt“), und schließt ihn beim
+    Verlassen wieder (Entscheidung vom 14.12.2026, P3-ezMap-01). Kein eigenes Fenster, keine eigenen Kartensymbole,
+    nichts in Blizzards Tabellen (Leitlinien 1 und 5).
 
       FlightNodes.Learn(charKey?, liste, quelle) → Zahl der neu bekannten; liste = { { id, known = true | false, name } }
       FlightNodes.LearnFromTaxiMap()          am Flugmeister (TAXIMAP_OPENED)
@@ -39,12 +43,16 @@ local Core = ezCore
       FlightNodes.Scan()                      beim Einloggen: die Kontinente der Tabelle und der eigene
       FlightNodes.ContinentOf(uiMapID)        → Kontinent (Map-ID der Client-Tabellen) oder nil
       FlightNodes.Missing(charKey, kontinent) → { ID … } oder nil, Grund ("unseen" | "nodata" | "nocontinent")
+      FlightNodes.Total(charKey, kontinent)   → Zahl der Punkte, die fehlen können (dieselbe Regel wie Missing: nur
+                                                Punkte, zu denen eine Strecke führt)
       FlightNodes.Known(charKey, ID)          → true | false | nil (Kontinent des Punkts nicht erfasst)
       FlightNodes.Twinks(kontinent)           → erfasste, nicht erfasste Twinks (je Kontinent)
       FlightNodes.Name(ID), FlightNodes.Place(ID) → Name; uiMapID, x, y oder nil
       FlightNodes.AddMenu(root, uiMapID)      Untermenü im Kartenmenü → Eintrag oder nil
       FlightNodes.TwinksMissing(ID)           → { { key, c } … } Twinks (nicht du), die den Punkt nicht kennen
       FlightNodes.TwinkTip(rec, alle)         → Tooltip eines Twinks im Untermenü („Stand: zuletzt erfasst vor …“)
+      FlightNodes.PinLines(ID)                → Zeilen des Tooltips am Flugpunkt { { text, grey } … } (leer: kein Twink)
+      FlightNodes.OnPinEnter(pin), FlightNodes.OnPinLeave(pin)   Haken an Blizzards FlightPointPinMixin (HookPins)
 ]]
 local FlightNodes = {}
 ns.FlightNodes = FlightNodes
@@ -283,11 +291,24 @@ function FlightNodes.Missing(key, continent)
     return R.MissingFlightNodes(rec.nodes, continent, FactionOf(key, rec))
 end
 
--- Alle Flugpunkte des Kontinents für die Fraktion des Charakters (für „du kennst alle n“)
+-- Flugpunkte des Kontinents für die Fraktion des Charakters, die ihm fehlen können (für „du kennst alle n“ und „du
+-- kennst a von b“). Dieselbe Regel wie Missing: nur Punkte, zu denen eine Strecke führt – Route.MissingFlightNodes ohne
+-- Bekanntes, also ohne Nachtruhe 62/63 und den Seuchenwaldturm 84 (vorher zählten sie mit: „du kennst 19 von 19“, wo
+-- 18 von 18 stimmte; Prüfung vom 05.12.2026, P3-ezMap-04)
 function FlightNodes.Total(key, continent)
-    local R = Core.Route
-    if not (type(R) == "table" and type(R.FlightNodes) == "function") then return 0 end
-    return #R.FlightNodes(ns.Num(continent), FactionOf(key or MyKey(), Record(key or MyKey())))
+    local R = RouteAPI()
+    if not R then return 0 end
+    key = key or MyKey()
+    return #R.MissingFlightNodes({}, ns.Num(continent), FactionOf(key, Record(key)))
+end
+
+-- Führt eine Strecke zum Punkt? Dieselbe Quelle wie Route.MissingFlightNodes (ezCores ClientData.TaxiArrivals), damit
+-- der Tooltip am Flugpunkt keinen Twink nennt, dem Missing den Punkt nie als fehlend zeigt. Ohne die Abfrage (älteres
+-- ezCore) gilt jeder Punkt als erreichbar.
+local function Reachable(id)
+    local CD = ClientData()
+    if not (CD and type(CD.TaxiArrivals) == "function") then return true end
+    return CD.TaxiArrivals()[id] == true
 end
 
 function FlightNodes.Name(id)
@@ -315,12 +336,13 @@ function FlightNodes.Go(id)
 end
 
 -- Twinks (alle eigenen Charaktere außer dir), deren Bekanntes erfasst ist, deren Fraktion dort fliegt und die den
--- Punkt nicht kennen. → { { key, c } … } in ezCores Reihenfolge
+-- Punkt nicht kennen. → { { key, c } … } in ezCores Reihenfolge; leer für Punkte, zu denen keine Strecke führt (wie
+-- Missing)
 function FlightNodes.TwinksMissing(id)
     id = ns.Num(id)
     local CD = ClientData()
     local node = id and CD and CD.TaxiNode(id)
-    if not node then return {} end
+    if not (node and Reachable(id)) then return {} end
     local out = {}
     for _, e in ipairs(Core.CharacterList()) do
         local rec = not e.isMe and Record(e.key)
@@ -466,12 +488,43 @@ local function PinNodeID(pin)
     return nil
 end
 
+-- Kopf des eigenen Tooltips: Name und Beschreibung, wie Blizzards CheckShowTooltip sie nähme
+-- (pin:GetBestNameAndDescription – bei einem dir unbekannten Punkt sagt die Beschreibung „Unentdeckter Flugpunkt“).
+-- Geschützt aufgerufen; gesperrte Werte gehen unverändert an den Tooltip (Leitlinie 6). Ohne Namen ezMaps eigener
+-- (FlightNodes.Name). → Name, Beschreibung oder nil
+local function PinTitle(pin, id)
+    local name, description
+    if type(pin.GetBestNameAndDescription) == "function" then
+        local ok, n, d = pcall(pin.GetBestNameAndDescription, pin)
+        if ok then name, description = n, d end
+    end
+    if not ns.IsSecret(name) and (type(name) ~= "string" or name == "") then name = FlightNodes.Name(id) end
+    if not ns.IsSecret(description) and (type(description) ~= "string" or description == "") then description = nil end
+    return name, description
+end
+
+-- Flugpunkt, an dem ezMap GameTooltip selbst geöffnet hat (nur dieser Tooltip schließt beim Verlassen)
+local ownPin = nil
+
+-- Maus über einem Flugpunkt der Weltkarte (nach Blizzards OnMouseEnter, Prüfung vom 05.12.2026, P3-ezMap-01):
+-- 1. Gehört GameTooltip schon dem Punkt (zeigt Blizzard je selbst einen, UseTooltip), hängt ezMap nur seine Zeilen an.
+-- 2. Sonst öffnet ezMap ihn selbst wie Blizzards CheckShowTooltip (rechts am Punkt, Name weiß, Beschreibung gold) –
+--    nur, wenn PinLines etwas zu sagen hat, also ein Twink den Punkt nicht kennt. → true, wenn Zeilen dazukamen
 function FlightNodes.OnPinEnter(pin)
     local id = PinNodeID(pin)
     if not id or not GameTooltip then return false end
-    if GameTooltip.GetOwner and GameTooltip:GetOwner() ~= pin then return false end
     local lines = FlightNodes.PinLines(id)
     if #lines == 0 then return false end
+    local owned = type(GameTooltip.GetOwner) == "function" and GameTooltip:GetOwner() == pin
+        and (type(GameTooltip.IsShown) ~= "function" or GameTooltip:IsShown())
+    -- der eigene Tooltip vom letzten Betreten wird neu aufgebaut, nicht doppelt beschrieben
+    if not owned or ownPin == pin then
+        local name, description = PinTitle(pin, id)
+        GameTooltip:SetOwner(pin, "ANCHOR_RIGHT")
+        Core.TipTitle(GameTooltip, name)
+        if description then Core.TipText(GameTooltip, description) end
+        ownPin = pin
+    end
     for _, line in ipairs(lines) do
         if line.grey then
             Core.TipLine(GameTooltip, line.text, "hint", true)
@@ -483,13 +536,29 @@ function FlightNodes.OnPinEnter(pin)
     return true
 end
 
-local hooked = false
+-- 3. Maus weg vom Flugpunkt: nur den Tooltip schließen, den ezMap an diesem Punkt geöffnet hat, und nur, solange er
+-- ihm noch gehört (einen fremden oder Blizzards eigenen lässt ezMap stehen). → true, wenn geschlossen
+function FlightNodes.OnPinLeave(pin)
+    if ownPin == nil or ownPin ~= pin then return false end
+    ownPin = nil
+    if not GameTooltip or type(GameTooltip.GetOwner) ~= "function" then return false end
+    if GameTooltip:GetOwner() ~= pin then return false end
+    GameTooltip:Hide()
+    return true
+end
+
+-- Haken an Blizzards FlightPointPinMixin (hooksecurefunc, Leitlinie 5): Betreten und Verlassen. Gemerkt wird der
+-- Mixin selbst – derselbe wird nie zweimal behakt.
+local hooked = nil
 function FlightNodes.HookPins()
-    if hooked then return true end
     local mixin = rawget(_G, "FlightPointPinMixin")
     if type(mixin) ~= "table" or type(mixin.OnMouseEnter) ~= "function" then return false end
+    if hooked == mixin then return true end
     hooksecurefunc(mixin, "OnMouseEnter", function(pin) ns.Try("FlightPinTooltip", FlightNodes.OnPinEnter, pin) end)
-    hooked = true
+    if type(mixin.OnMouseLeave) == "function" then
+        hooksecurefunc(mixin, "OnMouseLeave", function(pin) ns.Try("FlightPinTooltip", FlightNodes.OnPinLeave, pin) end)
+    end
+    hooked = mixin
     return true
 end
 

@@ -9,15 +9,27 @@ local Core = ezCore
 --     Steht dort eine Rettungsfähigkeit bereit (Rescue.lua, 24.11.2026), liegt der Trank als kleine Marke unten links
 --     auf ihr (Lage "badge", Potions.PlaceHealth) – beide unter derselben Grenze, beide zu sehen.
 --   • Mana unter der Grenze → bester Manatrank, als Ebene über der Mitte (Lage "above", nur mit Mana).
---   Ein Regler für beides (potionBelow, ab Werk 15 %), Schalter potions. Nur im Kampf, nur mit einem Trank in der
---   Tasche (Core.BestItems: „potion“, „manaPotion“; Steine aus Core.Spells.CONJURED.healthstone).
+--   Zwei Regler (Entscheidung des Nutzers vom 05.12.2026, „Getrennte Regler“): potionBelow (ab Werk 15 %) für Leben,
+--   Rettungsfähigkeit und Leuchten am Spielerfenster, manaPotionBelow (ab Werk 15 %) nur für den Manatrank; Schalter
+--   potions. Nur im Kampf, nur mit einem Trank in der Tasche (Core.BestItems: „potion“, „manaPotion“; Steine aus
+--   Core.Spells.CONJURED.healthstone).
+--   Spielbefund vom 05.12.2026 („Manatrank kam früher“) – Ursachen im Code: (1) ein Regler für Leben und Mana: wer die
+--   Grenze für „fast tot“ höher stellte (die Spielprüfungen baten um 30 % bzw. 50 %), bekam den Manatrank ab demselben
+--   Anteil an Mana; (2) die Deckkraft des Manatranks folgte nur UNIT_POWER_UPDATE – Blizzards eigene Manaleiste des
+--   Spielers liest per OnUpdate statt über dieses Ereignis (Forever-Quelle, Blizzard_UnitFrame/Mainline/UnitFrame.lua,
+--   UnitFrameManaBar_Initialize mit frequentUpdates); stieg das Mana wieder über die Grenze, konnte die Ebene stehen
+--   bleiben. Jetzt zusätzlich UNIT_POWER_FREQUENT (wie Ticks.lua) und ein eigener Regler.
+--   Leuchten (Entscheidung vom 05.12.2026, „Tranksymbol soll leuchten“): Die Ebene trägt Blizzards Leuchtrand wie ein
+--   Aktionsknopf mit Zauberhinweis (ezCores Core.NewGlow, ActionButtonSpellAlertTemplate), solange sie bereitsteht –
+--   auch mit gesperrter Abklingzeit. Bis dahin fiel der Rahmen dann weg, und im Kampf sperrt Forever die Abklingzeit
+--   der Gegenstände meist: Der Trank leuchtete im Kampf praktisch nie.
 -- Geheime Werte (Leitlinie 6): Dein Leben ist auf Forever für Addons gesperrt, ein „Leben < 15 %“ im Code gibt es nicht.
 -- Die Deckkraft der Ebene setzt Blizzards Kurve (Core.HealthBelowAlpha bzw. Core.PowerBelowAlpha: UnitHealthPercent
 -- bzw. UnitPowerPercent mit Stufenkurve, Ergebnis nur an SetAlpha) – ezCombat liest Leben und Mana dabei nie. Ob die
 -- Ebene gerade zu sehen ist, weiß ezCombat deshalb nicht: Sie steht bereit (Symbol.Hold hält die Gruppe sichtbar), die
 -- Kurve blendet sie ein. Abklingzeit des Tranks: offen gelesen → in der Abklingzeit keine Ebene (danach kommt sie von
--- selbst wieder); gesperrt → die Ebene bleibt und trägt Blizzards Spirale wie ein Aktionsknopf (Werte unbesehen an
--- SetCooldown). Wahl beim Leben: der Stein, außer seine Abklingzeit läuft (offen gelesen) – oder sie ist gesperrt und
+-- selbst wieder); gesperrt → die Ebene bleibt, leuchtet und trägt Blizzards Spirale wie ein Aktionsknopf (Werte
+-- unbesehen an SetCooldown). Wahl beim Leben: der Stein, außer seine Abklingzeit läuft (offen gelesen) – oder sie ist gesperrt und
 -- ein Heiltrank ist offen gelesen bereit; sonst der Heiltrank. Gesperrt heißt dann: Stein mit Blizzards Spirale.
 local Potions = {}
 ns.Potions = Potions
@@ -41,11 +53,17 @@ local function HasMana()
     return max ~= nil and max > 0
 end
 
--- Die eine Grenze (Anteil 0…1) für Trank, Rettungsfähigkeit (Rescue.lua) und Leuchten am Spielerfenster (Danger.lua)
+-- Grenze (Anteil 0…1) für Heiltrank, Rettungsfähigkeit (Rescue.lua) und Leuchten am Spielerfenster (Danger.lua)
 local function Share()
     return (Core.Num(ns.S and ns.S.potionBelow) or ns.DEFAULTS.potionBelow) / 100
 end
 Potions.Share = Share
+
+-- Eigene Grenze (Anteil 0…1) nur für den Manatrank (manaPotionBelow, 05.12.2026)
+local function ManaShare()
+    return (Core.Num(ns.S and ns.S.manaPotionBelow) or ns.DEFAULTS.manaPotionBelow) / 100
+end
+Potions.ManaShare = ManaShare
 
 -- Nach dem Ende einer offen gelesenen Abklingzeit neu prüfen; ein früheres Ende ersetzt einen späteren Termin.
 local function Recheck(left)
@@ -131,7 +149,7 @@ function Potions.Apply(kind)
     if kind == "health" then
         ok = Core.HealthBelowAlpha(layer, "player", Share(), false)
     else
-        ok = Core.PowerBelowAlpha(layer, "player", ManaType(), Share())
+        ok = Core.PowerBelowAlpha(layer, "player", ManaType(), ManaShare())
     end
     if not ok then layer:SetAlpha(0) end
 end
@@ -164,8 +182,9 @@ function Potions.Arm(kind)
         cd:Hide()
     end
     layer:Show()
-    -- Abklingzeit gesperrt (Spirale): kein goldener Rahmen „jetzt nutzen“ – der Trank klingt vielleicht noch ab
-    if cd:IsShown() then ns.Glow.Hide(layer) else ns.Glow.Show(layer, false, Potions.GLOW) end
+    -- Leuchten, solange die Ebene bereitsteht – auch mit gesperrter Abklingzeit (Spirale darüber); sichtbar ist es nur
+    -- mit der Ebene (Kind-Rahmen, Deckkraft aus Blizzards Kurve). Bis zum 05.12.2026 fiel es mit der Spirale weg.
+    ns.Glow.Show(layer, false, Potions.GLOW)
     ns.Symbol.Hold("potion_" .. kind, true)
     Potions.Apply(kind)
     return true
@@ -230,11 +249,51 @@ end
 for _, event in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH" }) do
     ns.OnUnit(event, "player", function() Potions.Apply("health") end)
 end
-for _, event in ipairs({ "UNIT_POWER_UPDATE", "UNIT_MAXPOWER" }) do
+-- UNIT_POWER_FREQUENT dazu (05.12.2026): kommt bei jeder Änderung, auch bei der Mana-Regeneration – UNIT_POWER_UPDATE
+-- allein ließ die Ebene stehen, wenn das Mana wieder über die Grenze stieg (Dateikopf). Nur eine Deckkraft je Ereignis.
+for _, event in ipairs({ "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER" }) do
     ns.OnUnit(event, "player", function(_, _, token)
         if Core.IsSecret(token) or token == nil or token == "MANA" then Potions.Apply("mana") end
     end)
 end
 ns.OnSettingChanged(function(key)
-    if key == "potions" or key == "potionBelow" then Potions.Update() end
+    if key == "potions" or key == "potionBelow" or key == "manaPotionBelow" then Potions.Update() end
 end)
+
+-- Spielprüfung „/ez debug pruefe trank“ (Spielbefund vom 05.12.2026, „Manatrank kam früher“; nur mit dem
+-- Entwicklerschalter, Ausgabe deutsch – Leitlinie 7): beide Grenzen, Stand der Ebenen samt Leuchtrand und der Anteil an
+-- Mana, wie Blizzard ihn meldet (roh und durch die Kurve des Manatranks) – gesperrt heißt „gesperrt“, nichts wird
+-- verglichen (Leitlinie 6). Läuft auch im Kampf (nur lesen).
+function Potions.CheckState(out)
+    out("Schalter „Trank bei wenig Leben oder Mana“", ns.Enabled("potions") and "an" or "aus", "an")
+    out("Grenze Leben (potionBelow)", Core.Percent(Share() * 100))
+    out("Grenze Manatrank (manaPotionBelow)", Core.Percent(ManaShare() * 100))
+    out("Im Kampf (Merker)", inCombat and "ja" or "nein")
+    out("Mana vorhanden", HasMana() and "ja" or "nein")
+    for _, kind in ipairs(Potions.KINDS) do
+        local layer, label = layers[kind], kind == "health" and "Heiltrank" or "Manatrank"
+        out(label .. ": Gegenstand", picked[kind] or "keiner")
+        out(label .. ": Ebene bereit", layer and layer:IsShown() and "ja" or "nein")
+        out(label .. ": Deckkraft", layer and layer:GetAlpha() or "keine Ebene")
+        out(label .. ": Leuchtrand", layer and ns.Glow.IsShown(layer) and "ja" or "nein")
+    end
+    local fn = rawget(_G, "UnitPowerPercent")
+    if type(fn) ~= "function" then
+        out("UnitPowerPercent", "fehlt")
+        return
+    end
+    local ok, raw = pcall(fn, "player", ManaType(), false)
+    out("Mana-Anteil roh (0…1)", ok and raw or "Fehler")
+    local curve = Core.HealthBelowCurve(ManaShare())
+    local okCurve, value = false, nil
+    if curve then okCurve, value = pcall(fn, "player", ManaType(), false, curve) end
+    out("Kurve des Manatranks (1 = sichtbar)", okCurve and value or (curve and "Fehler" or "keine Kurve"))
+end
+
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("trank", {
+        owner = "ezCombat", combat = true,
+        title = "Trank im mittigen Symbol: Grenzen, Ebenen, Leuchtrand, Anteil an Mana",
+        run = function(out) Potions.CheckState(out) end,
+    })
+end

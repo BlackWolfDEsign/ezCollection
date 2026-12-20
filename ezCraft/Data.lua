@@ -6,8 +6,10 @@ local Core = ezCore
     Data – alles, was ezCraft rechnet, ohne Oberfläche (deshalb gut zu testen).
 
     Rezept      Data.Recipe(recipeID) → { recipeID, name, icon, learned, difficulty, canSkillUp, maxTrivial,
-                                          product, reagents = { { itemID, count } } }
+                                          product, makes, makesMax, reagents = { { itemID, count } } }
                 live aus Blizzards Berufe-API (C_TradeSkillUI), sonst aus dem Item-Wissen (ezCore).
+                makes = Stück je Herstellung (kleinste Menge), makesMax nur bei schwankender Menge (quantityMax des
+                Schemas); Data.MakesMean(recipe) → Mittel für Wert und Gewinn, Data.MakesText(recipe, mal) → „2–6“
     Bestände    Data.Stock(itemID) → { bags, bank, mail, guild, alts, altsOther, altList }
                 aus ezCore.Inventory.CountAll (alle Twinks, Gildenbanken); Data.Have(stock) zählt nach Einstellung.
     Material    Data.Materials(recipe, menge) → Zeilen mit Bedarf, Bestand, fehlt; dazu herstellbar.
@@ -16,6 +18,8 @@ local Core = ezCore
                 Data.StageAt(stages, fertigkeit)
     Twinks      Data.Crafters(recipe) → { charKey, … } oder nil (das Item-Wissen kennt es noch nicht)
     Kosten      Data.Price(itemID), Data.Cost(zeilen), Data.ProductValue(recipe, menge) aus ezCore.Prices;
+                Data.MaterialPrice(itemID) → Zutaten: kleinerer von Auktions- und Händlerpreis (Data.VendorPrice,
+                ezCores Prices.VendorBuy; P3-ezCraft-03) – nur für Materialkosten und Gewinn;
                 Data.Profit(recipe, menge, kosten) → Ergebnis und Gewinn nach Auktionsgebühr (Prices.Net, AH-32);
                 Data.CostSource(kosten), Data.PriceSource(itemID) → Quelle und Alter in ezCores Wortlaut;
                 Data.CraftCostOther() → Name von Auctionator, wenn es Kosten und Gewinn am Rezept zeigt
@@ -24,7 +28,8 @@ local Core = ezCore
                 Prices.AddWatchProvider (AH-39)
     Fehlend     Data.MissingRecipes() → nicht erlernte Rezepte des offenen Berufs mit Quelle (Where.ToLearn, Teach.lua)
     Gegenstand  Data.RecipeForItem(itemID) → Rezept, das ihn herstellt; Data.RecipesUsing(itemID) → wofür er Zutat ist
-                (Rezept-Wissen von ezCore: jedes Rezept, das ein Twink im Berufefenster einmal gesehen hat)
+                (Rezept-Wissen von ezCore: gesehen, sonst laut Client-Tabellen, source = "tables"; RecipeForItem
+                zuletzt laut AtlasLoot, CRAFT-06 – die Zeile nennt dann ihre Quelle, Data.ProductSourceText)
     Abklingzeit Data.CooldownsByChar() aus ezCore.Professions (alle Twinks);
                 Data.ReadyCooldowns() → fertige, Data.ReadyCooldownsMerged() → dieselben, geteilte Abklingzeiten
                 (Transmutationen) je Twink zusammengefasst (ezCores Gruppe); Data.ReadyCooldownLine(e) → „Rezept bei
@@ -82,6 +87,9 @@ end
 -- Rezept aus dem offenen Berufefenster (C_TradeSkillUI). nil, wenn der Client es nicht kennt.
 -- Die Zutaten liest ezCores Rezept-Leser (Knowledge.BasicReagents: nur Grundzutaten aus Pflicht-Plätzen, gleiche
 -- zusammengezählt) – derselbe Filter wie das Rezept-Wissen, mit und ohne offenes Fenster also dieselbe Liste.
+-- Stückzahl je Herstellung: makes = quantityMin des Schemas (mindestens 1), makesMax = quantityMax, wenn es darüber liegt
+-- (schwankende Menge, im Build Sprengstoffe der Ingenieurskunst – sonst nil); makesNamed = true, wenn das Schema eine
+-- Menge nannte (nur dann gilt makes vor dem Rezept-Wissen, Data.Recipe).
 function Data.LiveRecipe(recipeID)
     local api = C_TradeSkillUI
     recipeID = Num(recipeID)
@@ -94,6 +102,10 @@ function Data.LiveRecipe(recipeID)
     -- Forever nennt outputItemID nicht immer, CRAFT-06/DG-41)
     local product = Num(schem.outputItemID)
     if not product then product = Num(Plain((Call(KnowledgeFn("RecipeProduct"), recipeID, schem)))) end
+    local makes, makesMax = Num(schem.quantityMin), Num(schem.quantityMax)
+    local named = makes ~= nil and makes >= 1
+    makes = named and makes or 1
+    if not (makesMax and makesMax > makes) then makesMax = nil end
     local recipe = {
         recipeID = recipeID,
         name = Plain(info.name) or Plain(schem.name) or ("#" .. recipeID),
@@ -103,7 +115,9 @@ function Data.LiveRecipe(recipeID)
         difficulty = Num(info.relativeDifficulty),
         maxTrivial = Num(info.maxTrivialLevel),
         product = product,
-        makes = Num(schem.quantityMin) or 1,
+        makes = makes,
+        makesMax = makesMax,
+        makesNamed = named or nil,
         reagents = {},
         live = true,
     }
@@ -114,14 +128,25 @@ function Data.LiveRecipe(recipeID)
     return recipe
 end
 
+-- Stückzahl je Herstellung laut Client-Tabellen (ezCores ClientData.Recipe, Feld count) oder nil.
+function Data.TableMakes(recipeID)
+    local CD = Core.ClientData
+    local rec = type(CD) == "table" and type(CD.Recipe) == "function" and Plain(Call(CD.Recipe, Num(recipeID))) or nil
+    local count = type(rec) == "table" and Num(rec.count) or nil
+    return count and count >= 1 and count or nil
+end
+
 -- Rezept aus dem Item-Wissen (ezCore), falls es dafür eine Funktion gibt: { n, p, o, r = { [itemID] = n } } – gesehen,
--- sonst laut Client-Tabellen (fromTables; 24.11.2026).
+-- sonst laut Client-Tabellen (fromTables; 24.11.2026). makes: die Anzahl des Rezept-Wissens (nur Rezepte laut
+-- Tabellen tragen sie), sonst die der Client-Tabellen (Data.TableMakes) – ein gesehenes Rezept merkt keine Menge.
 function Data.StoredRecipe(recipeID)
     local fn = KnowledgeFn("Recipe")
     local rec = fn and Plain(Call(fn, recipeID))
     if type(rec) ~= "table" then return nil end
+    local makes = Num(rec.makes)
+    if not (makes and makes >= 1) then makes = Data.TableMakes(recipeID) end
     local recipe = { recipeID = recipeID, name = rec.n or ("#" .. tostring(recipeID)), product = rec.o,
-        icon = rec.o and Data.ItemIcon(rec.o) or nil, profession = rec.p, reagents = {}, makes = Num(rec.makes),
+        icon = rec.o and Data.ItemIcon(rec.o) or nil, profession = rec.p, reagents = {}, makes = makes,
         fromTables = rec.client == true or nil }
     for itemID, count in pairs(rec.r or EMPTY) do
         recipe.reagents[#recipe.reagents + 1] = { itemID = itemID, count = count }
@@ -132,7 +157,8 @@ end
 
 -- Eine Regel für alle (Einkaufsliste, Berufefenster, Tooltip; V-141): live nur, wenn Blizzard Zutaten nennt.
 -- Liefert das Schema keine (Fenster zu, Daten noch nicht da), kommen Zutaten, Produkt und Beruf aus dem
--- Rezept-Wissen; was nur das offene Fenster weiß (gelernt, Skill-Farbe, „grau ab“, Name, Symbol), bleibt.
+-- Rezept-Wissen; was nur das offene Fenster weiß (gelernt, Skill-Farbe, „grau ab“, Name, Symbol), bleibt. Die
+-- Stückzahl kommt im Rückfall nur dann aus dem Rezept-Wissen, wenn das Schema keine nannte (makesNamed).
 function Data.Recipe(recipeID)
     local live = Data.LiveRecipe(recipeID)
     if live and #live.reagents > 0 then return live end
@@ -142,6 +168,7 @@ function Data.Recipe(recipeID)
     live.reagents = stored.reagents
     live.product = live.product or stored.product
     live.profession = stored.profession
+    if not live.makesNamed and stored.makes then live.makes, live.makesMax = stored.makes, nil end
     live.icon = live.icon or stored.icon
     if live.name == "#" .. tostring(live.recipeID) then live.name = stored.name end
     return live
@@ -245,18 +272,50 @@ function Data.HasPrices()
     return Core.Prices ~= nil and type(Core.Prices.Get) == "function"
 end
 
+-- Händlerpreis einer Zutat: { each = Kupfer je Stück, price, stack, npc, name, zone, seen, limited, from, seenPrice }
+-- oder nil – der günstigste passende Händler, bei dem du sie gesehen hast, mit dem Preis für dich (ezCores
+-- Prices.VendorBuy; die EINE Rechnung dafür; from sagt, woher die Zahl stammt, Data.VendorFromText).
+function Data.VendorPrice(itemID)
+    local prices = Core.Prices
+    local info = prices and type(prices.VendorBuy) == "function" and Plain(Call(prices.VendorBuy, itemID))
+    if type(info) ~= "table" or not Num(info.each) then return nil end
+    return info
+end
+
+--[[
+    Data.MaterialPrice(itemID) → { each, seen, from = "auction" | "vendor", auction, vendor } oder nil
+    Preis je Stück einer Zutat für Materialkosten und Gewinn (Prüfung vom 05.12.2026, P3-ezCraft-03; Entscheidung des
+    Nutzers vom 14.12.2026 „Ja, kleinerer Preis“): verkauft ein Händler sie nachweislich (bei dir gesehen), gilt der
+    kleinere von Händler- und Auktionspreis, sonst der Auktionspreis. seen nur beim Auktionspreis (sein Alter zählt für
+    „ältester Preis“, das des Händlerpreises nicht). Ergebnis, Gewinn-Brutto und Entzauber-Wert rechnen weiter nur mit
+    dem Auktionspreis (Data.Price).
+]]
+function Data.MaterialPrice(itemID)
+    local auction, vendor = Data.Price(itemID), Data.VendorPrice(itemID)
+    if vendor and (not auction or vendor.each < auction.each) then
+        return { each = vendor.each, from = "vendor", auction = auction, vendor = vendor }
+    end
+    if not auction then return nil end
+    return { each = auction.each, seen = auction.seen, from = "auction", auction = auction, vendor = vendor }
+end
+
 -- Kosten von Material-Zeilen (Data.Materials oder Shopping.Totals):
 -- { total = alles Gebrauchte, missing = nur das Fehlende, unknown = Zahl der Zutaten ohne Preis, priced = Zahl der
---   Zutaten mit Preis, oldest = Zeitpunkt des ältesten dieser Preise oder nil }.
+--   Zutaten mit Preis, oldest = Zeitpunkt des ältesten Auktionspreises oder nil, vendor = Zahl der Zutaten zum
+--   Händlerpreis, vendors = { { itemID, vendor } … } }. Preis je Zutat: Data.MaterialPrice.
 function Data.Cost(rows)
-    local cost = { total = 0, missing = 0, unknown = 0, priced = 0 }
+    local cost = { total = 0, missing = 0, unknown = 0, priced = 0, vendor = 0, vendors = {} }
     for _, row in ipairs(rows or EMPTY) do
-        local price = Data.Price(row.itemID)
+        local price = Data.MaterialPrice(row.itemID)
         if price then
             cost.total = cost.total + price.each * row.need
             cost.missing = cost.missing + price.each * (row.missing or 0)
             cost.priced = cost.priced + 1
             if price.seen and (not cost.oldest or price.seen < cost.oldest) then cost.oldest = price.seen end
+            if price.from == "vendor" then
+                cost.vendor = cost.vendor + 1
+                cost.vendors[#cost.vendors + 1] = { itemID = row.itemID, vendor = price.vendor }
+            end
         else
             cost.unknown = cost.unknown + 1
         end
@@ -264,12 +323,58 @@ function Data.Cost(rows)
     return cost
 end
 
--- Auktionswert des Ergebnisses (Menge × Stückzahl je Herstellung) oder nil.
+-- Herkunft der Zahl eines Händlerpreises, wo sie nicht dein eigener Preis ist (ezCores Prices.VendorFromText, derselbe
+-- Wortlaut wie ezCores Tooltip „Händler“): → Text, Art ("base" Grundpreis laut Client ohne Ruf-Rabatt | "seen"
+-- gesehen, vielleicht mit dem Rabatt eines Twinks) oder nil. Leitlinie 11 (Review vom 15.12.2026 zu P4-ezCore-06).
+function Data.VendorFromText(vendor)
+    local prices = Core.Prices
+    if type(vendor) ~= "table" or not (prices and type(prices.VendorFromText) == "function") then return nil end
+    local text, kind = Call(prices.VendorFromText, vendor)
+    text, kind = Plain(text), Plain(kind)
+    if type(text) ~= "string" or text == "" then return nil end
+    return text, kind
+end
+
+-- Quelle eines Händlerpreises: „beim Händler Name (Gebiet), bei dir gesehen“ – mit der Herkunft der Zahl, wo sie nicht
+-- dein eigener Preis ist (Data.VendorFromText), und „begrenzter Vorrat“, wenn er nur wenige führt. nil ohne Händler.
+function Data.VendorSourceText(vendor)
+    if type(vendor) ~= "table" then return nil end
+    local text = L.COST_VENDOR_AT:format(tostring(vendor.name or "?"), tostring(vendor.zone or "?"))
+    local from = Data.VendorFromText(vendor)
+    if from then text = text .. " " .. from end
+    if vendor.limited then text = text .. " " .. L.COST_VENDOR_LIMITED end
+    return text
+end
+
+-- Stückzahl je Herstellung, mit der Wert und Gewinn rechnen: bei schwankender Menge (makesMax über makes) das Mittel
+-- aus kleinster und größter – der Erwartungswert über viele Herstellungen –, sonst makes (ohne Angabe 1).
+function Data.MakesMean(recipe)
+    local makes = type(recipe) == "table" and Num(recipe.makes) or nil
+    if not (makes and makes >= 1) then makes = 1 end
+    local most = type(recipe) == "table" and Num(recipe.makesMax) or nil
+    if most and most > makes then return (makes + most) / 2 end
+    return makes
+end
+
+-- Menge als Text: „6“ bzw. bei schwankender Menge „2–6“ (times = so oft hergestellt; ohne Angabe einmal,
+-- 0 bleibt 0: eine Zeile, für die die Tasche nicht reicht, nennt „0“).
+function Data.MakesText(recipe, times)
+    times = Num(times)
+    times = times and math.max(0, floor(times)) or 1
+    if times == 0 then return "0" end
+    local makes = type(recipe) == "table" and Num(recipe.makes) or nil
+    if not (makes and makes >= 1) then makes = 1 end
+    local most = type(recipe) == "table" and Num(recipe.makesMax) or nil
+    if most and most > makes then return ("%d–%d"):format(makes * times, most * times) end
+    return ("%d"):format(makes * times)
+end
+
+-- Auktionswert des Ergebnisses (Menge × Stückzahl je Herstellung, Data.MakesMean) oder nil.
 function Data.ProductValue(recipe, quantity)
     if not (recipe and recipe.product) then return nil end
     local price = Data.Price(recipe.product)
     if not price then return nil end
-    return price.each * (recipe.makes or 1) * math.max(1, floor(Num(quantity) or 1))
+    return floor(price.each * Data.MakesMean(recipe) * math.max(1, floor(Num(quantity) or 1)) + 0.5)
 end
 
 -- Quelle eines Preises in ezCores Wortlaut (Prices.SourceText: „laut deinen Erfassungen (Komplett-Scan, vor 2 Std.)“)
@@ -283,20 +388,42 @@ function Data.PriceSource(itemID)
 end
 
 -- Quelle einer Materialsumme (Leitlinie 11): „laut deinen Erfassungen, ältester Preis: vor 2 Std.“ – die Zutaten
--- haben verschieden alte Preise, genannt wird der älteste. nil ohne Preis.
+-- haben verschieden alte Preise, genannt wird der älteste Auktionspreis. Zutaten zum Händlerpreis (Data.MaterialPrice)
+-- stehen dahinter: eine mit Händler und Gebiet („Grober Faden beim Händler … (…), bei dir gesehen“), mehrere als Zahl –
+-- dahinter, wie viele davon nicht dein eigener Preis sind (Data.VendorFromText: „davon 2 laut Client, ohne Ruf-Rabatt“).
+-- nil ohne Preis.
 function Data.CostSource(cost)
-    if not (type(cost) == "table" and cost.oldest) then return nil end
-    local prices = Core.Prices
-    local own = prices and type(prices.SourceText) == "function" and Plain(Call(prices.SourceText, { source = "own" }))
-    if type(own) ~= "string" or own == "" then return nil end
-    return L.COST_OLDEST:format(own, Core.Ago(cost.oldest))
+    if type(cost) ~= "table" then return nil end
+    local parts = {}
+    if cost.oldest then
+        local prices = Core.Prices
+        local own = prices and type(prices.SourceText) == "function" and Plain(Call(prices.SourceText, { source = "own" }))
+        if type(own) == "string" and own ~= "" then parts[#parts + 1] = L.COST_OLDEST:format(own, Core.Ago(cost.oldest)) end
+    end
+    local vendors = type(cost.vendors) == "table" and cost.vendors or EMPTY
+    if #vendors == 1 then
+        parts[#parts + 1] = Data.ItemName(vendors[1].itemID) .. " " .. Data.VendorSourceText(vendors[1].vendor)
+    elseif #vendors > 1 then
+        parts[#parts + 1] = L.COST_VENDOR_MANY:format(#vendors)
+        local count = { base = 0, seen = 0 }
+        for _, v in ipairs(vendors) do
+            local _, kind = Data.VendorFromText(v.vendor)
+            if count[kind] then count[kind] = count[kind] + 1 end
+        end
+        if count.base > 0 then parts[#parts + 1] = L.COST_VENDOR_MANY_BASE:format(count.base) end
+        if count.seen > 0 then parts[#parts + 1] = L.COST_VENDOR_MANY_SEEN:format(count.seen) end
+    end
+    if #parts == 0 then return nil end
+    return table.concat(parts, "; ")
 end
 
 -- Laufzeit, mit der der Gewinn rechnet (Prices.Net: 1–3; 2 ist Blizzards mittlere Laufzeit).
 Data.SELL_DURATION = 2
 
 -- Ergebnis und Gewinn nach Auktionsgebühr (AH-32) oder nil (kein Preis für das Ergebnis):
--- { gross, count, kind, net, fee, feeStand, profit, source, deposit, depositStand }
+-- { gross, count, kind, net, fee, feeStand, profit, source, deposit, depositStand, range }
+--   count        Stück (Menge × Data.MakesMean – bei schwankender Menge das Mittel, kann dann halbe Stück nennen);
+--                range = „1–3“ (Stück je Herstellung, Data.MakesText) nur bei schwankender Menge, sonst nil
 --   kind "net"   Anteil des Hauses bekannt (ezCore misst ihn an deinen Verkaufsabrechnungen): net = Erlös nach Gebühr,
 --                fee = Gebühr, feeStand = „zuletzt gemessen am …“ bzw. „jetzt“ (Prices.StandText)
 --   kind "gross" Gebühr noch unbekannt (oder ezCore ohne Prices.Net): der Gewinn ist brutto und heißt auch so
@@ -310,21 +437,31 @@ function Data.Profit(recipe, quantity, cost)
     if not (recipe and recipe.product) then return nil end
     local price = Data.Price(recipe.product)
     if not price then return nil end
-    local count = (recipe.makes or 1) * math.max(1, floor(Num(quantity) or 1))
-    local out = { gross = price.each * count, count = count, kind = "gross", source = Data.PriceSource(recipe.product) }
+    local count = Data.MakesMean(recipe) * math.max(1, floor(Num(quantity) or 1))
+    local out = { gross = floor(price.each * count + 0.5), count = count, kind = "gross",
+        source = Data.PriceSource(recipe.product) }
+    if Data.MakesMean(recipe) ~= (Num(recipe.makes) or 1) then out.range = Data.MakesText(recipe) end
+    -- Prices.Net rechnet mit ganzen Stück: ein halbes Stück im Mittel (1–2 → 1,5) fragt die doppelte Menge und halbiert
+    local whole = count == floor(count)
+    local function Part(value)
+        value = Num(value)
+        if not value then return nil end
+        return whole and value or floor(value / 2 + 0.5)
+    end
     local prices = Core.Prices
     local net = prices and type(prices.Net) == "function"
-        and Plain(Call(prices.Net, recipe.product, price.each, Data.SELL_DURATION, count))
+        and Plain(Call(prices.Net, recipe.product, price.each, Data.SELL_DURATION, whole and count or count * 2))
     local known = type(net) == "table" and type(net.bekannt) == "table" and net.bekannt.erloes == true
     if known and Num(net.erloes) and Num(net.anteil) then
-        out.kind, out.net, out.fee = "net", Num(net.erloes), Num(net.anteil)
-        out.gross = Num(net.brutto) or out.gross
+        out.kind, out.net, out.fee = "net", Part(net.erloes), Part(net.anteil)
+        out.gross = Part(net.brutto) or out.gross
+        if not whole then out.fee = out.gross - out.net end   -- gerundete Hälften: Gebühr bleibt die Differenz
         local stand = type(net.stand) == "table" and net.stand.anteil or nil
         local text = stand and type(prices.StandText) == "function" and Plain(Call(prices.StandText, stand))
         out.feeStand = type(text) == "string" and text ~= "" and text or nil
     end
     if type(net) == "table" and type(net.bekannt) == "table" and net.bekannt.anzahlung == true and Num(net.anzahlung) then
-        out.deposit = Num(net.anzahlung)
+        out.deposit = Part(net.anzahlung)
         local stand = type(net.stand) == "table" and net.stand.anzahlung or nil
         local text = stand and type(prices.StandText) == "function" and Plain(Call(prices.StandText, stand))
         out.depositStand = type(text) == "string" and text ~= "" and text or nil
@@ -1099,14 +1236,11 @@ function Data.GatherSourcesText()
     return L.GATHER_SOURCES_NONE
 end
 
--- Deine Zone: die Elternkarte vom Typ Zone der tiefsten Karte (Fundorte liegen auf Zonenkarten) → Zone, tiefste Karte
+-- Deine Zone: die Elternkarte vom Typ Zone der tiefsten Karte (Fundorte liegen auf Zonenkarten) → Zone, tiefste Karte.
+-- Seit 15.12.2026 ezCores eine Rechnung (Core.Where.PlayerZone, gebaut nach dieser Funktion; Leitlinie 2), hier nur
+-- weitergeleitet – ezCrafts Aufrufer (und Prüfungen, die die Zone setzen) bleiben bei Data.PlayerZone.
 function Data.PlayerZone()
-    local api = rawget(_G, "C_Map")
-    local best = type(api) == "table" and Num(Plain(Call(api.GetBestMapForUnit, "player"))) or nil
-    if not best then return nil end
-    local M = Core.Map
-    local zone = type(M) == "table" and type(M.Parent) == "function" and Num((Call(M.Parent, best, "Zone"))) or nil
-    return zone or best, best
+    return Core.Where.PlayerZone()
 end
 
 -- { here = Fundorte in deiner Zone, text = „Westfall, Wald von Elwynn (+2)“, line = ganze Zeile mit Quellen } oder nil.

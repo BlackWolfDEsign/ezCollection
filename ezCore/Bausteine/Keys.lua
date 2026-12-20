@@ -58,8 +58,12 @@ local function ToggleSettings()
             Core.CombatNotice(Core.name, L.PANEL_WHAT)
             return false
         end
-        HideUIPanel(panel)
-        return true
+        -- P3-ezCore-39: über ezCores einen Weg (Core.ClosePanel). Offene Änderungen in Blizzards Einstellungen
+        -- (Panels.SettingsPending) verwürfe ein bloßes HideUIPanel ohne Rückfrage – dann bleibt das Fenster offen, und
+        -- der Chat sagt, was zu tun ist.
+        local ok, why = Core.ClosePanel("settings", nil, true)
+        if why == "pending" then Core.Print(Core.name, L.PANEL_SETTINGS_PENDING) end
+        return ok == true
     end
     return Core.OpenSettings and Core.OpenSettings()
 end

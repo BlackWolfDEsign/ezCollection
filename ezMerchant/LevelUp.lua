@@ -16,7 +16,10 @@ local Core = ezCore
          (Einstellung levelDungeons)
       3. Ausrüstung aus Taschen und Bank, die genau ab dieser Stufe tragbar ist – Item-Wissen von ezCore
          (Core.Knowledge: usableFrom = Mindeststufe und Rüstungs-/Waffenart deiner Klasse), Inhalt aus ezCores
-         Inventar (die Bank mit dem Stand des letzten Besuchs); mit ezGear zusätzlich „besser“ (Einstellung levelGear)
+         Inventar (die Bank mit dem Stand des letzten Besuchs); mit ezGear zusätzlich „besser“ (Einstellung levelGear).
+         Verlangt ein Teil Ruf (Client-Tabelle, Blizzards Tooltip-Zeile „Benötigt <Fraktion> – <Stufe>“ und dein Stand,
+         ezCore Knowledge.Requirement über VendorTip.lua), steht es erst mit erreichtem Ruf da; ist der Stand nicht lesbar, mit dem Zusatz „Ruf nötig,
+         Stand unbekannt“ (Rest aus P3-ezMerchant-04)
       4. der nächste Talentpunkt laut der Vorlage, der ezTalent folgt – über ezCore.API("ezTalent").NextPoint() →
          Talent, Vorlage, Quelle (Welle 8, NEU-02; Einstellung levelTalent). Nur, wenn ezTalent läuft, eine
          Reihenfolge kennt und zusagt, dass NextPoint() ohne freien Talentpunkt nil liefert (API.NextPointChecksFree
@@ -123,8 +126,13 @@ local function Wearable(list, level, seen, gear)
         if type(link) == "string" and not ns.IsSecret(link) and not seen[link] then
             seen[link] = true
             local f = K.Get(link)
-            if type(f) == "table" and f.isEquipment and ns.Num(f.usableFrom) == level then
+            -- Ruf-Bedingung zum Anlegen (Rest aus P3-ezMerchant-04): fehlt der Ruf, ist das Teil noch nicht tragbar
+            local V = ns.VendorTip
+            local req = type(f) == "table" and f.isEquipment and ns.Num(f.usableFrom) == level and V
+                and type(V.RepRequirement) == "function" and V.RepRequirement(link) or nil
+            if type(f) == "table" and f.isEquipment and ns.Num(f.usableFrom) == level and not (req and req.met == false) then
                 local text = link
+                if req and req.met == nil then text = text .. " " .. L.LEVEL_GEAR_REP_UNKNOWN end
                 if gear then
                     local okUp, better = pcall(gear.IsUpgrade, link)
                     if okUp and better == true then text = text .. " " .. L.LEVEL_GEAR_BETTER end

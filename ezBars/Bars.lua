@@ -715,3 +715,18 @@ ns.OnSettingChanged(function(key)
         ApplyExtrasSoon()
     end
 end)
+
+-- Blizzards Aktionsleisten 2–8 an- oder abgeschaltet (Optionen » Aktionsleisten): Blizzard meldet es über EventRegistry
+-- „ActionBarShownSettingUpdated“, nachdem MultiActionBar_Update die Leisten gestellt hat (Blizzard_ActionBarController/
+-- ActionBarController.lua, SETTINGS_LOADED; wow-ui-source forever, Build 1.60.1.71309). Neu einrichten wie nach einer
+-- eigenen Einstellung: eine neue Überschneidung kommt in den Chat (ReportConflicts), frei gewordene Seiten füllen
+-- unvollständige automatische Leisten auf (Slots.Resolve(true)); im Kampf wartet Bars.Apply selbst. Die erste Meldung
+-- kommt schon bei SETTINGS_LOADED, womöglich vor dem Einloggen (ohne Datenbank und Charakter) – darum erst nach dem
+-- ersten Einrichten (Bars.ready); das erste Einrichten bleibt bei ns.OnReady. Taint-sicher: Blizzards CallbackRegistry
+-- ruft jede Rückmeldung über securecallfunction bzw. secureexecuterange (Blizzard_SharedXMLBase/CallbackRegistry.lua).
+local function BlizzardBarsChanged()
+    if Bars.ready then ApplySoon() end
+end
+if type(registry) == "table" and type(registry.RegisterCallback) == "function" then
+    registry:RegisterCallback("ActionBarShownSettingUpdated", BlizzardBarsChanged, Bars)
+end

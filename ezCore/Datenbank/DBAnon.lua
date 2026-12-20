@@ -58,6 +58,38 @@ Anon.TIME_FIELDS = { t = true, t0 = true, tf = true }
 Anon.TIME_MAPS = { roles = true, at = true }
 -- Fraktionsseite eines NPC (NpcSide in Discovery.lua): die einzigen Texte in Großbuchstaben, nur unter side
 Anon.SIDES = { A = true, H = true, N = true }
+-- Grenzen je Feld beim Zusammenführen (P3-ezCore-14): EINE Stelle, tools/merge.lua liest sie wie ID_MAX. Schranken gegen
+-- Unsinn und Fälschung, keine Fakten des Clients; die Höchststufe liefert tools/wago.lua (W.LEVEL, W.ENEMY_LEVELS: die
+-- Stufen, bis zu denen die Werkzeuge die Client-Tabellen auswerten), nicht diese Datei.
+Anon.LIMITS = {
+    -- nie negativ (lo und hi an skill haben ihren eigenen Bereich, M.SKILL_MAX in merge.lua); sum gilt in money
+    NONNEG = { sec = true, pr = true, lvl = true, lo = true, hi = true, sum = true },
+    -- Zähler je Satz höchstens PER_DAY je Tag seiner Zeitspanne t0 … t (ganze Tage, mindestens einer): ein Vorgang alle
+    -- 4,32 Sekunden rund um die Uhr. Ohne Zeitspanne beim Zusammenführen der Beiträge die Tage des Zeitfensters
+    -- (T_MIN bis zum Stand des Beitrags, unten), sonst (ausgelieferte Summen vieler Spieler) höchstens PER_DAY × DAYS_MAX.
+    COUNTERS = { cnt = true, f = true, empty = true, deaths = true, party = true },
+    PER_DAY = 20000,
+    DAYS_MAX = 3650,
+    -- Zeitfenster eines Beitrags (Durchsicht 14.12.2026: ohne t0 oder mit zurückdatiertem t0 kam ein Satz sonst auf
+    -- PER_DAY × DAYS_MAX = 73 Mio. je Zähler): jeder Zeitstempel (Anon.TIME_FIELDS) frühestens T_MIN, spätestens der
+    -- Stand des Beitrags (meta.updated, höchstens der Zeitpunkt des Zusammenführens) plus SLACK; t0 höchstens t + SLACK.
+    -- T_MIN = 11.11.2026 0 Uhr UTC: ein Tag Spielraum vor dem ersten Stand der ezCollection (12.11.2026, ezCore seit
+    -- demselben Tag, die Entdecker-Datenbank seit dem 15.11.2026; Quelle: die Versionsgeschichte des Projekts) – davor
+    -- konnte kein Addon der Sammlung einen Zeitstempel schreiben. Forever selbst ist älter; ein Startdatum mit Quelle gibt
+    -- es nicht, und es wäre die schwächere Grenze.
+    T_MIN = 1794355200,
+    SLACK = 86400,
+    -- Geld (pr, money.sum) höchstens Blizzards größter Betrag: MAXIMUM_BID_PRICE (Forever-Quelle
+    -- Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionData.lua, Build 71309)
+    MONEY_MAX = 99999999999,
+    -- Flugzeit eines Wegs (route, sec) höchstens ein Tag
+    SEC_MAX = 86400,
+    -- Stufen: lvl (Mindeststufe eines Angebots, 0 = keine) bis zur Höchststufe; lo/hi in npc.lvls und in Sätzen von
+    -- zoneLv sind Gegnerstufen: 1 bis Höchststufe + Gegner-Spielraum
+    PLAYER_LEVEL_FIELDS = { lvl = true },
+    ENEMY_LEVEL_TABLES = { lvls = true },
+    ENEMY_LEVEL_ROWS = { zoneLv = true },
+}
 
 local function NoTick() end
 

@@ -1269,8 +1269,12 @@ P.D1 = function(run)
     local n = run:Q("D1", "GetInboxNumItems"):Num() or 0
     run:Q("D1", "C_Mail.CanCheckInbox")
     for i = 1, math.min(n, 5) do
-        -- Absender als Pseudonym, Betreff nur als Länge; der Brieftext wird nie gelesen
-        run:With({ ret = { [3] = "player", [4] = true } }):Q("D1", "GetInboxHeaderInfo", i)
+        -- Absender als Pseudonym, Betreff nur als Länge; der Brieftext wird nie gelesen. Liefert GetInboxInvoiceInfo eine
+        -- Art (Abrechnung des Auktionshauses), ist der Absender der Name eines Hauses, kein Spieler: dann lesbar – so
+        -- zeigt die Probe, ob Forever ein eigenes neutrales Haus führt (P3-ezCore-17). Käufer bzw. Verkäufer der
+        -- Abrechnung (Rückgabe 3 von GetInboxInvoiceInfo) bleibt Pseudonym.
+        local invoice = run:Call("GetInboxInvoiceInfo", i):Str()
+        run:With({ ret = invoice and { [4] = true } or { [3] = "player", [4] = true } }):Q("D1", "GetInboxHeaderInfo", i)
         Many(run, "D1", { { "HasInboxItem", i, 1 }, { "GetInboxItem", i, 1 }, { "GetInboxItemLink", i, 1 },
             { "C_Mail.HasInboxMoney", i } })
         run:With({ ret = { [3] = "player" } }):Q("D1", "GetInboxInvoiceInfo", i)
@@ -1286,6 +1290,12 @@ P.E1 = function(run)
         "C_AuctionHouse.IsThrottledMessageSystemReady", "C_WowTokenUI.ShouldDisplayInAuctionHouse" })
     for band = 0, 3 do run:Q("E1", "C_AuctionHouse.GetTimeLeftBandInfo", band) end
     UnitIdentity(run, "E1", "npc")
+    -- Neutrales Haus? (P3-ezCore-17) Fraktion des Auktionators über ezCores eine Abfrage (Core.Npcs.Faction: "Alliance" |
+    -- "Horde", neutral false, gesperrt nil), seine Haltung zum Spieler und die Karte
+    local npcs = Core.Npcs
+    if npcs and npcs.Faction then run:Note("E1", "Core.Npcs.Faction", npcs.Faction()) end
+    run:Q("E1", "UnitReaction", "npc", "player")
+    run:Q("E1", "C_Map.GetBestMapForUnit", "player")
 end
 
 P.E2 = function(run)
@@ -2969,7 +2979,7 @@ function Probe.OpenSpecials()
     return list
 end
 
--- Knöpfe „Sonderprobe: …“ unter „Erweitert“: nur zu sehen, solange der Entwicklerschalter an ist (Blizzards Liste
+-- Knöpfe „Sonderprobe: …“ unter „Für Fehlerberichte“: nur zu sehen, solange der Entwicklerschalter an ist (Blizzards Liste
 -- wertet opts.shown nach jedem Umschalten eines Schalters neu aus).
 function Probe.AddSpecialButtons(page)
     local opts = { shown = Probe.SpecialsAllowed }

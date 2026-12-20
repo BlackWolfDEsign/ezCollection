@@ -1,11 +1,11 @@
--- Abklingzeiten der Zauber (Rückfall, wenn der Client sie nicht nennt) – laut wago.tools, Produkt wowf, Build 1.60.1.71139 (Client-Tabellen SpellCooldowns).
--- Erzeugt am 2026-12-01 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Abklingzeiten der Zauber (Rückfall, wenn der Client sie nicht nennt) – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen SpellCooldowns).
+-- Erzeugt am 2026-12-19 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: [Zauber] = Abklingzeit in ms (die größere von RecoveryTime und CategoryRecoveryTime), nur länger als die globale Abklingzeit – Talente, die sie verkürzen, nicht eingerechnet; im Spiel gilt zuerst GetSpellBaseCooldown bzw. die offen gelesene Dauer
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.cooldowns = {build="1.60.1.71139",data={
+ns.ClientTables.cooldowns = {build="1.60.1.71427",data={
 [17]=4000,
 [72]=12000,
 [100]=15000,
@@ -46,6 +46,7 @@ ns.ClientTables.cooldowns = {build="1.60.1.71139",data={
 [1464]=15000,
 [1495]=5000,
 [1499]=30000,
+[1510]=30000,
 [1513]=30000,
 [1543]=15000,
 [1671]=12000,
@@ -329,6 +330,8 @@ ns.ClientTables.cooldowns = {build="1.60.1.71139",data={
 [14285]=6000,
 [14286]=6000,
 [14287]=6000,
+[14294]=30000,
+[14295]=30000,
 [14302]=30000,
 [14303]=30000,
 [14304]=30000,
@@ -356,7 +359,7 @@ ns.ClientTables.cooldowns = {build="1.60.1.71139",data={
 [15631]=8000,
 [15632]=8000,
 [16067]=8000,
-[16166]=180000,
+[16166]=120000,
 [16188]=180000,
 [16190]=300000,
 [16407]=8000,
@@ -464,6 +467,7 @@ ns.ClientTables.cooldowns = {build="1.60.1.71139",data={
 [20484]=1800000,
 [20537]=30000,
 [20549]=90000,
+[20552]=900000,
 [20554]=180000,
 [20559]=120000,
 [20560]=120000,
@@ -504,6 +508,7 @@ ns.ClientTables.cooldowns = {build="1.60.1.71139",data={
 [21878]=300000,
 [22007]=10000,
 [22270]=3600000,
+[22430]=7200000,
 [22751]=4000,
 [22812]=60000,
 [22842]=180000,
@@ -843,11 +848,17 @@ ns.ClientTables.cooldowns = {build="1.60.1.71139",data={
 [1242634]=5000,
 [1247613]=3000,
 [1256867]=10000,
+[1259416]=90000,
+[1259686]=120000,
+[1259705]=120000,
+[1259718]=180000,
+[1259799]=180000,
 [1259812]=120000,
 [1259813]=120000,
 [1259817]=120000,
 [1259821]=120000,
 [1259823]=120000,
+[1260270]=180000,
 [1264455]=60000,
 [1264478]=60000,
 [1264479]=60000,
@@ -924,8 +935,10 @@ ns.ClientTables.cooldowns = {build="1.60.1.71139",data={
 [1293817]=10000,
 [1293818]=10000,
 [1294124]=6000,
+[1299026]=180000,
 [1300176]=180000,
 [1300177]=180000,
+[1302508]=3600000,
 [1309595]=18000,
 [1309633]=18000,
 [1309635]=18000,
@@ -951,6 +964,7 @@ ns.ClientTables.cooldowns = {build="1.60.1.71139",data={
 [1316709]=10000,
 [1316995]=12000,
 [1317257]=8000,
+[1317279]=169200000,
 [1318432]=8000,
 [1322605]=8000,
 [1325256]=300000,
@@ -968,4 +982,4 @@ ns.ClientTables.cooldowns = {build="1.60.1.71139",data={
 [1329283]=10000,
 [1329549]=10000,
 [1329555]=15000,
-},date="2026-12-01"}
+},date="2026-12-19"}

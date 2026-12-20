@@ -77,6 +77,10 @@ local de = {
 
     -- Knopf „Gespräch“ (Talk.lua)
     READY_TIMER = "Bereitschafts-Timer",
+    -- gesperrte Restzeit (P4-ezSocial-01)
+    READY_TIMER_LOCKED = "Restzeit gesperrt (Chat-Sperre)",
+    READY_TIMER_LOCKED_TIP = "Während der Chat-Sperre für Addons (Bosskampf, Mythisch+, PvP-Match, Dungeon oder Schlachtzug) gibt Blizzard die Restzeit des Bereitschaftschecks nicht an Addons weiter. Blizzards Fenster darüber gilt trotzdem – antworte dort wie immer.",
+    SECRET_readycheck = "Restzeit des Bereitschaftschecks",
     TIMER_TIP = "Restzeit, bis das Fenster darüber abläuft – von ezSocial. Läuft Leatrix Plus mit seinem Bereitschafts-Timer, zeigt Leatrix sie.",
     TALK_BUTTON = "Gespräch",
     TALK_TIP = "Öffnet das Gespräch mit %s in ezChat. Ausschalten: %s",
@@ -99,8 +103,12 @@ local de = {
 
     -- Automatik
     SUMMON_SOON = "Beschwörung von %s (%s) wird in %d Sek. angenommen – vorher ablehnen geht.",
+    SUMMON_WAIT = "Beschwörung von %s wartet: Das Spiel lässt das Annehmen gerade nicht zu (etwa auf dem Flugweg). ezSocial nimmt sie an, sobald es geht – Blizzards Fenster bleibt offen.",
+    SUMMON_START_AREA = "Beschwörung von %s (%s) aus dem Startgebiet: Zurück kannst du danach nicht – ezSocial nimmt sie darum nicht selbst an. Annehmen oder ablehnen in Blizzards Fenster.",
     DUEL_BLOCKED = "Duell von %s abgelehnt (kein Freund, keine Gilde). Abschalten: %s",
+    DUEL_DEATH_BLOCKED = "Duell auf Leben und Tod von %s abgelehnt (kein Freund, keine Gilde). Abschalten: %s",
     INVITE_BLOCKED = "Gruppeneinladung von %s abgelehnt (kein Freund, keine Gilde). Abschalten: %s",
+    STRANGERS_OFF = "Beim Update ausgeschaltet (vorher an): %s. %s schaltet das nicht mehr mit ein, nur du selbst. %s",
 
     -- Einstellungen
     OPT_OPEN_FINDER = "Gruppe suchen",
@@ -166,13 +174,13 @@ local de = {
     OPTIN_blockDuels = "Lehnt Duell-Anfragen von Fremden ohne Klick ab.",
     OPTIN_blockInvites = "Lehnt Gruppeneinladungen von Fremden ohne Klick ab.",
     OPT_acceptSummon = "Beschwörung annehmen",
-    OPT_acceptSummon_TIP = "Das bringt dir: Eine Beschwörung wird nach 10 Sekunden angenommen, außer du lehnst vorher ab. Im Kampf wartet ezSocial bis danach. Ist es in Leatrix Plus an, übernimmt Leatrix.",
+    OPT_acceptSummon_TIP = "Das bringt dir: Eine Beschwörung wird nach 10 Sekunden angenommen, außer du lehnst vorher ab. Im Kampf wartet ezSocial bis danach, auf dem Flugweg (solange das Spiel das Annehmen sperrt) bis es geht. Eine Beschwörung aus dem Startgebiet nimmst du selbst an. Ist es in Leatrix Plus an, übernimmt Leatrix.",
     OPT_acceptResurrect = "Wiederbelebung annehmen",
     OPT_acceptResurrect_TIP = "Das bringt dir: Eine Wiederbelebung wird sofort angenommen – außer der Helfer steckt selbst im Kampf. Ist es in Leatrix Plus an, übernimmt Leatrix.",
     OPT_blockDuels = "Duelle von Fremden ablehnen",
     OPT_blockDuels_TIP = "Das bringt dir: Duell-Anfragen von Spielern, die weder Freund, Battle.net-Freund noch in deiner Gilde sind, werden abgelehnt; im Chat steht, von wem. Ist es in Leatrix Plus an, übernimmt Leatrix.",
     OPT_blockInvites = "Einladungen von Fremden ablehnen",
-    OPT_blockInvites_TIP = "Das bringt dir: Gruppeneinladungen von Spielern, die weder Freund, Battle.net-Freund noch in deiner Gilde sind, werden abgelehnt; im Chat steht, von wem. Ist es in Leatrix Plus an, übernimmt Leatrix.",
+    OPT_blockInvites_TIP = "Das bringt dir: Gruppeneinladungen von Spielern, die weder Freund, Battle.net-Freund noch in deiner Gilde sind, werden abgelehnt; im Chat steht, von wem. Durch kommen Spieler, die du in den letzten 15 Minuten angeschrieben hast, und alle, solange du in „Gruppe suchen“ eingetragen bist – so bleibt die Einladung der Gruppe, die du suchst. Ist es in Leatrix Plus an, übernimmt Leatrix.",
 
     OPT_STATUS_TIP = "Schreibt in den Chat, ob die Dungeon-Tabelle und ezChat da sind, wie viele Gruppen-Nachrichten gesammelt sind, welche Schalter ein anderes Addon (etwa Leatrix Plus) übernimmt und welche ähnlichen Addons laufen. Befehl: %s",
     OPT_CLEAR_CHAT = "Gruppen aus dem Chat",
@@ -249,6 +257,9 @@ local en = {
     PANEL_ACTION_OPEN = "Open the \"From chat\" tab",
 
     READY_TIMER = "Ready timer",
+    READY_TIMER_LOCKED = "Time left locked (chat lock)",
+    READY_TIMER_LOCKED_TIP = "While chat is locked for addons (boss fight, Mythic+, PvP match, dungeon or raid) Blizzard does not pass the time left of a ready check to addons. Blizzard's window above still works – answer there as usual.",
+    SECRET_readycheck = "Ready check time left",
     TIMER_TIP = "Time left until the window above expires – shown by ezSocial. If Leatrix Plus runs its ready timer, Leatrix shows it.",
     TALK_BUTTON = "Conversation",
     TALK_TIP = "Opens the conversation with %s in ezChat. Turn off: %s",
@@ -268,8 +279,12 @@ local en = {
     ALTS_FORGOTTEN = "Forgot the remembered alts of your friends.",
 
     SUMMON_SOON = "Summon from %s (%s) will be accepted in %d s – you can still decline.",
+    SUMMON_WAIT = "Summon from %s is waiting: the game does not allow accepting it right now (for example on a flight path). ezSocial accepts it as soon as it can – Blizzard's window stays open.",
+    SUMMON_START_AREA = "Summon from %s (%s) out of the starting zone: you cannot go back afterwards, so ezSocial does not accept it for you. Accept or decline in Blizzard's window.",
     DUEL_BLOCKED = "Declined a duel from %s (not a friend, not in your guild). Turn off: %s",
+    DUEL_DEATH_BLOCKED = "Declined a duel to the death from %s (not a friend, not in your guild). Turn off: %s",
     INVITE_BLOCKED = "Declined a group invite from %s (not a friend, not in your guild). Turn off: %s",
+    STRANGERS_OFF = "Switched off with the update (it was on): %s. %s no longer turns this on, only you do. %s",
 
     OPT_OPEN_FINDER = "Group finder",
     OPT_OPEN_FINDER_TIP = "Opens Blizzard's group finder (like the micro menu button) – with ezSocial's additions on the \"Browse\" tab and in the who list. Command: %s finder",
@@ -332,13 +347,13 @@ local en = {
     OPTIN_blockDuels = "Declines duel requests from strangers without a click.",
     OPTIN_blockInvites = "Declines group invites from strangers without a click.",
     OPT_acceptSummon = "Accept summons",
-    OPT_acceptSummon_TIP = "What you get: a summon is accepted after 10 seconds unless you decline first. In combat ezSocial waits until afterwards. If it is on in Leatrix Plus, Leatrix handles it.",
+    OPT_acceptSummon_TIP = "What you get: a summon is accepted after 10 seconds unless you decline first. In combat ezSocial waits until afterwards, on a flight path (while the game blocks accepting) until it can. It never accepts a summon out of the starting zone for you. If it is on in Leatrix Plus, Leatrix handles it.",
     OPT_acceptResurrect = "Accept resurrection",
     OPT_acceptResurrect_TIP = "What you get: a resurrection is accepted right away – unless the helper is in combat. If it is on in Leatrix Plus, Leatrix handles it.",
     OPT_blockDuels = "Decline duels from strangers",
     OPT_blockDuels_TIP = "What you get: duel requests from players who are neither a friend, a Battle.net friend nor in your guild are declined; the chat says from whom. If it is on in Leatrix Plus, Leatrix handles it.",
     OPT_blockInvites = "Decline invites from strangers",
-    OPT_blockInvites_TIP = "What you get: group invites from players who are neither a friend, a Battle.net friend nor in your guild are declined; the chat says from whom. If it is on in Leatrix Plus, Leatrix handles it.",
+    OPT_blockInvites_TIP = "What you get: group invites from players who are neither a friend, a Battle.net friend nor in your guild are declined; the chat says from whom. Players you whispered in the last 15 minutes get through, and everyone does while you are listed in “Group Finder” – so the invite from the group you are looking for stays. If it is on in Leatrix Plus, Leatrix handles it.",
 
     OPT_STATUS_TIP = "Prints whether the dungeon table and ezChat are available, how many group messages are collected, which switches another addon (such as Leatrix Plus) handles and which similar addons are running. Command: %s",
     OPT_CLEAR_CHAT = "Groups from the chat",

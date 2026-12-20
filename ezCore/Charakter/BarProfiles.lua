@@ -35,15 +35,21 @@ local L = Core.L
       BP.Movable(platz, makronamen) → true, wenn der Inhalt ohne Verlust wiederkäme (Zauber, Makro mit eindeutigem Namen,
           Gegenstand; leer: true)
       BP.Rearrange(plätze, ziel, opts) → verschoben, neu, entfernt, fehlend, Ergebnis (ohne Rückfrage): vorhandene Aktionen
-          tauschen ihre Plätze (Aufnehmen/Ablegen, nichts wird neu gebaut), dazu neue Zauber
+          tauschen ihre Plätze (Aufnehmen/Ablegen, nichts wird neu gebaut), dazu neue Zauber und – seit dem 19.12.2026,
+          für die Gebrauchsgüter des Leisten-Layouts – vorhandene Makros nach Namen (ziel[platz] = { macro = Name })
       BP.Exact(a, b) → genau derselbe Inhalt (Daten aus Capture)?
       BP.Restore(plätze, daten, opts) → belegt, entfernt, { fehlende Plätze } (ohne Rückfrage): genau wie in den Daten
           (Capture), auch der Rang; was auf diesen Plätzen schon liegt, wandert, nur der Rest wird neu aufgenommen
       BP.BindingSet(), BP.BindingSetText(), BP.BindingPlan(liste) → liste, verworfen, geänderte Tasten
       BP.Plan(profil, opts), BP.MacroLines(plan), BP.KeepLine(plan)
       BP.Load(name, opts) → true, wenn die Rückfrage gezeigt wurde. opts: slots, byOrder, macros, bindings, clearEmpty
-          (Standard: BP.SetDefaults bzw. BP.DEFAULTS), owner
+          (Standard: BP.SetDefaults bzw. BP.DEFAULTS), owner. Seit dem 15.12.2026 sichert das „Ja“ vorher den Stand der
+          Plätze, die sich ändern können (Core.BarSteps, Name des Profils) – „Wiederherstellen“ (ezBars) legt ihn zurück.
       BP.BestKnownSpell(id) → höchster gelernter Rang | nil
+      BP.SpellFor(id) → Zauber, der für einen gespeicherten Zauber auf den Platz kommt: der höchste gelernte Rang, sonst
+          das Gegenstück (BP.SetCounterpart) | nil
+      BP.SetCounterpart(fn) – fn(id) → Zauber-ID | nil (15.12.2026, fester Volksplatz der Leisten-Layouts: ezBars nennt
+          zur Volksfähigkeit eines anderen Volks die des eigenen, etwa Kochendes Blut statt Berserker)
       BP.SetMacroHelper(h) – ein Modul mit eigener Makro-Verwaltung (ezMacro: lange Makros über 255 Zeichen):
           h.body(index) → ganzer Text, h.write(name, symbol, text, perChar) → Index | nil, h.maxChars() → Zahl,
           h.changed() nach neuen Makros. Ohne Helfer: Core.Macro (bis 255 Zeichen).
@@ -87,6 +93,11 @@ end
 
 function BP.SetDefaults(fn)
     defaultsFn = type(fn) == "function" and fn or nil
+end
+
+local counterpartFn
+function BP.SetCounterpart(fn)
+    counterpartFn = type(fn) == "function" and fn or nil
 end
 
 local function PlayerClass() return (Core.me and Core.me.class) or Core.PlayerClass() end
@@ -211,6 +222,19 @@ function BP.BestKnownSpell(id)
     if best then return best end
     if spells.IsKnown(id) then return id end
     return nil
+end
+
+-- Zauber für einen gespeicherten Zauber: gelernt (höchster Rang), sonst das Gegenstück des Moduls (BP.SetCounterpart),
+-- sofern gelernt. Gesperrte oder unbrauchbare Antworten zählen nicht.
+function BP.SpellFor(id)
+    local best = BP.BestKnownSpell(id)
+    if best or not counterpartFn then return best end
+    id = tonumber(id)
+    if not id then return nil end
+    local ok, other = Core.Try(Core.name, "BarProfiles counterpart", counterpartFn, id)
+    other = ok and not Core.IsSecret(other) and tonumber(other) or nil
+    if not other or other == id then return nil end
+    return BP.BestKnownSpell(other)
 end
 
 ---------------------------------------------------------------------------
@@ -545,7 +569,7 @@ end
 -- Was ein Platz bekommen soll, schon für den Plan: Zauber nur, wenn gelernt (höchster Rang aus ezCore),
 -- Makros nur, wenn es sie gibt oder sie angelegt werden.
 local function Placeable(data, macroNames)
-    if data.kind == "spell" then return BP.BestKnownSpell(data.id) ~= nil end
+    if data.kind == "spell" then return BP.SpellFor(data.id) ~= nil end
     if data.kind == "macro" then
         return macroNames[data.name] or FindMacro(data.name, data.perChar) ~= nil
             or FindMacro(data.name, not data.perChar) ~= nil
@@ -556,13 +580,13 @@ end
 local function Same(a, b)
     if not (a and b) or a.kind ~= b.kind then return false end
     if a.kind == "macro" then return a.name == b.name end
-    if a.kind == "spell" then return BP.BestKnownSpell(a.id) == b.id end
+    if a.kind == "spell" then return BP.SpellFor(a.id) == b.id end
     return a.id == b.id
 end
 
 local function Pick(data)
     if data.kind == "spell" then
-        local id = BP.BestKnownSpell(data.id)
+        local id = BP.SpellFor(data.id)
         if id then PickupSpellID(id) end
     elseif data.kind == "macro" then
         local index = FindMacro(data.name, data.perChar) or FindMacro(data.name, not data.perChar)
@@ -660,10 +684,12 @@ local function CursorKey()
 end
 
 -- Ordnet die Plätze um (nur außerhalb des Kampfes, nie mit etwas am Mauszeiger; ohne Rückfrage).
--- want[platz] = { from = platz } (Aktion, die jetzt dort liegt) | { spell = id } (neuer Zauber) | nil (danach leer,
--- sofern dort nichts Eigenes landet). Vorhandene Aktionen werden aufgenommen und abgelegt, nicht neu gebaut: Makros,
--- Ränge und Reittiere bleiben genau, wie sie sind. Was kein Ziel hat, geht von der Leiste.
--- → verschoben, neu, entfernt, fehlend, Ergebnis[platz] = { from } | { spell } | nil (leer);
+-- want[platz] = { from = platz } (Aktion, die jetzt dort liegt) | { spell = id } (neuer Zauber) | { macro = Name } (ein
+-- vorhandenes Makro, das noch auf keinem dieser Plätze liegt; angelegt wird hier nie – gibt es das Makro nicht, zählt
+-- der Platz als fehlend) | nil (danach leer, sofern dort nichts Eigenes landet). Vorhandene Aktionen werden aufgenommen
+-- und abgelegt, nicht neu gebaut: Makros, Ränge und Reittiere bleiben genau, wie sie sind. Was kein Ziel hat, geht von
+-- der Leiste.
+-- → verschoben, neu, entfernt, fehlend, Ergebnis[platz] = { from } | { spell } | { macro } | nil (leer);
 --   nil, Grund ("combat", "cursor", "missing")
 function BP.Rearrange(slots, want, opts)
     opts = opts or {}
@@ -709,23 +735,29 @@ function BP.Rearrange(slots, want, opts)
     for _, slot in ipairs(slots) do
         local target, origin = want[slot], at[slot]
         local free = origin ~= nil and not kept[origin]     -- liegt noch da, hat aber kein Ziel
-        if target and target.spell then
+        if target and (target.spell or target.macro) then
             if origin == nil or free then
                 ClearCursor()
-                Core.Try(owner, "BarProfiles Rearrange", PickupSpellID, target.spell)
+                if target.spell then
+                    Core.Try(owner, "BarProfiles Rearrange", PickupSpellID, target.spell)
+                else
+                    Core.Try(owner, "BarProfiles Rearrange", Pick, { kind = "macro", name = target.macro })
+                end
                 local taken = CursorKey()
                 local ok = taken ~= nil
                 if ok then
                     PlaceAction(slot)
                     local held, old = CursorKey(), origin and content[origin]
-                    if held and (origin == nil or (held == taken and not (old and old.kind == "spell" and old.id == target.spell))) then
+                    local same = old ~= nil and ((target.spell and old.kind == "spell" and old.id == target.spell)
+                        or (target.macro and old.kind == "macro" and old.name == target.macro))
+                    if held and (origin == nil or (held == taken and not same)) then
                         ok = false                          -- nicht angenommen
                     end
                 end
                 if ok then
                     placed = placed + 1
                     if free then removed = removed + 1 end
-                    result[slot], at[slot] = { spell = target.spell }, nil
+                    result[slot], at[slot] = target.spell and { spell = target.spell } or { macro = target.macro }, nil
                 else
                     missing = missing + 1
                 end
@@ -1070,7 +1102,17 @@ function BP.Load(name, opts)
     end
     local title = L.BARPROFILE_LOAD_TITLE:format(name)
     local function Run()
+        -- vorher sichern (Core.BarSteps): die Plätze, die das Laden ändern kann
+        local touched = {}
+        for _, slot in ipairs(opts.slots or AS.USABLE) do
+            if slots[slot] or (opts.clearEmpty and AS.Has(slot)) then touched[#touched + 1] = slot end
+        end
+        local Steps = Core.BarSteps
+        local step = Steps and Steps.Push(touched, { owner = owner, name = name })
         local placed, cleared, missing = BP.Place(slots, opts)
+        if step then
+            if placed + cleared > 0 then Steps.Done(step) else Steps.Drop(step) end
+        end
         local keys = plan.bindings > 0 and ApplyBindings(plan.bindingList) or 0
         Print(owner, L.BARPROFILE_LOADED:format(name, placed, cleared, missing, keys))
         Changed()

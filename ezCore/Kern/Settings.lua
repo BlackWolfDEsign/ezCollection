@@ -19,7 +19,11 @@ local Core = ezCore
                                                         --   tooltip, default, shown
     page:MoverButton()                                  -- „Teile verschieben“ (unter „Allgemein“, ezCore.Mover)
     page:MoverResetButton()                             -- „Position zurücksetzen“ (unter „Erweitert“)
-    page:Sub(title)                                     -- Unterseite (z. B. ezPanel „Bausteine“)
+    page:Sub(title, opts)                               -- Unterseite (z. B. ezPanel „Bausteine“); opts.link = true: dazu
+                                                        --   auf dieser Seite der Knopf „<Titel> – Öffnen“ (opts.tip),
+                                                        --   und Core.SettingsPathText nennt die Unterseite im Weg
+    page:SubButton(sub, tooltip)                        -- derselbe Knopf für eine schon angelegte Unterseite
+    page:Fine(tooltip)                                  -- Unterseite „Feinheiten“ großer Seiten (unten, 19.12.2026)
     page:Setting(key, varType, tbl, name, default, variable)   -- rohes Setting
     page:Register()                                     -- am Ende; danach page:Open()
     page:Advanced(tooltip)                              -- Überschrift „Erweitert“ (Standard für alle Seiten); auf der
@@ -46,6 +50,7 @@ local Core = ezCore
     Steuerelement nimmt opts.parent = key | Zeile | Setting und/oder opts.enabledWhen = fn() → bool (page:Checkbox,
     Slider und Dropdown mit opts als letztem Argument, OwnCheckbox, ProxyCheckbox, ProxyDropdown, CVarCheckbox,
     CVarSlider, Button); der Tooltip der gesperrten Zeile nennt den Oberschalter. Beschreibung unten bei DependencyOf.
+    Grau zusätzlich zum Oberschalter, solange eine Sperre gilt: ezCore.SettingsGreyWhen(page, zeile, fn) (unten).
       page:ResetOwn() / ezCore.ResetOwnSettings()        -- alle eigenen Schalter auf Standard → Anzahl geändert
 
     Einheitlicher Aufbau jeder Seite (ein Muster für alle Module):
@@ -55,6 +60,11 @@ local Core = ezCore
       „Erweitert“  – page:Advanced(): Zurücksetzen, Import, Status, Erklärungen neu zeigen (immer zuletzt)
     Texte: Steuerelemente heißen L.OPT_<key>, ihr Tooltip L.OPT_<key>_TIP (deutsch und englisch).
     Unterseiten (page:Sub) beginnen wie jede Seite mit „Allgemein“, darunter der Knopf zurück zu ihrer Modulseite.
+    Große Seiten haben eine Unterseite „Feinheiten“ (page:Fine; Antworten des Nutzers vom 19.12.2026: „Unterseite
+    „Feinheiten“ (Empfohlen)“ und „Ans Ende von „Feinheiten“ (Empfohlen)“): Die Hauptseite zeigt dann nur Alltags- und
+    Opt-in-Schalter, unter „Allgemein“ den Knopf „Feinheiten – Öffnen“ und KEIN „Erweitert“ – page:Advanced() steht am
+    Ende der Unterseite. Unterschalter stehen bei ihrem Hauptschalter oder geschlossen auf „Feinheiten“; dort werden sie
+    grau wie sonst (opts.parent findet den Hauptschalter der Hauptseite), eingerückt wird nur innerhalb einer Seite.
     Lange Beschriftungen brechen auf zwei Zeilen um statt mit „…“ zu enden (eine Stelle: Core.WrapSettingsLabel,
     unten); den vollen Namen zeigt Blizzards Tooltip der Zeile ohnehin als Überschrift.
 
@@ -261,8 +271,8 @@ Page.__index = Page
 local RememberSetting
 
 function Page:Try(fn, ...)
-    local ok, err = pcall(fn, ...)
-    if not ok then Core.Error(self.owner, err, "Settings") end
+    local ok, err = Core.PCallStack(fn, ...)   -- mit Aufrufstapel an der Fehlerstelle (P3-ezCore-25)
+    if not ok then Core.Error(self.owner, err, "Settings", nil, Core.TakeErrorStack()) end
     return ok
 end
 
@@ -415,6 +425,8 @@ end
 --                                            parent, enabledWhen. Der Tooltip sagt, dass der Schalter für mehrere Module gilt.
 ---------------------------------------------------------------------------
 Core.OWN_SETTING_CHANGED = "OWN_SETTING_CHANGED"
+Core.RegisterMessage(Core.OWN_SETTING_CHANGED, "Settings.lua", "Ein eigener Schalter der ezCollection hat sich geändert "
+    .. "(Kästchen, Spiegel, Core.ApplyOwnSetting); Module ziehen ihre Anzeige nach.", "gruppe, key, wert")
 
 function Core.SharedOn(group, key)
     return Core.OwnSetting(group, key) == true
@@ -529,9 +541,33 @@ end
 -- in der Fehlerliste und lässt die Zeile bedienbar.
 ---------------------------------------------------------------------------
 
+-- Auf welcher Unterseite steht eine Zeile? (19.12.2026, Unterseite „Feinheiten“) – nur für Unterseiten mit Knopf auf der
+-- Modulseite (page:Fine, page:Sub(titel, { link = true })): [Modul][„OPT_<key>“ oder Beschriftung] = Titel der Unterseite.
+-- Core.SettingsPathText setzt den Titel hinter den Modulnamen – eine Stelle für alle Wege (Hinweise, Tooltips, Chat).
+-- Andere Unterseiten (je Leiste eine in ezBars) tragen gleiche Schlüssel mehrfach und bleiben draußen.
+local places = {}
+local function Place(page, name)
+    local title = type(page) == "table" and page.pathTitle or nil
+    if type(title) ~= "string" or type(name) ~= "string" or not name:find("%S") or type(page.owner) ~= "string" then return end
+    places[page.owner] = places[page.owner] or {}
+    places[page.owner][name] = title
+end
+
+-- → Titel der Unterseite, auf der die Zeile steht, oder nil (Hauptseite, unbekannt). option: Schlüssel „OPT_<key>“
+-- (bzw. der Text, den der Aufrufer nennt), name: die Beschriftung der Zeile (Knopfzeilen kennen nur sie).
+function Core.SettingsSubTitle(module, option, name)
+    if Core.IsSecret(module) or type(module) ~= "string" then return nil end
+    local list = places[module]
+    if not list then return nil end
+    if not Core.IsSecret(option) and type(option) == "string" and list[option] then return list[option] end
+    if not Core.IsSecret(name) and type(name) == "string" and list[name] then return list[name] end
+    return nil
+end
+
 -- Zeile bzw. Setting merken, damit spätere Zeilen opts.parent = key nennen können.
 local function RememberRow(page, key, row, setting)
     if type(page) ~= "table" or type(key) ~= "string" then return end
+    Place(page, "OPT_" .. key)
     page.rows = page.rows or {}
     page.rowSettings = page.rowSettings or {}
     if type(row) == "table" then page.rows[key] = row end
@@ -614,6 +650,20 @@ local function AddDependency(page, row, opts)
 end
 Core.AddSettingsDependency = AddDependency
 
+-- Zeile grau, solange blocked() wahr ist – zusätzlich zu einem Oberschalter aus opts.parent (ein opts.enabledWhen am
+-- Steuerelement ersetzte dessen Prüfung) und neu ausgewertet bei Core.SettingsRows.Refresh(true), auch wenn sich dabei
+-- kein Wert der Zeile ändert (eine Sperre des Spiels, ein Schalter einer anderen Seite). Ein Fehler in blocked landet in
+-- der Fehlerliste und lässt die Zeile bedienbar. Vorher je eine Fassung in ezChat (Chat-Sperre) und ezBag
+-- (Taschenschutz; Review vom 15.12.2026, Leitlinie 2). Den Grund im Tooltip nennt das Modul selbst. → true, wenn angemeldet
+local function GreyWhen(page, row, blocked)
+    if type(page) ~= "table" or type(row) ~= "table" or type(blocked) ~= "function" then return false end
+    local added = AddDependency(page, row, { enabledWhen = function() return not blocked() end }) == true
+    local rows = Core.SettingsRows
+    if added and type(rows) == "table" and type(rows.Watch) == "function" then rows.Watch(page, row) end
+    return added
+end
+Core.SettingsGreyWhen = GreyWhen
+
 -- Zeile nur zeigen, solange shown() wahr ist; ein Fehler in shown landet in der Fehlerliste und blendet die Zeile aus.
 local function AddShown(page, row, shown, where)
     Core.SettingsRows.ShowWhen(page, row, shown, where)
@@ -678,10 +728,18 @@ function Page:ResetOwn()
     return changed
 end
 
-function Page:Header(text, tooltip)
+-- → Zeile (Initializer) oder nil. opts.shown = fn() → bool: Überschrift nur zeigen, solange fn() wahr ist (wie
+-- page:Button; für einen Block, der nur bei Bedarf erscheint – Core.GameOptions.AddSection, 19.12.2026).
+function Page:Header(text, tooltip, opts)
     local layout = self.layout
     if not (layout and layout.AddInitializer and CreateSettingsListSectionHeaderInitializer) then return end
-    self:Try(function() layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(text, tooltip)) end)
+    local initializer
+    self:Try(function()
+        initializer = CreateSettingsListSectionHeaderInitializer(text, tooltip)
+        layout:AddInitializer(initializer)
+        if type(opts) == "table" and opts.shown then AddShown(self, initializer, opts.shown, "Header " .. tostring(text)) end
+    end)
+    return initializer
 end
 
 -- Checkbox, Slider und Dropdown geben die Einstellung und die Zeile (Initializer) zurück, damit ein Modul die Zeile
@@ -811,6 +869,7 @@ function Page:ProxyDropdown(key, values, get, set, opts)
         if default == nil then default = Get() end
         if default == nil then default = "" end
         local variable = self.prefix .. key .. (opts.id ~= nil and ("_" .. tostring(opts.id)) or "")
+        Place(self, label)
         setting = Settings.RegisterProxySetting(self.category, variable, opts.varType or Settings.VarType.String, label, default,
             function()
                 local value = Get()
@@ -874,6 +933,7 @@ function Page:ProxyCheckbox(key, get, set, opts)
         local tip = opts.tooltip or self.L["OPT_" .. key .. "_TIP"]
         local default = opts.default
         if type(default) ~= "boolean" then default = Get() end
+        Place(self, label)
         setting = Settings.RegisterProxySetting(self.category, self.prefix .. key, Settings.VarType.Boolean, label, default,
             Get, Set)
         row = OwnRow(Settings.CreateCheckbox(self.category, setting, DependentTip(self, opts, tip)))
@@ -893,7 +953,17 @@ function Page:SharedCheckbox(group, key, opts)
     local text = "OPT_" .. (opts.text or key)
     local tip = opts.tooltip or self.L[text .. "_TIP"]
     local note = Core.L.SETTINGS_SHARED_NOTE
-    if type(tip) == "string" and type(note) == "string" then tip = tip .. "\n\n" .. note end
+    if type(tip) == "string" and type(note) == "string" then
+        tip = tip .. "\n\n" .. note
+    elseif type(tip) == "function" and type(note) == "string" then
+        -- Tooltip als Funktion (etwa mit den gelernten Zaubern, 15.12.2026): der Hinweis kommt beim Zeigen dazu
+        local inner = tip
+        tip = function()
+            local text = inner()
+            if type(text) ~= "string" or text == "" then return note end
+            return text .. "\n\n" .. note
+        end
+    end
     local default = (Core.DEFAULTS[group] or {})[key]
     local mirror = {}
     for k, v in pairs(opts) do mirror[k] = v end
@@ -945,7 +1015,10 @@ function Page:CVarSlider(key, cvar, minValue, maxValue, step, formatter, tooltip
 end
 
 -- opts.protected = true: die Aktion ist im Kampf gesperrt (ST-04: eine offene Seite bleibt offen, ihre geschützten
--- Knöpfe tun im Kampf nichts außer einem Hinweis).
+-- Knöpfe tun im Kampf nichts außer einem Hinweis). Seit dem 16.12.2026 (aus P4-ezCombat-05) steht der Knopf im Kampf
+-- grau, der Tooltip nennt den Grund (Core.SettingsRows.CombatGrey, neu gezeichnet beim Kampfbeginn und -ende).
+-- opts.combatWhat = Text: der Gegenstand des Satzes zur Kampfsperre im Tooltip und beim Klick („<was> geht im Kampf
+-- nicht …“, Core.CombatText bzw. Core.CombatNotice; ohne: der allgemeine Satz L.SETTINGS_COMBAT_BLOCKED).
 -- opts.shown = fn() → bool: Zeile nur zeigen, solange fn() wahr ist (wie page:Checkbox).
 -- opts.parent, opts.enabledWhen, opts.parentLabel: Knopf grau, solange der Oberschalter aus ist (Abhängigkeit, oben).
 -- opts.search = false: über Blizzards Suche nicht zu finden (sonst über Beschriftung und Knopftext); opts.searchTags =
@@ -954,11 +1027,12 @@ function Page:Button(label, buttonText, onClick, tooltip, opts)
     local layout = self.layout
     if not (layout and layout.AddInitializer and Core.SettingsRows.Available()) then return end
     local initializer
-    if type(opts) == "table" and opts.protected and type(onClick) == "function" then
-        local run, owner = onClick, self.owner
+    local protected = type(opts) == "table" and opts.protected and true or false
+    if protected and type(onClick) == "function" then
+        local run, owner, what = onClick, self.owner, opts.combatWhat
         onClick = function(...)
             if Core.InCombat() then
-                Core.Print(owner, Core.L.SETTINGS_COMBAT_BLOCKED)
+                Core.CombatNotice(owner, type(what) == "string" and what or nil)
                 return
             end
             return run(...)
@@ -969,10 +1043,16 @@ function Page:Button(label, buttonText, onClick, tooltip, opts)
         if type(opts) == "table" then
             if type(opts.searchTags) == "table" then tags = opts.searchTags elseif opts.search == false then tags = nil end
         end
-        initializer = OwnRow(Core.SettingsRows.Button(self.category, label, buttonText, onClick, DependentTip(self, opts, tooltip), tags))
+        local tip = DependentTip(self, opts, tooltip)
+        -- im Kampf gesperrt: eine Zeile ohne Suchmarke nennt den Grund über ihre Tooltip-Funktion (Kern/SettingsRows.lua)
+        local combat = protected and (type(opts.combatWhat) == "string" and opts.combatWhat or true) or nil
+        initializer = OwnRow(Core.SettingsRows.Button(self.category, label, buttonText, onClick, tip, tags, combat))
         layout:AddInitializer(initializer)
+        Place(self, label)
         AddShown(self, initializer, type(opts) == "table" and opts.shown, "Button " .. tostring(label))
         AddDependency(self, initializer, opts)
+        -- im Kampf grau, der Tooltip nennt den Grund (Kern/SettingsRows.lua)
+        if protected then Core.SettingsRows.CombatGrey(self, initializer, tip, opts.combatWhat) end
     end)
     return initializer   -- z. B. für page:ShowWhen(initializer, fn) (Zeile nur zeigen, solange fn() wahr ist)
 end
@@ -1053,6 +1133,18 @@ end
 -- Knöpfe Neu, Exportieren, Importieren, Löschen. Die Steuerelemente sind keine Einstellungen von ns.S; nach jedem
 -- Wechsel (P.OnChange) ziehen sie nach. opts = { header, headerTip, texts = { OPT_profile = …, … } (eigene Texte mit
 -- denselben Schlüsseln), class = false, spec = false (Kästchen weglassen) } → Tabelle { settings, Refresh } oder nil.
+-- Blizzards Knopf „Standard“ (Dialog GAME_SETTINGS_APPLY_DEFAULTS) ruft SetValueToDefault jeder Einstellung, und
+-- ApplyValue meldet die Änderung immer, auch bei gleichem Wert (Forever-Quelle Blizzard_SettingsPanel.lua
+-- SetAllSettingsToDefaults/SetCurrentCategorySettingsToDefaults, Blizzard_Setting.lua). Die drei Steuerelemente sind
+-- Zuordnungen, keine Schalter: Während „Standard“ (SettingsPanel:CheckIsSettingDefaults(), nur gelesen) ändern sie
+-- nichts, die Anzeige zieht einen Rahmen später auf den Stand zurück (P3-ezCore-09).
+local function SettingDefaults()
+    local panel = rawget(_G, "SettingsPanel")
+    if type(panel) ~= "table" or type(panel.CheckIsSettingDefaults) ~= "function" then return false end
+    local ok, value = pcall(panel.CheckIsSettingDefaults, panel)
+    return ok and value == true
+end
+
 function Page:Profiles(P, opts)
     if type(P) ~= "table" or type(P.Active) ~= "function" then return nil end
     opts = opts or {}
@@ -1078,6 +1170,13 @@ function Page:Profiles(P, opts)
         for key, setting in pairs(controls) do pcall(setting.SetValue, setting, state[key]) end
         syncing = false
     end
+    -- Blizzard meldet den Standardwert womöglich erst nach diesem Rückruf an das Steuerelement; ein Refresh im selben
+    -- Aufruf würde überschrieben (dasselbe Muster wie ProxyCheckbox) – darum einen Rahmen später.
+    local function Defaulted()
+        if not SettingDefaults() then return false end
+        if C_Timer and C_Timer.After then C_Timer.After(0, Refresh) else Refresh() end
+        return true
+    end
     self:Header(opts.header or T.PROFILE_SECTION, opts.headerTip or T.PROFILE_SECTION_TIP)
     Sync()
     local create = Settings.CreateDropdown or Settings.CreateDropDown
@@ -1086,7 +1185,7 @@ function Page:Profiles(P, opts)
             local setting = page:Setting("profile", Settings.VarType.String, state, T.OPT_profile, P.Active(),
                 page.prefix .. "profile")
             setting:SetValueChangedCallback(function(_, value)
-                if syncing then return end
+                if syncing or Defaulted() then return end
                 if P.perChar then P.Use(value or state.profile) else P.Switch(value or state.profile) end
             end)
             create(page.category, setting, function()
@@ -1102,7 +1201,7 @@ function Page:Profiles(P, opts)
             local setting = page:Setting("profileClass", Settings.VarType.Boolean, state,
                 T.OPT_profileClass:format(P.ClassLabel()), false, page.prefix .. "profileClass")
             setting:SetValueChangedCallback(function(_, value)
-                if syncing then return end
+                if syncing or Defaulted() then return end
                 if value == nil then value = state.profileClass end
                 if not P.SetForClass(value == true) then Refresh() end
             end)
@@ -1115,7 +1214,7 @@ function Page:Profiles(P, opts)
             local setting = page:Setting("profileSpec", Settings.VarType.Boolean, state, T.OPT_profileSpec, false,
                 page.prefix .. "profileSpec")
             setting:SetValueChangedCallback(function(_, value)
-                if syncing then return end
+                if syncing or Defaulted() then return end
                 if value == nil then value = state.profileSpec end
                 P.SetSpecMode(value == true)
             end)
@@ -1170,6 +1269,9 @@ function Page:ResetButton(opts)
     opts = opts or {}
     local page, owner = self, self.owner
     self.resetOpts = opts
+    -- Steht der Knopf auf „Feinheiten“ (dort endet die Seite mit „Erweitert“), kennt auch die Modulseite die Angaben:
+    -- „/x zuruecksetzen“ fragt über sie (Core.SlashReset → mns.settingsPage:AskReset)
+    if self.isFine and type(self.mainPage) == "table" then self.mainPage.resetOpts = opts end
     return self:Button(opts.label or Core.L.RESET_SETTINGS_LABEL, opts.button or Core.L.RESET_SETTINGS_BUTTON, function()
         page:AskReset()
     end, opts.tip or Core.L.RESET_SETTINGS_TIP:format(owner))
@@ -1200,10 +1302,41 @@ function Page:TourButton(tour, tip)
     end, tip or Core.L.TOUR_TIP)
 end
 
-function Page:Sub(title)
+-- Knopf „<Titel der Unterseite> – Öffnen“ auf dieser Seite: der sichtbare Weg hin (Leitlinie 3; den Weg zurück setzt
+-- page:Sub auf der Unterseite selbst). Ein Baustein für „Feinheiten“ und für benannte Unterseiten (ezMap „Karte: was
+-- zeigen“). tooltip: eigener Text, sonst „Öffnet die Unterseite „<Titel>“.“ → Zeile oder nil
+function Page:SubButton(sub, tooltip)
+    if type(sub) ~= "table" or sub == self or type(sub.Open) ~= "function" then return nil end
+    local title = type(sub.subTitle) == "string" and sub.subTitle or Core.SettingsPath(sub.category)
+    return self:Button(title, Core.L.SETTINGS_SUB_BUTTON, function() sub:Open() end,
+        type(tooltip) == "string" and tooltip or Core.L.SETTINGS_SUB_TIP:format(title))
+end
+
+-- Unterseite „Feinheiten“ / „Fine tuning“ einer großen Seite (19.12.2026; Regel im Kopf dieser Datei): der Titel steht
+-- deutsch und englisch an EINER Stelle (L.SETTINGS_FINE), angelegt wird sie über page:Sub, und hier – wo das Modul sie
+-- anfordert, also unter „Allgemein“ – entsteht auf der Hauptseite der Knopf „Feinheiten – Öffnen“. Ein zweiter Aufruf
+-- gibt dieselbe Unterseite zurück. Die Unterseite füllt das Modul NACH den Zeilen der Hauptseite (ein Unterschalter
+-- findet seinen Hauptschalter nur, wenn es den schon gibt) und beendet sie mit fine:Advanced().
+-- → Unterseite; nil ohne Blizzards Unterseiten-API (das Modul baut dann alles auf die eine Seite: page:Fine() or page).
+function Page:Fine(tooltip)
+    local main = type(self.mainPage) == "table" and self.mainPage or self
+    if main.fine then return main.fine end
+    local sub = main:Sub(Core.L.SETTINGS_FINE, { link = true,
+        tip = type(tooltip) == "string" and tooltip or Core.L.SETTINGS_FINE_TIP:format(main.title or main.owner) })
+    if not sub then return nil end
+    sub.isFine = true
+    main.fine = sub
+    return sub
+end
+
+function Page:Sub(title, opts)
     if not Settings.RegisterVerticalLayoutSubcategory then return nil end
     local sub = setmetatable({}, Page)
     for k, v in pairs(self) do sub[k] = v end
+    -- nicht von der Modulseite erben: ihre Unterseite „Feinheiten“ und die Merker des Wegs (19.12.2026)
+    sub.fine, sub.isFine, sub.pathTitle = nil, nil, nil
+    sub.mainPage = type(self.mainPage) == "table" and self.mainPage or self
+    sub.subTitle = title
     sub.category, sub.layout = Settings.RegisterVerticalLayoutSubcategory(self.category, title)
     if not sub.layout and SettingsPanel and SettingsPanel.GetLayout then sub.layout = SettingsPanel:GetLayout(sub.category) end
     OwnCategory(sub.category, sub.layout)
@@ -1223,10 +1356,17 @@ function Page:Sub(title)
     local back = self.title or self.owner
     sub:Button(Core.L.SETTINGS_BACK_TO:format(back), Core.L.SETTINGS_BACK_BUTTON,
         function() parentPage:Open() end, Core.L.SETTINGS_BACK_TO_TIP:format(back))
+    -- opts.link: Knopf hin auf der Seite darüber, und der Weg zu den Zeilen dieser Unterseite nennt sie (Place, oben) –
+    -- erst jetzt, damit „Zurück zu …“ selbst keinen Eintrag bekommt
+    if type(opts) == "table" and opts.link then
+        sub.pathTitle = title
+        self:SubButton(sub, opts.tip)
+    end
     return sub
 end
 
--- Überschrift „Erweitert“: der letzte Abschnitt jeder Seite.
+-- Überschrift „Erweitert“: der letzte Abschnitt jeder Seite – bei Seiten mit Unterseite „Feinheiten“ der letzte
+-- Abschnitt dieser Unterseite (fine:Advanced(); die Hauptseite hat dann keinen).
 function Page:Advanced(tooltip)
     self:Header(Core.L.SETTINGS_ADVANCED, tooltip or Core.L.SETTINGS_ADVANCED_TIP)
     -- Seite „ezCollection“: Gesamtschalter OPT_optInHints und „Hinweise erneut zeigen“ des Hinweis-Helfers
@@ -1367,8 +1507,11 @@ function Page:ResetToDefaults()
     local mns = self.ns
     if self.own then self:ResetOwn() end
     Core.ResetModuleShared(mns)
+    -- auch die Schalter der anderen Seiten des Moduls über ihr Setting-Objekt (mns.settingObjects), damit offene Zeilen
+    -- nachziehen – gleich, ob der Knopf auf der Modulseite oder auf „Feinheiten“ steht (19.12.2026)
+    local all = type(mns.settingObjects) == "table" and mns.settingObjects or {}
     for key, value in pairs(type(mns.DEFAULTS) == "table" and mns.DEFAULTS or {}) do
-        local setting = self.settings[key]
+        local setting = self.settings[key] or all[key]
         if setting then
             if not pcall(setting.SetValue, setting, value) then mns.SetSetting(key, value) end
         elseif mns.S[key] ~= value then

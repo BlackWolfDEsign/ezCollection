@@ -10,8 +10,11 @@ local Core = ezCore
       IsUsable(slot) → true für 1–120 und 145–180
       PageOf(slot) → Seite 1–15        SlotsOfPage(page) → { … 12 Plätze }
       BLIZZARD_PAGES[page] = { bar, visible, frame }   Seite → Blizzards Zusatzleiste (Nummer in den Optionen)
-      BONUS_PAGES[class] = { … }   Seiten 7–10, auf die die Hauptleiste mit Haltung/Gestalt wechselt
+      BONUS_PAGES[class] = { … }   Seiten 7–10, auf die die Hauptleiste mit Haltung/Gestalt wechselt – aus den
+                   Client-Tabellen (ClientData.StancePages) und EXTRA_BONUS_PAGES (von Hand, je Seite mit Grund);
+                   BuildBonusPages() füllt sie neu (dieselbe Tabelle)
       IsBonusPage(page, class) → true, wenn die Klasse (Standard: eigene) diese Seite mit Haltung nutzt
+      IsExtraBonusPage(page, class) → true, wenn die Seite nur von Hand dazukommt (die Client-Tabellen führen sie nicht)
       BonusPage() → Seite 7–10, auf die die Hauptleiste gerade mit Haltung/Gestalt wechselt, sonst nil
       MainPage() → Seite der Hauptleiste (Haltung, sonst 1); nil, "vehicle", solange Fahrzeug-, Übernahme- oder Sonderleiste
                    zu sehen ist; nil, "page", Seite, solange die Hauptleiste auf eine andere Seite geblättert ist
@@ -46,16 +49,63 @@ AS.BLIZZARD_PAGES = {
     [15] = { bar = 8, visible = "MultiBar7_IsVisible", frame = "MultiBar7" },
 }
 
-AS.BONUS_PAGES = {
-    WARRIOR = { 7, 8, 9 },          -- Kampf-, Verteidigungs-, Berserkerhaltung
-    DRUID = { 7, 8, 9, 10 },        -- Katze, Schleichen, Bär, Mondkin
-    ROGUE = { 7, 8 },               -- Verstohlenheit (und Schattentanz)
-    PRIEST = { 7 },                 -- Schattengestalt
+-- Gestalt- und Haltungsseiten je Klasse aus den Client-Tabellen (Core.ClientData.StancePages: SpellShapeshiftForm.
+-- BonusActionBar, Seite = 6 + Wert; seit 15.12.2026, P3-ezBars-02 – vorher eine Liste von Hand, die für Build 71309 teils
+-- falsch war). Laut Build 1.60.1.71427: Krieger 7, 8, 9 (Kampf-, Verteidigungs-, Berserkerhaltung), Druide 7 (Katze) und
+-- 9 (Bär), Schurke 7 (Verstohlenheit); Schattengestalt, Mondkin, Reise-, Wasser- und Baumgestalt sowie der Geisterwolf
+-- haben keine eigene Seite, Schattentanz gibt es nicht.
+-- Von Hand dazu nur, was die Tabellen nicht führen können, jede Seite mit Grund. tools/wago_pruefung.lua gleicht sie mit
+-- den Tabellen ab (Art „haltungsseite“, Begründung in tools/wago_ausnahmen.lua); führen die Tabellen eine Seite einmal
+-- selbst, meldet die Prüfung den Eintrag hier als überflüssig.
+AS.EXTRA_BONUS_PAGES = {
+    -- Schleichen in Katzengestalt: Schleichen ist keine Gestalt (Aura 16 statt 36), die Tabellen kennen dafür keine Seite,
+    -- und Blizzards Quelle sagt es nicht (die Seite nennt der Client über C_ActionBar.GetBonusBarIndex). Die frühere Liste
+    -- von Hand nahm Seite 8 an; bis der Spieltest es zeigt (Prüfschritt „haltungsseiten“ von ezBars beim Schleichen),
+    -- bleibt sie frei. Zeigt das Spiel eine andere Seite, lernt ezBars sie ohnehin dazu (Slots.LearnBonusBar).
+    DRUID = { 8 },
 }
+AS.BONUS_PAGES = {}
+
+function AS.BuildBonusPages()
+    local CD = Core.ClientData
+    for class in pairs(AS.BONUS_PAGES) do AS.BONUS_PAGES[class] = nil end
+    local classes = {}
+    for class in pairs(AS.EXTRA_BONUS_PAGES) do classes[class] = true end
+    local data = CD and CD.Table and CD.Table("stancePages")
+    for class in pairs(type(data) == "table" and data or {}) do classes[class] = true end
+    for class in pairs(classes) do
+        local seen, list = {}, {}
+        local fromClient = CD and CD.StancePages and CD.StancePages(class) or {}
+        for _, source in ipairs({ fromClient, AS.EXTRA_BONUS_PAGES[class] or {} }) do
+            for _, page in ipairs(source) do
+                if not seen[page] then
+                    seen[page] = true
+                    list[#list + 1] = page
+                end
+            end
+        end
+        table.sort(list)
+        if #list > 0 then AS.BONUS_PAGES[class] = list end
+    end
+    return AS.BONUS_PAGES
+end
+AS.BuildBonusPages()
 
 function AS.IsBonusPage(page, class)
     class = class or Core.PlayerClass()
     for _, entry in ipairs(AS.BONUS_PAGES[class] or {}) do
+        if entry == page then return true end
+    end
+    return false
+end
+
+function AS.IsExtraBonusPage(page, class)
+    class = class or Core.PlayerClass()
+    local CD = Core.ClientData
+    for _, entry in ipairs(CD and CD.StancePages and CD.StancePages(class) or {}) do
+        if entry == page then return false end
+    end
+    for _, entry in ipairs(AS.EXTRA_BONUS_PAGES[class] or {}) do
         if entry == page then return true end
     end
     return false

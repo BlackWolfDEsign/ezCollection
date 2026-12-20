@@ -3,6 +3,8 @@ local L = ns.L
 
 -- Einstellungen unter Esc → Optionen → AddOns → ezCollection → ezBars (Seite von ezCore).
 -- Hauptseite: Allgemein (Verschieben, Tasten belegen) → Leisten (je Leiste an/aus und Knopf zur eigenen Unterseite)
+-- → Leisten-Layout (Zeigen, Ablegen, Wiederherstellen, Als Leisten-Profil sichern, je Talentgruppe was angeboten wird,
+-- die vier Angebote; Layout.lua)
 -- → Profile (Auswahl, für die Klasse, je Spezialisierung, Neu, Exportieren, Importieren, Löschen; Profiles.lua)
 -- → Erweitert (Status, Plätze, Plätze neu wählen, Position zurücksetzen, Erklärung erneut zeigen, Einstellungen
 -- zurücksetzen, ergänzende Addons).
@@ -23,6 +25,33 @@ local function ProfileSection()
     local P = ns.Profiles and ns.Profiles.P
     if not (P and page.Profiles) then return end
     ns.profileSection = page:Profiles(P, { texts = L })
+end
+
+-- Abschnitt „Leisten-Layout“ der Hauptseite (Layout.lua): Vorschau im Chat, Ablegen und Wiederherstellen (beide im
+-- Kampf gesperrt, ezCores opts.protected), als Leisten-Profil sichern, der Schalter für die Leisten 3–5, je
+-- Talentgruppe was nach einem Wechsel angeboten
+-- wird (die Auswahl gilt je Charakter; Gruppe 2 nur, wenn der Client zwei Talentgruppen kennt) und die vier Angebote.
+local function LayoutSection()
+    local Layout = ns.Layout
+    if not Layout then return end
+    page:Header(L.OPT_HEADER_BARLAYOUT)
+    page:Button(L.OPT_LAYOUT_SHOW, L.OPT_LAYOUT_SHOW_BUTTON, function() Layout.Show() end, L.OPT_LAYOUT_SHOW_TIP)
+    page:Button(L.OPT_LAYOUT_APPLY, L.OPT_LAYOUT_APPLY_BUTTON, function() Layout.Apply() end, L.OPT_LAYOUT_APPLY_TIP,
+        { protected = true })
+    page:Button(L.OPT_LAYOUT_RESTORE, L.OPT_LAYOUT_RESTORE_BUTTON, function() Layout.Restore() end,
+        L.OPT_LAYOUT_RESTORE_TIP, { protected = true })
+    page:Button(L.OPT_LAYOUT_SAVE, L.OPT_LAYOUT_SAVE_BUTTON, function() Layout.SaveProfile() end, L.OPT_LAYOUT_SAVE_TIP)
+    -- Leisten 3–5 (Layout345.lua): aus = das Leisten-Layout belegt nur Leiste 1–2, auch bei den Angeboten unten
+    page:Checkbox("layoutBars345")
+    for group = 1, 2 do
+        page:ProxyDropdown("layoutGroup" .. group, Layout.ModeValues, function() return Layout.Mode(group) end,
+            function(value) Layout.SetMode(group, value) end, { default = "layout",
+                shown = group > 1 and function() return ezCore.Talents.NumSpecGroups() > 1 end or nil })
+    end
+    page:Checkbox("layoutOffer")
+    page:Checkbox("layoutNewSpells")
+    page:Checkbox("layoutEmpty")
+    page:Checkbox("layoutTwink")
 end
 
 -- Zieht Auswahl und Häkchen des Abschnitts „Profile“ nach, ohne selbst etwas zu wechseln (Weiterleitung auf ezCore).
@@ -234,6 +263,9 @@ local function Register()
     end
     -- Leisten, deren Knöpfe ein anderes Modul liefert (ns.RegisterBar): der sichtbare Weg zu ihren Unterseiten
     page:Button(L.OPT_EXTRA_LIST, L.OPT_EXTRA_LIST_BUTTON, ns.ShowExtraList, L.OPT_EXTRA_LIST_TIP)
+
+    -- Leisten-Layout aus ezCombats Rotation (Layout.lua): jede Funktion mit eigenem Knopf bzw. Schalter (Leitlinie 3)
+    LayoutSection()
 
     -- Profile der Leisten-Einstellungen (ezCores Profil-Gerüst): je Charakter, Klasse oder Spezialisierung
     ProfileSection()

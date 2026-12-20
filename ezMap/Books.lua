@@ -56,6 +56,18 @@ local function Collections()
     return nil
 end
 
+-- Fehlt ezCores Client-Tabelle der Bücher (itemMarks; neue Datei im Addon, nur /reload statt Neustart), ist die
+-- Bücherliste leer: ezMap zeigt dann nicht „x von 0“ oder „Alle Bücher abgegeben“, sondern denselben Hinweis wie
+-- ezCores Selbsttest (Collections.BookTableMissing, Wortlaut BOOK_TEST_NO_TABLE aus ezCores Collections; Folgepunkt
+-- der Fix-Runde vom 05.12.2026). → Hinweis oder nil (Tabelle da, älteres ezCore ohne die Abfrage)
+function Books.TableMissing()
+    local C = Collections()
+    if not (C and type(C.BookTableMissing) == "function" and C.BookTableMissing() == true) then return nil end
+    local texts = C.L       -- ezCores Texte zu den Sammlungen (Collections.L), nicht ezMaps
+    local text = type(texts) == "table" and texts.BOOK_TEST_NO_TABLE or nil
+    return type(text) == "string" and text ~= "" and text or "itemMarks"
+end
+
 -- Noch fehlende Bücher dieses Charakters → Liste (nicht abgegeben, nicht eingesammelt), Zahl der eingesammelten
 -- (Collections.Book zählt Taschen, Bank und Post).
 function Books.Missing()
@@ -186,6 +198,12 @@ function Books.AddMenu(root, mapID)
     local C = Collections()
     if not (C and Books.Zone(mapID)) then return nil end
     local MB, Menu = ns.MapButton, Core.Menu
+    local noTable = Books.TableMissing()
+    if noTable then
+        local menu = MB.Tip(Menu.Button(root, L.MENU_BOOKS), L.MENU_BOOKS, L.MENU_BOOKS_TIP)
+        MB.Tip(Menu.Title(menu, L.MENU_BOOKS_NOTABLE), L.MENU_BOOKS_NOTABLE, L.MENU_BOOKS_NOTABLE_TIP:format(noTable))
+        return menu
+    end
     local found, rest, inBag, missing = Books.InZone(mapID)
     local label = #found > 0 and L.MENU_BOOKS_COUNT:format(#found) or L.MENU_BOOKS
     local menu = MB.Tip(Menu.Button(root, label), label, L.MENU_BOOKS_TIP)
@@ -319,6 +337,8 @@ ns.AddStatusLine(function()
     local other = ns.OtherFor("bookPins")
     local tail = other and (" " .. L.STATUS_BOOKS_OTHER:format(other)) or ""
     if not ns.Enabled("bookTargets") then return L.STATUS_BOOKS_OFF .. tail end
+    local noTable = Books.TableMissing()
+    if noTable then return L.STATUS_BOOKS_NOTABLE:format(noTable) .. tail end
     local done, total = 0, 0
     if C.BookProgress then done, total = C.BookProgress() end
     local own = 0
