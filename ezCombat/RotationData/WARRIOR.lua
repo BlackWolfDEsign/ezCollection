@@ -59,8 +59,8 @@ local T = ns.RotationData.T
 --   * Aufspießender Stoß 1310222 (Waffen, Talent Reihe 4; nur in Kampfhaltung – SpellShapeshift, ShapeshiftMask_0 65536 =
 --     Form 17): Hotfix vom 15.12.2026 (Blizzards Sammelthread https://us.forums.blizzard.com/en/wow/t/2403040, gelesen am
 --     19.12.2026): Er erzeugt 15 Wut, statt 15 zu kosten, Abklingzeit 15 statt 20 Sek.; der erhöhte Schaden gilt auch
---     gegen Ziele mit körperlichem Absorptionsschild. Die Tabellen von Build 1.60.1.71427 führen noch Kosten 15 und
---     20 Sek. (ns.COOLDOWN_HOTFIXES in Spells.lua). Neu bewertet (Leitlinie 12): Der Schritt „spear:rage“ hieß „nur, bevor
+--     gegen Ziele mit körperlichem Absorptionsschild. Bis Build 1.60.1.71427 führten die Tabellen noch Kosten 15 und
+--     20 Sek.; seit 1.60.1.71542 (22.12.2026) führen sie beides (Eintrag in ns.COOLDOWN_HOTFIXES gestrichen). Neu bewertet (Leitlinie 12): Der Schritt „spear:rage“ hieß „nur, bevor
 --     die Wut überläuft“ (ab 80 Wut) – ein Wutverbraucher für den Überschuss. Jetzt ist er ein kostenloser Angriff, der
 --     Wut bringt: sobald bereit, hinter den stärkeren Angriffen (Tödlicher Stoß, Überwältigen, Hinrichten,
 --     Zerschmettern, Siegesrausch) und vor Tollkühne Schwünge (erst die Wut, die kein Leben kostet). Überlaufen kann die
@@ -72,8 +72,8 @@ local T = ns.RotationData.T
 --     Berserkerhaltung (dort ist der Stoß nicht nutzbar, und der Wechsel kostet Wut).
 -- Bedarf:
 --   * „Tollkühne Schwünge“ (Reckless Swings, Forever-Talent; Furor, Waffen, Furor Leveln): 1329555 ist Talent und aktive Fähigkeit laut
---     Client-Tabellen (wowf 1.60.1.70938: SpellCooldowns 15 s und globale Abklingzeit – StartRecoveryTime 1000, darum
---     kein Schritt nebenher; SpellPower 25 % Leben; SpellAuraOptions 4 Aufladungen; ezTalent/Computed.lua Reihe 4,
+--     Client-Tabellen (wowf 1.60.1.70938: SpellCooldowns 15 s und globale Abklingzeit – StartRecoveryTime 1000, seit
+--     1.60.1.71619 1500, darum kein Schritt nebenher; SpellPower 25 % Leben; SpellAuraOptions 4 Aufladungen; ezTalent/Computed.lua Reihe 4,
 --     Spalte 2). 1329554 gleichen Namens ist der ausgelöste Wut-Effekt (SpellEffect: Kraft geben, Wut, 5 je Schlag).
 --     Platz nach Wirbelwind, Blutdurst, Hinrichten und Siegesrausch (Icy Veins, Stand 16.11.2026; Siegesrausch heilt
 --     nach einem Kill, Leben ausgeben kommt danach). „Bis 70 Wut“ ist eine Annahme wie bei Blutrausch; im Kampf ist die

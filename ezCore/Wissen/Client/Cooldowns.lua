@@ -1,11 +1,11 @@
--- Abklingzeiten der Zauber (Rückfall, wenn der Client sie nicht nennt) – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen SpellCooldowns).
--- Erzeugt am 2026-12-19 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Abklingzeiten der Zauber (Rückfall, wenn der Client sie nicht nennt) – laut wago.tools, Produkt wowf, Build 1.60.1.71619 (Client-Tabellen SpellCooldowns).
+-- Erzeugt am 2026-12-23 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: [Zauber] = Abklingzeit in ms (die größere von RecoveryTime und CategoryRecoveryTime), nur länger als die globale Abklingzeit – Talente, die sie verkürzen, nicht eingerechnet; im Spiel gilt zuerst GetSpellBaseCooldown bzw. die offen gelesene Dauer
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.cooldowns = {build="1.60.1.71427",data={
+ns.ClientTables.cooldowns = {build="1.60.1.71619",data={
 [17]=4000,
 [72]=12000,
 [100]=15000,
@@ -667,7 +667,7 @@ ns.ClientTables.cooldowns = {build="1.60.1.71427",data={
 [408345]=10000,
 [408490]=10000,
 [408507]=6000,
-[408521]=12000,
+[408521]=8000,
 [408681]=6000,
 [408683]=6000,
 [408685]=6000,
@@ -830,8 +830,8 @@ ns.ClientTables.cooldowns = {build="1.60.1.71427",data={
 [1238215]=6000,
 [1238299]=10000,
 [1238300]=10000,
-[1239242]=12000,
-[1239243]=12000,
+[1239242]=8000,
+[1239243]=8000,
 [1239570]=10000,
 [1240044]=8000,
 [1240045]=8000,
@@ -948,7 +948,7 @@ ns.ClientTables.cooldowns = {build="1.60.1.71427",data={
 [1310198]=15000,
 [1310199]=15000,
 [1310200]=15000,
-[1310222]=20000,
+[1310222]=15000,
 [1310612]=180000,
 [1310687]=15000,
 [1310785]=15000,
@@ -982,4 +982,4 @@ ns.ClientTables.cooldowns = {build="1.60.1.71427",data={
 [1329283]=10000,
 [1329549]=10000,
 [1329555]=15000,
-},date="2026-12-19"}
+},date="2026-12-23"}

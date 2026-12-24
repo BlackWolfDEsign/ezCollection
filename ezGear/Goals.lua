@@ -509,23 +509,23 @@ end
 -- Fundort (Core.Sources.Brief, je Sitzung gemerkt)
 ---------------------------------------------------------------------------
 
-local briefs = {}
+-- seit 22.12.2026 aus ezCore (Core.Sources.BriefCached: ein Zwischenspeicher für ezGear und das Lexikon)
 function Goals.Brief(id)
     id = ns.Num(id)
     if not id then return nil end
-    local hit = briefs[id]
-    if hit ~= nil then return hit or nil end
     local S = Core.Sources
-    local ok, brief = pcall(S and S.Brief or function() return nil end, id)
-    brief = ok and brief or nil
-    briefs[id] = brief or false
-    return brief
+    if not (S and S.BriefCached) then return nil end
+    local ok, brief = pcall(S.BriefCached, id)
+    return ok and brief or nil
 end
 function Goals.Place(id)
     local brief = Goals.Brief(id)
     return brief and brief.place or nil
 end
-function Goals.ForgetBriefs() briefs = {} end
+function Goals.ForgetBriefs()
+    local S = Core.Sources
+    if S and S.ForgetBriefs then S.ForgetBriefs() end
+end
 
 ---------------------------------------------------------------------------
 -- Ein Platz: Kandidaten, Laden, Rangfolge
@@ -853,20 +853,10 @@ function Goals.Scanned() return scan.done end
 -- Texte für Zeilen und Tooltip
 ---------------------------------------------------------------------------
 
--- „Quest“, „Beute (Elite)“, „Händler“ … mit „laut …“ | nil
+-- „Quest“, „Beute (Elite)“, „Händler“ … mit „laut …“ | nil (Text aus ezCore, Core.Sources.BriefText, seit 22.12.2026)
 function Goals.SourceText(id, long)
-    local brief = Goals.Brief(id)
-    if not brief then return nil end
-    local kind = L["GOALS_KIND_" .. tostring(brief.kind)] or tostring(brief.kind)
-    if brief.elite then kind = L.GOALS_KIND_ELITE:format(kind) end
-    if not long then return kind end
-    local where = brief.entry and brief.entry.name
-    local text = where and L.GOALS_SOURCE_AT:format(kind, where) or kind
-    -- beim Boss laut AtlasLoot die Instanz statt des Gebiets mit ihrem Eingang
-    local zone = brief.entry and brief.entry.instance or (brief.place and Core.MapName and Core.MapName(brief.place.map))
-    if zone then text = text .. " – " .. zone end
-    if brief.label then text = text .. " (" .. brief.label .. ")" end
-    return text
+    local S = Core.Sources
+    return S and S.BriefText and S.BriefText(Goals.Brief(id), long) or nil
 end
 
 -- Bester Wurf als Text: „+8 Beweglichkeit, +5 Ausdauer“

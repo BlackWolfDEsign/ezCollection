@@ -1,0 +1,23 @@
+## Interface: 16001
+## Title: ezLexicon
+## Notes: Reference in the original look: tameable beasts to the right of the spellbook, mounts, toys, pets, rare creatures and items to the right of the collections – with search, filters, 3D model, source and location. Part of ezCollection.
+## Notes-deDE: Nachschlagewerk im Originalstil: zähmbare Tiere rechts am Zauberbuch, Reittiere, Spielzeuge, Haustiere, seltene Gegner und Gegenstände rechts an den Sammlungen – mit Suche, Filtern, 3D-Modell, Herkunft und Fundort. Teil der ezCollection.
+## Author: BlackWolf-Design
+## Version: 1.0.0
+## Category: ezCollection
+## IconTexture: Interface\Icons\INV_Misc_Book_09
+## RequiredDeps: ezCore
+## SavedVariables: ezLexiconDB
+## AddonCompartmentFunc: ezLexicon_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: ezLexicon_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: ezLexicon_OnAddonCompartmentLeave
+## X-Website: https://github.com/BlackWolfDEsign/ezCollection
+
+Locale.lua
+Core.lua
+TameLexicon.lua
+LexiconCollections.lua
+Transmog.lua
+Rares.lua
+Pruefung.lua
+Options.lua

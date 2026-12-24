@@ -170,16 +170,10 @@ end
 -- eine andere Dauer über 0, gilt er. Ohne den Eintrag zählte ezCombat eine gesperrte Abklingzeit mit der alten Dauer
 -- mit und schlüge den Zauber 5 bzw. 4 Sek. zu spät vor. Ein Eintrag gilt für jeden Rang gleichen Namens; die Ränge der
 -- Springflut stehen einzeln, damit die Prüfung jeden gegen seine Zeile der Tabelle hält (tools/daten/wago/zauber.lua).
---   Spearing Strike 1310222: 15 statt 20 Sek. (Krieger, Waffen; dazu erzeugt er 15 Wut, statt 15 zu kosten –
---     RotationData/WARRIOR.lua)
---   Riptide 408521 (Ränge 1239242, 1239243): 8 statt 12 Sek. (Schamane, Wiederherstellung)
-local CB = "1.60.1.71427"
-ns.COOLDOWN_HOTFIXES = {
-    [1310222] = { seconds = 15, was = 20, build = CB, date = "2026-12-15" },
-    [408521] = { seconds = 8, was = 12, build = CB, date = "2026-12-15" },     -- Rang 1 (Talent)
-    [1239242] = { seconds = 8, was = 12, build = CB, date = "2026-12-15" },    -- Rang 2 (Stufe 50)
-    [1239243] = { seconds = 8, was = 12, build = CB, date = "2026-12-15" },    -- Rang 3 (Stufe 60)
-}
+-- Build-Wechsel 1.60.1.71427 » 1.60.1.71542 (22.12.2026): Die Tabelle führt die Dauern des Hotfixes vom 15.12.2026
+-- selbst – Spearing Strike 1310222 15 Sek. (und keine Kosten mehr, er erzeugt 15 Wut), Riptide 408521, 1239242, 1239243
+-- 8 Sek.; die vier Einträge sind gestrichen (docs/build-71542.md). Der Mechanismus bleibt für den nächsten Hotfix.
+ns.COOLDOWN_HOTFIXES = {}
 -- Zauber, die die Spielprüfung „abklingzeit“ auch ohne Eintrag zeigt (Dauer jetzt laut Tabelle): Volley – ob der Client
 -- die 30 Sek. selbst nennt (offene Frage in docs/roadmap/ezCombat.md). Nur für die Spielprüfung.
 ns.COOLDOWN_WATCH = { 1510 }

@@ -122,6 +122,13 @@ function Ship.Place(kind, id)
     if not (id and TEXT_KIND[kind]) then return nil end
     -- seltene Gegner sind Entdecker-Wissen (die Auslieferung führt ihre Orte nicht; was du als selten kennst, auch nicht)
     if kind == "npc" and not DB.Explorer() and DB.Get("rare", id) ~= nil then return nil end
+    -- … ebenso, wen Questie als selten führt (Entscheidung des Nutzers vom 23.12.2026: „Ebenso sperren (Empfohlen)“ –
+    -- wie Questies „Woher?“; was du selbst gesehen hast, kommt aus deinen eigenen Daten und bleibt, Leitlinie 11)
+    if kind == "npc" and not DB.Explorer() then
+        local Q = Sources.Questie
+        local rank = Q and Q.NpcRank and Q.NpcRank(id) or nil
+        if rank and Q.RARE_RANKS and Q.RARE_RANKS[rank] then return nil end
+    end
     local p = PlaceIndex(kind)[id]
     if not p then return nil end
     local x, y = Keys.Unpack(p.xy)

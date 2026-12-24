@@ -1066,7 +1066,10 @@ Core.Listen("FRAME_MOVED", RedockFollowers, Core.name)
       opts.width        Breite (Standard Core.SIDEPANEL_WIDTH); opts.height nur mit matchHeight = false
       opts.template     Blizzard-Vorlage des Felds (Standard "InsetFrameTemplate"); fehlt sie im Client, ein leerer Rahmen
       opts.store, key   Tabelle und Feld, in dem „offen“ gemerkt wird (Standard key = "open"); opts.open = Startwert
-      opts.arrow        { point, relPoint, x, y, size } – feste Lage des Pfeil-Knopfs an parent. Ohne point (Standard):
+      opts.arrow        false: kein Pfeil – das Modul öffnet das Feld über einen eigenen Knopf (ezMerchants Lexikon über
+                        einen Seitenreiter, Spieltest vom 22.12.2026: „statt dem pfeil sollten wir einen button verwenden
+                        wie die anderen“); sonst
+                        { point, relPoint, x, y, size } – feste Lage des Pfeil-Knopfs an parent. Ohne point (Standard):
                         zu = oben außen am Fenster auf der Seite des Felds (y = Abstand von oben, Standard -30; passt er
                         dort nicht mehr auf den Bildschirm, innen am Fensterrand); offen = in der äußeren oberen Ecke
                         des Felds (das Modul hält dort Core.SIDEPANEL_ARROW_ROOM Punkte frei). Der Pfeil liegt immer
@@ -1100,12 +1103,14 @@ function Core.NewSidePanel(parent, opts)
     if store and store[key] ~= nil then open = store[key] == true end
 
     local arrowOpts = type(opts.arrow) == "table" and opts.arrow or {}
+    local noArrow = opts.arrow == false
     local arrow = CreateFrame("Button", opts.name and (opts.name .. "Arrow") or nil, parent)
     arrow:SetSize(arrowOpts.size or 24, arrowOpts.size or 24)
     arrow:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
     panel.arrow = arrow
 
     local function Refresh()
+        if noArrow then arrow:Hide() return end
         local left = panel.side == "left"
         -- offen: der Klick schiebt das Feld zum Fenster zurück; zu: er klappt es zur Seite hin auf
         local towardsPanel = not open

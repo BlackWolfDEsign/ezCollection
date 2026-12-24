@@ -1,11 +1,11 @@
--- Gestalt- und Haltungsseiten je Klasse – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen SpellEffect, SpellShapeshiftForm, SpellShapeshift, SkillLineAbility, SkillLine, SkillRaceClassInfo, ChrClasses).
--- Erzeugt am 2026-12-19 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Gestalt- und Haltungsseiten je Klasse – laut wago.tools, Produkt wowf, Build 1.60.1.71619 (Client-Tabellen SpellEffect, SpellShapeshiftForm, SpellShapeshift, SkillLineAbility, SkillLine, SkillRaceClassInfo, ChrClasses).
+-- Erzeugt am 2026-12-23 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: [Klasse] = { [Seite] = { Zauber … } } – Seiten 7–10, auf die Blizzard die Hauptleiste in dieser Gestalt bzw. Haltung wechselt (SpellShapeshiftForm.BonusActionBar, Seite = 6 + Wert), je Seite die Klassenzauber der Gestalt nach ihrem Platz auf Blizzards Haltungsleiste (SpellShapeshift.StanceBarOrder, ohne Zeile danach); spells[Zauber] = { Gestalt (SpellShapeshiftForm.ID), Seite (0 = keine eigene), StanceBarOrder (0-basiert; fehlt ohne Zeile) } für jeden Klassenzauber mit Gestalt (Aura 36); excluded[Zauber] = Maske der Gestalten, die den Klassenzauber sperren (SpellShapeshift.ShapeshiftExclude_0, Bit = Gestalt minus 1; nur Gestalten aus spells); Leser ClientData.StancePages, ClientData.StanceSpells, ClientData.FormSpell, ClientData.FormExcludes, ClientData.ExcludingForms
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.stancePages = {build="1.60.1.71427",data={DRUID={[7]={768},[9]={9634,5487}},ROGUE={[7]={1784,1785,1786,1787}},WARRIOR={[7]={2457},[8]={71},[9]={2458}}},date="2026-12-19",excluded={
+ns.ClientTables.stancePages = {build="1.60.1.71619",data={DRUID={[7]={768},[9]={9634,5487}},ROGUE={[7]={1784,1785,1786,1787}},WARRIOR={[7]={2457},[8]={71},[9]={2458}}},date="2026-12-23",excluded={
 [139]=134217728,
 [596]=134217728,
 [740]=1073741824,

@@ -1,11 +1,11 @@
--- Dauerhafte Verzauberungen der Verzauberkunst: welche Gegenstände sie annehmen – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen SkillLineAbility, SpellEffect, SpellEquippedItems).
--- Erzeugt am 2026-12-19 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Dauerhafte Verzauberungen der Verzauberkunst: welche Gegenstände sie annehmen – laut wago.tools, Produkt wowf, Build 1.60.1.71619 (Client-Tabellen SkillLineAbility, SpellEffect, SpellEquippedItems).
+-- Erzeugt am 2026-12-23 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: [Rezept] = { Gegenstandsklasse (2 Waffe, 4 Rüstung), Unterklassen-Maske (Bit = Unterklasse, 0 = jede), Platz-Maske (Bit = Enum.InventoryType, 0 = jeder) } – Rezepte der Verzauberkunst (SkillLine 333) mit SpellEffect 53; Leser ClientData.EnchantRecipesFor und ClientData.PermanentEnchantFit
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.permanentEnchants = {build="1.60.1.71427",data={
+ns.ClientTables.permanentEnchants = {build="1.60.1.71619",data={
 [7418]={4,31,512},
 [7420]={4,31,1048608},
 [7426]={4,31,1048608},
@@ -186,4 +186,4 @@ ns.ClientTables.permanentEnchants = {build="1.60.1.71427",data={
 [1249071]={4,31,1048608},
 [1294054]={4,0,1024},
 [1328948]={4,30,256},
-},date="2026-12-19"}
+},date="2026-12-23"}

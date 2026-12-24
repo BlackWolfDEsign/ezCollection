@@ -36,6 +36,9 @@ local Core = ezCore
     ROADMAP-Index): dieselbe Liste im Abschnitt „Klassenlehrer“ (Proficiency.Learnable("armor"), etwa Platte und Kette ab
     40), Klick ohne gesehenen Lehrer: der nächste Klassenlehrer. Klassen, die keine Rüstung mehr lernen, sehen nichts davon.
 
+    Zähmbare Tiere, 21.12.2026 (Zähm-Empfehlung für Jäger, Tame.lua): beim Jäger nach dem Abschnitt „Begleiter“ je
+    Tierfamilie die bekannten Tiere mit Stufe, Gebiet und Quelle; ein Klick setzt die Markierung auf den Fundort.
+
     Schritt (d), 24.11.2026 (Entscheidung des Nutzers vom 23.11.2026, wörtlich: „Klassenquests,Fähigkeiten aus
     Gegenständen“): nach den Lehrern die Abschnitte „Klassenquests“ (nicht erledigte Quests nur deiner
     Klasse laut Questie, die laut Client eine Fähigkeit bringen; die übrigen aufklappbar „Belohnung noch unbekannt“) und
@@ -550,6 +553,8 @@ function W.Lines()
     for _, kind in ipairs(W.Kinds()) do
         local _, pending = W.SectionLines(kind, lines, read)
         if pending then waiting = true end
+        -- Zähm-Empfehlung (21.12.2026): beim Jäger direkt nach den Tierausbildern die zähmbaren Tiere (Tame.lua)
+        if kind == "pet" and ns.Tame then ns.Tame.Lines(lines, read.withMap) end
     end
     W.QuestLines(lines, read.withMap)
     W.BookLines(lines, read.withMap)
@@ -564,6 +569,9 @@ function W.Click(line)
     if line.action == "npc" then return W.GoTo(line.npc) end
     if line.action == "place" then return W.GoTo(line.place) end      -- Fundort eines Buchs bzw. Geber einer Quest
     if line.action == "skill" then return W.GoSkill(line) end         -- Waffen- oder Rüstungsfertigkeit
+    if line.action == "tameLexicon" and ezCore.Lexicon then          -- Lexikon der zähmbaren Tiere (ezLexicon)
+        return ezCore.Lexicon.Open("tame")
+    end
     if line.action == "more" or line.action == "less" then           -- „… und n weitere“ auf- bzw. zuklappen
         W.expanded[line.where or ""] = line.action == "more" or nil
         W.Refresh()
@@ -610,7 +618,11 @@ local RefreshSoon = ns.Throttle(function() if W.IsOpen() then W.Refresh() end en
 Core.Listen("NPCS_CHANGED", function() RefreshSoon() end, ADDON)
 Core.Listen("QUESTIE_TOWNSFOLK", function() RefreshSoon() end, ADDON)
 Core.Listen("SPELLSOURCES_CHANGED", function() RefreshSoon() end, ADDON)  -- Klassenquests, Bücher
+Core.Listen("NPC_INFO_CHANGED", function() RefreshSoon() end, ADDON)      -- neue Wildtiere der Server-Abfrage (Zahlen)
 Core.Listen("PROFICIENCY_CHANGED", function() RefreshSoon() end, ADDON)   -- Fertigkeit gelernt, Lehrer gesehen
+Core.Listen("TAME_CHANGED", function() RefreshSoon() end, ADDON)
+Core.Listen("NPC_INFO_CHANGED", function() RefreshSoon() end, ADDON)      -- neue Wildtiere aus der Server-Abfrage (Zahlen)          -- zähmbares Tier gemerkt, Zähmversuch (Tame.lua)
+Core.Listen("PET_STRENGTH_CHANGED", function() RefreshSoon() end, ADDON)  -- Pfeile der Liste
 ns.OnSettingChanged(function(key) if key == "where" then W.UpdateTab() end end)
 
 ns.OnReady(Setup)

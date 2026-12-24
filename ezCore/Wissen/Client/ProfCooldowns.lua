@@ -1,11 +1,11 @@
--- Berufs-Abklingzeiten der Rezepte – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen SpellCooldowns, SpellCategories, SkillLine, SkillLineAbility, SpellName, SpellEffect, SpellReagents).
--- Erzeugt am 2026-12-19 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Berufs-Abklingzeiten der Rezepte – laut wago.tools, Produkt wowf, Build 1.60.1.71619 (Client-Tabellen SpellCooldowns, SpellCategories, SkillLine, SkillLineAbility, SpellName, SpellEffect, SpellReagents).
+-- Erzeugt am 2026-12-23 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: [Rezept-Zauber] = { Abklingzeit in ms (die größere von RecoveryTime und CategoryRecoveryTime, ab 10 Minuten), geteilte Kategorie (SpellCategories.Category, nur wenn mindestens zwei Rezepte mit Abklingzeit sie tragen; 0 = eigene Abklingzeit) } – Rezepte wie Recipes.lua; Leser Spells.PROF_COOLDOWNS und ClientData.ProfCooldown
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.profCooldowns = {build="1.60.1.71427",data={
+ns.ClientTables.profCooldowns = {build="1.60.1.71619",data={
 [11479]={3600000,0},
 [11480]={3600000,0},
 [17187]={169200000,310},
@@ -22,4 +22,4 @@ ns.ClientTables.profCooldowns = {build="1.60.1.71427",data={
 [25146]={600000,310},
 [1302508]={3600000,0},
 [1317279]={169200000,310},
-},date="2026-12-19"}
+},date="2026-12-23"}

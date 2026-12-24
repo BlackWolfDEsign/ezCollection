@@ -1,11 +1,11 @@
--- Sofortwirkung und Kanäle der Klassenzauber – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen SpellEffect, SpellMisc, SpellDuration, SpellLevels, SkillLineAbility, TraitDefinition).
--- Erzeugt am 2026-12-19 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Sofortwirkung und Kanäle der Klassenzauber – laut wago.tools, Produkt wowf, Build 1.60.1.71619 (Client-Tabellen SpellEffect, SpellMisc, SpellDuration, SpellLevels, SkillLineAbility, TraitDefinition).
+-- Erzeugt am 2026-12-23 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: [Zauber] = { Schulmaske, Art (1 Schaden – Wirkung 2 SCHOOL_DAMAGE auf ein Gegner-Ziel, 2 Heilung – Wirkung 10 HEAL auf alles außer einem Gegner), Grundwert, Punkte je Stufe, Koeffizient Zaubermacht, Koeffizient Angriffskraft, Grundstufe, Höchststufe, Zauberstufe, Kanaldauer ms (0 = kein Kanal), Takte (0 = einmal; sonst gilt die Wirkung je Takt – Kanal mit Aura 23, Werte und Stufen des ausgelösten Zaubers) } – jeder Rang der Klassenzauber und die aktiven Talentzauber mit einer Sofortwirkung, dazu Kanäle, die Periodic.lua führt (Wirkung 0, die Kanaldauer ist ihre Zeit); Feld 12 Merkmale, nur wenn eins gilt (Bits: 1 = Fläche: Schaden auf mehrere Gegner, Ziel laut W.TARGETS „enemyArea“ – nur, wenn keine Wirkung ein einzelnes Ziel trifft; 2 = Angriffskraft: körperlicher Schaden mit Wirkung 3 DUMMY und Grundwert daneben; 4 = Kombopunkte: EffectPointsPerResource); Fläche, Wert unbekannt: Zauber, die nur einen Flächenauslöser legen (Wirkung 179 CREATE_AREATRIGGER – Blizzard, Weihe, Feuerregen, Hurrikan, Salve, Leuchtfeuer), fehlen – ihr MiscValue ist eine AreaTrigger-Kennung, die Tabellen dazu fehlen im Rohordner; Talente, Tempo und Boni nicht eingerechnet – im Spiel geschätzt (ezCore.SpellValue), Regeln: tools/wago_ausliefern.lua, A.DirectRow
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.direct = {build="1.60.1.71427",data={
+ns.ClientTables.direct = {build="1.60.1.71619",data={
 [72]={
 1,
 1,
@@ -63,7 +63,7 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [133]={
 4,
 1,
-18,
+20,
 0.2,
 0.429,
 0,
@@ -89,7 +89,7 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [143]={
 4,
 1,
-32,
+36,
 0.3,
 0.571,
 0,
@@ -102,8 +102,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [145]={
 4,
 1,
-51,
-0.6,
+58,
+0.7,
 0.714,
 0,
 12,
@@ -1044,8 +1044,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [2136]={
 4,
 1,
-28,
-0.6,
+31,
+0.7,
 0.429,
 0,
 6,
@@ -1057,8 +1057,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [2137]={
 4,
 1,
-58,
-1,
+63,
+1.1,
 0.429,
 0,
 14,
@@ -1070,8 +1070,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [2138]={
 4,
 1,
-100,
-1.4,
+109,
+1.5,
 0.429,
 0,
 22,
@@ -1149,8 +1149,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [2948]={
 4,
 1,
-39,
-0.8,
+44,
+0.9,
 0.429,
 0,
 22,
@@ -1201,8 +1201,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [3140]={
 4,
 1,
-77,
-0.9,
+87,
+1,
 0.857,
 0,
 18,
@@ -1292,7 +1292,7 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [5143]={
 64,
 1,
-24,
+27,
 0.2,
 0.286,
 0,
@@ -1305,7 +1305,7 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [5144]={
 64,
 1,
-34,
+38,
 0.3,
 0.286,
 0,
@@ -1318,8 +1318,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [5145]={
 64,
 1,
-47,
-0.4,
+53,
+0.5,
 0.286,
 0,
 24,
@@ -2132,8 +2132,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [8400]={
 4,
 1,
-120,
-1.4,
+136,
+1.6,
 1,
 0,
 24,
@@ -2145,8 +2145,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [8401]={
 4,
 1,
-153,
-1.8,
+173,
+2,
 1,
 0,
 30,
@@ -2158,8 +2158,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [8402]={
 4,
 1,
-187,
-2.3,
+211,
+2.6,
 1,
 0,
 36,
@@ -2210,8 +2210,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [8412]={
 4,
 1,
-163,
-1.8,
+178,
+2,
 0.429,
 0,
 30,
@@ -2223,8 +2223,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [8413]={
 4,
 1,
-236,
-2.2,
+257,
+2.4,
 0.429,
 0,
 38,
@@ -2236,8 +2236,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [8416]={
 64,
 1,
-66,
-0.6,
+75,
+0.7,
 0.286,
 0,
 32,
@@ -2249,8 +2249,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [8417]={
 64,
 1,
-95,
-0.7,
+107,
+0.8,
 0.286,
 0,
 40,
@@ -2332,8 +2332,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [8444]={
 4,
 1,
-55,
-1,
+62,
+1.1,
 0.429,
 0,
 28,
@@ -2345,8 +2345,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [8445]={
 4,
 1,
-69,
-1,
+77,
+1.1,
 0.429,
 0,
 34,
@@ -2358,8 +2358,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [8446]={
 4,
 1,
-93,
-1.2,
+104,
+1.3,
 0.429,
 0,
 40,
@@ -2894,8 +2894,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [10148]={
 4,
 1,
-235,
-2.2,
+266,
+2.5,
 1,
 0,
 42,
@@ -2907,8 +2907,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [10149]={
 4,
 1,
-300,
-2.4,
+339,
+2.7,
 1,
 0,
 48,
@@ -2920,8 +2920,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [10150]={
 4,
 1,
-374,
-2.7,
+423,
+3.1,
 1,
 0,
 54,
@@ -2933,8 +2933,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [10151]={
 4,
 1,
-451,
-3,
+510,
+3.4,
 1,
 0,
 60,
@@ -3027,8 +3027,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [10197]={
 4,
 1,
-331,
-2.6,
+361,
+2.8,
 0.429,
 0,
 46,
@@ -3040,8 +3040,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [10199]={
 4,
 1,
-438,
-3,
+477,
+3.3,
 0.429,
 0,
 54,
@@ -3081,8 +3081,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [10205]={
 4,
 1,
-116,
-1.4,
+130,
+1.6,
 0.429,
 0,
 46,
@@ -3094,8 +3094,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [10206]={
 4,
 1,
-150,
-1.5,
+168,
+1.7,
 0.429,
 0,
 52,
@@ -3107,8 +3107,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [10207]={
 4,
 1,
-178,
-1.7,
+199,
+1.9,
 0.429,
 0,
 58,
@@ -3120,8 +3120,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [10211]={
 64,
 1,
-130,
-0.8,
+147,
+0.9,
 0.286,
 0,
 48,
@@ -3133,8 +3133,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [10212]={
 64,
 1,
-171,
-0.9,
+193,
+1,
 0.286,
 0,
 56,
@@ -3738,8 +3738,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [11366]={
 4,
 1,
-110,
-1.5,
+122,
+1.7,
 1,
 0,
 20,
@@ -3989,8 +3989,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [12505]={
 4,
 1,
-134,
-1.7,
+149,
+1.9,
 1,
 0,
 24,
@@ -4002,8 +4002,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [12522]={
 4,
 1,
-191,
-2.1,
+212,
+2.3,
 1,
 0,
 30,
@@ -4015,8 +4015,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [12523]={
 4,
 1,
-245,
-2.4,
+272,
+2.7,
 1,
 0,
 36,
@@ -4028,8 +4028,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [12524]={
 4,
 1,
-311,
-2.7,
+345,
+3,
 1,
 0,
 42,
@@ -4041,8 +4041,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [12525]={
 4,
 1,
-394,
-3,
+437,
+3.3,
 1,
 0,
 48,
@@ -4054,8 +4054,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [12526]={
 4,
 1,
-481,
-3.4,
+534,
+3.8,
 1,
 0,
 54,
@@ -4701,8 +4701,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [18809]={
 4,
 1,
-583,
-4.6,
+647,
+5.1,
 1,
 0,
 60,
@@ -5463,8 +5463,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [25306]={
 4,
 1,
-483,
-3,
+546,
+3.4,
 1,
 0,
 60,
@@ -5528,8 +5528,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [25345]={
 64,
 1,
-209,
-1,
+236,
+1.1,
 0.286,
 0,
 60,
@@ -5845,8 +5845,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [400574]={
 64,
 1,
-32,
-0.5,
+36,
+0.6,
 0.429,
 0,
 20,
@@ -5950,8 +5950,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [1239696]={
 64,
 1,
-78,
-0.8,
+89,
+0.9,
 0.429,
 0,
 30,
@@ -5963,8 +5963,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [1239697]={
 64,
 1,
-101,
-1,
+115,
+1.1,
 0.429,
 0,
 40,
@@ -5976,8 +5976,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [1239699]={
 64,
 1,
-168,
-1.3,
+192,
+1.5,
 0.429,
 0,
 50,
@@ -5989,8 +5989,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [1239700]={
 64,
 1,
-236,
-1.6,
+269,
+1.8,
 0.429,
 0,
 60,
@@ -6396,8 +6396,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [1326079]={
 64,
 1,
-120,
-1.4,
+143,
+1.7,
 1,
 0,
 25,
@@ -6409,8 +6409,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [1326080]={
 64,
 1,
-187,
-2.3,
+223,
+2.7,
 1,
 0,
 36,
@@ -6422,8 +6422,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [1326081]={
 64,
 1,
-300,
-2.4,
+357,
+2.9,
 1,
 0,
 48,
@@ -6435,8 +6435,8 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 [1326082]={
 64,
 1,
-451,
-3,
+537,
+3.6,
 1,
 0,
 60,
@@ -6459,4 +6459,4 @@ ns.ClientTables.direct = {build="1.60.1.71427",data={
 0,
 6,
 },
-},date="2026-12-19"}
+},date="2026-12-23"}

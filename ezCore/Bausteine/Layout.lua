@@ -862,11 +862,22 @@ end
                       nicht „Update“ – den Namen könnte Blizzards Vorlage selbst tragen
       feld.modern     true mit Blizzards Vorlage
 ]]
-function Menu.Dropdown(parent, width, build, label)
+-- opts.fixedText = true: auch Blizzards modernes Auswahlfeld zeigt label() statt der gewählten Einträge (Blizzards
+-- SetSelectionText; Review vom 22.12.2026 – „Sortieren: …“ und „Optionen“ standen sonst nie im Feld)
+function Menu.Dropdown(parent, width, build, label, opts)
     local ok, dropdown = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
     local box
     if ok and type(dropdown) == "table" and type(dropdown.SetupMenu) == "function" then
         dropdown:SetWidth(width or 150)
+        if type(opts) == "table" and opts.fixedText and type(label) == "function" and type(dropdown.SetSelectionText) == "function" then
+            dropdown:SetSelectionText(function()
+                local okLabel, text = pcall(label)
+                return okLabel and type(text) == "string" and text or ""
+            end)
+            -- auch ohne gewählten Eintrag (alle Haken aus): derselbe Text
+            local okLabel, text = pcall(label)
+            if okLabel and type(text) == "string" and type(dropdown.SetDefaultText) == "function" then pcall(dropdown.SetDefaultText, dropdown, text) end
+        end
         dropdown:SetupMenu(function(_, root)
             local okBuild, err = pcall(build, root)
             if not okBuild then Core.Error(Core.name, err, "Menu.Dropdown") end

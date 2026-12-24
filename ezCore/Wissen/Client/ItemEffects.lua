@@ -1,11 +1,11 @@
--- Gegenstandseffekte und Setboni – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen ItemSparse, ItemEffect, ItemXItemEffect, ItemSetSpell, SpellEffect, SpellMisc, SpellDuration, SpellCooldowns, SpellAuraOptions, SpellProcsPerMinute, SkillLine).
--- Erzeugt am 2026-12-19 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Gegenstandseffekte und Setboni – laut wago.tools, Produkt wowf, Build 1.60.1.71619 (Client-Tabellen ItemSparse, ItemEffect, ItemXItemEffect, ItemSetSpell, SpellEffect, SpellMisc, SpellDuration, SpellCooldowns, SpellAuraOptions, SpellProcsPerMinute, SkillLine).
+-- Erzeugt am 2026-12-23 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: items[Gegenstand] = { { kind (equip Anlegen, use Benutzen, hit Chance bei Treffer), spell, cd (Abklingzeit in Sekunden), charges } … } (nur anlegbare Teile); sets[Set] = { items = { Gegenstand … }, bonuses = { { threshold (ab so vielen Teilen), spell } … } }; spells[Zauber] = { effects = { { key, percent, value, power, school (nur diese Schulen), skill (Fertigkeitslinie bei weaponSkill) } } (Schlüssel wie ezCore.EffectText bzw. mp5, spellPen, fireRes … arcaneRes, holyRes, weaponSkill), other = { { aura, value, misc } } (nicht als Wert lesbar), direct = { { effect, value, school } } (Wirkung ohne Aura: 2 Schaden, 10 Heilung …), duration (Sekunden, -1 bis zum Abbrechen), rate = { chance (ProcChance %, 100/101 = je Ereignis bzw. laut Server), ppm, mask (ProcTypeMask_0), icd (Sekunden) }, triggers = { Zauber, den der Proc auslöst … }, foreign = { { aura, value, misc, target } } (Auren auf den Gegner oder den Begleiter: ImplicitTarget nicht auf den Träger) } – Leser ezCore.ItemEffects und ezCore.ItemSets
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.itemEffects = {build="1.60.1.71427",data={items={
+ns.ClientTables.itemEffects = {build="1.60.1.71619",data={items={
 [744]={{cd=300,kind="use",spell=12257}},
 [810]={{kind="hit",spell=13439}},
 [941]={{cd=300,kind="use",spell=47}},
@@ -894,14 +894,14 @@ ns.ClientTables.itemEffects = {build="1.60.1.71427",data={items={
 [47]={direct={},duration=10,effects={{key="speed",percent=true,value=100}},other={}},
 [56]={direct={},duration=3,effects={},foreign={{aura=12,misc=0,target=6,value=1}},other={}},
 [89]={direct={},duration=20,effects={},foreign={{aura=319,misc=0,target=6,value=-45},{aura=140,misc=0,target=6,value=-45},{aura=33,misc=0,target=6,value=-40}},other={},rate={chance=101,icd=0,mask=0}},
-[133]={direct={{effect=2,school=4,value=18}},duration=4,effects={},foreign={{aura=3,misc=0,target=6,value=1}},other={}},
+[133]={direct={{effect=2,school=4,value=20}},duration=4,effects={},foreign={{aura=3,misc=0,target=6,value=1}},other={}},
 [403]={direct={{effect=2,school=8,value=16}},effects={},other={}},
 [437]={direct={{effect=30,school=1,value=160}},effects={},other={}},
 [468]={direct={},duration=-1,effects={},other={{aura=78,misc=305,value=0}}},
 [471]={direct={},duration=-1,effects={},other={{aura=78,misc=306,value=0}}},
 [472]={direct={},duration=-1,effects={},other={{aura=78,misc=307,value=0}}},
 [547]={direct={{effect=10,school=8,value=131}},effects={},other={}},
-[689]={direct={},duration=5,effects={},foreign={{aura=53,misc=0,target=6,value=10}},other={}},
+[689]={direct={},duration=5,effects={},foreign={{aura=53,misc=0,target=6,value=12}},other={}},
 [707]={direct={{effect=2,school=4,value=17},{effect=77,school=4,value=100}},duration=15,effects={},foreign={{aura=3,misc=0,target=6,value=6}},other={}},
 [834]={direct={},duration=3600,effects={{key="armor",value=100}},other={}},
 [835]={direct={},duration=3,effects={},foreign={{aura=12,misc=0,target=6,value=1}},other={}},
@@ -1657,4 +1657,4 @@ ns.ClientTables.itemEffects = {build="1.60.1.71427",data={items={
 [1327991]={direct={{effect=34,school=1,value=0}},effects={},other={}},
 [1327993]={direct={{effect=34,school=1,value=0}},effects={},other={}},
 [1335846]={direct={},effects={{key="spellDamage",value=14},{key="healing",value=14}},other={}},
-}},date="2026-12-19"}
+}},date="2026-12-23"}

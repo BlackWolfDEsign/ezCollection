@@ -42,8 +42,12 @@ ns.DEFAULTS = {
     pinsRound = false,      -- Gegenstands- und Zaubersymbole der Kartenpunkte rund statt eckig (MapPins.SetRoundIcons; Spielbefund 18.11.2026)
     mapCoords = true,       -- deine Position und die Stelle unter dem Mauszeiger als Zeile auf Blizzards Weltkarte
     bookTargets = false,    -- fehlende Bibliotheksbücher der Zone mit Fundort im Kartenmenü (Entdecker-Wissen: ab Werk aus)
+    tamePins = true,        -- Jäger: zähmbare Tiere auf der Weltkarte (TamePins.lua, 21.12.2026; Nachschlage-Wissen: ab Werk an)
     bookPins = false,       -- dieselben Fundorte als Punkte auf der Weltkarte (SAM-22; Entdecker-Wissen: ab Werk aus)
-    rarePins = false,       -- gemerkte Sichtungen seltener Gegner auf der Weltkarte (SAM-22; Entdecker-Wissen: ab Werk aus)
+    -- gemerkte eigene Sichtungen seltener Gegner auf der Weltkarte (SAM-22). Seit 22.12.2026 ab Werk an und unabhängig vom
+    -- Entdecker-Schalter (Nutzer: „Ja, immer“ und „Zum Ausblenden (Empfohlen)“) – der Schalter blendet sie nur aus; die
+    -- seltenen Gegner laut Questie hängen an questieRares
+    rarePins = true,
     recipeVendorPins = true,    -- Rezept-Händler als Punkte (Gruppe „Rezepte“, Welle 15b; Berufe ab Werk nur die eigenen)
     recipeTrainerPins = true,   -- Berufslehrer mit Rezepten als Punkte
     -- Gegner und Objekte laut Questie (QuestieSpawns.lua, Welle 27, F5 b): ab Werk aus, nur auf Wunsch
@@ -154,7 +158,7 @@ ns.DEFAULTS = {
 -- muss auch die kompakte minikarte aktivieren“)
 ns.AGREE = {
     minimapCompact = "on", minimapMailCorner = "on", minimapQueueRing = "on", pinsRound = "choice", routeNumbers = "choice", rareAlert = "on", minimapSquare = "choice",
-    mapFilterSection = { "choice", text = "mapPlace" }, bookTargets = "choice", bookPins = "choice", rarePins = "choice",
+    mapFilterSection = { "choice", text = "mapPlace" }, bookTargets = "choice", bookPins = "choice",
     questieNpcs = "choice", questieObjects = "choice", questieRares = "choice", gatherChest = "choice",
     questieHerbs = "choice", questieOre = "choice",
     gatherMiniChest = "choice", gatherOverride = "choice", rareOverride = "choice",
@@ -169,7 +173,11 @@ ns.AGREE = {
 -- Neu seit v1.0.0-beta3 und ab Werk an; Einträge bleiben stehen (ezCore, Werkzeuge/ConsentNews.lua: Intro.NewsOnRows;
 -- Nutzer am 24.11.2026): Die Blase „Neu seit dem Update“ nennt sie einmal mit gesetztem Häkchen. tools/Tests/agree_test.lua
 -- ist rot, wenn ein neuer Schalter mit true hier fehlt.
-ns.NEWS = { { "gatherShip", available = function() return ns.Gather ~= nil and ns.Gather.ShipReady() end } }
+ns.NEWS = { { "gatherShip", available = function() return ns.Gather ~= nil and ns.Gather.ShipReady() end },
+    { "tamePins", available = function() return ezCore.PlayerClass() == "HUNTER" end },    -- Zähm-Empfehlung (21.12.2026)
+    -- eigene Sichtungen seltener Gegner (22.12.2026): Standard von aus auf an (flip) – die Blase nennt die Zeile einmal mit
+    -- Häkchen (ns.MigrateRarePins2212 hat sie an), zum Abwählen gleich dort
+    { "rarePins", flip = true } }
 
 local Core = ezCore
 
@@ -216,6 +224,25 @@ function ns.MigrateFundorte(db)
     if type(db) ~= "table" or type(db.settings) ~= "table" then return nil end
     return Core.MigrateOnce(db, "fundorte2211", function()
         AdoptFundorte(db.settings)
+        return true
+    end)
+end
+
+-- Eigene Sichtungen seltener Gegner auf der Karte (22.12.2026; Nutzer: „Ja, immer“, „Zum Ausblenden (Empfohlen)“): rarePins
+-- ist ab Werk an. Einmal für alle an (Merker db.rarePins2212, Core.MigrateOnce): ezCore schreibt beim ersten Laden jeden
+-- Standard in den Speicher (Core.FillDefaults), ein gespeichertes „aus“ ist darum vom alten Werkszustand nicht zu
+-- unterscheiden. Wer ihn danach ausschaltet, behält das; die Blase „Neu seit dem Update“ nennt die Zeile einmal mit Häkchen
+-- (ns.NEWS, flip), zum Abwählen. Gemerkte Mischungen des Baums (ezMapDB.mapMemory) vergessen den alten Wert, sonst
+-- blendete „Teilweise wiederherstellen“ die Sichtungen wieder aus. Bewusst offen (Review vom 22.12.2026): „Alles übernehmen“
+-- eines Sicherungstexts von vor dem 22.12.2026 bringt dessen „aus“ mit (ezCores Sicherung schreibt jeden Wert, ein Text
+-- trägt kein Datum, das ezMap prüfen könnte) – danach wieder einschalten, Hinweis im Spieltest.
+function ns.MigrateRarePins2212(db)
+    if type(db) ~= "table" or type(db.settings) ~= "table" then return nil end
+    return Core.MigrateOnce(db, "rarePins2212", function()
+        db.settings.rarePins = true
+        for key, mix in pairs(type(db.mapMemory) == "table" and db.mapMemory or {}) do
+            if key ~= "_migrated" and type(mix) == "table" then mix.rarePins = nil end
+        end
         return true
     end)
 end
@@ -424,6 +451,7 @@ Core.NewModule(ADDON, ns, {
         ns.MigrateOptIn29(db)
         ns.MigrateSettings1911(db)      -- Einstellungs-Prüfung vom 19.11.2026
         ns.MigrateFundorte(db)          -- Paket „Fundorte“ vom 22.11.2026
+        ns.MigrateRarePins2212(db)      -- eigene Sichtungen seltener Gegner immer (22.12.2026)
     end,
     login = true,
     -- eine Hilfe-Funktion gibt selbst aus (Framework: slash.help)

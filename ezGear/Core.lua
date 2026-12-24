@@ -198,7 +198,7 @@ Core.NewModule(ADDON, ns, {
         "PlayerStats.RatingPct", "WeaponSkill.EnemyMiss", "WeaponSkill.EnemyCrit", "SpellValue.Cycle",
         "SpellValue.Conditional", "SpellValue.Family",
         -- Ausrüstungsziele (15.12.2026, ohne neue Nummer): Kandidaten-Index, Zufallssuffixe, Lader, Fundort, Kartenknopf
-        "ItemInstant", "ItemLoad", "Where.Show", "Sources.Brief", "EquipSlots.SlotInvTypes", "ClientData.GearCandidates",
+        "ItemInstant", "ItemLoad", "Where.Show", "Sources.Brief", "Sources.BriefText", "Sources.BriefCached", "EquipSlots.SlotInvTypes", "ClientData.GearCandidates",
         "ClientData.SuffixRolls", "Proficiency.ClassID", "CreateSideTab", "PanelLook" },
     db = "ezGearDB", tables = { "scales", "chars", "hints", "ui" },
     onLoad = function(db) ns.MigrateSettings1911(db) end,

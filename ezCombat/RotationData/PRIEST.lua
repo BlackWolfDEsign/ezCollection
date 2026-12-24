@@ -39,7 +39,8 @@ local T = ns.RotationData.T
 --   Seele der Macht 10060 wirkt jetzt immer auch auf den Priester selbst, zusätzlich zum Ziel; Machtwort: Schild
 --   profitiert davon. Der Schritt bleibt „von Hand“ (ezCombat sieht keine Schadensphase), der Text nennt die neue
 --   Wirkung: Das Ziel bleibt ein Schadensverursacher, den eigenen Anteil gibt es dazu – „auf dich selbst“ als Wahl
---   entfällt. Die Tabellen von Build 1.60.1.71427 führen das noch nicht (Ziel 21 = ein Verbündeter). Seelenwehr (60 %
+--   entfällt. Die Tabellen von Build 1.60.1.71427 führten das noch nicht (Ziel 21 = ein Verbündeter); seit
+--   1.60.1.71542 (22.12.2026) führen sie es (Wirkungen 3 und 4 neu, docs/build-71542.md). Seelenwehr (60 %
 --   statt 15 % weniger Mana für Machtwort: Schild) und Sühne (Grundheilung +100 %) nennt kein Text mit Zahl; kein
 --   Schritt hängt an Kosten oder Heilwert.
 ns.RotationData.Add("PRIEST", {

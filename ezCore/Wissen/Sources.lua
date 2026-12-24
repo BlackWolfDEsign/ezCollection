@@ -75,6 +75,10 @@ local Core = ezCore
           | nil – Kurzform von „Woher?“ für Listen (15.12.2026, ezGear-Ausrüstungsziele): vorrangige Art (Quest, Händler,
           Beute, Objekt, Behälter, sonst Boss laut AtlasLoot, sonst Rezept), Zahl je Art und ein Ort zum Zeigen
           (Core.Where.Best; beim Boss der Eingang der Instanz, Core.Dungeons.EntranceMap)
+      Core.Sources.BriefCached(itemID) → wie Brief, zwischengespeichert (geleert bei DB_CHANGED, QUESTIE_GEAR,
+          ATLASLOOT_LOOT und dem Entdecker-Schalter; dann Nachricht SOURCES_BRIEFS_RESET); Sources.ForgetBriefs()
+      Core.Sources.BriefText(brief, lang) → Text | nil – Brief als Text: kurz die Art („Beute (Elite)“), lang mit Ort,
+          Gebiet und Quelle („Beute: Name – Gebiet (laut Questie)“); 22.12.2026 aus ezGear hierher
       Core.Sources.RecipesUsing(itemID) → { { recipeID, spell, name, count, product, source, sourceKey } … } nach
           Name (EC-97, ST-17): wofür der Gegenstand Zutat ist – zuerst selbst Gesehenes (Knowledge.RecipesUsing),
           sonst AtlasLoot zur Laufzeit (AtlasLoot hat keinen Rückweg Zutat » Rezepte: begrenzte Suche über die
@@ -498,7 +502,8 @@ end
 -- { [Art] = Zahl }, entry (erster Eintrag der Art), place (Eintrag mit Karte und Lage, dein Gebiet zuerst – Core.Where.Best),
 -- elite (true: ein Gegner der Beute hat einen Rang – Elite, Boss), boss (erster Boss laut AtlasLoot: { instance, boss,
 -- npc, instanceID, lo, hi }, auch neben anderen Arten), recipe (bei „craft“: RecipeFor), source, sourceKey, label
--- (Sources.Label, kurz) } | nil. Reihenfolge der Arten: Sources.BRIEF_ORDER (Quest, Händler, Beute, Objekt, Behälter),
+-- (Sources.Label, kurz), spots (alle Einträge in fester Reihenfolge der Arten, unabhängig von deinem Standort – etwa
+-- für einen Filter nach Gebiet; 23.12.2026) } | nil. Reihenfolge der Arten: Sources.BRIEF_ORDER (Quest, Händler, Beute, Objekt, Behälter),
 -- ohne Eintrag der Boss laut AtlasLoot (nur mit geladenem Modul, Sources.AtlasLoot), dann das Rezept (Sources.RecipeFor).
 -- opts wie WhereFrom.
 Sources.BRIEF_ORDER = { "quests", "vendors", "drops", "objects", "containers" }
@@ -523,6 +528,7 @@ function Sources.Brief(itemID, opts)
             end
         end
         if out.kind then
+            out.spots = placed
             out.place = Core.Where and Core.Where.Best and Core.Where.Best(placed) or nil
             local bosses = Sources.AtlasLoot and Sources.AtlasLoot.BossesFor(itemID)
             out.boss = bosses and bosses[1] or nil
@@ -609,6 +615,58 @@ function Sources.Label(result, short)
         return not short and type(result.label) == "string" and result.label or L.SOURCES_SHIP
     end
     return L.SOURCES_ACCORDING:format(result.source)
+end
+
+-- Brief je Gegenstand, zwischengespeichert (22.12.2026, eine Stelle für ezGear und das Lexikon; Leitlinie 2). „Keine
+-- Antwort“ wird nur gemerkt, wenn der Client den Gegenstand kennt (sonst fragte Questie ihn nicht, Sources.ClientKnowsItem).
+-- Geleert bei neuen eigenen Funden (DB_CHANGED), Questies und AtlasLoots Daten (QUESTIE_GEAR, ATLASLOOT_LOOT) und dem
+-- Schalter „Entdecker-Wissen zeigen“ (Leitlinie 11: Entdecker-Wissen nicht über den Zwischenspeicher weiterzeigen);
+-- danach die Nachricht SOURCES_BRIEFS_RESET, damit Anzeigen neu zeichnen.
+local briefs = {}
+function Sources.BriefCached(itemID)
+    itemID = ID(itemID)
+    if not itemID then return nil end
+    local hit = briefs[itemID]
+    if hit ~= nil then return hit or nil end
+    local ok, brief = pcall(Sources.Brief, itemID)
+    brief = ok and type(brief) == "table" and brief or nil
+    if brief then briefs[itemID] = brief
+    elseif Sources.ClientKnowsItem(itemID) then briefs[itemID] = false end
+    return brief
+end
+function Sources.ForgetBriefs()
+    if next(briefs) == nil then return end
+    briefs = {}
+    Core.Fire("SOURCES_BRIEFS_RESET")
+end
+if Core.RegisterMessage then
+    Core.RegisterMessage("SOURCES_BRIEFS_RESET", "Sources.lua", "Zwischenspeicher der Kurzherkunft (Sources.BriefCached) "
+        .. "geleert: neue Funde, Questie, AtlasLoot oder der Entdecker-Schalter – Anzeigen neu zeichnen")
+end
+if Core.Listen then
+    Core.Listen("DB_CHANGED", function() Sources.ForgetBriefs() end, "ezCore")
+    Core.Listen("QUESTIE_GEAR", function() Sources.ForgetBriefs() end, "ezCore")
+    Core.Listen("ATLASLOOT_LOOT", function() Sources.ForgetBriefs() end, "ezCore")
+    Core.Listen(Core.OWN_SETTING_CHANGED or "OWN_SETTING_CHANGED", function(group, key)
+        if group == "discovery" and key == "explorer" then Sources.ForgetBriefs() end
+    end, "ezCore")
+end
+
+-- Kurzherkunft als Text (22.12.2026 aus ezGear, Goals.SourceText, nach ezCore – Lexikon und ezGear nutzen sie):
+-- kurz „Quest“, „Beute (Elite)“ …; lang „Beute: Name – Gebiet (laut …)“ → Text | nil
+function Sources.BriefText(brief, long)
+    if type(brief) ~= "table" or not brief.kind then return nil end
+    local L = Core.L
+    local kind = L["SOURCES_KIND_" .. tostring(brief.kind)] or tostring(brief.kind)
+    if brief.elite then kind = L.SOURCES_KIND_ELITE:format(kind) end
+    if not long then return kind end
+    local where = brief.entry and brief.entry.name
+    local text = where and L.SOURCES_AT:format(kind, where) or kind
+    -- beim Boss laut AtlasLoot die Instanz statt des Gebiets mit ihrem Eingang
+    local zone = brief.entry and brief.entry.instance or (brief.place and Core.MapName and Core.MapName(brief.place.map))
+    if zone then text = text .. " – " .. zone end
+    if brief.label then text = text .. " (" .. brief.label .. ")" end
+    return text
 end
 
 function Sources.Hint(ask)

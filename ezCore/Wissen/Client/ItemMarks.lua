@@ -1,11 +1,11 @@
--- Merkmale von Gegenständen: nicht entzauberbar, Bibliotheksbücher, lehrende Gegenstände – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen Item, ItemSparse, ItemXItemEffect, ItemEffect, SpellEffect, SpellName).
--- Erzeugt am 2026-12-19 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Merkmale von Gegenständen: nicht entzauberbar, Bibliotheksbücher, lehrende Gegenstände – laut wago.tools, Produkt wowf, Build 1.60.1.71619 (Client-Tabellen Item, ItemSparse, ItemXItemEffect, ItemEffect, SpellEffect, SpellName).
+-- Erzeugt am 2026-12-23 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: noDisenchant = { Gegenstand … } (Waffen und Rüstung grün bis violett mit ItemSparse.Flags_0, Bit 0x8000 – „nicht entzauberbar“ laut der üblichen Belegung der Item-Flags, nicht aus Blizzards Quelle; Teile ohne ItemSparse-Zeile fehlen, für sie gibt es keine Aussage); books = { Gegenstand … } (Bibliotheksbücher: Description_lang mit „addition to any library's collection“); teach = { Gegenstand … } (außerhalb der Rezepte: lehrt einen Zauber – ItemEffect mit Auslöser „Lernen“ oder Benutzen-Zauber mit SpellEffect 36); teachSpell = { [Gegenstand] = Zauber } (der gelehrte Zauber eines Gegenstands aus teach: Auslöser „Lernen“ nennt ihn, sonst EffectTriggerSpell des Benutzen-Zaubers; nur eindeutige, nur Zauber des Builds) – Leser ClientData.NoDisenchant, ClientData.LibraryBooks, ClientData.Teaches, ClientData.TeachSpell
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.itemMarks = {build="1.60.1.71427",data={books={
+ns.ClientTables.itemMarks = {build="1.60.1.71619",data={books={
 203754,
 203755,
 207972,
@@ -2876,4 +2876,4 @@ ns.ClientTables.itemMarks = {build="1.60.1.71427",data={books={
 [286724]=1321200,
 [286727]=1321221,
 [286756]=1321233,
-}},date="2026-12-19"}
+}},date="2026-12-23"}

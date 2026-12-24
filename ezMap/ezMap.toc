@@ -3,7 +3,7 @@
 ## Notes: Map helpers on Blizzard's own map: /way with Blizzard's map pin and navigation, a button on the world map, flight times learned while flying and the flight points you still lack, trainers (visited and according to Questie), vendors and dungeon entrances as waypoints, destinations in the minimap tracking menu, your own gathering spots (herbs, ore, fish) with a gathering route on map and minimap, recipe vendors and trainers, on request enemies and objects according to Questie, battleground timers, a compact minimap. Part of ezCollection.
 ## Notes-deDE: Kartenhilfen auf Blizzards eigener Karte: /way mit Blizzards Kartenmarkierung und Zielverfolgung, ein Knopf an der Weltkarte, Flugzeiten (beim Fliegen gelernt) und Flugpunkte, die dir fehlen, Lehrer (besuchte und laut Questie), Händler und Dungeoneingänge als Wegpunkt, Ziele im Menü „Aufspüren“ der Minikarte, eigene Sammel-Fundorte (Kräuter, Erz, Fische) samt Sammel-Route auf Karte und Minikarte, Rezept-Händler und -Lehrer, auf Wunsch Gegner und Objekte laut Questie, Schlachtfeld-Zeiten, kompakte Minikarte. Teil der ezCollection.
 ## Author: BlackWolf-Design
-## Version: 1.17.0
+## Version: 1.18.0
 ## Category: ezCollection
 ## IconTexture: Interface\Icons\INV_Misc_Map_01
 ## RequiredDeps: ezCore
@@ -25,6 +25,7 @@ Flights.lua
 FlightNodes.lua
 Trainers.lua
 Rares.lua
+TamePins.lua
 Entrances.lua
 Zones.lua
 Books.lua

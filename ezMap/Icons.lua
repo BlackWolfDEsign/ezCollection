@@ -91,9 +91,9 @@ Icons.DEF = {
     explorer = { file = I .. "INV_Misc_Spyglass_03" },
     gatherChest = { atlas = "VignetteLoot", file = I .. "INV_Box_02" },
     gatherMiniChest = { atlas = "VignetteLoot", file = I .. "INV_Box_02" },
-    rarePins = { atlas = "VignetteKill", file = I .. "Ability_Hunter_MarkedForDeath" },
     bookTargets = { file = I .. "INV_Misc_Book_09" },
     bookPins = { file = I .. "INV_Misc_Book_09" },
+    tamePins = { file = I .. "Ability_Hunter_BeastTaming" },
     questie = { file = { "Interface\\GossipFrame\\AvailableQuestIcon", I .. "INV_Misc_Book_08" } },
     questieRares = { atlas = "VignetteKill", file = I .. "Ability_Hunter_MarkedForDeath" },
     questieHerbs = { atlas = "professions_tracking_herb", file = I .. "Trade_Herbalism" },     -- wie gatherHerb
@@ -104,6 +104,7 @@ Icons.DEF = {
     dungeons = { atlas = "Dungeon", file = I .. "INV_Misc_Key_03" },
     -- Eigene Wegpunkte und Kartenhilfen
     wayRecent = { atlas = "Waypoint-MapPin-Tracked", file = I .. "INV_Misc_Map_01" },
+    rarePins = { atlas = "VignetteKill", file = I .. "Ability_Hunter_MarkedForDeath" },   -- eigene Sichtungen (own, 22.12.2026)
     mapCoords = { file = I .. "INV_Misc_Spyglass_02" },
     -- Einträge der Menüs (MapButton.lua, Tracking.lua), die keine Baum-Knoten sind
     menuEnter = { atlas = "Waypoint-MapPin-Untracked", file = I .. "INV_Misc_Map_01" },

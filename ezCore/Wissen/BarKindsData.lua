@@ -1,6 +1,6 @@
--- Leisten-Art der Klassenzauber – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen
+-- Leisten-Art der Klassenzauber – laut wago.tools, Produkt wowf, Build 1.60.1.71619 (Client-Tabellen
 -- SpellEffect, SpellMisc, SpellDuration, SpellCooldowns, SpellClassOptions, SpellShapeshiftForm,
--- SkillLineAbility, TraitDefinition; Stand der Daten 2026-12-19).
+-- SkillLineAbility, TraitDefinition; Stand der Daten 2026-12-23).
 -- Erzeugt aus tools/daten/wago/ und ezCore/Wissen/Client/ mit: luajit tools/leisten_arten.lua
 -- Nicht von Hand ändern – die Prüfung tools/Tests/leisten_arten_test.lua (sh tools/test.sh) meldet rot, wenn
 -- diese Datei nicht zum Erzeuger passt. Regeln, Belege und Übersteuerungen: tools/leisten_arten.lua.
@@ -11,7 +11,7 @@
 -- Kampfgestalt). Die Reihenfolge in einer Liste ist die auf der Leiste: nach Grund-ID, Totems erst alle setzen
 -- bzw. zurückrufen, dann Erde, Feuer, Wasser, Luft.
 local _, ns = ...
-ns.BarKindsData = { build = "1.60.1.71427", date = "2026-12-19", data = {
+ns.BarKindsData = { build = "1.60.1.71619", date = "2026-12-23", data = {
     DRUID = {
         interrupt = {1238122},
         control = {339,2637,5209,5211,6795,9005,16689},

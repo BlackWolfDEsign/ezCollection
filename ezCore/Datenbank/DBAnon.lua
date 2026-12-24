@@ -64,6 +64,11 @@ Anon.SIDES = { A = true, H = true, N = true }
 Anon.LIMITS = {
     -- nie negativ (lo und hi an skill haben ihren eigenen Bereich, M.SKILL_MAX in merge.lua); sum gilt in money
     NONNEG = { sec = true, pr = true, lvl = true, lo = true, hi = true, sum = true },
+    -- Stärke je Tierfamilie (petStat, 21.12.2026): Faktor ×1000 je Messung höchstens so groß (das Zwanzigfache des
+    -- Erwartungswerts ist für einen Begleiter schon Unsinn)
+    FACTOR_MAX = 20000,
+    -- … und mindestens so groß (ein Zwanzigstel; sonst bestimmte ein Beitrag mit vielen Messungen nahe 0 das Mittel)
+    FACTOR_MIN = 50,
     -- Zähler je Satz höchstens PER_DAY je Tag seiner Zeitspanne t0 … t (ganze Tage, mindestens einer): ein Vorgang alle
     -- 4,32 Sekunden rund um die Uhr. Ohne Zeitspanne beim Zusammenführen der Beiträge die Tage des Zeitfensters
     -- (T_MIN bis zum Stand des Beitrags, unten), sonst (ausgelieferte Summen vieler Spieler) höchstens PER_DAY × DAYS_MAX.
@@ -86,7 +91,7 @@ Anon.LIMITS = {
     SEC_MAX = 86400,
     -- Stufen: lvl (Mindeststufe eines Angebots, 0 = keine) bis zur Höchststufe; lo/hi in npc.lvls und in Sätzen von
     -- zoneLv sind Gegnerstufen: 1 bis Höchststufe + Gegner-Spielraum
-    PLAYER_LEVEL_FIELDS = { lvl = true },
+    PLAYER_LEVEL_FIELDS = { lvl = true, tameLv = true },   -- tameLv: eigene Stufe beim Zähmversuch (Core.Tame, 21.12.2026)
     ENEMY_LEVEL_TABLES = { lvls = true },
     ENEMY_LEVEL_ROWS = { zoneLv = true },
 }

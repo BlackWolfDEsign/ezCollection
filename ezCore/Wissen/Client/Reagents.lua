@@ -1,11 +1,11 @@
--- Reagenzien und Werkzeuge der Klassenzauber, der Zauber der Module und der Berufsrezepte (F9) – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen SpellReagents, SpellTotems, ItemSparse (Rezepte wie Recipes.lua), TotemCategory).
--- Erzeugt am 2026-12-19 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Reagenzien und Werkzeuge der Klassenzauber, der Zauber der Module und der Berufsrezepte (F9) – laut wago.tools, Produkt wowf, Build 1.60.1.71619 (Client-Tabellen SpellReagents, SpellTotems, ItemSparse (Rezepte wie Recipes.lua), TotemCategory).
+-- Erzeugt am 2026-12-23 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: reagents[Zauber] = { { Gegenstand, Anzahl } … }; tools[Zauber] = { { Art (1 Totem-Kategorie, 2 Gegenstand), Kennung } … }; lineTools[Fertigkeitslinie] = { { Art, Kennung } … } (Werkzeuge der Rezepte dieser Linie); totemFits[Totem-Kategorie] = { Kategorie … } (erfüllen sie mit, laut TotemCategory); totemItems[Totem-Kategorie] = { Gegenstand … } (ItemSparse.TotemCategoryID, nur Kategorien aus tools, lineTools und totemFits)
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.reagents = {build="1.60.1.71427",data={lineTools={[164]={{1,162}},[171]={{1,12}},[185]={{2,4471}},[202]={{1,14},{1,15},{1,162}},[333]={{1,373},{1,374},{1,375},{1,376},{1,377}}},reagents={
+ns.ClientTables.reagents = {build="1.60.1.71619",data={lineTools={[164]={{1,162}},[171]={{1,12}},[185]={{2,4471}},[202]={{1,14},{1,15},{1,162}},[333]={{1,373},{1,374},{1,375},{1,376},{1,377}}},reagents={
 [130]={{17056,1}},
 [131]={{17057,1}},
 [491]={{5517,1}},
@@ -277,4 +277,4 @@ ns.ClientTables.reagents = {build="1.60.1.71427",data={lineTools={[164]={{1,162}
 [375]={11130},
 [376]={11145},
 [377]={16207},
-}},date="2026-12-19"}
+}},date="2026-12-23"}

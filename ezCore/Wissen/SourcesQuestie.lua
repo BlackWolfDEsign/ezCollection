@@ -39,6 +39,10 @@ local Core = ezCore
       Core.Sources.Questie.Contents(art, id) → Inhalt eines Behälters bzw. einer Kiste (Umkehr-Index, unten)
       Core.Sources.Questie.ClassQuests(klasse) → Quests nur dieser Klasse (unten)
       Core.Sources.Questie.Exists(art, id) → true | false | nil (Item, Npc, Object, Quest; nil = keine Antwort)
+      Core.Sources.Questie.Missing(questID) → true, wenn es die Quest laut Server-Abgleich in Forever nicht gibt
+                                          (ezCore/Wissen/QuestsMissing.lua; steht sie im Log oder ist erledigt: false).
+                                          QuestPlaces, QuestStart und QuestTargets geben dann nil, "notonserver";
+                                          WhereFrom und ClassQuests lassen sie aus. Core.QuestsMissingData() → Liste.
       Core.Sources.Questie.MapForArea(areaID) → uiMapID | nil[, später]   Zuordnung über den Namen laut Client (C_Map),
                                           passt kein Name: QuestieDBs Zuordnung (LibQuestieDB.Support, als Text
                                           gelesen, nicht ausgeführt), dann Questies ZoneDB:GetUiMapIdByAreaId (seit
@@ -347,6 +351,12 @@ local function Npc(id)
     local e = { kind = "npc", id = id, name = Text(Read("Npc", "name", id)) }
     e.lo, e.hi = Number(Read("Npc", "minLevel", id)), Number(Read("Npc", "maxLevel", id))
     e.rank = Number(Read("Npc", "rank", id))
+    -- freundlich zu Allianz bzw. Horde („A“, „H“, „AH“): kein Gegner, nie zähmbar (Lexikon, 22.12.2026)
+    local okF, friendly = pcall(Read, "Npc", "friendlyToFaction", id)
+    if okF and type(friendly) == "string" and friendly ~= "" and not Core.IsSecret(friendly) then e.friendly = friendly end
+    -- Titel unter dem Namen („Stallmeister“ …): nie ein Wildtier
+    local okS, sub = pcall(Read, "Npc", "subName", id)
+    if okS and type(sub) == "string" and sub ~= "" and not Core.IsSecret(sub) then e.sub = sub end
     Place(e, "Npc", id)
     return e
 end
@@ -368,6 +378,32 @@ local function Quest(id)
     return { kind = "quest", id = id, name = Text(Read("Quest", "name", id)), lo = Number(Read("Quest", "questLevel", id)) }
 end
 
+-- Quests, die es in Forever nicht gibt – laut Server-Abgleich (ezCore/Wissen/QuestsMissing.lua, zwei Läufe; Entscheidung
+-- des Nutzers vom 23.12.2026 „Erst zweiter Lauf“). Sie fallen aus der Herkunft „Quest“, den Klassenquests, den Orten,
+-- Zielen und der Folgequest einer Quest; Q.Exists bleibt Questies Auskunft, Q.QuestIds vollständig (der Server-Abgleich
+-- fragt sie weiter). Was der Client belegt – die Quest steht im Log oder ist erledigt –, geht vor (Review).
+local function InClient(questID)
+    if Core.QuestDone and Core.QuestDone(questID) == true then return true end
+    local QL = rawget(_G, "C_QuestLog")
+    local fn = QL and QL.GetLogIndexForQuestID
+    if type(fn) ~= "function" then return false end
+    local ok, index = pcall(fn, questID)
+    return ok and not Core.IsSecret(index) and type(index) == "number" and index > 0 or false
+end
+function Q.Missing(questID)
+    local D = ns.QuestsMissing
+    questID = ID(questID)
+    if not (questID ~= nil and D ~= nil and type(D.ids) == "table" and D.ids[questID] == true) then return false end
+    return not InClient(questID)
+end
+-- die Liste für Prüfungen und Auskünfte (Quelle, Läufe, Zahl) → Tabelle | nil
+function Core.QuestsMissingData() return ns.QuestsMissing end
+local function KeepQuests(ids)
+    local out = {}
+    for _, id in ipairs(ids) do if not Q.Missing(id) then out[#out + 1] = id end end
+    return out
+end
+
 local LISTS = {
     { "drops", "npcDrops", Npc }, { "objects", "objectDrops", Object }, { "containers", "itemDrops", Container },
     { "vendors", "vendors", Npc }, { "quests", "questRewards", Quest },
@@ -380,10 +416,20 @@ local function WhereFrom(itemID, opts)
         local out, any = { item = itemID, n = {} }, false
         for _, def in ipairs(LISTS) do
             local ids = IdList(Read("Item", def[2], itemID))
+            if def[1] == "quests" then ids = KeepQuests(ids) end
             if #ids > 0 then
                 out.n[def[1]] = #ids
                 local list = {}
-                for i = 1, math.min(#ids, Sources.WHERE_MAX) do list[i] = def[3](ids[i]) end
+                for i = 1, math.min(#ids, Sources.WHERE_MAX) do
+                    local e = def[3](ids[i])
+                    -- Fundort eines seltenen Gegners ist Entdecker-Wissen (wie Q.Npc; Review vom 23.12.2026: der
+                    -- Gebietsfilter des Lexikons zeigte ihn sonst in der Masse)
+                    if def[1] == "drops" and type(e) == "table" and Q.RARE_RANKS[Number(e.rank) or 0] == true
+                        and not Explorer() and not (opts and opts.explorer == true) then
+                        e.area, e.zone, e.map, e.x, e.y, e.hidden = nil, nil, nil, nil, nil, true
+                    end
+                    list[i] = e
+                end
                 out[def[1]] = list
                 any = true
             end
@@ -447,6 +493,28 @@ function Q.Name(kind, id)
     local ok, name = pcall(Read, kind, "name", id)
     if not ok or type(name) ~= "string" or name == "" then return nil end
     return name
+end
+
+-- Ein NPC laut QuestieDB (21.12.2026, Zähm-Empfehlung, Core.Tame): Name, Stufen und häufigster Fundort.
+-- → { name, lo, hi, rank, friendly, sub, area, zone, map, x, y (0–1) } | nil (QuestieDB läuft nicht, kennt ihn nicht oder antwortet
+-- in anderer Form). Seltene Gegner (Q.RankClass) sind Entdecker-Wissen (Leitlinie 11): ohne Schalter ohne Ort –
+-- außer opts.explorer = true (der Aufrufer hat einen eigenen sichtbaren Wunsch-Schalter, etwa „Seltene Tiere zeigen“
+-- im Lexikon).
+function Q.Npc(id, opts)
+    if not ID(id) then return nil end
+    local okReady, ready = pcall(Q.Ready)
+    if not (okReady and ready == true) then return nil end
+    local okExists, exists = pcall(Q.Exists, "Npc", id)
+    if okExists and exists == false then return nil end
+    local ok, e = pcall(Npc, id)
+    if not ok or type(e) ~= "table" then return nil end
+    if not (e.name or e.lo or e.area) then return nil end
+    e.rare = Q.RARE_RANKS[Num(e.rank) or 0] == true
+    if e.rare and not Explorer() and not (type(opts) == "table" and opts.explorer == true) then
+        e.area, e.zone, e.map, e.x, e.y = nil, nil, nil, nil, nil
+        e.hidden = true
+    end
+    return e
 end
 
 ---------------------------------------------------------------------------
@@ -907,6 +975,55 @@ function Q.RankClass(e)
     return "normal"
 end
 
+-- Nur der Rang eines NPCs laut Questie (Lexikon „Seltene Gegner“, 22.12.2026): ein Feld statt Name, Stufen, Fundorte –
+-- die Kategorie geht alle NPCs durch und liest den Rest nur für seltene (Q.Npc). → Zahl | nil
+function Q.NpcRank(id)
+    if not ID(id) then return nil end
+    local okReady, ready = pcall(Q.Ready)
+    if not (okReady and ready == true) then return nil end
+    local ok, rank = pcall(Read, "Npc", "rank", id)
+    if not ok or Core.IsSecret(rank) then return nil end
+    return Num(rank)
+end
+
+-- Alle NPC-IDs laut Questie (Lexikon der zähmbaren Tiere, 22.12.2026: Vorrang für die Server-Abfrage, Core.NpcInfo)
+-- → Liste | nil. Nur zur Laufzeit gelesen, nicht gespeichert (Leitlinie 10).
+function Q.NpcIds()
+    local okReady, ready = pcall(Q.Ready)
+    if not (okReady and ready == true) then return nil end
+    local ok, list = pcall(AllIds, Lib(), "npc")
+    return ok and list or nil
+end
+
+-- Alle Gegenstands- bzw. Quest-IDs laut Questie (Server-Abgleich, 22.12.2026) → Liste | nil. Nur zur Laufzeit gelesen,
+-- nicht gespeichert (Leitlinie 10).
+local function AllOf(kind)
+    local okReady, ready = pcall(Q.Ready)
+    if not (okReady and ready == true) then return nil end
+    local ok, list = pcall(AllIds, Lib(), kind)
+    return ok and list or nil
+end
+function Q.ItemIds() return AllOf("item") end
+function Q.QuestIds() return AllOf("quest") end
+
+-- NPC-IDs einer Karte aus dem fertigen Index der Spawns → Liste | nil, Grund ("building" | "noquestie"). Liest nur:
+-- kein Kartenauftrag, kein Eingriff in den Zwischenspeicher der Karten (Fund des code-reviewers vom 22.12.2026 – Q.Spawns
+-- ersetzte je Karte den laufenden Auftrag). Startet höchstens den Index, falls er noch nie lief.
+function Q.MapNpcIds(mapID)
+    mapID = ID(mapID)
+    if not mapID then return nil, "map" end
+    local lib = Lib()
+    if lib and spawn.lib ~= nil and spawn.lib ~= lib then Q.ForgetSpawns() end   -- neues Global: neu aufbauen
+    local ok = Q.SpawnsReady()
+    if not ok then return nil, "noquestie" end
+    if spawn.state == "idle" then StartIndex(Lib()) end
+    if spawn.state ~= "ready" then return nil, "building" end
+    local at = spawn.byMap and spawn.byMap[mapID]
+    local out = {}
+    for i, id in ipairs(at and at.npc or {}) do out[i] = id end
+    return out
+end
+
 function Q.SpawnsReady()
     local okReady, ready, why = pcall(Q.Ready)
     if not okReady then return false, "error" end
@@ -1022,6 +1139,22 @@ local function TownBits(lib)
 end
 
 local HasBit = Core.HasBit
+
+-- Rolle eines NPCs laut Questies npcFlags (Server-Abgleich: Händler und Lehrer) → "trainer" | "vendor" | nil
+local townBits
+function Q.NpcTown(id)
+    if not ID(id) then return nil end
+    local okReady, ready = pcall(Q.Ready)
+    if not (okReady and ready == true) then return nil end
+    if townBits == nil then townBits = TownBits(Lib()) or false end
+    if not townBits then return nil end
+    local ok, flags = pcall(Read, "Npc", "npcFlags", id)
+    if not ok or type(flags) ~= "number" or flags <= 0 then return nil end
+    if HasBit(flags, townBits.trainer) then return "trainer" end
+    if HasBit(flags, townBits.vendor) then return "vendor" end
+    return nil
+end
+
 
 function Q.TownsfolkReady()
     local okReady, ready, why = pcall(Q.Ready)
@@ -1667,6 +1800,7 @@ end
 function Q.QuestTargets(questID)
     questID = ID(questID)
     if not questID then return nil, "args" end
+    if Q.Missing(questID) then return nil, "notonserver" end      -- laut Server-Abgleich nicht in Forever
     return Targets(function()
         local lib = Lib()
         for _, field in ipairs(Q.QUEST_FIELDS) do
@@ -1814,6 +1948,7 @@ end
 function Q.QuestPlaces(questID, opts)
     questID = ID(questID)
     if not questID then return nil, "args" end
+    if Q.Missing(questID) then return nil, "notonserver" end      -- laut Server-Abgleich nicht in Forever
     local prefer = type(opts) == "table" and ID(Num(opts.map)) or nil
     local perPart = type(opts) == "table" and ID(Num(opts.places)) or Q.PLACES_PER_PART
     return Targets(function()
@@ -1824,6 +1959,7 @@ function Q.QuestPlaces(questID, opts)
         local t = { quest = questID, name = Text(Read("Quest", "name", questID)), objectives = {} }
         t.level = ID(Num(Optional("questLevel", questID)))
         t.next = ID(Num(Optional("nextQuestInChain", questID)))
+        if t.next and Q.Missing(t.next) then t.next = nil end            -- Folgequest laut Server-Abgleich nicht in Forever
         local obj = Read("Quest", "objectives", questID)
         local function Add(entry, ids, kind)
             local list = {}
@@ -2069,7 +2205,7 @@ function Q.ClassQuests(class)
     if klass.state ~= "ready" then return nil, klass.state end
     local list = {}
     for _, e in ipairs(klass.found) do
-        if RaceMayTake(lib, e.races) and StartFits(e.starts, e.other) then
+        if not Q.Missing(e.id) and RaceMayTake(lib, e.races) and StartFits(e.starts, e.other) then
             list[#list + 1] = { id = e.id, name = e.name, level = e.level, base = e.base }
         end
     end
@@ -2079,6 +2215,7 @@ end
 function Q.QuestStart(questID, opts)
     questID = ID(questID)
     if not questID then return nil, "args" end
+    if Q.Missing(questID) then return nil, "notonserver" end      -- laut Server-Abgleich nicht in Forever
     local prefer = type(opts) == "table" and ID(Num(opts.map)) or nil
     return Targets(function()
         if not Reader(Lib(), "Quest", "startedBy") then return nil, "shape" end

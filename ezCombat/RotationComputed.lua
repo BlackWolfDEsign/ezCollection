@@ -15,7 +15,7 @@ local _, ns = ...
     model, distribution, provisional, assumptions, values, result }; gelesen von ns.RotationData.Computed.
 ]]
 
-ns.ROTATION_COMPUTED_META = { date = "2026-12-19", build = "1.60.1.71427", model = "5/1", classes = 6 }
+ns.ROTATION_COMPUTED_META = { date = "2026-12-23", build = "1.60.1.71619", model = "5/1", classes = 6 }
 ns.ROTATION_COMPUTED = ns.ROTATION_COMPUTED or {}
 
 ns.ROTATION_COMPUTED.DRUID = {
@@ -28,8 +28,8 @@ ns.ROTATION_COMPUTED.DRUID = {
             "Computed from the client tables for the talent build “Balance – leveling (computed)”: top to bottom, the first that is possible – {8921}, {2912}, {5176}. In the model 173 damage per second over 30 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = {
                 key = "sim-balance-leveling",
@@ -41,8 +41,8 @@ ns.ROTATION_COMPUTED.DRUID = {
                 "Fight against one enemy of the same level, 30 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Nature and Arcane, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; levelling: until the filler is learned, one learnable earlier (level according to the client tables); the model uses the level 60 spells; provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { dps = 173 },
         },
@@ -84,8 +84,8 @@ ns.ROTATION_COMPUTED.DRUID = {
             "Computed from the client tables for the talent build “Balance – survival (computed)”: top to bottom, the first that is possible – {8921}, {2912}. In the model 158 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = {
                 key = "sim-balance-survival",
@@ -97,8 +97,8 @@ ns.ROTATION_COMPUTED.DRUID = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Nature and Arcane, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { dps = 158 },
         },
@@ -133,8 +133,8 @@ ns.ROTATION_COMPUTED.DRUID = {
             "Computed from the client tables for the talent build “Restoration – PvP (computed)”: top to bottom, the first that is possible – {8936}. In the model 1008 healing per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = {
                 key = "sim-resto-pvp",
@@ -147,8 +147,8 @@ ns.ROTATION_COMPUTED.DRUID = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; Healing: heals by hand only (in combat ezCombat suggests only against enemies and sees HoTs only on you); provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { hps = 1008 },
         },
@@ -174,8 +174,8 @@ ns.ROTATION_COMPUTED.DRUID = {
             "Computed from the client tables for the talent build “Balance (computed)”: top to bottom, the first that is possible – {8921}, {2912}. In the model 158 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = { key = "sim-balance", name = { "Gleichgewicht (berechnet)", "Balance (computed)" } },
             provisional = true,
@@ -184,8 +184,8 @@ ns.ROTATION_COMPUTED.DRUID = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Nature and Arcane, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { dps = 158 },
         },
@@ -220,8 +220,8 @@ ns.ROTATION_COMPUTED.DRUID = {
             "Computed from the client tables for the talent build “Restoration (computed)”: top to bottom, the first that is possible – {8936}. In the model 1008 healing per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = { key = "sim-resto", name = { "Wiederherstellung (berechnet)", "Restoration (computed)" } },
             provisional = true,
@@ -231,8 +231,8 @@ ns.ROTATION_COMPUTED.DRUID = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; Healing: heals by hand only (in combat ezCombat suggests only against enemies and sees HoTs only on you); provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { hps = 1008 },
         },
@@ -257,12 +257,12 @@ ns.ROTATION_COMPUTED.MAGE = {
         name = { "Feuer – PvP (vorläufig berechnet)", "Fire – PvP (provisionally computed)" },
         pick = { known = { 11070, 11165 }, leveling = false },
         how = {
-            "Berechnet aus den Client-Tabellen für die Talentverteilung „Feuer – PvP (berechnet)“: von oben nach unten das Erste, das geht – {2136}, {133}. Im Modell 175 Schaden je Sekunde über 180 Sek.",
-            "Computed from the client tables for the talent build “Fire – PvP (computed)”: top to bottom, the first that is possible – {2136}, {133}. In the model 175 damage per second over 180 sec.",
+            "Berechnet aus den Client-Tabellen für die Talentverteilung „Feuer – PvP (berechnet)“: von oben nach unten das Erste, das geht – {2136}, {133}. Im Modell 194 Schaden je Sekunde über 180 Sek.",
+            "Computed from the client tables for the talent build “Fire – PvP (computed)”: top to bottom, the first that is possible – {2136}, {133}. In the model 194 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = { key = "sim-fire-pvp", name = { "Feuer – PvP (berechnet)", "Fire – PvP (computed)" } },
             provisional = true,
@@ -271,10 +271,10 @@ ns.ROTATION_COMPUTED.MAGE = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Fire, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; shared cooldowns according to the client tables (spell categories): of two spells in one category only one in the priority unless one works over time – then the model counts both separately (slightly too high); provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 9 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 9 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 9 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 9 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
-            result = { dps = 175 },
+            result = { dps = 194 },
         },
         steps = {
             {
@@ -320,12 +320,12 @@ ns.ROTATION_COMPUTED.MAGE = {
         tree = 3,
         name = { "Frost – Überleben (vorläufig berechnet)", "Frost – survival (provisionally computed)" },
         how = {
-            "Berechnet aus den Client-Tabellen für die Talentverteilung „Frost – Überleben (berechnet)“: von oben nach unten das Erste, das geht – {2136}, {116}. Im Modell 173 Schaden je Sekunde über 180 Sek.",
-            "Computed from the client tables for the talent build “Frost – survival (computed)”: top to bottom, the first that is possible – {2136}, {116}. In the model 173 damage per second over 180 sec.",
+            "Berechnet aus den Client-Tabellen für die Talentverteilung „Frost – Überleben (berechnet)“: von oben nach unten das Erste, das geht – {2136}, {116}. Im Modell 177 Schaden je Sekunde über 180 Sek.",
+            "Computed from the client tables for the talent build “Frost – survival (computed)”: top to bottom, the first that is possible – {2136}, {116}. In the model 177 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = { key = "sim-frost-survival", name = { "Frost – Überleben (berechnet)", "Frost – survival (computed)" } },
             provisional = true,
@@ -334,10 +334,10 @@ ns.ROTATION_COMPUTED.MAGE = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Frost, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; shared cooldowns according to the client tables (spell categories): of two spells in one category only one in the priority unless one works over time – then the model counts both separately (slightly too high); provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 9 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 9 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 9 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 9 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
-            result = { dps = 173 },
+            result = { dps = 177 },
         },
         steps = {
             {
@@ -345,8 +345,8 @@ ns.ROTATION_COMPUTED.MAGE = {
                 kind = "priority",
                 when = "ready",
                 text = {
-                    "Wenn bereit – vor allen Schritten darunter – im Modell 25 % des Schadens.",
-                    "When ready – before every step below – 25 % of the damage in the model.",
+                    "Wenn bereit – vor allen Schritten darunter – im Modell 27 % des Schadens.",
+                    "When ready – before every step below – 27 % of the damage in the model.",
                 },
             },
             {
@@ -354,8 +354,8 @@ ns.ROTATION_COMPUTED.MAGE = {
                 kind = "filler",
                 when = "filler",
                 text = {
-                    "Sonst immer dieser – im Modell 75 % des Schadens.",
-                    "Otherwise always this one – 75 % of the damage in the model.",
+                    "Sonst immer dieser – im Modell 73 % des Schadens.",
+                    "Otherwise always this one – 73 % of the damage in the model.",
                 },
             },
             {
@@ -378,12 +378,12 @@ ns.ROTATION_COMPUTED.MAGE = {
         name = { "Feuer (vorläufig berechnet)", "Fire (provisionally computed)" },
         pick = { known = { 6057, 11237 }, leveling = false },
         how = {
-            "Berechnet aus den Client-Tabellen für die Talentverteilung „Feuer (berechnet)“: von oben nach unten das Erste, das geht – {2136}, {133}. Im Modell 175 Schaden je Sekunde über 180 Sek.",
-            "Computed from the client tables for the talent build “Fire (computed)”: top to bottom, the first that is possible – {2136}, {133}. In the model 175 damage per second over 180 sec.",
+            "Berechnet aus den Client-Tabellen für die Talentverteilung „Feuer (berechnet)“: von oben nach unten das Erste, das geht – {2136}, {133}. Im Modell 194 Schaden je Sekunde über 180 Sek.",
+            "Computed from the client tables for the talent build “Fire (computed)”: top to bottom, the first that is possible – {2136}, {133}. In the model 194 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = { key = "sim-fire", name = { "Feuer (berechnet)", "Fire (computed)" } },
             provisional = true,
@@ -392,10 +392,10 @@ ns.ROTATION_COMPUTED.MAGE = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Fire, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 9 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 9 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 9 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 9 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
-            result = { dps = 175 },
+            result = { dps = 194 },
         },
         steps = {
             {
@@ -441,12 +441,12 @@ ns.ROTATION_COMPUTED.MAGE = {
         tree = 3,
         name = { "Frost (vorläufig berechnet)", "Frost (provisionally computed)" },
         how = {
-            "Berechnet aus den Client-Tabellen für die Talentverteilung „Frost (berechnet)“: von oben nach unten das Erste, das geht – {2136}, {116}. Im Modell 173 Schaden je Sekunde über 180 Sek.",
-            "Computed from the client tables for the talent build “Frost (computed)”: top to bottom, the first that is possible – {2136}, {116}. In the model 173 damage per second over 180 sec.",
+            "Berechnet aus den Client-Tabellen für die Talentverteilung „Frost (berechnet)“: von oben nach unten das Erste, das geht – {2136}, {116}. Im Modell 177 Schaden je Sekunde über 180 Sek.",
+            "Computed from the client tables for the talent build “Frost (computed)”: top to bottom, the first that is possible – {2136}, {116}. In the model 177 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = { key = "sim-frost", name = { "Frost (berechnet)", "Frost (computed)" } },
             provisional = true,
@@ -455,10 +455,10 @@ ns.ROTATION_COMPUTED.MAGE = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Frost, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; shared cooldowns according to the client tables (spell categories): of two spells in one category only one in the priority unless one works over time – then the model counts both separately (slightly too high); provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 9 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 9 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 9 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 9 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
-            result = { dps = 173 },
+            result = { dps = 177 },
         },
         steps = {
             {
@@ -466,8 +466,8 @@ ns.ROTATION_COMPUTED.MAGE = {
                 kind = "priority",
                 when = "ready",
                 text = {
-                    "Wenn bereit – vor allen Schritten darunter – im Modell 25 % des Schadens.",
-                    "When ready – before every step below – 25 % of the damage in the model.",
+                    "Wenn bereit – vor allen Schritten darunter – im Modell 27 % des Schadens.",
+                    "When ready – before every step below – 27 % of the damage in the model.",
                 },
             },
             {
@@ -475,8 +475,8 @@ ns.ROTATION_COMPUTED.MAGE = {
                 kind = "filler",
                 when = "filler",
                 text = {
-                    "Sonst immer dieser – im Modell 75 % des Schadens.",
-                    "Otherwise always this one – 75 % of the damage in the model.",
+                    "Sonst immer dieser – im Modell 73 % des Schadens.",
+                    "Otherwise always this one – 73 % of the damage in the model.",
                 },
             },
             {
@@ -505,8 +505,8 @@ ns.ROTATION_COMPUTED.PALADIN = {
             "Computed from the client tables for the talent build “Holy – leveling (computed)”: top to bottom, the first that is possible – {635}. In the model 632 healing per second over 30 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = { key = "sim-holy-leveling", name = { "Heilig – Leveln (berechnet)", "Holy – leveling (computed)" } },
             provisional = true,
@@ -516,8 +516,8 @@ ns.ROTATION_COMPUTED.PALADIN = {
                 "Fight against one enemy of the same level, 30 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; Healing: heals by hand only (in combat ezCombat suggests only against enemies and sees HoTs only on you); provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 6 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 6 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 6 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 6 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { hps = 632 },
         },
@@ -542,8 +542,8 @@ ns.ROTATION_COMPUTED.PALADIN = {
             "Computed from the client tables for the talent build “Holy – PvP (computed)”: top to bottom, the first that is possible – {635}. In the model 632 healing per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = { key = "sim-holy-pvp", name = { "Heilig – PvP (berechnet)", "Holy – PvP (computed)" } },
             provisional = true,
@@ -553,8 +553,8 @@ ns.ROTATION_COMPUTED.PALADIN = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; Healing: heals by hand only (in combat ezCombat suggests only against enemies and sees HoTs only on you); provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 6 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 6 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 6 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 6 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { hps = 632 },
         },
@@ -579,8 +579,8 @@ ns.ROTATION_COMPUTED.PALADIN = {
             "Computed from the client tables for the talent build “Holy (computed)”: top to bottom, the first that is possible – {635}. In the model 632 healing per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = { key = "sim-holy", name = { "Heilig (berechnet)", "Holy (computed)" } },
             provisional = true,
@@ -590,8 +590,8 @@ ns.ROTATION_COMPUTED.PALADIN = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; Healing: heals by hand only (in combat ezCombat suggests only against enemies and sees HoTs only on you); provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 6 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 6 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 6 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 6 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { hps = 632 },
         },
@@ -619,8 +619,8 @@ ns.ROTATION_COMPUTED.PRIEST = {
             "Computed from the client tables for the talent build “Discipline – leveling (computed)”: top to bottom, the first that is possible – {2060}. In the model 653 healing per second over 30 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = {
                 key = "sim-disc-leveling",
@@ -633,8 +633,8 @@ ns.ROTATION_COMPUTED.PRIEST = {
                 "Fight against one enemy of the same level, 30 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; Healing: heals by hand only (in combat ezCombat suggests only against enemies and sees HoTs only on you); provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { hps = 653 },
         },
@@ -659,8 +659,8 @@ ns.ROTATION_COMPUTED.PRIEST = {
             "Computed from the client tables for the talent build “Discipline – PvP (computed)”: top to bottom, the first that is possible – {2060}. In the model 653 healing per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = { key = "sim-disc-pvp", name = { "Disziplin – PvP (berechnet)", "Discipline – PvP (computed)" } },
             provisional = true,
@@ -670,8 +670,8 @@ ns.ROTATION_COMPUTED.PRIEST = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; Healing: heals by hand only (in combat ezCombat suggests only against enemies and sees HoTs only on you); provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { hps = 653 },
         },
@@ -696,8 +696,8 @@ ns.ROTATION_COMPUTED.PRIEST = {
             "Computed from the client tables for the talent build “Holy – leveling (computed)”: top to bottom, the first that is possible – {2060}. In the model 653 healing per second over 30 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = { key = "sim-holy-leveling", name = { "Heilig – Leveln (berechnet)", "Holy – leveling (computed)" } },
             provisional = true,
@@ -707,8 +707,8 @@ ns.ROTATION_COMPUTED.PRIEST = {
                 "Fight against one enemy of the same level, 30 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; Healing: heals by hand only (in combat ezCombat suggests only against enemies and sees HoTs only on you); provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { hps = 653 },
         },
@@ -733,8 +733,8 @@ ns.ROTATION_COMPUTED.PRIEST = {
             "Computed from the client tables for the talent build “Holy – PvP (computed)”: top to bottom, the first that is possible – {2060}. In the model 653 healing per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = { key = "sim-holy-pvp", name = { "Heilig – PvP (berechnet)", "Holy – PvP (computed)" } },
             provisional = true,
@@ -744,8 +744,8 @@ ns.ROTATION_COMPUTED.PRIEST = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; Healing: heals by hand only (in combat ezCombat suggests only against enemies and sees HoTs only on you); provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { hps = 653 },
         },
@@ -771,8 +771,8 @@ ns.ROTATION_COMPUTED.PRIEST = {
             "Computed from the client tables for the talent build “Shadow – PvP (computed)”: top to bottom, the first that is possible – {8092}, {589}, {15407}. In the model 186 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = { key = "sim-shadow-pvp", name = { "Schatten – PvP (berechnet)", "Shadow – PvP (computed)" } },
             provisional = true,
@@ -781,8 +781,8 @@ ns.ROTATION_COMPUTED.PRIEST = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Shadow, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { dps = 186 },
         },
@@ -827,8 +827,8 @@ ns.ROTATION_COMPUTED.PRIEST = {
             "Computed from the client tables for the talent build “Shadow – survival (computed)”: top to bottom, the first that is possible – {8092}, {589}, {15407}. In the model 186 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = {
                 key = "sim-shadow-survival",
@@ -840,8 +840,8 @@ ns.ROTATION_COMPUTED.PRIEST = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Shadow, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { dps = 186 },
         },
@@ -885,8 +885,8 @@ ns.ROTATION_COMPUTED.PRIEST = {
             "Computed from the client tables for the talent build “Discipline (computed)”: top to bottom, the first that is possible – {2060}. In the model 653 healing per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = { key = "sim-disc", name = { "Disziplin (berechnet)", "Discipline (computed)" } },
             provisional = true,
@@ -896,8 +896,8 @@ ns.ROTATION_COMPUTED.PRIEST = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; Healing: heals by hand only (in combat ezCombat suggests only against enemies and sees HoTs only on you); provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { hps = 653 },
         },
@@ -922,8 +922,8 @@ ns.ROTATION_COMPUTED.PRIEST = {
             "Computed from the client tables for the talent build “Holy (computed)”: top to bottom, the first that is possible – {2060}. In the model 653 healing per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = { key = "sim-holy", name = { "Heilig (berechnet)", "Holy (computed)" } },
             provisional = true,
@@ -933,8 +933,8 @@ ns.ROTATION_COMPUTED.PRIEST = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; Healing: heals by hand only (in combat ezCombat suggests only against enemies and sees HoTs only on you); provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { hps = 653 },
         },
@@ -960,8 +960,8 @@ ns.ROTATION_COMPUTED.PRIEST = {
             "Computed from the client tables for the talent build “Shadow (computed)”: top to bottom, the first that is possible – {8092}, {589}, {15407}. In the model 186 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = { key = "sim-shadow", name = { "Schatten (berechnet)", "Shadow (computed)" } },
             provisional = true,
@@ -970,8 +970,8 @@ ns.ROTATION_COMPUTED.PRIEST = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Shadow, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 10 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 10 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { dps = 186 },
         },
@@ -1019,8 +1019,8 @@ ns.ROTATION_COMPUTED.SHAMAN = {
             "Computed from the client tables for the talent build “Elemental – survival (computed)”: top to bottom, the first that is possible – {8050}, {8042}, {403}. In the model 212 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = {
                 key = "sim-ele-survival",
@@ -1032,8 +1032,8 @@ ns.ROTATION_COMPUTED.SHAMAN = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Nature, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; shared cooldowns according to the client tables (spell categories): of two spells in one category only one in the priority unless one works over time – then the model counts both separately (slightly too high); provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 8 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 8 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 8 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 8 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { dps = 212 },
         },
@@ -1083,8 +1083,8 @@ ns.ROTATION_COMPUTED.SHAMAN = {
             "Computed from the client tables for the talent build “Restoration – leveling (computed)”: top to bottom, the first that is possible – {8004}. In the model 547 healing per second over 30 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = {
                 key = "sim-resto-leveling",
@@ -1097,8 +1097,8 @@ ns.ROTATION_COMPUTED.SHAMAN = {
                 "Fight against one enemy of the same level, 30 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; Healing: heals by hand only (in combat ezCombat suggests only against enemies and sees HoTs only on you); provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 8 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 8 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 8 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 8 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { hps = 547 },
         },
@@ -1124,8 +1124,8 @@ ns.ROTATION_COMPUTED.SHAMAN = {
             "Computed from the client tables for the talent build “Elemental (computed)”: top to bottom, the first that is possible – {8050}, {8042}, {403}. In the model 212 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = { key = "sim-ele", name = { "Elementar (berechnet)", "Elemental (computed)" } },
             provisional = true,
@@ -1134,8 +1134,8 @@ ns.ROTATION_COMPUTED.SHAMAN = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Nature, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; shared cooldowns according to the client tables (spell categories): of two spells in one category only one in the priority unless one works over time – then the model counts both separately (slightly too high); provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 8 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 8 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 8 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 8 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { dps = 212 },
         },
@@ -1185,8 +1185,8 @@ ns.ROTATION_COMPUTED.SHAMAN = {
             "Computed from the client tables for the talent build “Restoration (computed)”: top to bottom, the first that is possible – {8004}. In the model 547 healing per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = { key = "sim-resto", name = { "Wiederherstellung (berechnet)", "Restoration (computed)" } },
             provisional = true,
@@ -1196,8 +1196,8 @@ ns.ROTATION_COMPUTED.SHAMAN = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; Healing: heals by hand only (in combat ezCombat suggests only against enemies and sees HoTs only on you); provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 8 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 8 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 8 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 8 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { hps = 547 },
         },
@@ -1228,8 +1228,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Affliction – Felhunter – leveling (computed)”: top to bottom, the first that is possible – {440892}, {172}, {980}, {348}, {686}. In the model 151 damage per second over 30 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = {
                 key = "sim-aff-leveling",
@@ -1241,8 +1241,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
                 "Fight against one enemy of the same level, 30 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Shadow, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; what excludes each other according to the client's descriptions (one per target) counts only once; debuff on the target without a damage number according to the client tables (aura “damage taken”: 4–10 % (by rank) more magic damage) while levelling only against elites and bosses (it lasts longer than the fight); its bonus is not included in the number – the others of its group by hand; provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { dps = 151 },
         },
@@ -1352,8 +1352,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Affliction – Felhunter – PvP (computed)”: top to bottom, the first that is possible – {348}, {172}, {980}, {686}. In the model 130 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = {
                 key = "sim-aff-pvp",
@@ -1365,8 +1365,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Shadow, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; what excludes each other according to the client's descriptions (one per target) counts only once; debuff on the target without a damage number according to the client tables (aura “damage taken”: 10 % more magic damage) by hand against players; its bonus is not included in the number – the others of its group by hand; provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { dps = 130 },
         },
@@ -1474,8 +1474,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Affliction – Felhunter – survival (computed)”: top to bottom, the first that is possible – {440892}, {172}, {603}, {980}, {348}, {686}. In the model 138 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = {
                 key = "sim-aff-survival",
@@ -1490,8 +1490,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Shadow, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; what excludes each other according to the client's descriptions (one per target) counts only once; the value applies to long fights (elite, boss); debuff on the target without a damage number according to the client tables (aura “damage taken”: 10 % more magic damage) as an upkeep step before all others; its bonus is not included in the number – the others of its group by hand; provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { dps = 138 },
         },
@@ -1611,8 +1611,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Demonology – Succubus – leveling (computed)”: top to bottom, the first that is possible – {440892}, {172}, {980}, {348}, {686}. In the model 151 damage per second over 30 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = {
                 key = "sim-demo-leveling",
@@ -1624,8 +1624,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
                 "Fight against one enemy of the same level, 30 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Shadow, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; what excludes each other according to the client's descriptions (one per target) counts only once; debuff on the target without a damage number according to the client tables (aura “damage taken”: 4–10 % (by rank) more magic damage) while levelling only against elites and bosses (it lasts longer than the fight); its bonus is not included in the number – the others of its group by hand; provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { dps = 151 },
         },
@@ -1725,8 +1725,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Demonology – Succubus – PvP (computed)”: top to bottom, the first that is possible – {348}, {172}, {980}, {686}. In the model 130 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = {
                 key = "sim-demo-pvp",
@@ -1738,8 +1738,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Shadow, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; what excludes each other according to the client's descriptions (one per target) counts only once; debuff on the target without a damage number according to the client tables (aura “damage taken”: 10 % more magic damage) by hand against players; its bonus is not included in the number – the others of its group by hand; provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { dps = 130 },
         },
@@ -1837,8 +1837,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Demonology – Succubus – survival (computed)”: top to bottom, the first that is possible – {440892}, {172}, {603}, {980}, {348}, {686}. In the model 138 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = {
                 key = "sim-demo-survival",
@@ -1850,8 +1850,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Shadow, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; what excludes each other according to the client's descriptions (one per target) counts only once; the value applies to long fights (elite, boss); debuff on the target without a damage number according to the client tables (aura “damage taken”: 10 % more magic damage) as an upkeep step before all others; its bonus is not included in the number – the others of its group by hand; provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { dps = 138 },
         },
@@ -1961,8 +1961,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Destruction – Imp sacrificed – leveling (computed)”: top to bottom, the first that is possible – {440892}, {1293817}, {348}, {980}, {172}, {412758}, {5676}, {686}. In the model 160 damage per second over 30 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = {
                 key = "sim-destro-leveling",
@@ -1977,8 +1977,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
                 "Fight against one enemy of the same level, 30 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Fire, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; what excludes each other according to the client's descriptions (one per target) counts only once; condition on the target's aura according to the client tables (SpellAuraRestrictions); what consumes it according to its text ends the DoT in the model – unless a talent of the build keeps it up (chance per rank according to the client, proportional in the model; fully trained never consumed); debuff on the target without a damage number according to the client tables (aura “damage taken”: 4–10 % (by rank) more magic damage) while levelling only against elites and bosses (it lasts longer than the fight); its bonus is not included in the number – the others of its group by hand; levelling: until the filler is learned, one learnable earlier (level according to the client tables); the model uses the level 60 spells; provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist and whether a talent keeps a consumed DoT up; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { dps = 160 },
         },
@@ -2109,8 +2109,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Destruction – Imp sacrificed – PvP (computed)”: top to bottom, the first that is possible – {1293817}, {348}, {980}, {172}, {412758}. In the model 140 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = {
                 key = "sim-destro-pvp",
@@ -2125,8 +2125,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Fire, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; what excludes each other according to the client's descriptions (one per target) counts only once; condition on the target's aura according to the client tables (SpellAuraRestrictions); what consumes it according to its text ends the DoT in the model – unless a talent of the build keeps it up (chance per rank according to the client, proportional in the model; fully trained never consumed); debuff on the target without a damage number according to the client tables (aura “damage taken”: 10 % more magic damage) by hand against players; its bonus is not included in the number – the others of its group by hand; provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist and whether a talent keeps a consumed DoT up; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { dps = 140 },
         },
@@ -2241,8 +2241,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Destruction – Imp sacrificed – survival (computed)”: top to bottom, the first that is possible – {440892}, {1293817}, {348}, {172}, {603}, {980}, {412758}. In the model 150 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = {
                 key = "sim-destro-survival",
@@ -2257,8 +2257,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Fire, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; what excludes each other according to the client's descriptions (one per target) counts only once; the value applies to long fights (elite, boss); condition on the target's aura according to the client tables (SpellAuraRestrictions); what consumes it according to its text ends the DoT in the model – unless a talent of the build keeps it up (chance per rank according to the client, proportional in the model; fully trained never consumed); debuff on the target without a damage number according to the client tables (aura “damage taken”: 10 % more magic damage) as an upkeep step before all others; its bonus is not included in the number – the others of its group by hand; provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist and whether a talent keeps a consumed DoT up; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { dps = 150 },
         },
@@ -2383,8 +2383,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Affliction – Felhunter (computed)”: top to bottom, the first that is possible – {440892}, {172}, {603}, {980}, {348}, {686}. In the model 138 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = {
                 key = "sim-aff",
@@ -2396,8 +2396,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Shadow, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; what excludes each other according to the client's descriptions (one per target) counts only once; the value applies to long fights (elite, boss); debuff on the target without a damage number according to the client tables (aura “damage taken”: 10 % more magic damage) as an upkeep step before all others; its bonus is not included in the number – the others of its group by hand; provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { dps = 138 },
         },
@@ -2515,8 +2515,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Demonology – Succubus (computed)”: top to bottom, the first that is possible – {440892}, {172}, {603}, {980}, {348}, {686}. In the model 138 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = { key = "sim-demo", name = { "Dämonologie – Sukkubus (berechnet)", "Demonology – Succubus (computed)" } },
             provisional = true,
@@ -2525,8 +2525,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Shadow, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; what excludes each other according to the client's descriptions (one per target) counts only once; the value applies to long fights (elite, boss); debuff on the target without a damage number according to the client tables (aura “damage taken”: 10 % more magic damage) as an upkeep step before all others; its bonus is not included in the number – the others of its group by hand; provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { dps = 138 },
         },
@@ -2637,8 +2637,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
             "Computed from the client tables for the talent build “Destruction – Imp sacrificed (computed)”: top to bottom, the first that is possible – {440892}, {1293817}, {348}, {172}, {603}, {980}, {412758}. In the model 150 damage per second over 180 sec.",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5/1",
             distribution = {
                 key = "sim-destro",
@@ -2650,8 +2650,8 @@ ns.ROTATION_COMPUTED.WARLOCK = {
                 "Fight against one enemy of the same level, 180 sec.; Expected values without dice; global cooldown per spell from the client (1.5 sec. where none is given), 5 % miss, 4 % resist; Effect from the client tables (damage, healing, over time); buffs, debuffs and combo points without a damage number count as zero; filler from the school of the main tree (Fire, recognised by its talents); anything mostly over time only as “Missing on the target: apply”; what excludes each other according to the client's descriptions (one per target) counts only once; the value applies to long fights (elite, boss); condition on the target's aura according to the client tables (SpellAuraRestrictions); what consumes it according to its text ends the DoT in the model – unless a talent of the build keeps it up (chance per rank according to the client, proportional in the model; fully trained never consumed); debuff on the target without a damage number according to the client tables (aura “damage taken”: 10 % more magic damage) as an upkeep step before all others; its bonus is not included in the number – the others of its group by hand; provisional, base stats estimated: spell values and talents from the client tables (wago.tools), base stats not yet measured (%s values without gear, every level counts, two levels per class give the curve) – spell power 0, crit 0 %, unlimited mana; talent effects not included – the build only decides which talent spells exist and whether a talent keeps a consumed DoT up; coefficients and variance from the client tables",
             },
             values = {
-                "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
-                "Client tables according to wago.tools (wowf 1.60.1.71427): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
+                "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Wirkungen, Koeffizienten, Kosten, Zauberzeit, Abklingzeit und Lernstufe je Rang bis Stufe 60, 7 Zauber mit Schaden oder Heilung; Talente aus den Client-Tabellen; Grundwerte geschätzt (keine Messung)",
+                "Client tables according to wago.tools (wowf 1.60.1.71619): effects, coefficients, cost, cast time, cooldown and level per rank up to level 60, 7 spells with damage or healing; talents from the client tables; base stats estimated (no measurement)",
             },
             result = { dps = 150 },
         },

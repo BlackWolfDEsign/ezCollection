@@ -321,6 +321,10 @@ DB.Define("drops", { life = "seen", v = 2, depth = DropsDepth, keys = DropsKeys,
     steps = { [2] = DropsV2 } })
 DB.Define("salvage", { life = "seen", v = 1, depth = 2, keys = { "spell", "item" }, bytes = 120 })
 DB.Define("npc", { life = "seen", v = 1, depth = 1, keys = { "npc" }, refs = { tk = "offer" }, bytes = 90 })
+-- Stärke je Tierfamilie (21.12.2026, Leser Wissen/PetStrength.lua): Summen der Faktoren ×1000 und Zahl der Messungen
+DB.Define("petStat", { life = "seen", v = 1, depth = 1, keys = { "family" }, bytes = 60,
+    merge = { hpF = "sum", hpN = "sum", dpsF = "sum", dpsN = "sum", armF = "sum", armN = "sum", ohF = "sum",
+        ohN = "sum" } })
 -- obj Version 2 (Welle 13): einmalige, geprüfte Nachbewertung der Kisten aus Welle 12 (ReclassObject, unten) – gleiche
 -- Form, nur der Wert kind ändert sich (quest bzw. container statt chest)
 DB.Define("obj", { life = "seen", v = 2, depth = 1, keys = { "obj" }, refs = { spell = "spell" }, bytes = 50,

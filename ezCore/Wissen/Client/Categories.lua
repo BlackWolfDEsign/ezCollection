@@ -1,11 +1,11 @@
--- Kategorien und geteilte Abklingzeiten der Klassenzauber (F10) – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen SpellCategories, SpellCategory).
--- Erzeugt am 2026-12-19 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Kategorien und geteilte Abklingzeiten der Klassenzauber (F10) – laut wago.tools, Produkt wowf, Build 1.60.1.71619 (Client-Tabellen SpellCategories, SpellCategory).
+-- Erzeugt am 2026-12-23 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: spells[Zauber] = { Kategorie (nur mit Kategorie-Abklingzeit, sonst 0), Aufladungs-Kategorie } (gleiche Kategorie = geteilte Abklingzeit); categories[Kategorie] = { Aufladungen, Aufladezeit ms }
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.categories = {build="1.60.1.71427",data={categories={
+ns.ClientTables.categories = {build="1.60.1.71619",data={categories={
 [2]={0,0},
 [12]={0,0},
 [19]={0,0},
@@ -100,6 +100,7 @@ ns.ClientTables.categories = {build="1.60.1.71427",data={categories={
 [2595]={0,0},
 [2601]={0,0},
 [2619]={0,0},
+[2630]={0,0},
 },spells={
 [17]={56,0},
 [71]={47,0},
@@ -881,6 +882,9 @@ ns.ClientTables.categories = {build="1.60.1.71427",data={categories={
 [1310198]={2412,0},
 [1310199]={2412,0},
 [1310200]={2412,0},
+[1310687]={2630,0},
+[1310785]={2630,0},
+[1310786]={2630,0},
 [1310911]={2576,0},
 [1311590]={2576,0},
 [1311595]={2576,0},
@@ -898,4 +902,4 @@ ns.ClientTables.categories = {build="1.60.1.71427",data={categories={
 [1328372]={33,0},
 [1328373]={33,0},
 [1328374]={33,0},
-}},date="2026-12-19"}
+}},date="2026-12-23"}

@@ -32,7 +32,7 @@ local _, ns = ...
     Sim.PetFamilies: Tierfamilien laut Client-Tabelle CreatureFamily).
 ]]
 
-ns.COMPUTED_META = { date = "2026-12-19", build = "1.60.1.71427", model = "5", classes = 9 }
+ns.COMPUTED_META = { date = "2026-12-23", build = "1.60.1.71619", model = "5", classes = 9 }
 ns.COMPUTED = ns.COMPUTED or {}
 
 ns.COMPUTED.DRUID = {
@@ -43,7 +43,7 @@ ns.COMPUTED.DRUID = {
         split = "31/0/20",
         grade = "computed",
         purpose = { "dungeon", "raid", "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = {
             key = "raid",
             role = "damage",
@@ -52,8 +52,8 @@ ns.COMPUTED.DRUID = {
             label = { de = "Grundverteilung", en = "base build" },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 91.69,
@@ -62,8 +62,8 @@ ns.COMPUTED.DRUID = {
                 en = "Play style spell damage, main tree Balance with at least 31 points, 51 points at level 60; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 52 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223081] = { 0.02, 0.04, 0.06, 0.08, 0.11 },
@@ -192,7 +192,7 @@ ns.COMPUTED.DRUID = {
         split = "31/0/20",
         grade = "computed",
         purpose = { "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-balance",
         style = {
             key = "solo",
@@ -205,8 +205,8 @@ ns.COMPUTED.DRUID = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 102.76,
@@ -215,8 +215,8 @@ ns.COMPUTED.DRUID = {
                 en = "Play style spell damage, main tree Balance with at least 31 points, 51 points at level 60; variant leveling; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 52 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223081] = { 0.19, 0.38, 0.57, 0.76, 0.95 },
@@ -344,7 +344,7 @@ ns.COMPUTED.DRUID = {
         split = "31/0/20",
         grade = "computed",
         purpose = { "leveling", "solo", "dungeon" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-balance",
         style = {
             key = "survival",
@@ -357,8 +357,8 @@ ns.COMPUTED.DRUID = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 90.07,
@@ -367,8 +367,8 @@ ns.COMPUTED.DRUID = {
                 en = "Play style spell damage, main tree Balance with at least 31 points, 51 points at level 60; variant survival; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 52 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223081] = { 0.11, 0.21, 0.32, 0.42, 0.53 },
@@ -496,7 +496,7 @@ ns.COMPUTED.DRUID = {
         split = "9/32/10",
         grade = "computed",
         purpose = { "dungeon", "raid", "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = {
             key = "raid",
             role = "damage",
@@ -505,8 +505,8 @@ ns.COMPUTED.DRUID = {
             label = { de = "Grundverteilung", en = "base build" },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 77.15,
@@ -515,8 +515,8 @@ ns.COMPUTED.DRUID = {
                 en = "Play style melee damage, main tree Feral Combat with at least 31 points, 51 points at level 60; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160, level 60; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 52 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223081] = { 0.03, 0.05, 0.08, 0.1, 0.13 },
@@ -650,7 +650,7 @@ ns.COMPUTED.DRUID = {
         split = "0/38/13",
         grade = "computed",
         purpose = { "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-cat",
         style = {
             key = "pvp",
@@ -663,8 +663,8 @@ ns.COMPUTED.DRUID = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 105.9,
@@ -673,8 +673,8 @@ ns.COMPUTED.DRUID = {
                 en = "Play style melee damage, main tree Feral Combat with at least 31 points, 51 points at level 60; variant PvP; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160, level 60; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 52 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223081] = { 0.03, 0.05, 0.08, 0.1, 0.13 },
@@ -807,7 +807,7 @@ ns.COMPUTED.DRUID = {
         split = "0/38/13",
         grade = "computed",
         purpose = { "leveling", "solo", "dungeon" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-cat",
         style = {
             key = "survival",
@@ -820,8 +820,8 @@ ns.COMPUTED.DRUID = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 82.51,
@@ -830,8 +830,8 @@ ns.COMPUTED.DRUID = {
                 en = "Play style melee damage, main tree Feral Combat with at least 31 points, 51 points at level 60; variant survival; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160, level 60; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 52 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223081] = { 0.13, 0.26, 0.38, 0.51, 0.64 },
@@ -964,7 +964,7 @@ ns.COMPUTED.DRUID = {
         split = "0/40/11",
         grade = "computed",
         purpose = { "tank", "dungeon", "raid", "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = {
             key = "raid",
             role = "tank",
@@ -973,8 +973,8 @@ ns.COMPUTED.DRUID = {
             label = { de = "Grundverteilung", en = "base build" },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 85.42,
@@ -983,8 +983,8 @@ ns.COMPUTED.DRUID = {
                 en = "Play style tanking, main tree Feral Combat with at least 31 points, 51 points at level 60; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160, level 60; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 52 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223081] = { 0.07, 0.15, 0.22, 0.29, 0.36 },
@@ -1118,7 +1118,7 @@ ns.COMPUTED.DRUID = {
         split = "10/0/41",
         grade = "computed",
         purpose = { "healer", "dungeon", "raid", "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = {
             key = "raid",
             role = "healer",
@@ -1127,8 +1127,8 @@ ns.COMPUTED.DRUID = {
             label = { de = "Grundverteilung", en = "base build" },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 74.42,
@@ -1137,8 +1137,8 @@ ns.COMPUTED.DRUID = {
                 en = "Play style healing, main tree Restoration with at least 31 points, 51 points at level 60; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 52 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223081] = { 0.5, 1, 1.5, 2, 2.5 },
@@ -1271,7 +1271,7 @@ ns.COMPUTED.DRUID = {
         split = "11/0/40",
         grade = "computed",
         purpose = { "healer", "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-resto",
         style = {
             key = "pvp",
@@ -1284,8 +1284,8 @@ ns.COMPUTED.DRUID = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 77.31,
@@ -1294,8 +1294,8 @@ ns.COMPUTED.DRUID = {
                 en = "Play style healing, main tree Restoration with at least 31 points, 51 points at level 60; variant PvP; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 52 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223081] = { 0.5, 1, 1.5, 2, 2.5 },
@@ -1432,7 +1432,7 @@ ns.COMPUTED.HUNTER = {
         split = "31/20/0",
         grade = "computed",
         purpose = { "dungeon", "raid", "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = {
             key = "raid",
             role = "damage",
@@ -1442,8 +1442,8 @@ ns.COMPUTED.HUNTER = {
             label = { de = "Grundverteilung", en = "base build" },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 69.3,
@@ -1452,8 +1452,8 @@ ns.COMPUTED.HUNTER = {
                 en = "Play style ranged damage, main tree Beast Mastery with at least 31 points, 51 points at level 60; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223755] = { 0.45, 0.9 },
@@ -1621,7 +1621,7 @@ ns.COMPUTED.HUNTER = {
         split = "31/20/0",
         grade = "computed",
         purpose = { "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-bm",
         style = {
             key = "solo",
@@ -1635,8 +1635,8 @@ ns.COMPUTED.HUNTER = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 77.88,
@@ -1645,8 +1645,8 @@ ns.COMPUTED.HUNTER = {
                 en = "Play style ranged damage, main tree Beast Mastery with at least 31 points, 51 points at level 60; variant leveling; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223755] = { 0.45, 0.9 },
@@ -1820,7 +1820,7 @@ ns.COMPUTED.HUNTER = {
         split = "31/20/0",
         grade = "computed",
         purpose = { "leveling", "solo", "dungeon" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-bm",
         style = {
             key = "survival",
@@ -1834,8 +1834,8 @@ ns.COMPUTED.HUNTER = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 64.82,
@@ -1844,8 +1844,8 @@ ns.COMPUTED.HUNTER = {
                 en = "Play style ranged damage, main tree Beast Mastery with at least 31 points, 51 points at level 60; variant survival; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223755] = { 0.38, 0.77 },
@@ -2013,7 +2013,7 @@ ns.COMPUTED.HUNTER = {
         split = "0/34/17",
         grade = "computed",
         purpose = { "dungeon", "raid", "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = {
             key = "raid",
             role = "damage",
@@ -2025,8 +2025,8 @@ ns.COMPUTED.HUNTER = {
             hands = "ranged",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 82.39,
@@ -2035,8 +2035,8 @@ ns.COMPUTED.HUNTER = {
                 en = "Play style ranged damage, main tree Marksmanship with at least 31 points, 51 points at level 60; pet: no pet (Lone Wolf); weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223984] = { 1.9, 3.81, 5.71, 7.62, 9.52 },
@@ -2179,7 +2179,7 @@ ns.COMPUTED.HUNTER = {
         split = "0/34/17",
         grade = "computed",
         purpose = { "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-mm",
         style = {
             key = "solo",
@@ -2193,8 +2193,8 @@ ns.COMPUTED.HUNTER = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 86.5,
@@ -2203,8 +2203,8 @@ ns.COMPUTED.HUNTER = {
                 en = "Play style ranged damage, main tree Marksmanship with at least 31 points, 51 points at level 60; variant leveling; pet: no pet (Lone Wolf); weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223984] = { 1.9, 3.81, 5.71, 7.62, 9.52 },
@@ -2356,7 +2356,7 @@ ns.COMPUTED.HUNTER = {
         split = "0/34/17",
         grade = "computed",
         purpose = { "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-mm",
         style = {
             key = "pvp",
@@ -2370,8 +2370,8 @@ ns.COMPUTED.HUNTER = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 104.95,
@@ -2380,8 +2380,8 @@ ns.COMPUTED.HUNTER = {
                 en = "Play style ranged damage, main tree Marksmanship with at least 31 points, 51 points at level 60; variant PvP; pet: no pet (Lone Wolf); weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223984] = { 1.9, 3.81, 5.71, 7.62, 9.52 },
@@ -2531,7 +2531,7 @@ ns.COMPUTED.HUNTER = {
         split = "18/33/0",
         grade = "computed",
         purpose = { "dungeon", "raid" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-mm",
         style = {
             key = "pet",
@@ -2544,8 +2544,8 @@ ns.COMPUTED.HUNTER = {
             hands = "ranged",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 70.61,
@@ -2554,8 +2554,8 @@ ns.COMPUTED.HUNTER = {
                 en = "Play style ranged damage, main tree Marksmanship with at least 31 points, 51 points at level 60; pet: with pet; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223755] = { 0.3, 0.6 },
@@ -2723,7 +2723,7 @@ ns.COMPUTED.HUNTER = {
         split = "0/16/35",
         grade = "computed",
         purpose = { "dungeon", "raid" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = {
             key = "raid",
             role = "damage",
@@ -2738,8 +2738,8 @@ ns.COMPUTED.HUNTER = {
             hands = "dual",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 76.28,
@@ -2748,8 +2748,8 @@ ns.COMPUTED.HUNTER = {
                 en = "Play style melee damage, main tree Survival with at least 31 points, 51 points at level 60; weapons: melee (Survival as a melee tree); weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223755] = { 0.2, 0.4 },
@@ -2927,7 +2927,7 @@ ns.COMPUTED.HUNTER = {
         split = "0/15/36",
         grade = "computed",
         purpose = { "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-sv",
         style = {
             key = "solo",
@@ -2941,8 +2941,8 @@ ns.COMPUTED.HUNTER = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 79.97,
@@ -2951,8 +2951,8 @@ ns.COMPUTED.HUNTER = {
                 en = "Play style melee damage, main tree Survival with at least 31 points, 51 points at level 60; variant leveling; weapons: melee (Survival as a melee tree); weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223755] = { 0.2, 0.4 },
@@ -3134,7 +3134,7 @@ ns.COMPUTED.HUNTER = {
         split = "0/18/33",
         grade = "computed",
         purpose = { "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-sv",
         style = {
             key = "pvp",
@@ -3148,8 +3148,8 @@ ns.COMPUTED.HUNTER = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 98.53,
@@ -3158,8 +3158,8 @@ ns.COMPUTED.HUNTER = {
                 en = "Play style melee damage, main tree Survival with at least 31 points, 51 points at level 60; variant PvP; weapons: melee (Survival as a melee tree); weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223755] = { 0.2, 0.4 },
@@ -3344,7 +3344,7 @@ ns.COMPUTED.HUNTER = {
         split = "0/15/36",
         grade = "computed",
         purpose = { "leveling", "solo", "dungeon" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-sv",
         style = {
             key = "survival",
@@ -3358,8 +3358,8 @@ ns.COMPUTED.HUNTER = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 75.34,
@@ -3368,8 +3368,8 @@ ns.COMPUTED.HUNTER = {
                 en = "Play style melee damage, main tree Survival with at least 31 points, 51 points at level 60; variant survival; weapons: melee (Survival as a melee tree); weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223755] = { 0.17, 0.34 },
@@ -3546,7 +3546,7 @@ ns.COMPUTED.HUNTER = {
         split = "0/20/31",
         grade = "computed",
         purpose = { "dungeon", "raid" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-sv",
         style = {
             key = "ranged",
@@ -3562,8 +3562,8 @@ ns.COMPUTED.HUNTER = {
             hands = "ranged",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 62.17,
@@ -3572,8 +3572,8 @@ ns.COMPUTED.HUNTER = {
                 en = "Play style ranged damage, main tree Survival with at least 31 points, 51 points at level 60; weapons: ranged (no melee abilities); weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 48 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 48 of 50 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223755] = { 0.2, 0.4 },
@@ -3743,11 +3743,11 @@ ns.COMPUTED.MAGE = {
         split = "31/2/18",
         grade = "computed",
         purpose = { "dungeon", "raid" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = { key = "raid", role = "damage", range = "caster", label = { de = "Grundverteilung", en = "base build" } },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 74.91,
@@ -3756,8 +3756,8 @@ ns.COMPUTED.MAGE = {
                 en = "Play style spell damage, main tree Arcane with at least 31 points, 51 points at level 60; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 320; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Arcane Subtlety (2026-12-17); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Arcane Subtlety (2026-12-17); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [11069] = { 0.9, 1.8, 2.7, 3.6, 4.5 },
@@ -3800,7 +3800,7 @@ ns.COMPUTED.MAGE = {
                 [12472] = { 0.4 },
                 [1312002] = { 1.6 },
                 [1326079] = { 4 },
-                [15058] = { 0.98, 1.97, 2.95 },
+                [15058] = { 0.99, 1.97, 2.96 },
                 [16757] = { 0.75, 1.5 },
                 [18459] = { 0.85, 1.7, 2.55, 3.4, 4.25 },
                 [18462] = { 2.55, 4.95, 7.5 },
@@ -3844,7 +3844,7 @@ ns.COMPUTED.MAGE = {
                     [12042] = { 4 },
                     [1312002] = { 1.6 },
                     [1326079] = { 4 },
-                    [15058] = { 0.98, 1.97, 2.95 },
+                    [15058] = { 0.99, 1.97, 2.96 },
                     [18459] = { 0.85, 1.7, 2.55, 3.4, 4.25 },
                     [18462] = { 2.55, 4.95, 7.5 },
                     [29074] = { 0.3, 0.6, 0.9 },
@@ -3933,7 +3933,7 @@ ns.COMPUTED.MAGE = {
         split = "31/2/18",
         grade = "computed",
         purpose = { "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-arcane",
         style = {
             key = "solo",
@@ -3945,18 +3945,18 @@ ns.COMPUTED.MAGE = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
-            value = 83.74,
+            value = 83.75,
             assumptions = {
                 de = "Spielweise Zauberschaden, Hauptbaum Arkan mit mindestens 31 Punkten, 51 Punkte auf Stufe 60; Abweichung Leveln; Wertgewichte geschätzt, eine einzelne Fähigkeit zählt 15 % der Leistung; Talente ohne erkannte Wirkung zählen nicht; Umrechnungen („% Eurer Intelligenz“) mit angenommenen Werten auf Stufe 60: Intelligenz 320; vorläufig, Grundwerte geschätzt: aus den Client-Tabellen (wago.tools), noch ohne Messung im Spiel (%s werte, jede Stufe zählt); ohne Rang-Kurve gilt je Rang ein gleicher Teil",
                 en = "Play style spell damage, main tree Arcane with at least 31 points, 51 points at level 60; variant leveling; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 320; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Arcane Subtlety (2026-12-17); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Arcane Subtlety (2026-12-17); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [11069] = { 0.9, 1.8, 2.7, 3.6, 4.5 },
@@ -3999,7 +3999,7 @@ ns.COMPUTED.MAGE = {
                 [12472] = { 0.4 },
                 [1312002] = { 1.6 },
                 [1326079] = { 4 },
-                [15058] = { 0.98, 1.97, 2.95 },
+                [15058] = { 0.99, 1.97, 2.96 },
                 [16757] = { 0.75, 1.5 },
                 [18459] = { 0.85, 1.7, 2.55, 3.4, 4.25 },
                 [18462] = { 3.32, 6.44, 9.75 },
@@ -4043,7 +4043,7 @@ ns.COMPUTED.MAGE = {
                     [12042] = { 4 },
                     [1312002] = { 1.6 },
                     [1326079] = { 4 },
-                    [15058] = { 0.98, 1.97, 2.95 },
+                    [15058] = { 0.99, 1.97, 2.96 },
                     [18459] = { 0.85, 1.7, 2.55, 3.4, 4.25 },
                     [18462] = { 3.32, 6.44, 9.75 },
                     [29074] = { 0.39, 0.78, 1.17 },
@@ -4133,7 +4133,7 @@ ns.COMPUTED.MAGE = {
         split = "31/2/18",
         grade = "computed",
         purpose = { "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-arcane",
         style = {
             key = "pvp",
@@ -4145,8 +4145,8 @@ ns.COMPUTED.MAGE = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 77.34,
@@ -4155,8 +4155,8 @@ ns.COMPUTED.MAGE = {
                 en = "Play style spell damage, main tree Arcane with at least 31 points, 51 points at level 60; variant PvP; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 320; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Arcane Subtlety (2026-12-17); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Arcane Subtlety (2026-12-17); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [11069] = { 0.9, 1.8, 2.7, 3.6, 4.5 },
@@ -4199,7 +4199,7 @@ ns.COMPUTED.MAGE = {
                 [12472] = { 0.4 },
                 [1312002] = { 1.6 },
                 [1326079] = { 4 },
-                [15058] = { 0.98, 1.97, 2.95 },
+                [15058] = { 0.99, 1.97, 2.96 },
                 [16757] = { 0.75, 1.5 },
                 [18459] = { 0.85, 1.7, 2.55, 3.4, 4.25 },
                 [18462] = { 2.55, 4.95, 7.5 },
@@ -4243,7 +4243,7 @@ ns.COMPUTED.MAGE = {
                     [12042] = { 4 },
                     [1312002] = { 1.6 },
                     [1326079] = { 4 },
-                    [15058] = { 0.98, 1.97, 2.95 },
+                    [15058] = { 0.99, 1.97, 2.96 },
                     [18459] = { 0.85, 1.7, 2.55, 3.4, 4.25 },
                     [18462] = { 2.55, 4.95, 7.5 },
                     [29074] = { 0.3, 0.6, 0.9 },
@@ -4333,7 +4333,7 @@ ns.COMPUTED.MAGE = {
         split = "31/2/18",
         grade = "computed",
         purpose = { "leveling", "solo", "dungeon" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-arcane",
         style = {
             key = "survival",
@@ -4345,8 +4345,8 @@ ns.COMPUTED.MAGE = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 73.47,
@@ -4355,8 +4355,8 @@ ns.COMPUTED.MAGE = {
                 en = "Play style spell damage, main tree Arcane with at least 31 points, 51 points at level 60; variant survival; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 320; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Arcane Subtlety (2026-12-17); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Arcane Subtlety (2026-12-17); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [11069] = { 0.9, 1.8, 2.7, 3.6, 4.5 },
@@ -4532,11 +4532,11 @@ ns.COMPUTED.MAGE = {
         split = "18/31/2",
         grade = "computed",
         purpose = { "dungeon", "raid", "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = { key = "raid", role = "damage", range = "caster", label = { de = "Grundverteilung", en = "base build" } },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 73.24,
@@ -4545,8 +4545,8 @@ ns.COMPUTED.MAGE = {
                 en = "Play style spell damage, main tree Fire with at least 31 points, 51 points at level 60; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 320; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Arcane Subtlety (2026-12-17); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Arcane Subtlety (2026-12-17); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [11069] = { 1.8, 3.6, 5.4, 7.2, 9 },
@@ -4573,7 +4573,7 @@ ns.COMPUTED.MAGE = {
                 [11189] = { 0.09, 0.19 },
                 [11190] = { 1.8, 3.45, 5.25 },
                 [11207] = { 0.08, 0.16, 0.24, 0.32, 0.4 },
-                [11210] = { 0.12, 0.24 },
+                [11210] = { 0.12, 0.23 },
                 [11213] = { 0.8, 1.6, 2.4, 3.2, 4 },
                 [11232] = { 0.88, 1.76, 2.64, 3.52, 4.4 },
                 [11237] = { 0.14, 0.29, 0.43, 0.58, 0.72 },
@@ -4589,7 +4589,7 @@ ns.COMPUTED.MAGE = {
                 [12472] = { 0.4 },
                 [1312002] = { 1.6 },
                 [1326079] = { 1.6 },
-                [15058] = { 1.29, 2.59, 3.88 },
+                [15058] = { 1.3, 2.61, 3.91 },
                 [16757] = { 0.75, 1.5 },
                 [18459] = { 0.6, 1.2, 1.8, 2.4, 3 },
                 [18462] = { 2.55, 4.95, 7.5 },
@@ -4633,7 +4633,7 @@ ns.COMPUTED.MAGE = {
                     [12042] = { 1.6 },
                     [1312002] = { 1.6 },
                     [1326079] = { 1.6 },
-                    [15058] = { 1.29, 2.59, 3.88 },
+                    [15058] = { 1.3, 2.61, 3.91 },
                     [18459] = { 0.6, 1.2, 1.8, 2.4, 3 },
                     [18462] = { 2.55, 4.95, 7.5 },
                     [29074] = { 0.3, 0.6, 0.9 },
@@ -4653,7 +4653,7 @@ ns.COMPUTED.MAGE = {
                     [11175] = { 1.19, 2.47, 3.66 },
                     [11185] = { 0.08, 0.13, 0.2 },
                     [11189] = { 0.09, 0.19 },
-                    [11210] = { 0.1, 0.21 },
+                    [11210] = { 0.1, 0.2 },
                     [11237] = { 0.14, 0.29, 0.43, 0.58, 0.72 },
                     [11247] = { 0.13, 0.27 },
                     [11252] = { 0.13, 0.25 },
@@ -4722,7 +4722,7 @@ ns.COMPUTED.MAGE = {
         split = "0/31/20",
         grade = "computed",
         purpose = { "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-fire",
         style = {
             key = "pvp",
@@ -4734,8 +4734,8 @@ ns.COMPUTED.MAGE = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 75.61,
@@ -4744,8 +4744,8 @@ ns.COMPUTED.MAGE = {
                 en = "Play style spell damage, main tree Fire with at least 31 points, 51 points at level 60; variant PvP; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Arcane Subtlety (2026-12-17); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Arcane Subtlety (2026-12-17); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [11069] = { 1.8, 3.6, 5.4, 7.2, 9 },
@@ -4772,7 +4772,7 @@ ns.COMPUTED.MAGE = {
                 [11189] = { 0.09, 0.19 },
                 [11190] = { 1.8, 3.45, 5.25 },
                 [11207] = { 0.08, 0.16, 0.24, 0.32, 0.4 },
-                [11210] = { 0.12, 0.24 },
+                [11210] = { 0.12, 0.23 },
                 [11213] = { 0.8, 1.6, 2.4, 3.2, 4 },
                 [11232] = { 0.88, 1.76, 2.64, 3.52, 4.4 },
                 [11237] = { 0.14, 0.29, 0.43, 0.58, 0.72 },
@@ -4788,7 +4788,7 @@ ns.COMPUTED.MAGE = {
                 [12472] = { 0.4 },
                 [1312002] = { 1.6 },
                 [1326079] = { 1.6 },
-                [15058] = { 1.29, 2.59, 3.88 },
+                [15058] = { 1.3, 2.61, 3.91 },
                 [16757] = { 0.75, 1.5 },
                 [18459] = { 0.6, 1.2, 1.8, 2.4, 3 },
                 [18462] = { 2.55, 4.95, 7.5 },
@@ -4832,7 +4832,7 @@ ns.COMPUTED.MAGE = {
                     [12042] = { 1.6 },
                     [1312002] = { 1.6 },
                     [1326079] = { 1.6 },
-                    [15058] = { 1.29, 2.59, 3.88 },
+                    [15058] = { 1.3, 2.61, 3.91 },
                     [18459] = { 0.6, 1.2, 1.8, 2.4, 3 },
                     [18462] = { 2.55, 4.95, 7.5 },
                     [29074] = { 0.3, 0.6, 0.9 },
@@ -4852,7 +4852,7 @@ ns.COMPUTED.MAGE = {
                     [11175] = { 1.19, 2.47, 3.66 },
                     [11185] = { 0.98, 1.63, 2.6 },
                     [11189] = { 0.09, 0.19 },
-                    [11210] = { 0.1, 0.21 },
+                    [11210] = { 0.1, 0.2 },
                     [11237] = { 0.14, 0.29, 0.43, 0.58, 0.72 },
                     [11247] = { 0.13, 0.27 },
                     [11252] = { 0.76, 1.49 },
@@ -4921,11 +4921,11 @@ ns.COMPUTED.MAGE = {
         split = "19/0/32",
         grade = "computed",
         purpose = { "dungeon", "raid", "leveling", "solo", "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = { key = "raid", role = "damage", range = "caster", label = { de = "Grundverteilung", en = "base build" } },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 84.03,
@@ -4934,8 +4934,8 @@ ns.COMPUTED.MAGE = {
                 en = "Play style spell damage, main tree Frost with at least 31 points, 51 points at level 60; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 320; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Arcane Subtlety (2026-12-17); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Arcane Subtlety (2026-12-17); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [11069] = { 0.9, 1.8, 2.7, 3.6, 4.5 },
@@ -4962,7 +4962,7 @@ ns.COMPUTED.MAGE = {
                 [11189] = { 0.09, 0.19 },
                 [11190] = { 1.8, 3.45, 5.25 },
                 [11207] = { 1.12, 2.24, 3.36, 4.48, 5.6 },
-                [11210] = { 0.12, 0.24 },
+                [11210] = { 0.12, 0.23 },
                 [11213] = { 0.8, 1.6, 2.4, 3.2, 4 },
                 [11232] = { 0.88, 1.76, 2.64, 3.52, 4.4 },
                 [11237] = { 0.14, 0.29, 0.43, 0.58, 0.72 },
@@ -5042,7 +5042,7 @@ ns.COMPUTED.MAGE = {
                     [11175] = { 2, 4.15, 6.15 },
                     [11185] = { 0.08, 0.13, 0.2 },
                     [11189] = { 0.09, 0.19 },
-                    [11210] = { 0.1, 0.21 },
+                    [11210] = { 0.1, 0.2 },
                     [11237] = { 0.14, 0.29, 0.43, 0.58, 0.72 },
                     [11247] = { 0.13, 0.27 },
                     [11252] = { 0.13, 0.25 },
@@ -5112,7 +5112,7 @@ ns.COMPUTED.MAGE = {
         split = "19/0/32",
         grade = "computed",
         purpose = { "leveling", "solo", "dungeon" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-frost",
         style = {
             key = "survival",
@@ -5124,8 +5124,8 @@ ns.COMPUTED.MAGE = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 80.59,
@@ -5134,8 +5134,8 @@ ns.COMPUTED.MAGE = {
                 en = "Play style spell damage, main tree Frost with at least 31 points, 51 points at level 60; variant survival; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 320; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Arcane Subtlety (2026-12-17); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Arcane Subtlety (2026-12-17); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [11069] = { 0.9, 1.8, 2.7, 3.6, 4.5 },
@@ -5162,7 +5162,7 @@ ns.COMPUTED.MAGE = {
                 [11189] = { 0.14, 0.28 },
                 [11190] = { 1.53, 2.93, 4.46 },
                 [11207] = { 0.95, 1.9, 2.86, 3.81, 4.76 },
-                [11210] = { 0.12, 0.24 },
+                [11210] = { 0.11, 0.22 },
                 [11213] = { 0.8, 1.6, 2.4, 3.2, 4 },
                 [11232] = { 0.87, 1.74, 2.6, 3.47, 4.34 },
                 [11237] = { 0.14, 0.29, 0.43, 0.58, 0.72 },
@@ -5242,7 +5242,7 @@ ns.COMPUTED.MAGE = {
                     [11175] = { 2, 4.15, 6.15 },
                     [11185] = { 0.08, 0.13, 0.2 },
                     [11189] = { 0.14, 0.28 },
-                    [11210] = { 0.11, 0.21 },
+                    [11210] = { 0.1, 0.19 },
                     [11237] = { 0.14, 0.29, 0.43, 0.58, 0.72 },
                     [11247] = { 0.13, 0.27 },
                     [11252] = { 0.63, 1.25 },
@@ -5315,11 +5315,11 @@ ns.COMPUTED.PALADIN = {
         split = "31/7/13",
         grade = "computed",
         purpose = { "healer", "dungeon", "raid" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = { key = "raid", role = "healer", range = "caster", label = { de = "Grundverteilung", en = "base build" } },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 101.58,
@@ -5328,8 +5328,8 @@ ns.COMPUTED.PALADIN = {
                 en = "Play style healing, main tree Holy with at least 31 points, 51 points at level 60; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 45 von 51 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Illumination (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 45 of 51 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Illumination (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 45 von 51 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 45 of 51 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1224697] = { 2.21, 5.04 },
@@ -5361,7 +5361,7 @@ ns.COMPUTED.PALADIN = {
                 [20177] = { 0.84, 1.68, 2.52, 3.36, 4.2 },
                 [20189] = { 0.05, 0.1, 0.15 },
                 [20205] = { 0.25, 0.5, 0.76, 1.01, 1.26 },
-                [20210] = { 1.34, 5.38, 12.1, 21.5, 33.6 },
+                [20210] = { 6.72, 13.44, 20.16, 26.88, 33.6 },
                 [20216] = { 4 },
                 [20224] = { 0.08, 0.15, 0.23, 0.3, 0.38 },
                 [20237] = { 1.8, 3.6, 5.4 },
@@ -5399,7 +5399,7 @@ ns.COMPUTED.PALADIN = {
                     [20174] = { 0.26, 0.53 },
                     [20177] = { 0.84, 1.68, 2.52, 3.36, 4.2 },
                     [20189] = { 0.05, 0.1, 0.15 },
-                    [20210] = { 1.34, 5.38, 12.1, 21.5, 33.6 },
+                    [20210] = { 6.72, 13.44, 20.16, 26.88, 33.6 },
                     [20216] = { 4 },
                     [20224] = { 0.08, 0.15, 0.23, 0.3, 0.38 },
                     [20237] = { 1.8, 3.6, 5.4 },
@@ -5500,7 +5500,7 @@ ns.COMPUTED.PALADIN = {
         split = "31/7/13",
         grade = "computed",
         purpose = { "healer", "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-holy",
         style = {
             key = "solo",
@@ -5512,8 +5512,8 @@ ns.COMPUTED.PALADIN = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 134.26,
@@ -5522,8 +5522,8 @@ ns.COMPUTED.PALADIN = {
                 en = "Play style healing, main tree Holy with at least 31 points, 51 points at level 60; variant leveling; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 45 von 51 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Illumination (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 45 of 51 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Illumination (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 45 von 51 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 45 of 51 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1224697] = { 2.21, 5.04 },
@@ -5555,7 +5555,7 @@ ns.COMPUTED.PALADIN = {
                 [20177] = { 0.84, 1.68, 2.52, 3.36, 4.2 },
                 [20189] = { 0.05, 0.1, 0.15 },
                 [20205] = { 0.25, 0.5, 0.76, 1.01, 1.26 },
-                [20210] = { 2.02, 8.06, 18.14, 32.26, 50.4 },
+                [20210] = { 10.08, 20.16, 30.24, 40.32, 50.4 },
                 [20216] = { 4 },
                 [20224] = { 0.08, 0.15, 0.23, 0.3, 0.38 },
                 [20237] = { 2.52, 5.04, 7.56 },
@@ -5594,7 +5594,7 @@ ns.COMPUTED.PALADIN = {
                     [20174] = { 0.26, 0.53 },
                     [20177] = { 0.84, 1.68, 2.52, 3.36, 4.2 },
                     [20189] = { 0.05, 0.1, 0.15 },
-                    [20210] = { 2.02, 8.06, 18.14, 32.26, 50.4 },
+                    [20210] = { 10.08, 20.16, 30.24, 40.32, 50.4 },
                     [20216] = { 4 },
                     [20224] = { 0.08, 0.15, 0.23, 0.3, 0.38 },
                     [20237] = { 2.52, 5.04, 7.56 },
@@ -5697,7 +5697,7 @@ ns.COMPUTED.PALADIN = {
         split = "31/6/14",
         grade = "computed",
         purpose = { "healer", "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-holy",
         style = {
             key = "pvp",
@@ -5709,8 +5709,8 @@ ns.COMPUTED.PALADIN = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 121.43,
@@ -5719,8 +5719,8 @@ ns.COMPUTED.PALADIN = {
                 en = "Play style healing, main tree Holy with at least 31 points, 51 points at level 60; variant PvP; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 45 von 51 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Illumination (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 45 of 51 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Illumination (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 45 von 51 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 45 of 51 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1224697] = { 2.81, 6.54 },
@@ -5753,7 +5753,7 @@ ns.COMPUTED.PALADIN = {
                 [20177] = { 0.84, 1.68, 2.52, 3.36, 4.2 },
                 [20189] = { 0.05, 0.1, 0.15 },
                 [20205] = { 0.25, 0.5, 0.76, 1.01, 1.26 },
-                [20210] = { 1.34, 5.38, 12.1, 21.5, 33.6 },
+                [20210] = { 6.72, 13.44, 20.16, 26.88, 33.6 },
                 [20216] = { 4 },
                 [20224] = { 0.08, 0.15, 0.23, 0.3, 0.38 },
                 [20237] = { 1.8, 3.6, 5.4 },
@@ -5793,7 +5793,7 @@ ns.COMPUTED.PALADIN = {
                     [20174] = { 0.4, 0.79 },
                     [20177] = { 0.84, 1.68, 2.52, 3.36, 4.2 },
                     [20189] = { 0.05, 0.1, 0.15 },
-                    [20210] = { 1.34, 5.38, 12.1, 21.5, 33.6 },
+                    [20210] = { 6.72, 13.44, 20.16, 26.88, 33.6 },
                     [20216] = { 4 },
                     [20224] = { 0.08, 0.15, 0.23, 0.3, 0.38 },
                     [20237] = { 1.8, 3.6, 5.4 },
@@ -5898,7 +5898,7 @@ ns.COMPUTED.PALADIN = {
         split = "7/33/11",
         grade = "computed",
         purpose = { "tank", "dungeon", "raid" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = {
             key = "raid",
             role = "tank",
@@ -5909,8 +5909,8 @@ ns.COMPUTED.PALADIN = {
             hands = "shield",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 89.56,
@@ -5919,8 +5919,8 @@ ns.COMPUTED.PALADIN = {
                 en = "Play style tanking, main tree Protection with at least 31 points, 51 points at level 60; weapons: shield; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 45 von 51 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Illumination (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 45 of 51 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Illumination (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 45 von 51 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 45 of 51 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1224697] = { 3.27, 7.42 },
@@ -6067,7 +6067,7 @@ ns.COMPUTED.PALADIN = {
         split = "7/31/13",
         grade = "computed",
         purpose = { "tank", "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-prot",
         style = {
             key = "solo",
@@ -6080,8 +6080,8 @@ ns.COMPUTED.PALADIN = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 100.85,
@@ -6090,8 +6090,8 @@ ns.COMPUTED.PALADIN = {
                 en = "Play style tanking, main tree Protection with at least 31 points, 51 points at level 60; variant leveling; weapons: shield; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 45 von 51 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Illumination (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 45 of 51 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Illumination (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 45 von 51 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 45 of 51 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1224697] = { 3.27, 7.42 },
@@ -6245,7 +6245,7 @@ ns.COMPUTED.PALADIN = {
         split = "13/7/31",
         grade = "computed",
         purpose = { "dungeon", "raid" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = {
             key = "raid",
             role = "damage",
@@ -6256,8 +6256,8 @@ ns.COMPUTED.PALADIN = {
             hands = "2h",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 71.58,
@@ -6266,8 +6266,8 @@ ns.COMPUTED.PALADIN = {
                 en = "Play style melee damage, main tree Retribution with at least 31 points, 51 points at level 60; weapons: two-hander; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 45 von 51 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Illumination (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 45 of 51 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Illumination (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 45 von 51 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 45 of 51 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1224697] = { 2.37, 5.36 },
@@ -6425,7 +6425,7 @@ ns.COMPUTED.PALADIN = {
         split = "13/7/31",
         grade = "computed",
         purpose = { "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-ret",
         style = {
             key = "solo",
@@ -6438,8 +6438,8 @@ ns.COMPUTED.PALADIN = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 79.77,
@@ -6448,8 +6448,8 @@ ns.COMPUTED.PALADIN = {
                 en = "Play style melee damage, main tree Retribution with at least 31 points, 51 points at level 60; variant leveling; weapons: two-hander; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 45 von 51 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Illumination (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 45 of 51 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Illumination (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 45 von 51 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 45 of 51 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1224697] = { 2.37, 5.36 },
@@ -6611,7 +6611,7 @@ ns.COMPUTED.PALADIN = {
         split = "19/0/32",
         grade = "computed",
         purpose = { "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-ret",
         style = {
             key = "pvp",
@@ -6624,8 +6624,8 @@ ns.COMPUTED.PALADIN = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 103.58,
@@ -6634,8 +6634,8 @@ ns.COMPUTED.PALADIN = {
                 en = "Play style melee damage, main tree Retribution with at least 31 points, 51 points at level 60; variant PvP; weapons: two-hander; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 45 von 51 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Illumination (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 45 of 51 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Illumination (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 45 von 51 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 45 of 51 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1224697] = { 2.97, 6.85 },
@@ -6805,7 +6805,7 @@ ns.COMPUTED.PALADIN = {
         split = "13/7/31",
         grade = "computed",
         purpose = { "leveling", "solo", "dungeon" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-ret",
         style = {
             key = "survival",
@@ -6818,8 +6818,8 @@ ns.COMPUTED.PALADIN = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 68.58,
@@ -6828,8 +6828,8 @@ ns.COMPUTED.PALADIN = {
                 en = "Play style melee damage, main tree Retribution with at least 31 points, 51 points at level 60; variant survival; weapons: two-hander; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 45 von 51 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Illumination (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 45 of 51 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Illumination (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 45 von 51 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 45 of 51 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1224697] = { 2.37, 5.36 },
@@ -6991,24 +6991,24 @@ ns.COMPUTED.PRIEST = {
         split = "31/18/2",
         grade = "computed",
         purpose = { "healer", "dungeon", "raid" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = { key = "raid", role = "healer", range = "caster", label = { de = "Grundverteilung", en = "base build" } },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
-            value = 91.3,
+            value = 91.39,
             assumptions = {
                 de = "Spielweise Heilung, Hauptbaum Disziplin mit mindestens 31 Punkten, 51 Punkte auf Stufe 60; Wertgewichte geschätzt, eine einzelne Fähigkeit zählt 15 % der Leistung; Talente ohne erkannte Wirkung zählen nicht; vorläufig, Grundwerte geschätzt: aus den Client-Tabellen (wago.tools), noch ohne Messung im Spiel (%s werte, jede Stufe zählt); ohne Rang-Kurve gilt je Rang ein gleicher Teil",
                 en = "Play style healing, main tree Discipline with at least 31 points, 51 points at level 60; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 50 von 52 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Soul Warding (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 50 of 52 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Soul Warding (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 50 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 50 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
-                [10060] = { 4.08 },
+                [10060] = { 4.17 },
                 [1225132] = { 0.41, 0.82, 1.23, 1.64, 2.05 },
                 [1309957] = { 0.1, 0.2, 0.31 },
                 [1309969] = { 0.03, 0.06, 0.09, 0.12, 0.15 },
@@ -7052,7 +7052,7 @@ ns.COMPUTED.PRIEST = {
             },
             parts = {
                 damage = {
-                    [10060] = { 4.08 },
+                    [10060] = { 4.17 },
                     [1225132] = { 0.41, 0.82, 1.23, 1.64, 2.05 },
                     [1309957] = { 0.1, 0.2, 0.31 },
                     [1309969] = { 0.03, 0.06, 0.09, 0.12, 0.15 },
@@ -7162,7 +7162,7 @@ ns.COMPUTED.PRIEST = {
         split = "31/18/2",
         grade = "computed",
         purpose = { "healer", "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-disc",
         style = {
             key = "solo",
@@ -7174,21 +7174,21 @@ ns.COMPUTED.PRIEST = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
-            value = 124.28,
+            value = 124.36,
             assumptions = {
                 de = "Spielweise Heilung, Hauptbaum Disziplin mit mindestens 31 Punkten, 51 Punkte auf Stufe 60; Abweichung Leveln; Wertgewichte geschätzt, eine einzelne Fähigkeit zählt 15 % der Leistung; Talente ohne erkannte Wirkung zählen nicht; vorläufig, Grundwerte geschätzt: aus den Client-Tabellen (wago.tools), noch ohne Messung im Spiel (%s werte, jede Stufe zählt); ohne Rang-Kurve gilt je Rang ein gleicher Teil",
                 en = "Play style healing, main tree Discipline with at least 31 points, 51 points at level 60; variant leveling; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 50 von 52 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Soul Warding (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 50 of 52 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Soul Warding (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 50 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 50 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
-                [10060] = { 4.08 },
+                [10060] = { 4.17 },
                 [1225132] = { 0.57, 1.15, 1.72, 2.29, 2.86 },
                 [1309957] = { 0.1, 0.2, 0.31 },
                 [1309969] = { 0.03, 0.06, 0.09, 0.12, 0.15 },
@@ -7233,7 +7233,7 @@ ns.COMPUTED.PRIEST = {
             },
             parts = {
                 damage = {
-                    [10060] = { 4.08 },
+                    [10060] = { 4.17 },
                     [1225132] = { 0.57, 1.15, 1.72, 2.29, 2.86 },
                     [1309957] = { 0.1, 0.2, 0.31 },
                     [1309969] = { 0.03, 0.06, 0.09, 0.12, 0.15 },
@@ -7346,7 +7346,7 @@ ns.COMPUTED.PRIEST = {
         split = "31/18/2",
         grade = "computed",
         purpose = { "healer", "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-disc",
         style = {
             key = "pvp",
@@ -7358,21 +7358,21 @@ ns.COMPUTED.PRIEST = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
-            value = 120.51,
+            value = 120.59,
             assumptions = {
                 de = "Spielweise Heilung, Hauptbaum Disziplin mit mindestens 31 Punkten, 51 Punkte auf Stufe 60; Abweichung PvP; Wertgewichte geschätzt, eine einzelne Fähigkeit zählt 15 % der Leistung; Talente ohne erkannte Wirkung zählen nicht; vorläufig, Grundwerte geschätzt: aus den Client-Tabellen (wago.tools), noch ohne Messung im Spiel (%s werte, jede Stufe zählt); ohne Rang-Kurve gilt je Rang ein gleicher Teil",
                 en = "Play style healing, main tree Discipline with at least 31 points, 51 points at level 60; variant PvP; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 50 von 52 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Soul Warding (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 50 of 52 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Soul Warding (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 50 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 50 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
-                [10060] = { 4.08 },
+                [10060] = { 4.17 },
                 [1225132] = { 0.41, 0.82, 1.23, 1.64, 2.05 },
                 [1309957] = { 0.1, 0.2, 0.31 },
                 [1309969] = { 0.03, 0.06, 0.09, 0.12, 0.15 },
@@ -7417,7 +7417,7 @@ ns.COMPUTED.PRIEST = {
             },
             parts = {
                 damage = {
-                    [10060] = { 4.08 },
+                    [10060] = { 4.17 },
                     [1225132] = { 0.41, 0.82, 1.23, 1.64, 2.05 },
                     [1309957] = { 0.1, 0.2, 0.31 },
                     [1309969] = { 0.03, 0.06, 0.09, 0.12, 0.15 },
@@ -7522,11 +7522,11 @@ ns.COMPUTED.PRIEST = {
         split = "20/31/0",
         grade = "computed",
         purpose = { "healer", "dungeon", "raid" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = { key = "raid", role = "healer", range = "caster", label = { de = "Grundverteilung", en = "base build" } },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 94.85,
@@ -7535,11 +7535,11 @@ ns.COMPUTED.PRIEST = {
                 en = "Play style healing, main tree Holy with at least 31 points, 51 points at level 60; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Spirit 200; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 50 von 52 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Soul Warding (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 50 of 52 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Soul Warding (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 50 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 50 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
-                [10060] = { 1.68 },
+                [10060] = { 1.77 },
                 [1225132] = { 0.41, 0.82, 1.23, 1.64, 2.05 },
                 [1309957] = { 0.1, 0.2, 0.31 },
                 [1309969] = { 0.03, 0.06, 0.09, 0.12, 0.15 },
@@ -7583,7 +7583,7 @@ ns.COMPUTED.PRIEST = {
             },
             parts = {
                 damage = {
-                    [10060] = { 1.68 },
+                    [10060] = { 1.77 },
                     [1225132] = { 0.41, 0.82, 1.23, 1.64, 2.05 },
                     [1309957] = { 0.1, 0.2, 0.31 },
                     [1309969] = { 0.03, 0.06, 0.09, 0.12, 0.15 },
@@ -7695,7 +7695,7 @@ ns.COMPUTED.PRIEST = {
         split = "20/31/0",
         grade = "computed",
         purpose = { "healer", "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-holy",
         style = {
             key = "solo",
@@ -7707,8 +7707,8 @@ ns.COMPUTED.PRIEST = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 133.4,
@@ -7717,11 +7717,11 @@ ns.COMPUTED.PRIEST = {
                 en = "Play style healing, main tree Holy with at least 31 points, 51 points at level 60; variant leveling; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Spirit 200; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 50 von 52 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Soul Warding (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 50 of 52 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Soul Warding (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 50 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 50 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
-                [10060] = { 1.68 },
+                [10060] = { 1.77 },
                 [1225132] = { 0.57, 1.15, 1.72, 2.29, 2.86 },
                 [1309957] = { 0.1, 0.2, 0.31 },
                 [1309969] = { 0.03, 0.06, 0.09, 0.12, 0.15 },
@@ -7766,7 +7766,7 @@ ns.COMPUTED.PRIEST = {
             },
             parts = {
                 damage = {
-                    [10060] = { 1.68 },
+                    [10060] = { 1.77 },
                     [1225132] = { 0.57, 1.15, 1.72, 2.29, 2.86 },
                     [1309957] = { 0.1, 0.2, 0.31 },
                     [1309969] = { 0.03, 0.06, 0.09, 0.12, 0.15 },
@@ -7881,7 +7881,7 @@ ns.COMPUTED.PRIEST = {
         split = "20/31/0",
         grade = "computed",
         purpose = { "healer", "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-holy",
         style = {
             key = "pvp",
@@ -7893,8 +7893,8 @@ ns.COMPUTED.PRIEST = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 123.4,
@@ -7903,11 +7903,11 @@ ns.COMPUTED.PRIEST = {
                 en = "Play style healing, main tree Holy with at least 31 points, 51 points at level 60; variant PvP; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Spirit 200; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 50 von 52 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Soul Warding (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 50 of 52 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Soul Warding (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 50 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 50 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
-                [10060] = { 1.68 },
+                [10060] = { 1.77 },
                 [1225132] = { 0.41, 0.82, 1.23, 1.64, 2.05 },
                 [1309957] = { 0.1, 0.2, 0.31 },
                 [1309969] = { 0.03, 0.06, 0.09, 0.12, 0.15 },
@@ -7952,7 +7952,7 @@ ns.COMPUTED.PRIEST = {
             },
             parts = {
                 damage = {
-                    [10060] = { 1.68 },
+                    [10060] = { 1.77 },
                     [1225132] = { 0.41, 0.82, 1.23, 1.64, 2.05 },
                     [1309957] = { 0.1, 0.2, 0.31 },
                     [1309969] = { 0.03, 0.06, 0.09, 0.12, 0.15 },
@@ -8066,7 +8066,7 @@ ns.COMPUTED.PRIEST = {
         split = "20/0/31",
         grade = "computed",
         purpose = { "dungeon", "raid", "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = {
             key = "raid",
             role = "damage",
@@ -8075,8 +8075,8 @@ ns.COMPUTED.PRIEST = {
             label = { de = "Grundverteilung", en = "base build" },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 91.45,
@@ -8085,11 +8085,11 @@ ns.COMPUTED.PRIEST = {
                 en = "Play style spell damage, main tree Shadow with at least 31 points, 51 points at level 60; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 50 von 52 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Soul Warding (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 50 of 52 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Soul Warding (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 50 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 50 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
-                [10060] = { 3.27 },
+                [10060] = { 4.93 },
                 [1225132] = { 0.02, 0.03, 0.05, 0.06, 0.08 },
                 [1225139] = { 5.04, 9.8 },
                 [1309950] = { 1.5, 3 },
@@ -8132,7 +8132,7 @@ ns.COMPUTED.PRIEST = {
             },
             parts = {
                 damage = {
-                    [10060] = { 3.27 },
+                    [10060] = { 4.93 },
                     [1225139] = { 5.04, 9.8 },
                     [1309950] = { 1.5, 3 },
                     [1309957] = { 0.18, 0.37, 0.55 },
@@ -8235,7 +8235,7 @@ ns.COMPUTED.PRIEST = {
         split = "0/13/38",
         grade = "computed",
         purpose = { "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-shadow",
         style = {
             key = "pvp",
@@ -8248,8 +8248,8 @@ ns.COMPUTED.PRIEST = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 105.65,
@@ -8258,11 +8258,11 @@ ns.COMPUTED.PRIEST = {
                 en = "Play style spell damage, main tree Shadow with at least 31 points, 51 points at level 60; variant PvP; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 50 von 52 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Soul Warding (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 50 of 52 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Soul Warding (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 50 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 50 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
-                [10060] = { 3.27 },
+                [10060] = { 4.93 },
                 [1225132] = { 0.02, 0.03, 0.05, 0.06, 0.08 },
                 [1225139] = { 5.04, 9.8 },
                 [1309950] = { 1.5, 3 },
@@ -8306,7 +8306,7 @@ ns.COMPUTED.PRIEST = {
             },
             parts = {
                 damage = {
-                    [10060] = { 3.27 },
+                    [10060] = { 4.93 },
                     [1225139] = { 5.04, 9.8 },
                     [1309950] = { 1.5, 3 },
                     [1309957] = { 0.18, 0.37, 0.55 },
@@ -8409,7 +8409,7 @@ ns.COMPUTED.PRIEST = {
         split = "0/18/33",
         grade = "computed",
         purpose = { "leveling", "solo", "dungeon" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-shadow",
         style = {
             key = "survival",
@@ -8422,8 +8422,8 @@ ns.COMPUTED.PRIEST = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 92.85,
@@ -8432,11 +8432,11 @@ ns.COMPUTED.PRIEST = {
                 en = "Play style spell damage, main tree Shadow with at least 31 points, 51 points at level 60; variant survival; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 50 von 52 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Soul Warding (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 50 of 52 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Soul Warding (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 50 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 50 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
-                [10060] = { 3.02 },
+                [10060] = { 4.43 },
                 [1225132] = { 0.08, 0.16, 0.24, 0.32, 0.4 },
                 [1225139] = { 4.28, 8.33 },
                 [1309950] = { 1.5, 3 },
@@ -8479,7 +8479,7 @@ ns.COMPUTED.PRIEST = {
             },
             parts = {
                 damage = {
-                    [10060] = { 3.02 },
+                    [10060] = { 4.43 },
                     [1225139] = { 4.28, 8.33 },
                     [1309950] = { 1.5, 3 },
                     [1309957] = { 0.18, 0.37, 0.55 },
@@ -8583,7 +8583,7 @@ ns.COMPUTED.ROGUE = {
         split = "31/3/17",
         grade = "computed",
         purpose = { "dungeon", "raid", "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = {
             key = "raid",
             role = "damage",
@@ -8593,8 +8593,8 @@ ns.COMPUTED.ROGUE = {
             choice = { de = "Dolche", en = "daggers" },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 81.16,
@@ -8603,8 +8603,8 @@ ns.COMPUTED.ROGUE = {
                 en = "Play style melee damage, main tree Assassination with at least 31 points, 51 points at level 60; weapons: daggers; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 54 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 54 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 54 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 54 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1224716] = { 2.7, 5.4, 8.1 },
@@ -8778,7 +8778,7 @@ ns.COMPUTED.ROGUE = {
         split = "31/3/17",
         grade = "computed",
         purpose = { "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-assa",
         style = {
             key = "solo",
@@ -8791,8 +8791,8 @@ ns.COMPUTED.ROGUE = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 83.8,
@@ -8801,8 +8801,8 @@ ns.COMPUTED.ROGUE = {
                 en = "Play style melee damage, main tree Assassination with at least 31 points, 51 points at level 60; variant leveling; weapons: daggers; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 54 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 54 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 54 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 54 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1224716] = { 2.7, 5.4, 8.1 },
@@ -8976,7 +8976,7 @@ ns.COMPUTED.ROGUE = {
         split = "31/3/17",
         grade = "computed",
         purpose = { "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-assa",
         style = {
             key = "pvp",
@@ -8989,8 +8989,8 @@ ns.COMPUTED.ROGUE = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 82.13,
@@ -8999,8 +8999,8 @@ ns.COMPUTED.ROGUE = {
                 en = "Play style melee damage, main tree Assassination with at least 31 points, 51 points at level 60; variant PvP; weapons: daggers; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 54 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 54 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 54 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 54 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1224716] = { 2.7, 5.4, 8.1 },
@@ -9175,7 +9175,7 @@ ns.COMPUTED.ROGUE = {
         split = "16/35/0",
         grade = "computed",
         purpose = { "dungeon", "raid", "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = {
             key = "raid",
             role = "damage",
@@ -9192,8 +9192,8 @@ ns.COMPUTED.ROGUE = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 80.15,
@@ -9202,8 +9202,8 @@ ns.COMPUTED.ROGUE = {
                 en = "Play style melee damage, main tree Combat with at least 31 points, 51 points at level 60; weapons: swords (no dagger abilities); weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 54 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 54 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 54 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 54 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1224782] = { 0.19, 0.38 },
@@ -9366,7 +9366,7 @@ ns.COMPUTED.ROGUE = {
         split = "16/35/0",
         grade = "computed",
         purpose = { "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-combat",
         style = {
             key = "pvp",
@@ -9379,8 +9379,8 @@ ns.COMPUTED.ROGUE = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 84.91,
@@ -9389,8 +9389,8 @@ ns.COMPUTED.ROGUE = {
                 en = "Play style melee damage, main tree Combat with at least 31 points, 51 points at level 60; variant PvP; weapons: swords (no dagger abilities); weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 54 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 54 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 54 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 54 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1224782] = { 0.19, 0.38 },
@@ -9552,7 +9552,7 @@ ns.COMPUTED.ROGUE = {
         split = "16/35/0",
         grade = "computed",
         purpose = { "leveling", "solo", "dungeon" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-combat",
         style = {
             key = "survival",
@@ -9565,8 +9565,8 @@ ns.COMPUTED.ROGUE = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 78.11,
@@ -9575,8 +9575,8 @@ ns.COMPUTED.ROGUE = {
                 en = "Play style melee damage, main tree Combat with at least 31 points, 51 points at level 60; variant survival; weapons: swords (no dagger abilities); weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 54 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 54 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 54 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 54 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1224782] = { 0.19, 0.38 },
@@ -9738,7 +9738,7 @@ ns.COMPUTED.ROGUE = {
         split = "2/18/31",
         grade = "computed",
         purpose = { "dungeon", "raid" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = {
             key = "raid",
             role = "damage",
@@ -9748,8 +9748,8 @@ ns.COMPUTED.ROGUE = {
             choice = { de = "Dolche", en = "daggers" },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 88.91,
@@ -9758,8 +9758,8 @@ ns.COMPUTED.ROGUE = {
                 en = "Play style melee damage, main tree Subtlety with at least 31 points, 51 points at level 60; weapons: daggers; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 54 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 54 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 54 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 54 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1224716] = { 2.7, 5.4, 8.1 },
@@ -9935,7 +9935,7 @@ ns.COMPUTED.ROGUE = {
         split = "2/18/31",
         grade = "computed",
         purpose = { "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-sub",
         style = {
             key = "solo",
@@ -9948,8 +9948,8 @@ ns.COMPUTED.ROGUE = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 93.59,
@@ -9958,8 +9958,8 @@ ns.COMPUTED.ROGUE = {
                 en = "Play style melee damage, main tree Subtlety with at least 31 points, 51 points at level 60; variant leveling; weapons: daggers; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 54 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 54 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 54 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 54 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1224716] = { 2.7, 5.4, 8.1 },
@@ -10136,7 +10136,7 @@ ns.COMPUTED.ROGUE = {
         split = "2/18/31",
         grade = "computed",
         purpose = { "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-sub",
         style = {
             key = "pvp",
@@ -10149,8 +10149,8 @@ ns.COMPUTED.ROGUE = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 92.76,
@@ -10159,8 +10159,8 @@ ns.COMPUTED.ROGUE = {
                 en = "Play style melee damage, main tree Subtlety with at least 31 points, 51 points at level 60; variant PvP; weapons: daggers; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 54 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 54 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 54 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 54 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1224716] = { 2.7, 5.4, 8.1 },
@@ -10338,7 +10338,7 @@ ns.COMPUTED.ROGUE = {
         split = "2/18/31",
         grade = "computed",
         purpose = { "leveling", "solo", "dungeon" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-sub",
         style = {
             key = "survival",
@@ -10351,8 +10351,8 @@ ns.COMPUTED.ROGUE = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 85.44,
@@ -10361,8 +10361,8 @@ ns.COMPUTED.ROGUE = {
                 en = "Play style melee damage, main tree Subtlety with at least 31 points, 51 points at level 60; variant survival; weapons: daggers; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 54 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 54 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 54 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 54 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1224716] = { 2.36, 4.72, 7.09 },
@@ -10542,11 +10542,11 @@ ns.COMPUTED.SHAMAN = {
         split = "31/0/20",
         grade = "computed",
         purpose = { "dungeon", "raid", "leveling", "solo", "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = { key = "raid", role = "damage", range = "caster", label = { de = "Grundverteilung", en = "base build" } },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 103.39,
@@ -10555,8 +10555,8 @@ ns.COMPUTED.SHAMAN = {
                 en = "Play style spell damage, main tree Elemental with at least 31 points, 51 points at level 60; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 47 von 50 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Tidal Focus (2026-12-15), Purification (2026-12-15), Riptide (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 47 of 50 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Tidal Focus (2026-12-15), Purification (2026-12-15), Riptide (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 47 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 47 of 50 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223030] = { 2.7 },
@@ -10701,7 +10701,7 @@ ns.COMPUTED.SHAMAN = {
         split = "31/12/8",
         grade = "computed",
         purpose = { "leveling", "solo", "dungeon" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-ele",
         style = {
             key = "survival",
@@ -10713,8 +10713,8 @@ ns.COMPUTED.SHAMAN = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 100.08,
@@ -10723,8 +10723,8 @@ ns.COMPUTED.SHAMAN = {
                 en = "Play style spell damage, main tree Elemental with at least 31 points, 51 points at level 60; variant survival; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 47 von 50 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Tidal Focus (2026-12-15), Purification (2026-12-15), Riptide (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 47 of 50 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Tidal Focus (2026-12-15), Purification (2026-12-15), Riptide (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 47 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 47 of 50 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223030] = { 2.7 },
@@ -10871,7 +10871,7 @@ ns.COMPUTED.SHAMAN = {
         split = "17/31/3",
         grade = "computed",
         purpose = { "dungeon", "raid" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = {
             key = "raid",
             role = "damage",
@@ -10883,8 +10883,8 @@ ns.COMPUTED.SHAMAN = {
             same = { { key = "dw", label = { de = "zwei Waffen", en = "dual wield" } } },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 107.68,
@@ -10893,8 +10893,8 @@ ns.COMPUTED.SHAMAN = {
                 en = "Play style melee damage, main tree Enhancement with at least 31 points, 51 points at level 60; weapons: two-hander with Windfury; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 47 von 50 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Tidal Focus (2026-12-15), Purification (2026-12-15), Riptide (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 47 of 50 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Tidal Focus (2026-12-15), Purification (2026-12-15), Riptide (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 47 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 47 of 50 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223030] = { 0.34 },
@@ -11044,7 +11044,7 @@ ns.COMPUTED.SHAMAN = {
         split = "17/31/3",
         grade = "computed",
         purpose = { "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-enh",
         style = {
             key = "solo",
@@ -11057,8 +11057,8 @@ ns.COMPUTED.SHAMAN = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 109.79,
@@ -11067,8 +11067,8 @@ ns.COMPUTED.SHAMAN = {
                 en = "Play style melee damage, main tree Enhancement with at least 31 points, 51 points at level 60; variant leveling; weapons: two-hander with Windfury; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 47 von 50 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Tidal Focus (2026-12-15), Purification (2026-12-15), Riptide (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 47 of 50 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Tidal Focus (2026-12-15), Purification (2026-12-15), Riptide (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 47 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 47 of 50 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1222988] = { 0.1 },
@@ -11227,7 +11227,7 @@ ns.COMPUTED.SHAMAN = {
         split = "17/32/2",
         grade = "computed",
         purpose = { "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-enh",
         style = {
             key = "pvp",
@@ -11240,8 +11240,8 @@ ns.COMPUTED.SHAMAN = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 119.24,
@@ -11250,8 +11250,8 @@ ns.COMPUTED.SHAMAN = {
                 en = "Play style melee damage, main tree Enhancement with at least 31 points, 51 points at level 60; variant PvP; weapons: two-hander with Windfury; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 47 von 50 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Tidal Focus (2026-12-15), Purification (2026-12-15), Riptide (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 47 of 50 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Tidal Focus (2026-12-15), Purification (2026-12-15), Riptide (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 47 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 47 of 50 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1222988] = { 0.25 },
@@ -11408,7 +11408,7 @@ ns.COMPUTED.SHAMAN = {
         split = "17/32/2",
         grade = "computed",
         purpose = { "leveling", "solo", "dungeon" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-enh",
         style = {
             key = "survival",
@@ -11421,8 +11421,8 @@ ns.COMPUTED.SHAMAN = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 102.99,
@@ -11431,8 +11431,8 @@ ns.COMPUTED.SHAMAN = {
                 en = "Play style melee damage, main tree Enhancement with at least 31 points, 51 points at level 60; variant survival; weapons: two-hander with Windfury; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: Intellect 160; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 47 von 50 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Tidal Focus (2026-12-15), Purification (2026-12-15), Riptide (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 47 of 50 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Tidal Focus (2026-12-15), Purification (2026-12-15), Riptide (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 47 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 47 of 50 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223030] = { 0.34 },
@@ -11584,21 +11584,21 @@ ns.COMPUTED.SHAMAN = {
         split = "17/3/31",
         grade = "computed",
         purpose = { "healer", "dungeon", "raid", "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = { key = "raid", role = "healer", range = "caster", label = { de = "Grundverteilung", en = "base build" } },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
-            value = 95.29,
+            value = 94.54,
             assumptions = {
                 de = "Spielweise Heilung, Hauptbaum Wiederherstellung mit mindestens 31 Punkten, 51 Punkte auf Stufe 60; Wertgewichte geschätzt, eine einzelne Fähigkeit zählt 15 % der Leistung; Talente ohne erkannte Wirkung zählen nicht; vorläufig, Grundwerte geschätzt: aus den Client-Tabellen (wago.tools), noch ohne Messung im Spiel (%s werte, jede Stufe zählt); ohne Rang-Kurve gilt je Rang ein gleicher Teil",
                 en = "Play style healing, main tree Restoration with at least 31 points, 51 points at level 60; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 47 von 50 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Tidal Focus (2026-12-15), Purification (2026-12-15), Riptide (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 47 of 50 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Tidal Focus (2026-12-15), Purification (2026-12-15), Riptide (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 47 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 47 of 50 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1223033] = { 5.1, 9.9, 15 },
@@ -11610,7 +11610,7 @@ ns.COMPUTED.SHAMAN = {
                 [16166] = { 1.6 },
                 [16173] = { 1.93, 3.86, 5.79, 7.72, 9.65 },
                 [16176] = { 0.16, 0.34, 0.5 },
-                [16178] = { 1.35, 2.7, 4.05, 5.4, 6.75 },
+                [16178] = { 1.2, 2.4, 3.6, 4.8, 6 },
                 [16179] = { 0.85, 1.7, 2.55, 3.4, 4.25 },
                 [16181] = { 0.41, 0.85, 1.26 },
                 [16182] = { 0.3, 0.6, 0.9, 1.2, 1.5 },
@@ -11645,7 +11645,7 @@ ns.COMPUTED.SHAMAN = {
                     [16164] = { 8 },
                     [16166] = { 1.6 },
                     [16173] = { 1.93, 3.86, 5.79, 7.72, 9.65 },
-                    [16178] = { 1.35, 2.7, 4.05, 5.4, 6.75 },
+                    [16178] = { 1.2, 2.4, 3.6, 4.8, 6 },
                     [16179] = { 0.85, 1.7, 2.55, 3.4, 4.25 },
                     [16182] = { 0.3, 0.6, 0.9, 1.2, 1.5 },
                     [16184] = { 0.26, 0.61 },
@@ -11737,7 +11737,7 @@ ns.COMPUTED.SHAMAN = {
         split = "17/3/31",
         grade = "computed",
         purpose = { "healer", "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-resto",
         style = {
             key = "solo",
@@ -11749,18 +11749,18 @@ ns.COMPUTED.SHAMAN = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
-            value = 115.68,
+            value = 114.63,
             assumptions = {
                 de = "Spielweise Heilung, Hauptbaum Wiederherstellung mit mindestens 31 Punkten, 51 Punkte auf Stufe 60; Abweichung Leveln; Wertgewichte geschätzt, eine einzelne Fähigkeit zählt 15 % der Leistung; Talente ohne erkannte Wirkung zählen nicht; vorläufig, Grundwerte geschätzt: aus den Client-Tabellen (wago.tools), noch ohne Messung im Spiel (%s werte, jede Stufe zählt); ohne Rang-Kurve gilt je Rang ein gleicher Teil",
                 en = "Play style healing, main tree Restoration with at least 31 points, 51 points at level 60; variant leveling; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 47 von 50 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Tidal Focus (2026-12-15), Purification (2026-12-15), Riptide (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 47 of 50 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Tidal Focus (2026-12-15), Purification (2026-12-15), Riptide (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 47 von 50 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 47 of 50 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1222988] = { 0.1 },
@@ -11773,14 +11773,14 @@ ns.COMPUTED.SHAMAN = {
                 [16166] = { 1.6 },
                 [16173] = { 2.9, 5.79, 8.69, 11.58, 14.48 },
                 [16176] = { 0.16, 0.34, 0.5 },
-                [16178] = { 1.65, 3.3, 4.95, 6.6, 8.25 },
+                [16178] = { 1.44, 2.88, 4.32, 5.76, 7.2 },
                 [16179] = { 1.25, 2.5, 3.75, 5, 6.25 },
                 [16181] = { 0.41, 0.85, 1.26 },
                 [16182] = { 0.3, 0.6, 0.9, 1.2, 1.5 },
                 [16184] = { 0.28, 0.67 },
                 [16187] = { 2.25, 4.5, 6.75, 9, 11.25 },
                 [16188] = { 1 },
-                [16190] = { 4.01 },
+                [16190] = { 4.02 },
                 [16194] = { 0.2, 0.4, 0.6, 0.8, 1 },
                 [16252] = { 0.6, 1.2, 1.8, 2.4, 3 },
                 [16254] = { 0.1, 0.2, 0.3 },
@@ -11808,12 +11808,12 @@ ns.COMPUTED.SHAMAN = {
                     [16164] = { 12 },
                     [16166] = { 1.6 },
                     [16173] = { 2.9, 5.79, 8.69, 11.58, 14.48 },
-                    [16178] = { 1.65, 3.3, 4.95, 6.6, 8.25 },
+                    [16178] = { 1.44, 2.88, 4.32, 5.76, 7.2 },
                     [16179] = { 1.25, 2.5, 3.75, 5, 6.25 },
                     [16182] = { 0.3, 0.6, 0.9, 1.2, 1.5 },
                     [16184] = { 0.27, 0.64 },
                     [16187] = { 2.25, 4.5, 6.75, 9, 11.25 },
-                    [16190] = { 4.01 },
+                    [16190] = { 4.02 },
                     [16194] = { 0.2, 0.4, 0.6, 0.8, 1 },
                     [16255] = { 0.5, 1, 1.5, 2, 2.5 },
                     [16258] = { 0.9, 1.92 },
@@ -11913,7 +11913,7 @@ ns.COMPUTED.WARLOCK = {
         split = "31/17/3",
         grade = "computed",
         purpose = { "dungeon", "raid" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = {
             key = "raid",
             role = "damage",
@@ -11924,8 +11924,8 @@ ns.COMPUTED.WARLOCK = {
             families = { 15 },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 108.69,
@@ -11934,8 +11934,8 @@ ns.COMPUTED.WARLOCK = {
                 en = "Play style spell damage, main tree Affliction with at least 31 points, 51 points at level 60; pet: Felhunter; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1225214] = { 1.13, 2.25 },
@@ -12111,7 +12111,7 @@ ns.COMPUTED.WARLOCK = {
         split = "31/17/3",
         grade = "computed",
         purpose = { "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-aff",
         style = {
             key = "solo",
@@ -12125,8 +12125,8 @@ ns.COMPUTED.WARLOCK = {
             same = { { key = "voidwalker", label = { de = "Leerwandler, Leveln", en = "Voidwalker, leveling" } } },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 115.47,
@@ -12135,8 +12135,8 @@ ns.COMPUTED.WARLOCK = {
                 en = "Play style spell damage, main tree Affliction with at least 31 points, 51 points at level 60; variant leveling; pet: Felhunter; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1225214] = { 1.46, 2.93 },
@@ -12317,7 +12317,7 @@ ns.COMPUTED.WARLOCK = {
         split = "31/17/3",
         grade = "computed",
         purpose = { "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-aff",
         style = {
             key = "pvp",
@@ -12330,8 +12330,8 @@ ns.COMPUTED.WARLOCK = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 117.12,
@@ -12340,8 +12340,8 @@ ns.COMPUTED.WARLOCK = {
                 en = "Play style spell damage, main tree Affliction with at least 31 points, 51 points at level 60; variant PvP; pet: Felhunter; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1225214] = { 1.13, 2.25 },
@@ -12517,7 +12517,7 @@ ns.COMPUTED.WARLOCK = {
         split = "31/17/3",
         grade = "computed",
         purpose = { "leveling", "solo", "dungeon" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-aff",
         style = {
             key = "survival",
@@ -12530,8 +12530,8 @@ ns.COMPUTED.WARLOCK = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 108.08,
@@ -12540,8 +12540,8 @@ ns.COMPUTED.WARLOCK = {
                 en = "Play style spell damage, main tree Affliction with at least 31 points, 51 points at level 60; variant survival; pet: Felhunter; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1225214] = { 1.13, 2.25 },
@@ -12714,7 +12714,7 @@ ns.COMPUTED.WARLOCK = {
         split = "13/31/7",
         grade = "computed",
         purpose = { "dungeon", "raid" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = {
             key = "raid",
             role = "damage",
@@ -12725,8 +12725,8 @@ ns.COMPUTED.WARLOCK = {
             families = { 17, 302 },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 111.7,
@@ -12735,8 +12735,8 @@ ns.COMPUTED.WARLOCK = {
                 en = "Play style spell damage, main tree Demonology with at least 31 points, 51 points at level 60; pet: Succubus; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: level 60; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1225214] = { 1.13, 2.25 },
@@ -12907,7 +12907,7 @@ ns.COMPUTED.WARLOCK = {
         split = "13/31/7",
         grade = "computed",
         purpose = { "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-demo",
         style = {
             key = "solo",
@@ -12921,8 +12921,8 @@ ns.COMPUTED.WARLOCK = {
             same = { { key = "voidwalker", label = { de = "Leerwandler, Leveln", en = "Voidwalker, leveling" } } },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 117.89,
@@ -12931,8 +12931,8 @@ ns.COMPUTED.WARLOCK = {
                 en = "Play style spell damage, main tree Demonology with at least 31 points, 51 points at level 60; variant leveling; pet: Succubus; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: level 60; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1225214] = { 1.46, 2.93 },
@@ -13107,7 +13107,7 @@ ns.COMPUTED.WARLOCK = {
         split = "8/31/12",
         grade = "computed",
         purpose = { "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-demo",
         style = {
             key = "pvp",
@@ -13120,8 +13120,8 @@ ns.COMPUTED.WARLOCK = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 121.38,
@@ -13130,8 +13130,8 @@ ns.COMPUTED.WARLOCK = {
                 en = "Play style spell damage, main tree Demonology with at least 31 points, 51 points at level 60; variant PvP; pet: Succubus; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: level 60; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1225214] = { 1.13, 2.25 },
@@ -13300,7 +13300,7 @@ ns.COMPUTED.WARLOCK = {
         split = "8/31/12",
         grade = "computed",
         purpose = { "leveling", "solo", "dungeon" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-demo",
         style = {
             key = "survival",
@@ -13313,8 +13313,8 @@ ns.COMPUTED.WARLOCK = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 111.26,
@@ -13323,8 +13323,8 @@ ns.COMPUTED.WARLOCK = {
                 en = "Play style spell damage, main tree Demonology with at least 31 points, 51 points at level 60; variant survival; pet: Succubus; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; conversions (“% of your Intellect”) with assumed values at level 60: level 60; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1225214] = { 1.13, 2.25 },
@@ -13490,7 +13490,7 @@ ns.COMPUTED.WARLOCK = {
         split = "2/18/31",
         grade = "computed",
         purpose = { "dungeon", "raid" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = {
             key = "raid",
             role = "damage",
@@ -13505,8 +13505,8 @@ ns.COMPUTED.WARLOCK = {
             same = { { key = "succubus", label = { de = "Sukkubus als Opfer", en = "Succubus sacrificed" } } },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 127.09,
@@ -13515,8 +13515,8 @@ ns.COMPUTED.WARLOCK = {
                 en = "Play style spell damage, main tree Destruction with at least 31 points, 51 points at level 60; pet: Imp sacrificed (Demonic Sacrifice); weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1225214] = { 1.13, 2.25 },
@@ -13681,7 +13681,7 @@ ns.COMPUTED.WARLOCK = {
         split = "2/18/31",
         grade = "computed",
         purpose = { "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-destro",
         style = {
             key = "solo",
@@ -13694,8 +13694,8 @@ ns.COMPUTED.WARLOCK = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 138.56,
@@ -13704,8 +13704,8 @@ ns.COMPUTED.WARLOCK = {
                 en = "Play style spell damage, main tree Destruction with at least 31 points, 51 points at level 60; variant leveling; pet: Imp sacrificed (Demonic Sacrifice); weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1225214] = { 1.46, 2.93 },
@@ -13878,7 +13878,7 @@ ns.COMPUTED.WARLOCK = {
         split = "2/18/31",
         grade = "computed",
         purpose = { "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-destro",
         style = {
             key = "pvp",
@@ -13891,8 +13891,8 @@ ns.COMPUTED.WARLOCK = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 143.43,
@@ -13901,8 +13901,8 @@ ns.COMPUTED.WARLOCK = {
                 en = "Play style spell damage, main tree Destruction with at least 31 points, 51 points at level 60; variant PvP; pet: Imp sacrificed (Demonic Sacrifice); weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1225214] = { 1.13, 2.25 },
@@ -14066,7 +14066,7 @@ ns.COMPUTED.WARLOCK = {
         split = "2/18/31",
         grade = "computed",
         purpose = { "leveling", "solo", "dungeon" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-destro",
         style = {
             key = "survival",
@@ -14079,8 +14079,8 @@ ns.COMPUTED.WARLOCK = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 132.05,
@@ -14089,8 +14089,8 @@ ns.COMPUTED.WARLOCK = {
                 en = "Play style spell damage, main tree Destruction with at least 31 points, 51 points at level 60; variant survival; pet: Imp sacrificed (Demonic Sacrifice); weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 51 von 52 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 51 of 52 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [1225214] = { 1.13, 2.25 },
@@ -14254,7 +14254,7 @@ ns.COMPUTED.WARRIOR = {
         split = "32/17/2",
         grade = "computed",
         purpose = { "dungeon", "raid" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = {
             key = "raid",
             role = "damage",
@@ -14270,8 +14270,8 @@ ns.COMPUTED.WARRIOR = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 86.21,
@@ -14280,8 +14280,8 @@ ns.COMPUTED.WARRIOR = {
                 en = "Play style melee damage, main tree Arms with at least 31 points, 51 points at level 60; weapons: two-handed axe; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Enrage (2026-12-15), Iron Will (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Enrage (2026-12-15), Iron Will (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [12163] = { 2, 4, 6 },
@@ -14430,7 +14430,7 @@ ns.COMPUTED.WARRIOR = {
         split = "31/18/2",
         grade = "computed",
         purpose = { "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-arms",
         style = {
             key = "solo",
@@ -14444,8 +14444,8 @@ ns.COMPUTED.WARRIOR = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 91.23,
@@ -14454,8 +14454,8 @@ ns.COMPUTED.WARRIOR = {
                 en = "Play style melee damage, main tree Arms with at least 31 points, 51 points at level 60; variant leveling; weapons: two-handed axe; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Enrage (2026-12-15), Iron Will (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Enrage (2026-12-15), Iron Will (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [12163] = { 2, 4, 6 },
@@ -14612,7 +14612,7 @@ ns.COMPUTED.WARRIOR = {
         split = "31/16/4",
         grade = "computed",
         purpose = { "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-arms",
         style = {
             key = "pvp",
@@ -14626,8 +14626,8 @@ ns.COMPUTED.WARRIOR = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 92.56,
@@ -14636,8 +14636,8 @@ ns.COMPUTED.WARRIOR = {
                 en = "Play style melee damage, main tree Arms with at least 31 points, 51 points at level 60; variant PvP; weapons: two-handed axe; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Enrage (2026-12-15), Iron Will (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Enrage (2026-12-15), Iron Will (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [12163] = { 2, 4, 6 },
@@ -14793,7 +14793,7 @@ ns.COMPUTED.WARRIOR = {
         split = "32/17/2",
         grade = "computed",
         purpose = { "leveling", "solo", "dungeon" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-arms",
         style = {
             key = "survival",
@@ -14807,8 +14807,8 @@ ns.COMPUTED.WARRIOR = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 80.61,
@@ -14817,8 +14817,8 @@ ns.COMPUTED.WARRIOR = {
                 en = "Play style melee damage, main tree Arms with at least 31 points, 51 points at level 60; variant survival; weapons: two-handed axe; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Enrage (2026-12-15), Iron Will (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Enrage (2026-12-15), Iron Will (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [12163] = { 1.7, 3.4, 5.1 },
@@ -14965,7 +14965,7 @@ ns.COMPUTED.WARRIOR = {
         split = "18/31/2",
         grade = "computed",
         purpose = { "dungeon", "raid", "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = {
             key = "raid",
             role = "damage",
@@ -14977,8 +14977,8 @@ ns.COMPUTED.WARRIOR = {
             hands = "dual",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 118.84,
@@ -14987,8 +14987,8 @@ ns.COMPUTED.WARRIOR = {
                 en = "Play style melee damage, main tree Fury with at least 31 points, 51 points at level 60; weapons: dual wield; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Enrage (2026-12-15), Iron Will (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Enrage (2026-12-15), Iron Will (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [12282] = { 0.06, 0.12, 0.18 },
@@ -15134,7 +15134,7 @@ ns.COMPUTED.WARRIOR = {
         split = "16/31/4",
         grade = "computed",
         purpose = { "pvp" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-fury",
         style = {
             key = "pvp",
@@ -15148,8 +15148,8 @@ ns.COMPUTED.WARRIOR = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 122.28,
@@ -15158,8 +15158,8 @@ ns.COMPUTED.WARRIOR = {
                 en = "Play style melee damage, main tree Fury with at least 31 points, 51 points at level 60; variant PvP; weapons: dual wield; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Enrage (2026-12-15), Iron Will (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Enrage (2026-12-15), Iron Will (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [12282] = { 0.06, 0.12, 0.18 },
@@ -15313,7 +15313,7 @@ ns.COMPUTED.WARRIOR = {
         split = "18/31/2",
         grade = "computed",
         purpose = { "leveling", "solo", "dungeon" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-fury",
         style = {
             key = "survival",
@@ -15327,8 +15327,8 @@ ns.COMPUTED.WARRIOR = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 111.96,
@@ -15337,8 +15337,8 @@ ns.COMPUTED.WARRIOR = {
                 en = "Play style melee damage, main tree Fury with at least 31 points, 51 points at level 60; variant survival; weapons: dual wield; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Enrage (2026-12-15), Iron Will (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Enrage (2026-12-15), Iron Will (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [12282] = { 0.06, 0.12, 0.18 },
@@ -15482,7 +15482,7 @@ ns.COMPUTED.WARRIOR = {
         split = "19/31/1",
         grade = "computed",
         purpose = { "dungeon", "raid" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-fury",
         style = {
             key = "weapon",
@@ -15495,8 +15495,8 @@ ns.COMPUTED.WARRIOR = {
             hands = "2h",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 99.3,
@@ -15505,8 +15505,8 @@ ns.COMPUTED.WARRIOR = {
                 en = "Play style melee damage, main tree Fury with at least 31 points, 51 points at level 60; weapons: two-handed axe; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Enrage (2026-12-15), Iron Will (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Enrage (2026-12-15), Iron Will (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [12163] = { 2, 4, 6 },
@@ -15657,7 +15657,7 @@ ns.COMPUTED.WARRIOR = {
         split = "18/0/33",
         grade = "computed",
         purpose = { "tank", "dungeon", "raid" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         style = {
             key = "raid",
             role = "tank",
@@ -15669,8 +15669,8 @@ ns.COMPUTED.WARRIOR = {
             hands = "shield",
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 74.38,
@@ -15679,8 +15679,8 @@ ns.COMPUTED.WARRIOR = {
                 en = "Play style tanking, main tree Protection with at least 31 points, 51 points at level 60; weapons: shield; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Enrage (2026-12-15), Iron Will (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Enrage (2026-12-15), Iron Will (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [12282] = { 0.05, 0.09, 0.13 },
@@ -15841,7 +15841,7 @@ ns.COMPUTED.WARRIOR = {
         split = "20/0/31",
         grade = "computed",
         purpose = { "tank", "leveling", "solo" },
-        read = "2026-12-19",
+        read = "2026-12-23",
         variantOf = "sim-prot",
         style = {
             key = "solo",
@@ -15855,8 +15855,8 @@ ns.COMPUTED.WARRIOR = {
             },
         },
         computed = {
-            date = "2026-12-19",
-            build = "1.60.1.71427",
+            date = "2026-12-23",
+            build = "1.60.1.71619",
             model = "5",
             provisional = true,
             value = 110.46,
@@ -15865,8 +15865,8 @@ ns.COMPUTED.WARRIOR = {
                 en = "Play style tanking, main tree Protection with at least 31 points, 51 points at level 60; variant leveling; weapons: shield; weights estimated, a single ability counts as 15 % of output; talents without a recognised effect count as zero; provisional, base stats estimated: from the client tables (wago.tools), not yet measured in the game (%s values, every level counts); without a rank curve each rank counts an equal share",
             },
             values = {
-                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71427): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; nach Talent-Hotfixes angepasst, die die Tabellen noch nicht führen (Blizzard-Forum): Enrage (2026-12-15), Iron Will (2026-12-15); deutsche Namen laut wago.tools (wowf 1.60.1.71427, deDE)",
-                en = "Client tables according to wago.tools (wowf 1.60.1.71427): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; adjusted after talent hotfixes the tables do not carry yet (Blizzard forums): Enrage (2026-12-15), Iron Will (2026-12-15); German names according to wago.tools (wowf 1.60.1.71427, deDE)",
+                de = "Client-Tabellen laut wago.tools (wowf 1.60.1.71619): Talentbäume, Schwellen, Vorgänger und Zahlen je Rang; Wirkung aus den Auren der Talente erkannt, sonst aus den englischen Texten, 49 von 53 Talenten; deutsche Namen laut wago.tools (wowf 1.60.1.71619, deDE)",
+                en = "Client tables according to wago.tools (wowf 1.60.1.71619): talent trees, thresholds, prerequisites and numbers per rank; effect recognised from the talents' auras, otherwise from the English texts, 49 of 53 talents; German names according to wago.tools (wowf 1.60.1.71619, deDE)",
             },
             weights = {
                 [12282] = { 0.07, 0.13, 0.2 },

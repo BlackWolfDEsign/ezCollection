@@ -472,7 +472,8 @@ function QS.SetQuest(id, title)
     local targets, why
     if Q and type(Q.QuestTargets) == "function" then targets, why = Q.QuestTargets(id) else why = "core" end
     if not targets then
-        ns.Print(L.QSPAWN_QUEST_FAILED:format(title or ("#" .. tostring(id))))
+        local msg = why == "notonserver" and L.QSPAWN_QUEST_NOTONSERVER or L.QSPAWN_QUEST_FAILED
+        ns.Print(msg:format(title or ("#" .. tostring(id))))
         return false, why
     end
     -- eine Quest, die QuestieDB nicht kennt (etwa eigene Quests von Forever), liefert leere Mengen: sonst bliebe die

@@ -1,11 +1,11 @@
--- Grundpreise beim Händler ohne Ruf-Rabatt – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen ItemSparse, Item).
--- Erzeugt am 2026-12-19 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Grundpreise beim Händler ohne Ruf-Rabatt – laut wago.tools, Produkt wowf, Build 1.60.1.71619 (Client-Tabellen ItemSparse, Item).
+-- Erzeugt am 2026-12-23 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: [Gegenstand] = { BuyPrice (Kupfer für einen Kauf von VendorStackCount Stück, ohne Ruf-Rabatt), VendorStackCount (mindestens 1) } – ohne Waffen und Rüstung; welcher Händler die Ware führt, lernt die Entdecker-Datenbank; Leser ClientData.VendorBase und Core.Prices.VendorPriceForMe
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.vendorPrices = {build="1.60.1.71427",data={
+ns.ClientTables.vendorPrices = {build="1.60.1.71619",data={
 [117]={25,5},
 [118]={20,1},
 [159]={25,5},
@@ -4506,7 +4506,7 @@ ns.ClientTables.vendorPrices = {build="1.60.1.71427",data={
 [249539]={7500,1},
 [249695]={800,1},
 [249726]={12000,1},
-[249796]={750,1},
+[249796]={400,1},
 [249865]={1,1},
 [249866]={1,1},
 [249867]={1,1},
@@ -4554,7 +4554,15 @@ ns.ClientTables.vendorPrices = {build="1.60.1.71427",data={
 [250080]={125,5},
 [250081]={40,1},
 [250173]={20000,1},
-[250179]={100000,1},
+[250174]={2000,1},
+[250175]={2000,1},
+[250176]={2000,1},
+[250177]={2000,1},
+[250178]={2000,1},
+[250179]={2000,1},
+[250180]={2000,1},
+[250183]={2000,1},
+[250189]={2000,1},
 [250327]={500,1},
 [250328]={625,1},
 [250329]={625,1},
@@ -5973,4 +5981,4 @@ ns.ClientTables.vendorPrices = {build="1.60.1.71427",data={
 [289334]={380,1},
 [289560]={6200,1},
 [291874]={1,1},
-},date="2026-12-19"}
+},date="2026-12-23"}

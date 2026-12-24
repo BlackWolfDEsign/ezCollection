@@ -3,6 +3,59 @@
 Written by hand before every release; it describes what each module can do, not every commit. English first, German below each entry.
 Von Hand vor jeder Veröffentlichung gepflegt; beschreibt, was jedes Modul kann, nicht jeden Commit. Englisch zuerst, Deutsch darunter.
 
+## v1.6.0
+
+Update for WoW Forever: the new module ezLexicon is a reference book at the spellbook and at Blizzard's collections window – tameable beasts, mounts, toys, pets, rare creatures and all item appearances, with 3D model, origin, location and filters. Hunters see on a wild beast whether it is stronger or weaker than their pet. All client data is on build 1.60.1.71619. Please restart the game completely after updating – this version brings new files, `/reload` is not enough. Parts of it have not been tested in the game yet – please report errors with the copyable error list (Esc » Options » AddOns » ezCollection » Advanced) in the comments or as a GitHub issue.
+
+Update für WoW Forever: Das neue Modul ezLexicon ist ein Nachschlagewerk am Zauberbuch und an Blizzards Sammlungsfenster – zähmbare Tiere, Reittiere, Spielzeuge, Haustiere, seltene Gegner und alle Aussehen von Gegenständen, mit 3D-Modell, Herkunft, Fundort und Filtern. Jäger sehen an einem Wildtier, ob es stärker oder schwächer ist als ihr Begleiter. Alle Client-Daten stehen auf Build 1.60.1.71619. Nach dem Update das Spiel bitte ganz neu starten – diese Fassung bringt neue Dateien, `/reload` genügt nicht. Einiges ist im Spiel noch ungetestet – Fehler bitte mit der Fehlerliste zum Kopieren (Esc » Optionen » AddOns » ezCollection » Erweitert) in den Kommentaren oder als GitHub-Issue melden.
+
+### ezLexicon
+
+- New module: a reference book beside Blizzard's windows. Tameable beasts sit to the right of the spellbook (hunters); mounts, toys, pets, rare creatures and items to the right of the collections window, with their own tab. `/ez lexikon` opens the last chosen category (for the tameable beasts you open the spellbook yourself).
+- Neues Modul: ein Nachschlagewerk an Blizzards Fenstern. Die zähmbaren Tiere stehen rechts am Zauberbuch (Jäger); Reittiere, Spielzeuge, Haustiere, seltene Gegner und Gegenstände rechts am Sammlungsfenster, mit eigenem Reiter. `/ez lexikon` öffnet die zuletzt gewählte Kategorie (für die zähmbaren Tiere öffnest du das Zauberbuch selbst).
+- Tameable beasts: family, level, location, 3D model, values, food and traits per family (damage over time, slow, root, area damage, ranged …), each as a filter, and a comparison with your pet and your stable. Only beasts the server confirms are listed; rare ones are included by default (tick “Show rare beasts”). Many locations need the addon Questie.
+- Zähmbare Tiere: Familie, Stufe, Fundort, 3D-Modell, Werte, Futter und Merkmale je Familie (Schaden über Zeit, Verlangsamen, Festhalten, Flächenschaden, Fernkampf …), je als Filter, dazu ein Vergleich mit deinem Begleiter und deinem Stall. Gezeigt werden nur Tiere, die der Server bestätigt, ab Werk auch seltene (Haken „Seltene Tiere zeigen“). Viele Fundorte brauchen das Addon Questie.
+- Items: every item appearance in the client, one entry per look, tried on your own character. Filters by slot, class (yours by default), kind of origin, location and owned or missing. The button “Not yet collected” in Blizzard's appearances opens the list for the chosen slot.
+- Gegenstände: jedes Aussehen, das der Client kennt, ein Eintrag je Aussehen, anprobiert an deiner Figur. Filter nach Platz, Klasse (ab Werk deine), Herkunftsart, Fundort und im Besitz oder fehlend. Der Knopf „Noch nicht gesammelt“ in Blizzards „Vorlagen“ öffnet die Liste für den gewählten Platz.
+- Mounts from Blizzard's mount journal, all toys and pets from the client tables: with owned or missing, 3D model and origin (vendor, drop, quest, crafting … with its source); “On map” shows the place. A toy that summons a creature or puts something in your hand shows that model.
+- Reittiere laut Blizzards Reittier-Journal, Spielzeuge und Haustiere alle laut Client-Tabellen: mit im Besitz oder fehlend, 3D-Modell und Herkunft (Händler, Beute, Quest, Handwerk … mit Quelle); „Auf Karte“ zeigt den Ort. Ein Spielzeug, das eine Kreatur ruft oder dir etwas in die Hand gibt, zeigt dieses Modell.
+- Rare creatures: all of them according to the addon Questie (while it is running) with level, rarity, location and 3D model – only with “Show explorer knowledge”. Those you have seen yourself always appear, with how often and when.
+- Seltene Gegner: alle laut dem Addon Questie (wenn es läuft) mit Stufe, Seltenheit, Fundort und 3D-Modell – nur mit „Entdecker-Wissen zeigen“. Selbst gesehene stehen immer da, mit wie oft und wann.
+- Only what exists: entries the server does not deliver and internal ones of the developers are hidden; a line below the list says how many. Entries without a 3D model are hidden too. What you own always stays, and up to two ticks under “Filters” bring the rest back, each with its reason.
+- Nur was es gibt: Einträge, die der Server nicht liefert, und interne der Entwickler sind ausgeblendet; eine Zeile unter der Liste nennt die Zahl. Ebenso ausgeblendet ist, was kein 3D-Modell hat. Was du besitzt, steht immer da, und bis zu zwei Haken unter „Filter“ holen den Rest zurück, je mit Grund.
+- Filters work the same way everywhere and build on each other: every value shows how many entries remain (“Wolf (12)”). The main filters are at the top, all others under “Filters”, with “Reset filters” next to it.
+- Filter bedienen sich überall gleich und bauen aufeinander auf: jeder Wert nennt, wie viele Einträge bleiben („Wolf (12)“). Oben stehen die Hauptfilter, alle übrigen unter „Filter“, daneben „Filter zurücksetzen“.
+- Optional and off by default: “Query tameable beasts from the server (hunter)” slowly asks once for beasts that neither the included list nor Questie knows, and then switches itself off.
+- Freiwillig und ab Werk aus: „Zähmbare Tiere beim Server abfragen (Jäger)“ fragt einmalig und langsam nach Tieren, die weder die mitgelieferte Liste noch Questie kennt, und schaltet sich danach selbst aus.
+
+### ezMerchant
+
+- Hunters: an arrow in the tooltip and on the nameplate of a wild beast shows whether it is stronger (green) or weaker (orange) than your current pet; yellow means only from your level on. The tooltip adds each difference, what the family is suited for (tank, damage, balanced) and what it can learn in addition, always with its source; another hunter's pet shows its family, the comparison and where such beasts live, too. “Pet for” on the page “Fine tuning” weighs it for tanking or damage. Each part has its own switch; the nameplate arrow holds back while Plater or Kui Nameplates is running.
+- Jäger: Ein Pfeil im Tooltip und an der Namensplakette eines Wildtiers zeigt, ob es stärker (grün) oder schwächer (orange) ist als dein gerufener Begleiter; gelb heißt: erst ab deiner Stufe. Der Tooltip nennt dazu jeden Unterschied, die Eignung der Familie (Tank, Schaden, ausgewogen) und was sie zusätzlich lernt, immer mit Quelle; auch der Begleiter eines anderen Jägers zeigt Familie, Vergleich und wo solche Tiere leben. „Begleiter für“ auf der Seite „Feinheiten“ gewichtet nach Tank oder Schaden. Jeder Teil hat einen eigenen Schalter; an der Plakette hält sich der Pfeil zurück, solange Plater oder Kui Nameplates läuft.
+- “Where to get what” in the spellbook has a section “Tameable beasts” for hunters, which also opens the lexicon.
+- „Wo kommt was“ im Zauberbuch hat für Jäger einen Abschnitt „Zähmbare Tiere“, der auch das Lexikon öffnet.
+
+### ezMap
+
+- Hunters: tameable beasts on the world map, with family, level and source; a click sets Blizzard's map pin (switch “Tameable beasts on the map (hunter)”, on by default).
+- Jäger: zähmbare Tiere auf der Weltkarte, mit Familie, Stufe und Quelle; ein Klick setzt Blizzards Markierung (Schalter „Zähmbare Tiere auf der Karte (Jäger)“, ab Werk an).
+- Your own sightings of rare enemies are always on the map now, even without “Show explorer knowledge”; the switch “Your own sightings on the map” only hides them and is turned on once for everyone with this update. While an addon that draws rare enemies itself is running (RareScanner, SilverDragon …), ezMap still holds back.
+- Eigene Sichtungen seltener Gegner stehen jetzt immer auf der Karte, auch ohne „Entdecker-Wissen zeigen“; der Schalter „Eigene Sichtungen auf der Karte“ blendet sie nur aus und wird mit diesem Update einmal für alle eingeschaltet. Läuft ein Addon, das seltene Gegner selbst zeichnet (RareScanner, SilverDragon …), hält sich ezMap weiter zurück.
+
+### ezCore
+
+- Quests that Questie lists but the Forever server does not know (571) no longer appear as an origin, a destination or a follow-up. A quest in your log always counts.
+- Quests, die Questie führt, der Forever-Server aber nicht kennt (571), erscheinen nicht mehr als Herkunft, Ziel oder Folgequest. Eine Quest in deinem Log zählt immer.
+- For the origin of items (“On map”, also in ezGear), locations of rare creatures from Questie and from other players' contributions are shown only with “Show explorer knowledge”.
+- Bei der Herkunft von Gegenständen („Auf Karte“, auch in ezGear) stehen Fundorte seltener Gegner aus Questie und aus den Beiträgen anderer Spieler nur noch mit „Entdecker-Wissen zeigen“ da.
+- All client data is on build 1.60.1.71619.
+- Alle Client-Daten stehen auf Build 1.60.1.71619.
+
+### ezCombat, ezTalent, ezMacro, ezGear, ezData
+
+- Rotations, talent templates, computed talent trees and macros are checked against build 1.60.1.71619. The class changes of 15 December now come from the game's own tables, so cooldowns such as that of Spearing Strike are read from the game again. The suggested talents stay the same.
+- Rotationen, Talent-Vorlagen, berechnete Talentbäume und Makros sind gegen Build 1.60.1.71619 geprüft. Die Klassenänderungen vom 15. Dezember kommen jetzt aus den Tabellen des Spiels, Abklingzeiten wie die von „Aufspießender Stoß“ liest ezCombat wieder aus dem Spiel. Die vorgeschlagenen Talente bleiben gleich.
+
 ## v1.5.0
 
 Update for WoW Forever: in dungeons ezCombat now recognises earlier targets by their nameplate, shows your DoTs on other enemies' nameplates and can switch to AoE mode by enemy count; ezHeal and ezBuff keep counting your own HoTs and buffs while the game hides auras; ezBars places your rotation on Blizzard's action bars 1–5 with one click and a confirmation; ezGear shows gear goals and a hunt list at the character window; ezQuest plans a shortest loop and can share the quests of the dungeon you enter; ezMap can put Blizzard's queue eye on the minimap ring. Please restart the game completely after updating – this version brings new files, `/reload` is not enough. Much of it has not been tested in the game yet – please report errors with the copyable error list (Esc » Options » AddOns » ezCollection » Advanced) in the comments or as a GitHub issue.

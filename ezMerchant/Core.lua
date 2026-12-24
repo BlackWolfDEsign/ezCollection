@@ -58,6 +58,9 @@ ns.DEFAULTS = {
     learnAll = true,        -- Knopf „Alles lernen (Kosten)“ im Lehrerfenster
     upcoming = true,        -- Seitenreiter „Was kommt wann“ am Zauberbuch
     where = true,           -- Seitenreiter „Wo kommt was“ am Zauberbuch (Where.lua, 24.11.2026)
+    tameTip = true,         -- Jäger: Zähm-Pfeil im Tooltip eines Wildtiers (Tame.lua, 21.12.2026)
+    tameList = true,        -- Jäger: Abschnitt „Zähmbare Tiere“ in „Wo kommt was“ (Tame.lua, 21.12.2026)
+    tamePlate = true,       -- Jäger: Zähm-Pfeil an der Namensplakette eines Wildtiers (TamePlate.lua, 21.12.2026)
     levelHint = true,       -- beim Stufenaufstieg: neue Ränge beim Lehrer
     spellNames = true,      -- Meldungen „Neu beim Lehrer“ und „… gelernt“ nennen die Zauber (Wunsch vom 15.11.2026)
     levelDungeons = true,   -- beim Stufenaufstieg: Dungeons, die mit dieser Stufe in den Bereich kommen
@@ -80,7 +83,8 @@ ns.AGREE = {
 -- Nutzer am 24.11.2026): Die Blase „Neu seit dem Update“ nennt sie einmal mit gesetztem Häkchen. tools/Tests/agree_test.lua
 -- ist rot, wenn ein neuer Schalter mit true hier fehlt.
 -- restockSuggest (14.12.2026, P3-ezMerchant-07): nur mit eingeschaltetem „Vorrat auffüllen“ wirksam (needs)
-ns.NEWS = { "where", { "restockSuggest", needs = "restock" }, { "markList", needs = "merchant" } }
+ns.NEWS = { "where", { "restockSuggest", needs = "restock" }, { "markList", needs = "merchant" }, "tameTip",
+    { "tameList", needs = "where" }, "tamePlate" }   -- Zähm-Empfehlung (21.12.2026); tameScan seit 22.12.2026 in ezLexicon
 
 ns.LIMITS = { columns = { 2, 5 }, rows = { 5, 7 } }
 
@@ -114,7 +118,7 @@ Core.NewModule(ADDON, ns, {
     -- 1.15.0: Bausteine aus dem Gesamtreview vom 18.11.2026, u. a. Core.AtlasTexCoord, Core.Durability.ReportText, Core.ItemIconText, Core.SlashCmd
     -- (Liste je Modul in docs/roadmap/uebergreifend.md, P7)
     title = "ezMerchant", core = "1.15.0", needs = { "AskModule", "scaffold", "scaffoldHelpers", "ItemCount", "SecureButton", "AddSelfTest", "UnitPresent",
-        "Durability.RepairAll", "Junk.Sell", "Menu.Tip", "Plural", "Style.SetStrata",
+        "Durability.RepairAll", "Junk.Sell", "Menu.Tip", "Plural", "Style.SetStrata", "Menu.Dropdown", "Ticker",
         -- 24.11.2026 (ohne neue Versionsnummer): Erlös im Auktionshaus, ohne gemessene Gebühr brutto
         "Prices.Proceeds",
         -- Gesamtreview 18.11.2026, P19c (ohne neue Versionsnummer): Reparatur-Meldung aus ezCore (T16-12)
@@ -157,6 +161,8 @@ Core.NewModule(ADDON, ns, {
     -- Lehrerfenster vom Typ Pet (P3-ezMerchant-01); Munitionsart der Fernkampfwaffe für die Vorschläge der Sollmengen
     -- (P3-ezMerchant-07)
     "Spells.PetLevel", "AmmoType",
+    -- 22.12.2026: Kopfzeile des Zähm-Urteils aus ezCore (seit dem Umzug des Lexikons nach ezLexicon)
+    "Tame.Head",
     -- 15.12.2026 (ohne neue Versionsnummer): Munition der angelegten Waffe und einer Ware als eine Regel mit ezBag
     "WeaponAmmo", "AmmoOf" },
     db = "ezMerchantDB", tables = { "migrated", "hints", "restock" }, login = true,

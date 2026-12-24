@@ -1,11 +1,11 @@
--- Aura-Dauer und Schulmaske der Klassenzauber – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen SpellMisc, SpellDuration, SpellEffect, SpellAuraOptions, SkillLineAbility, TraitDefinition).
--- Erzeugt am 2026-12-19 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Aura-Dauer und Schulmaske der Klassenzauber – laut wago.tools, Produkt wowf, Build 1.60.1.71619 (Client-Tabellen SpellMisc, SpellDuration, SpellEffect, SpellAuraOptions, SkillLineAbility, TraitDefinition).
+-- Erzeugt am 2026-12-23 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: [Zauber] = Dauer in ms (SpellMisc.DurationIndex » SpellDuration; -1 = bis zum Abbrechen; Zauber ohne Dauer fehlen); schools[Zauber] = Schulmaske (SpellMisc.SchoolMask: 1 körperlich, 2 Heilig, 4 Feuer, 8 Natur, 16 Frost, 32 Schatten, 64 Arkan) – je Rang jeder Klassenzauber und jeder aktive Talentzauber (wie Periodic.lua); Talente, die eine Dauer verlängern, nicht eingerechnet; selfBuffs = { Zauber … } – eigene Buffs nur auf den Wirkenden (SpellEffect.ImplicitTarget nur 0 oder 1, Aura ohne Aufladungen laut SpellAuraOptions, kein Schild, keine Gestalt, keine Verstohlenheit; A.SelfBuffs); Leser ClientData.AuraDuration, ClientData.SpellSchool und ClientData.SelfBuff
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.auraDurations = {build="1.60.1.71427",data={
+ns.ClientTables.auraDurations = {build="1.60.1.71619",data={
 [10]=8000,
 [17]=30000,
 [71]=-1,
@@ -1005,7 +1005,7 @@ ns.ClientTables.auraDurations = {build="1.60.1.71427",data={
 [1328616]=15000,
 [1328617]=15000,
 [1329555]=8000,
-},date="2026-12-19",schools={
+},date="2026-12-23",schools={
 [10]=16,
 [17]=2,
 [53]=1,

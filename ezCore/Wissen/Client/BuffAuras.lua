@@ -1,11 +1,11 @@
--- Buff-Auren für ezBuff (Satt-Zauber, Gruppenfassungen, Wirkung der Fläschchen und Elixiere) – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen SpellName, Item, ItemXItemEffect, ItemEffect, SpellEffect, SpellMisc, SpellDuration, SpellRadius).
--- Erzeugt am 2026-12-19 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Buff-Auren für ezBuff (Satt-Zauber, Gruppenfassungen, Wirkung der Fläschchen und Elixiere) – laut wago.tools, Produkt wowf, Build 1.60.1.71619 (Client-Tabellen SpellName, Item, ItemXItemEffect, ItemEffect, SpellEffect, SpellMisc, SpellDuration, SpellRadius).
+-- Erzeugt am 2026-12-23 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: wellFed = { Zauber … } – jeder Zauber „Well Fed“ und die Werte-Buffs, die Essen und Trinken auslösen (Zauber eines Verbrauchsguts mit Ess- oder Trink-Aura, ausgelöster Zauber mit Werte- oder Regenerations-Aura und Dauer); Leser ClientData.WellFedSpells, Spells.BUFFS.wellFed; groups[Zauber] = { Art (1 alle im Schlachtzug im Umkreis um den Wirker – SpellEffect.ImplicitTarget 56, 2 alle im Schlachtzug derselben Klasse – 153), Radius (SpellRadius) } – Leser ClientData.BuffGroupScope; effects[Aura] = { "Aura-Art:Wert" … } – Wirkung der Aura eines Fläschchens oder Elixiers (SpellEffect 6: EffectAura, EffectMiscValue_0); ein gemeinsames Paar heißt für ezBuff „dieselbe Wirkung“ – eine Näherung (der Wert ist EffectMiscValue_0, etwa die Art des Werts bei Aura 29, nicht die Höhe); Leser ClientData.ElixirEffects
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.buffAuras = {build="1.60.1.71427",data={effects={
+ns.ClientTables.buffAuras = {build="1.60.1.71619",data={effects={
 [673]={"674:1"},
 [2367]={"29:0"},
 [2374]={"29:1"},
@@ -159,4 +159,4 @@ ns.ClientTables.buffAuras = {build="1.60.1.71427",data={effects={
 1294007,
 1302064,
 1319310,
-}},date="2026-12-19"}
+}},date="2026-12-23"}

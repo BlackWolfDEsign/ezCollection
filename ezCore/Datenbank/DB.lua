@@ -142,6 +142,15 @@ DB.FIELDS = {
     from = "Quelle als Verweis", dur = "gemessene Dauer", cast = "Zauberzeit", use = "Verwendungsart",
     stancePages = "Leistenseite je Haltung", sfx = "Zufallssuffix", bon = "Bonus-IDs", linkLvl = "Link-Stufe",
     stats = "Werte",
+    -- Zähm-Empfehlung (21.12.2026): Tierfamilie eines Wildtiers bzw. fremden Begleiters und der eigene Zähmversuch
+    pf = "Tierfamilie (CreatureFamily) laut UnitCreatureFamily", pet = "Tier eines fremden Begleiters (1)",
+    bst = "Kreaturart Wildtier (1) laut Server-Abfrage bzw. Sichtung (Core.NpcInfo)",
+    tame = "Ergebnis des letzten eigenen Zähmversuchs (ok, no, high, exotic)", tameLv = "eigene Stufe beim Zähmversuch",
+    -- Stärke je Tierfamilie (PetStrength.lua, Tabelle petStat): Summe der Faktoren ×1000 (Wert durch Erwartungswert der
+    -- Stufe) und Zahl der Messungen
+    hpF = "Leben-Faktoren (Summe ×1000)", hpN = "Messungen des Lebens", dpsF = "Schaden-Faktoren (Summe ×1000)",
+    dpsN = "Messungen des Schadens", armF = "Rüstungs-Faktoren (Summe ×1000)", armN = "Messungen der Rüstung",
+    ohF = "Leben-Faktoren fremder Begleiter (Summe ×1000)", ohN = "Messungen fremder Begleiter",
     -- Auslieferung (DBShip.lua, ezData; schreibt nur tools/merge.lua, aus Beiträgen fällt es weg)
     orig = "Zahl der Herkünfte (Spieler), die den Satz bzw. Eintrag stützen",
     -- Preis-Schicht (DBMarket.lua, Träger ezMarket)
@@ -1080,7 +1089,7 @@ end
 -- Raum » "one" (eindeutig: ein Notschlüssel wird in den ID-Satz überführt) | "many" (mehrdeutig: nur verknüpft)
 DB.SPACES = { npc = "many", obj = "many", recipe = "one", taxi = "one", instance = "one", spell = "one", area = "one",
     item = "one", map = "one", vig = "one", quest = "one", realm = "one", kind = "one", cur = "one", class = "one",
-    offer = "one", tree = "one", variant = "one" }
+    offer = "one", tree = "one", variant = "one", family = "one" }   -- family: Tierfamilie (CreatureFamily), petStat
 -- Raum der Namen je Text-Art (text[Sprache][Art][Schlüssel])
 DB.TEXT_SPACE = { npc = "npc", npcTitle = "npc", where = "npc", obj = "obj", vig = "vig", recipe = "recipe",
     recipeSrc = "recipe", tool = "recipe", taxi = "taxi" }

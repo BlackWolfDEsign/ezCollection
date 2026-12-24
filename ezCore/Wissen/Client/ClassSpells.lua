@@ -1,11 +1,11 @@
--- Lernstufe und Rang der Klassenzauber (F3) – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen SkillLineAbility, SkillLine, SkillRaceClassInfo, SpellLevels, SpellName, SpellMisc, SpellPower, SpellCooldowns, SpellCastTimes, SpellEffect, ChrRaces, ChrClasses).
--- Erzeugt am 2026-12-19 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Lernstufe und Rang der Klassenzauber (F3) – laut wago.tools, Produkt wowf, Build 1.60.1.71619 (Client-Tabellen SkillLineAbility, SkillLine, SkillRaceClassInfo, SpellLevels, SpellName, SpellMisc, SpellPower, SpellCooldowns, SpellCastTimes, SpellEffect, ChrRaces, ChrClasses).
+-- Erzeugt am 2026-12-23 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: [Klasse] = { [Zauber] = { Lernstufe, Grund-ID (Rang 1), Rang (0 = ohne Ränge), Volksmaske (RaceMask, Bit = ChrRaces.PlayableRaceBit; 0 oder fehlt = alle Völker), Art (1 = Lernzauber für den Begleiter, erste Wirkung LEARN_SPELL; 2 = ausgelöster Zauber ohne Kosten und globale Abklingzeit neben einem Geschwister derselben Stufe, ein Zauber, den ein anderer als ausgelösten nennt, oder eine reine Folge; zählt nicht als Rang; 3 = Abwandlung: heißt wie ein Zauber mit Rängen, ist aber keiner davon; fehlt = Zauber des Spielers), bei Art 1 der gelehrte Zauber des Begleiters } } – Klasse aus Klassenlinien, Nebenlinien ohne Rezepte (Schloss knacken) und der Klassenmaske der Fähigkeit in Linien ohne Klassenbindung (Reittiere); ohne AcquireMethod 3 (Runen und Teile anderer Zauber); Lernstufe bei Art 1: die höhere von Lernzauber und gelehrtem Zauber; Ränge über den englischen Namen gezählt; ohne Talentzauber (Rang 1 aus dem Talentbaum, die Grund-ID darf einer sein); Lehrer-Kosten führt der Client nicht (Erhebung beim Lehrer); raceBits[Volk-ID] = Bit in der Volksmaske (ChrRaces.PlayableRaceBit; ohne spielbares Bit fehlt das Volk); raceTokens[Volk-ID] = Kennung des Volks (ChrRaces.ClientFileString, wie UnitRace; dieselben Völker); classPower[Klasse] = Kraft der Klasse (ChrClasses.DisplayPower: 0 Mana, 1 Wut, 3 Energie); raceMasksHi[Klasse][Zauber] = zweite Hälfte der Volksmaske (RaceMasks_1, Bit 32–63: Bit des Volks minus 32; nur wo die Maske Völker ausschließt und die Hälfte nicht 0 ist – eine Volksmaske 0 mit Eintrag hier gilt nur für diese Völker); raceSides[Volk-ID] = Fraktion (ChrRaces.Alliance, 0 oder 1; trennt Völker mit gleicher Kennung)
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.classSpells = {build="1.60.1.71427",classPower={
+ns.ClientTables.classSpells = {build="1.60.1.71619",classPower={
 DRUID=0,
 HUNTER=0,
 MAGE=0,
@@ -1690,7 +1690,7 @@ WARRIOR={
 [1240193]={20,1240193,1},
 [1310185]={14,1310185,0},
 },
-},date="2026-12-19",raceBits={
+},date="2026-12-23",raceBits={
 [1]=0,
 [2]=1,
 [3]=2,

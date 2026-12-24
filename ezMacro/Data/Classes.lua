@@ -1789,13 +1789,13 @@ ns.NO_GENERATE = {
 -- Paket modul/ezmacro-reste (17.11.2026; Fund c des Reviews vor dem Merge von Welle 27): Klassenzauber für Mitspieler,
 -- die nicht auf dich selbst gehen. Für sie endet ein Makro aus „Aus deinen Fähigkeiten“ nicht auf „[@player]“, sondern
 -- auf dem Ziel (SpellMacros.lua). Merkmal laut Client-Tabelle SpellMisc, Feld Attributes_1, Bit 0x80000 („Exclude
--- Caster“, nicht auf den Zaubernden) des Produkts „wowf“, Build ns.NOT_SELF_BUILD (wago.tools, im Rohordner nachgesehen am 14.12.2026 – 283 Zeilen (280 Zauber) mit dem Bit; die 32 neuen seit 1.60.1.71309 sind keine Klassenzauber der drei Arten, die 251 Zeilen von 1.60.1.70938 bis 71309 sind alle noch da; erstmals am
+-- Caster“, nicht auf den Zaubernden) des Produkts „wowf“, Build ns.NOT_SELF_BUILD (wago.tools, im Rohordner nachgesehen am 14.12.2026 – 283 Zeilen (280 Zauber) mit dem Bit, am 22.12.2026 in 1.60.1.71542 und am 23.12.2026 in 1.60.1.71619 dieselben 283 Zeilen; die 32 neuen seit 1.60.1.71309 sind keine Klassenzauber der drei Arten, die 251 Zeilen von 1.60.1.70938 bis 71309 sind alle noch da; erstmals am
 -- 17.11.2026, docs/wago-tools.md); geprüft über alle Grund-IDs der Arten Heilung, Stärkung und Ziel beliebig in ezCores
 -- Client-Tabelle SpellKinds – genau diese vier tragen das Bit. Namen laut SpellName (deDE, enUS) derselben Tabellen.
 -- Begründete Liste von Hand, weil ezCores ausgelieferte Tabellen das Merkmal nicht führen (Folgepunkt in
 -- docs/roadmap/ezCore.md unter „Offen“: das Merkmal in SpellKinds aufnehmen, dann liest ezMacro es dort). Tests/reste27.lua
 -- hält die Liste an ezCores Tabelle fest (nur Zauber dieser Arten, ns.NOT_SELF_BUILD gleich dem Build der Tabelle).
-ns.NOT_SELF_BUILD = "1.60.1.71427"
+ns.NOT_SELF_BUILD = "1.60.1.71619"
 ns.NOT_SELF = {
     [6940] = true,    -- Segen der Opferung (Blessing of Sacrifice), Paladin, Stärkung
     [19752] = true,   -- Göttliches Eingreifen (Divine Intervention), Paladin, Stärkung

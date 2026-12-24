@@ -182,7 +182,6 @@ local de = {
     TOUR_LEARN = "Alles lernen: ein Klick lernt alles, was dieser Lehrer dir jetzt beibringen kann. Reicht das Gold nicht, zuerst die höchsten Ränge; noch ein Klick („Anhalten“) oder Umschalt hält an.",
     TOUR_UPCOMING = "Was kommt wann: schlägt hier im Zauberbuch auf, welche Zauber und Ränge bei welcher Stufe kommen und wie viel Gold du bis dahin brauchst. Die Zahl: so viele warten jetzt beim Lehrer.",
     TOUR_WHERE = "Wo kommt was: schlägt hier im Zauberbuch auf, wo deine Lehrer, Ausbilder deines Begleiters, Waffenmeister und Reitlehrer stehen – der nächste zuerst; ein Klick auf einen Eintrag setzt die Kartenmarkierung.",
-
     UNIT_COLUMNS = "%d Spalten",
     UNIT_ROWS = "%d Reihen",
 
@@ -253,6 +252,30 @@ local de = {
     OPT_petHint_TIP = "Das bringt dir: Beim Tierausbilder steht im Lehrerfenster, welche Ränge deinem Begleiter noch fehlen („Begleiter kann X noch nicht“), und was er schon kann, ist in der Liste abgedunkelt. Quelle: das Zauberbuch deines Begleiters. Blizzards Filter bleibt, wie du ihn eingestellt hast.",
     OPT_petTrain = "Knopf „Wildtierausbildung“ beim Tierausbilder (Jäger)",
     OPT_petTrain_TIP = "Das bringt dir: Beim Tierausbilder öffnet ein Knopf oben links im Lehrerfenster Blizzards Fenster „Wildtierausbildung“ – du musst den Zauber nicht im Zauberbuch suchen. Nur mit gerufenem Begleiter, nur außerhalb des Kampfes; ezMerchant lernt und bringt nichts von selbst bei. Zeigt schon ein anderes Addon den Hinweis beim Tierausbilder (etwa Tweaks Forever), hält sich ezMerchant heraus.",
+    OPT_tameTip = "Zähm-Pfeil im Tooltip (Jäger)",
+    OPT_tameTip_TIP = "Das bringt dir: Fährst du mit der Maus über ein Wildtier, sagt ein Pfeil auf einen Blick, ob das Tier stärker ist als dein Begleiter – grün stärker, orange schwächer, gelb erst ab deiner Stufe –, darunter Leben, Schaden und Rüstung im Vergleich und die Quelle. Gleiche Familie: es zählt die Stufe (Erwartungswerte des Clients); andere Familie: zuerst was du selbst gemessen hast, dann Beiträge anderer Spieler, dann das Leben der Begleiter anderer Jäger, zuletzt die Familienwerte laut Client (Schaden, Rüstung, Leben je Familie). Dazu die Eignung der Familie (Tank, Schaden, ausgewogen). Beim Begleiter eines anderen Jägers steht, wo Tiere dieser Familie leben.",
+    OPT_tamePlate = "Zähm-Pfeil an der Namensplakette (Jäger)",
+    OPT_tamePlate_TIP = "Das bringt dir: An der Namensplakette eines Wildtiers steht derselbe Pfeil wie im Tooltip – grün stärker als dein Begleiter, orange schwächer, gelb erst ab deiner Stufe. Ohne Bewertung (etwa ohne Messung für die Familie) bleibt die Plakette leer. Läuft ein Namensplaketten-Addon (Plater, Kui Nameplates), hält sich ezMerchant heraus.",
+    OPT_tameList = "„Zähmbare Tiere“ in „Wo kommt was“ (Jäger)",
+    OPT_tameList_TIP = "Das bringt dir: In „Wo kommt was“ steht nach den Tierausbildern je Familie, welche zähmbaren Tiere du schon gesehen hast – mit Pfeil (stärker oder schwächer als dein Begleiter), Stufe, Gebiet und Quelle; ein Klick setzt die Kartenmarkierung.",
+    TAME_LEVEL_ONE = "Stufe %d",
+    TAME_LEVEL_RANGE = "Stufe %d–%d",
+    TAME_LEVEL_QUESTIE = "%s laut Questie",
+    TAME_SRC_OWN = "bei dir gesehen",
+    TAME_SRC_QUESTIE = "laut Questie",
+    TAME_RARE_HIDDEN = "Fundort ist Entdecker-Wissen (seltenes Tier)",
+    TAME_PET_HEAD = "Begleiter eines Jägers: %s",
+    TAME_PET_WHERE = "Lebt in %s (%s, gleicher Name)",
+    TAME_PET_FAMILY_AT = "Diese Familie z. B. in %s (%s)",
+    TAME_PET_NOWHERE = "Wo Tiere dieser Familie leben, ist noch unbekannt – fahr mit der Maus über Wildtiere",
+    TAME_LIST_HEAD = "Zähmbare Tiere",
+    TAME_LIST_EMPTY = "Noch keine gesehen – fahr mit der Maus über Wildtiere",
+    TAME_FAMILY_LINE = "%s (%d)",
+    TAME_FAMILY_ROLE = "%s (%d) · %s",
+    TAME_FAMILY_NONE = "Familie unbekannt",
+    TAME_LEXICON_OPEN = "Lexikon der zähmbaren Tiere öffnen (%d Tiere)",
+    TAME_LEXICON_OPEN_TIP = "Öffnet rechts am Zauberbuch das Lexikon: Liste mit Suche und Filtern (Familie, Eignung, Gebiet), 3D-Modell, Vergleich mit deinem Begleiter, Fundort und „Auf Karte“. Auch über den Reiter „Lexikon“ am Zauberbuch.",
+    TAME_LIST_FOOT = "Quelle: was du gesehen hast, laut Questie, aus Beiträgen und Wildtiere der Server-Abfrage (Familie dann nur vermutet laut Name); zähmbar laut Familie, bis ein Zähmversuch es zeigt. Eignung aus den Familienwerten laut Client.",
     OPT_REPAIR_NOW = "Jetzt reparieren",
     OPT_REPAIR_NOW_BUTTON = "Reparieren",
     OPT_REPAIR_NOW_TIP = "Repariert sofort beim offenen Händler (mit Gildengeld, wenn eingestellt) – wie der Linksklick auf ezMerchant im Addon-Fach.",
@@ -424,7 +447,6 @@ local de = {
     WHERE_WAY_UNKNOWN_demon = "Noch kein Dämonenausbilder auf diesem Kontinent bekannt",
     WHERE_WAY_NONE_demon = "ezMap kennt auf diesem Kontinent noch keinen Dämonenausbilder – öffne einmal sein Fenster, dann merkt ezMap ihn (mit Questie sind alle bekannt).",
     UPCOMING_PET_WHERE = "Wo sein Ausbilder steht: Reiter „%s“, Abschnitt „%s“.",   -- WHERE_TITLE, UPCOMING_PET
-
     UPCOMING_TAB_TIP_PROF = "Berufe stehen mit ezCraft am Berufefenster: Beruf wählen, dann „Was kommt wann“ und „Wo kommt was“.",
     -- Welche Waffenfertigkeit wo (Abschnitt „Waffenmeister“, 24.11.2026)
     WHERE_SKILLS = "Waffenfertigkeiten, die du noch lernen kannst:",
@@ -570,13 +592,11 @@ local de = {
 local en = {
     INTRO_FEATURES = "Wider vendor window, search and filter\nBuy several goods at once\nLearn everything at once at the trainer\n“What comes when” and “Where to get what”\nRepair, junk and restock if you want",
     TITLE = "ezMerchant",
-
     CMD_HELP_OWN = {
         "  %s repair – repair now at an open vendor (same as without a word)",
         "  %s restock – show your target amounts for “Restock”",
     },
     COMPARTMENT_MAIN = "repair now at the open merchant",
-
     SEARCH_HINT = "Search goods",
     SEARCH_TIP = "Searches name and item knowledge, e.g. “recipe”, “usable”, “potion”, “level<20”. All words must match, “-word” excludes.",
     FILTER = "Filter",
@@ -631,7 +651,6 @@ local en = {
     STATUS_KEEP_ON = "keeps valuable items",
     STATUS_KEEP_OFF = "sells everything",
     STATUS_WORTH_NONE = "Auction value at vendors: ezCore doesn't offer the mark (ezCore too old?).",
-
     STACK_TIP_TITLE = "Buy several",
     STACK_TIP = "Click: enter an amount (more than one stack works too).\nAlt-click the item: buy a full stack.",
     STACK_ASK = "How many “%s” do you want to buy?\nOne stack: %d · affordable: %d",
@@ -641,14 +660,12 @@ local en = {
     STACK_INVALID = "Please enter a number from 1 to %d.",
     STACK_STOPPED = "Purchase stopped: bought %d of %d.",
     STACK_EXTENDED = "This item costs a special currency: Blizzard asks to confirm, at most one stack at a time.",
-
     REPAIR_AUTO_SHORT = "Auto repair",
     REPAIR_GUILD_SHORT = "Guild money",
     -- REPAIR_DONE, REPAIR_DONE_GUILD, REPAIR_NO_MONEY, REPAIR_NOTHING are in ezCore (Core.Durability.ReportText, T16-12)
     REPAIR_NEED_MERCHANT = "A vendor who repairs must be open for this.",
     REPAIR_OTHER = "%s already repairs automatically – ezMerchant stays out.",
     REPAIR_MIGRATED = "Auto repair settings taken over from ezPanel.",
-
     STATUS_MERCHANT_ON = "Merchant window: %d × %d goods per page, search and filters on.",
     STATUS_MERCHANT_OFF = "Merchant window: Blizzard's original (ezMerchant is off there).",
     STATUS_GAMEPAD = "Gamepad mode active: the merchant window stays Blizzard's original.",
@@ -662,7 +679,6 @@ local en = {
     STATUS_JUNK_BAG_RULES = "Junk: by ezBag's rules (button in the “Filter” menu; switch automatic selling in ezBag).",
     STATUS_TRAINER = "Trainer last visited: %s – learnable now: %d for %s.",
     STATUS_TRAINER_NONE = "No trainer data yet: visit your class trainer once.",
-
     SPELL_RANK = "%s (Rank %d)",
     LEARN_ALL = "Learn all",
     LEARN_ALL_COST = "Learn all (%s)",
@@ -728,7 +744,6 @@ local en = {
     PET_ERRORS_WORD = "errors",
     PET_STATUS_TRAIN_FAILED = "Pet trainer: the “Beast Training” button could not be created (%s) – details in the error list (%s).",
     PET_STATUS_TRAIN_WAITING = "Pet trainer: the “Beast Training” button is waiting for combat to end.",
-
     TOUR_SEARCH = "Search goods: by name and item knowledge like in ezBag, e.g. “recipe”, “usable” or “level<20”.",
     TOUR_FILTER = "Filters: usable, affordable or unknown goods only and “Missing from collection only” (star in the top left). Also columns and auto repair.",
     TOUR_STACK = "Buy several: the plus asks for the amount, more than one stack works too. Alt-click the item buys a full stack.",
@@ -736,10 +751,8 @@ local en = {
     TOUR_LEARN = "Learn all: one click learns everything this trainer can teach you right now. If gold runs short, highest ranks first; another click (“Stop”) or Shift stops.",
     TOUR_UPCOMING = "What comes when: opens a page right here in the spellbook with the spells and ranks that come at each level and how much gold you need until then. The number: how many wait at the trainer now.",
     TOUR_WHERE = "Where to get what: opens a page right here in the spellbook with where your trainers, your pet's trainers, weapon masters and riding trainers are – the nearest first; click an entry to set the map pin.",
-
     UNIT_COLUMNS = "%d columns",
     UNIT_ROWS = "%d rows",
-
     OPT_merchant = "Extend the merchant window",
     OPT_merchant_TIP = "What you get: more goods at once, search, filters, buying stacks and known recipes marked – all inside Blizzard's merchant window. Off: Blizzard's original unchanged.",
     OPT_HEADER_MERCHANT = "Merchant window",
@@ -804,6 +817,30 @@ local en = {
     OPT_petHint_TIP = "What you get: at the pet trainer the trainer window tells you which ranks your pet is still missing, and what it already knows is dimmed in the list. Source: your pet's spellbook. Blizzard's filter stays as you set it.",
     OPT_petTrain = "“Beast Training” button at the pet trainer (hunter)",
     OPT_petTrain_TIP = "What you get: at the pet trainer a button at the top left of the trainer window opens Blizzard's “Beast Training” window – no need to look for the spell in your spellbook. Only with your pet summoned, only out of combat; ezMerchant does not learn or teach anything by itself. If another addon already shows the pet trainer hint (such as Tweaks Forever), ezMerchant stays out.",
+    OPT_tameTip = "Taming arrow in the tooltip (hunter)",
+    OPT_tameTip_TIP = "What you get: when you mouse over a wild beast, an arrow tells you at a glance whether the beast is stronger than your pet – green stronger, orange weaker, yellow only from your level –, followed by health, damage and armor compared and the source. Same family: level decides (the client's expected values); another family: first what you measured yourself, then other players' contributions, then the health of other hunters' pets, finally the client's family values (damage, armor, health per family). Plus what the family suits (tank, damage, balanced). For another hunter's pet it says where beasts of that family live.",
+    OPT_tamePlate = "Taming arrow on the nameplate (hunter)",
+    OPT_tamePlate_TIP = "What you get: a wild beast's nameplate shows the same arrow as the tooltip – green stronger than your pet, orange weaker, yellow only from your level. Without a rating (e.g. no measurement for the family yet) the nameplate stays empty. While a nameplate addon runs (Plater, Kui Nameplates), ezMerchant stays out of it.",
+    OPT_tameList = "“Tameable beasts” in “Where to get what” (hunter)",
+    OPT_tameList_TIP = "What you get: in “Where to get what”, after the pet trainers, the tameable beasts you have seen so far per family – with arrow (stronger or weaker than your pet), level, zone and source; a click sets the map pin.",
+    TAME_LEVEL_ONE = "Level %d",
+    TAME_LEVEL_RANGE = "Level %d–%d",
+    TAME_LEVEL_QUESTIE = "%s according to Questie",
+    TAME_SRC_OWN = "seen by you",
+    TAME_SRC_QUESTIE = "according to Questie",
+    TAME_RARE_HIDDEN = "Location is explorer knowledge (rare beast)",
+    TAME_PET_HEAD = "A hunter's pet: %s",
+    TAME_PET_WHERE = "Lives in %s (%s, same name)",
+    TAME_PET_FAMILY_AT = "This family e.g. in %s (%s)",
+    TAME_PET_NOWHERE = "Where beasts of this family live is not known yet – mouse over wild beasts",
+    TAME_LIST_HEAD = "Tameable beasts",
+    TAME_LIST_EMPTY = "None seen yet – mouse over wild beasts",
+    TAME_FAMILY_LINE = "%s (%d)",
+    TAME_FAMILY_ROLE = "%s (%d) · %s",
+    TAME_FAMILY_NONE = "Family unknown",
+    TAME_LEXICON_OPEN = "Open the tameable beasts lexicon (%d beasts)",
+    TAME_LEXICON_OPEN_TIP = "Opens the lexicon to the right of the spellbook: list with search and filters (family, suitability, zone), 3D model, comparison with your pet, location and \"Mark on map\". Also via the “Lexicon” tab on the spellbook.",
+    TAME_LIST_FOOT = "Source: what you have seen, according to Questie, from contributions and beasts from the server query (family then only guessed from the name); tameable by family until a taming attempt shows otherwise. Suitability from the client's family values.",
     OPT_REPAIR_NOW = "Repair now",
     OPT_REPAIR_NOW_BUTTON = "Repair",
     OPT_REPAIR_NOW_TIP = "Repairs right away at the open vendor (with guild money if set) – like a left-click on ezMerchant in the addon compartment.",
@@ -975,7 +1012,6 @@ local en = {
     WHERE_WAY_UNKNOWN_demon = "No demon trainer known on this continent yet",
     WHERE_WAY_NONE_demon = "ezMap doesn't know a demon trainer on this continent yet – open their window once and ezMap remembers them (with Questie, all are known).",
     UPCOMING_PET_WHERE = "Where its trainer is: the “%s” tab, section “%s”.",   -- WHERE_TITLE, UPCOMING_PET
-
     UPCOMING_TAB_TIP_PROF = "Professions are at the professions window (with ezCraft): pick one, then “What comes when” and “Where to get what”.",
     -- Which weapon skill where (section “Weapon masters”, 24.11.2026)
     WHERE_SKILLS = "Weapon skills you can still learn:",

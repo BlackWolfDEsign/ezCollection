@@ -114,6 +114,7 @@ local de = {
     MODULE_TIP_ezHeal = "Heilen, Bannen und Buffen per Klick auf Blizzards Gruppen- und Raidrahmen, Vorlagen je Klasse.",
     MODULE_TIP_ezCombat = "Kampfhilfen im Originalstil: bereit, Hinweise, DoTs, Combo, Schlag, Energie, Totems.",
     MODULE_OFF = "%s ist nicht aktiv (Addon-Menü im Charakterbildschirm).",
+    LEXICON_NONE = "Das Lexikon hat gerade nichts zu zeigen: ezLexicon ist nicht aktiv, oder seine Kategorien sind aus.",
 
     -- Einheitlicher Aufbau aller Einstellungsseiten (Settings.lua)
     SETTINGS_GENERAL = "Allgemein",
@@ -452,6 +453,7 @@ local de = {
         "Befehle (/ezcollection oder /ez):",
         "  /ez – Einstellungen der ezCollection",
         "  /ez bag, /ez mail … – Einstellungen eines Moduls",
+        "  /ez lexikon – Lexikon öffnen (zuletzt gewählte Kategorie; ezLexicon)",
         "  /ez status – Module, Versionen und gemerkte Fehler",
         "  /ez fehler – alle gemerkten Fehler",
         "  /ez fehler leeren – Fehlerliste leeren",
@@ -514,6 +516,11 @@ local de = {
     STATUS_SOURCES = "  Datenquellen: %s",
     SOURCES_ACCORDING = "laut %s",
     SOURCES_SHIP = "aus Beiträgen",   -- Kurzform von DB_SHIP (Beiträge anderer Spieler, ezData)
+    -- Kurzherkunft als Text (Sources.BriefText; bis 22.12.2026 in ezGear als GOALS_KIND_*)
+    SOURCES_AT = "%s: %s",
+    SOURCES_KIND_quest = "Quest", SOURCES_KIND_vendor = "Händler", SOURCES_KIND_drop = "Beute", SOURCES_KIND_object = "Objekt",
+    SOURCES_KIND_container = "Behälter", SOURCES_KIND_craft = "Handwerk", SOURCES_KIND_boss = "Boss",
+    SOURCES_KIND_ELITE = "%s (Elite)",
     -- Preis-Wissen: Quelle einer Angabe (Prices.SourceText, W-51)
     PRICES_SOURCE_OWN = "laut deinen Erfassungen",
     PRICES_KIND_scan = "Komplett-Scan", PRICES_KIND_browse = "Übersicht", PRICES_KIND_search = "Einzelsuche",
@@ -1106,6 +1113,7 @@ local de = {
     MODULE_TIP_ezGear = "Bessere Ausrüstung auf einen Blick: Pfeile an Taschen und Belohnungen, Vergleich im Tooltip, Itemlevel.",
     MODULE_TIP_ezLoot = "Plündern wie im Original, nur schneller: Itemlevel im Plündern-Fenster, Beute-Verlauf aller Twinks.",
     MODULE_TIP_ezMap = "Kartenhilfen auf Blizzards Karte: /way, Flugzeiten, Lehrer (besuchte und laut Questie) als Wegpunkt.",
+    MODULE_TIP_ezLexicon = "Nachschlagewerk im Originalstil: zähmbare Tiere am Zauberbuch, Reittiere, Spielzeuge und mehr an den Sammlungen.",
     MODULE_TIP_ezMerchant = "Händler und Lehrer im Originalstil: breiteres Händlerfenster, Stapel kaufen, reparieren, alles lernen.",
     MODULE_TIP_ezQuest = "Ergänzt Questie: Stufen in Dialogen, Verfolgung nach Stufe, automatisch annehmen und abgeben.",
     MODULE_TIP_ezSocial = "Gruppensuche mit Klassen und Rollen, farbige Listen, Bereitschafts-Timer, Beschwörung annehmen.",
@@ -1330,6 +1338,7 @@ local en = {
     MODULE_TIP_ezHeal = "Heal, dispel and buff by clicking Blizzard's party and raid frames, templates per class.",
     MODULE_TIP_ezCombat = "Combat helpers in the original style: ready, hints, DoTs, combo, swing, energy, totems.",
     MODULE_OFF = "%s is not active (AddOns menu on the character screen).",
+    LEXICON_NONE = "The lexicon has nothing to show right now: ezLexicon is not active, or its categories are off.",
 
     -- Common layout of all settings pages (Settings.lua)
     SETTINGS_GENERAL = "General",
@@ -1657,6 +1666,7 @@ local en = {
         "Commands (/ezcollection or /ez):",
         "  /ez – ezCollection settings",
         "  /ez bag, /ez mail … – settings of one module",
+        "  /ez lexikon – open the lexicon (last chosen category; ezLexicon)",
         "  /ez status – modules, versions and remembered errors",
         "  /ez errors – all remembered errors",
         "  /ez errors clear – clear the error list",
@@ -1720,6 +1730,10 @@ local en = {
     STATUS_AURAROW_WAITING = "  Aura rows: %d (%d waiting for combat to end)",
     STATUS_SOURCES = "  Data sources: %s",
     SOURCES_ACCORDING = "according to %s",
+    SOURCES_AT = "%s: %s",
+    SOURCES_KIND_quest = "Quest", SOURCES_KIND_vendor = "Vendor", SOURCES_KIND_drop = "Drop", SOURCES_KIND_object = "Object",
+    SOURCES_KIND_container = "Container", SOURCES_KIND_craft = "Crafted", SOURCES_KIND_boss = "Boss",
+    SOURCES_KIND_ELITE = "%s (elite)",
     SOURCES_SHIP = "from contributions",
     PRICES_SOURCE_OWN = "according to your scans",
     PRICES_KIND_scan = "full scan", PRICES_KIND_browse = "browse", PRICES_KIND_search = "single search",
@@ -2301,6 +2315,7 @@ local en = {
     MODULE_TIP_ezGear = "Better gear at a glance: arrows on bags and rewards, comparison in the tooltip, item level.",
     MODULE_TIP_ezLoot = "Looting like the original, only faster: item level in the loot window, loot history of all alts.",
     MODULE_TIP_ezMap = "Map helpers on Blizzard's map: /way, flight times, trainers (visited and according to Questie) as waypoints.",
+    MODULE_TIP_ezLexicon = "Reference in the original look: tameable beasts at the spellbook, mounts, toys and more at the collections.",
     MODULE_TIP_ezMerchant = "Merchant and trainer in the original look: wider merchant window, buy stacks, repair, learn all.",
     MODULE_TIP_ezQuest = "Complements Questie: levels in dialogs, tracking sorted by level, accept and turn in automatically.",
     MODULE_TIP_ezSocial = "Group finder with classes and roles, coloured lists, ready timer, accept summons.",
@@ -2986,6 +3001,7 @@ for key, text in pairs({
     INTRO_MOD_ezLoot = "Der Knopf für schnelles Plündern sitzt oben links im Plündernfenster, die Beute steht auch im Tooltip der Gegner.",
     INTRO_MOD_ezMacro = "Der Knopf „ezMacro“ unten in Blizzards Makroverwaltung öffnet den Browser rechts daneben.",
     INTRO_MOD_ezMail = "Häkchen sitzen an jedem Brief, ein Pfeil neben „Alle öffnen“, Lupe und Schriftrolle als Seitenreiter am Postfenster.",
+    INTRO_MOD_ezLexicon = "Ein Nachschlagewerk als Seitenteil: zähmbare Tiere rechts am Zauberbuch, Reittiere, Spielzeuge, Haustiere, seltene Gegner und Gegenstände rechts an den Sammlungen – je über einen eigenen Reiter.",
     INTRO_MOD_ezMap = "Der Knopf rechts neben Blizzards Pin-Knopf auf der Weltkarte bündelt Koordinaten, Lehrer, Dungeoneingänge und mehr; /way setzt Blizzards Kartenmarkierung.",
     INTRO_MOD_ezMerchant = "Alles sitzt in Blizzards Händler- und Lehrerfenster, „Was kommt wann“ als Reiter am Zauberbuch. Plunder verkaufen, Reparieren und Auffüllen ohne Klick sind ab Werk aus.",
     INTRO_MOD_ezPanel = "Die Leiste sitzt am oberen Bildschirmrand; jeder Baustein hat einen Tooltip und ein Rechtsklick-Menü.",
@@ -3125,6 +3141,7 @@ for key, text in pairs({
     INTRO_MOD_ezLoot = "The button for fast looting sits at the top left of the loot window, the loot also shows in the enemy tooltip.",
     INTRO_MOD_ezMacro = "The button “ezMacro” at the bottom of Blizzard's macro window opens the browser next to it.",
     INTRO_MOD_ezMail = "Ticks sit on each letter, an arrow next to “Open All”, magnifier and scroll as side tabs at the mail window.",
+    INTRO_MOD_ezLexicon = "A reference as a side panel: tameable beasts to the right of the spellbook, mounts, toys, pets, rare creatures and items to the right of the collections – each with its own tab.",
     INTRO_MOD_ezMap = "The button right of Blizzard's pin button on the world map bundles coordinates, trainers, dungeon entrances and more; /way sets Blizzard's map pin.",
     INTRO_MOD_ezMerchant = "Everything sits in Blizzard's vendor and trainer windows, “What comes when” as a tab at the spellbook. Selling junk, repairing and restocking without a click are off by default.",
     INTRO_MOD_ezPanel = "The bar sits at the top of the screen; every block has a tooltip and a right-click menu.",

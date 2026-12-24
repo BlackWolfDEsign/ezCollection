@@ -66,9 +66,9 @@ local IV_RES_LEVEL = "https://www.icy-veins.com/wow-forever/restoration-shaman-l
 -- Hotfix vom 15.12.2026 (Blizzards Sammelthread https://us.forums.blizzard.com/en/wow/t/2403040, gelesen am 19.12.2026), neu bewertet (Leitlinie 12): Springflut 408521 (alle Ränge) hat 8 statt 12 Sek.
 --   Abklingzeit, 20 % statt 10 % Zaubermacht je Tick und einen sofortigen ersten Tick; ihr Bonus auf Kettenheilung ist
 --   50 % statt 25 %. Die Schritte nennen keine dieser Zahlen („immer wenn bereit“, Kettenheilung „am besten auf ein Ziel
---   mit Springflut“) und gelten weiter – der Bonus macht den zweiten erst recht richtig. Die Tabellen von Build
---   1.60.1.71427 führen noch 12 Sek.; ezCombat zählt eine gesperrte Abklingzeit mit 8 Sek. mit (ns.COOLDOWN_HOTFIXES
---   in Spells.lua). Totem der Manaflut (+25 % Mana), Läuterung und Gezeitenfokus ändern keinen Schritt.
+--   mit Springflut“) und gelten weiter – der Bonus macht den zweiten erst recht richtig. Bis Build 1.60.1.71427
+--   führten die Tabellen noch 12 Sek. (Eintrag in ns.COOLDOWN_HOTFIXES); seit 1.60.1.71542 (22.12.2026) führen sie 8 Sek.
+--   selbst, der Eintrag ist gestrichen. Totem der Manaflut (+25 % Mana), Läuterung und Gezeitenfokus ändern keinen Schritt.
 ns.RotationData.Add("SHAMAN", {
     ---------------------------------------------------------------------------------------------------------------
     -- Elementar

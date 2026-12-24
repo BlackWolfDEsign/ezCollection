@@ -308,14 +308,15 @@ end
 -- Entwicklerschalter, Ausgabe nur deutsch (Leitlinie 7, Ausnahme für Diagnose und Probe).
 --   Debug.AddCheck(name, def) → true | false
 --     name  kurz, klein, ohne Umlaute („anker“, „bankplaetze“); Umlaute im Befehl werden umgeschrieben
---     def   { owner = "ezBuff", title = "…", run = fn(out),
+--     def   { owner = "ezBuff", title = "…", run = fn(out, zusatz),
 --             combat = true    – darf im Kampf laufen (dann nur lesen); sonst nur außerhalb
 --             ask = "Text"     – verändert Gespeichertes: erst Rückfrage (Core.Confirm)
 --             reload = true }  – danach /reload nötig (die Ausgabe sagt es)
 --     out(beschriftung, wert, erwartet) – eine Zeile „beschriftung: wert“, mit erwartet „ – passt“ bzw.
 --       „ – erwartet: …“; gesperrte Werte heißen „gesperrt“ und werden nie verglichen (Leitlinie 6)
 --   Debug.Checks() → Liste { name, owner, title, combat, ask } nach Namen
---   Debug.RunCheck(name) → true | false, Grund ("unknown", "dev", "combat", "asked", "error")
+--   Debug.RunCheck(name, zusatz) → true | false, Grund ("unknown", "dev", "combat", "asked", "error"); zusatz (Text
+--   hinter dem Namen im Befehl) geht als zweiter Wert an run(out, zusatz)
 --   Debug.ListChecks() – die Liste im Chat
 --   Debug.AddCheckButton(seite) – der Knopf unter „Für Fehlerberichte“ (nur zu sehen mit Entwicklerschalter)
 ---------------------------------------------------------------------------
@@ -375,11 +376,13 @@ end
 
 local CHECK_DEV = "Spielprüfungen sind Entwicklerwerkzeuge: erst /ez debug entwickler an."
 
-function Debug.RunCheck(name)
+-- args: der Rest hinter dem Namen („/ez debug pruefe npcabfrage 1131“ → "1131"), an run(out, args) weitergereicht
+function Debug.RunCheck(name, args)
     local key = CheckName(name)
     local def = key and checks[key]
     if not def then
-        ns.Print(("Keine Spielprüfung „%s“. /ez debug pruefe nennt alle."):format(tostring(name)))
+        ns.Print(("Keine Spielprüfung „%s“. /ez debug pruefe nennt alle. Nach einem Update das Spiel ganz neu starten: "
+            .. "/reload lädt neue Dateien nicht."):format(tostring(name)))
         return false, "unknown"
     end
     if not Debug.Developer() then ns.Print(CHECK_DEV) return false, "dev" end
@@ -399,7 +402,7 @@ function Debug.RunCheck(name)
         if Blocked() then return end
         ns.Print(("Spielprüfung %s (%s): %s"):format(def.name, def.owner, def.title))
         local lines = {}
-        local ok, err = pcall(def.run, Out(lines))
+        local ok, err = pcall(def.run, Out(lines), args or "")
         if not ok then
             ns.Print("  Fehler: " .. tostring(err))
             Core.Error(def.owner, err, "Spielprüfung " .. def.name)
@@ -1217,7 +1220,8 @@ function Debug.Command(rest)
     if word == "entwickler" or word == "developer" or word == "dev" then
         DeveloperCommand(more)
     elseif word == "pruefe" or word == "prüfe" or word == "check" then
-        if more == "" then Debug.ListChecks() else Debug.RunCheck(more) end
+        local name, args = more:match("^(%S+)%s*(.-)$")
+        if not name then Debug.ListChecks() else Debug.RunCheck(name, args) end
     elseif (word == "taint" or word == "blockiert" or word == "blocked") and Core.TaintScan then
         Core.TaintScan.Run()
     elseif word == "an" or word == "on" or word == "start" then
@@ -1276,6 +1280,7 @@ Core.SELFTEST = {
         { "questlog-icon-setting", optional = true },   -- Zahnrad Core.Menu.ICON_SETTINGS (sonst UI-OptionsButton)
         -- Buchseiten der Zauberbuch-Ansicht (SpellbookView PAGE_ART; Gesamtreview 18.11.2026, T16-NM1)
         { "spellbook-Page-Left-C60", optional = true }, { "spellbook-Page-Right-C60", optional = true },
+        { "bags-greenarrow", optional = true },   -- Core.ArrowIcon (21.12.2026; sonst UI-MicroStream-Green)
     },
     -- Dateien (Gesamtreview 18.11.2026, T16-NM1; vorher prüfte /ez test keine): Pfade, die ezCore selbst setzt, geprüft
     -- über Core.KnownFile (GetFileIDFromPath). optional = true: ezCore hat einen Rückfall (andere Datei oder Vorlage).

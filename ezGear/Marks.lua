@@ -264,8 +264,11 @@ function Marks.ValueInfo(button)
 end
 
 -- Dieselben Bilder als Symbol im Text (Tooltip-Zeilen und Erklärblasen erklären so, was Pfeil und Münze heißen)
+-- Grüner Pfeil im Text: seit 21.12.2026 aus ezCore (Core.ArrowIcon, dieselbe Optik wie der Wert-Pfeil der Zähm-Empfehlung);
+-- ein älteres ezCore ohne den Helfer: wie bisher hier
 function Marks.ArrowIcon(size)
     size = size or 14
+    if type(Core.ArrowIcon) == "function" then return Core.ArrowIcon("green", size) end
     if Core.AtlasExists(Marks.ARROW_ATLAS) then return ("|A:%s:%d:%d|a"):format(Marks.ARROW_ATLAS, size, size) end
     return ("|T%s:%d:%d:0:0:16:16:0:16:16:0|t"):format(Marks.ARROW_FILE, size, size)   -- Spitze nach oben
 end
@@ -276,6 +279,7 @@ end
 Marks.LEARN_ICON_FILE = "Interface\\Buttons\\Arrow-Up-Up"
 function Marks.LearnIcon(size)
     size = size or 14
+    if type(Core.ArrowIcon) == "function" then return Core.ArrowIcon("yellow", size) end
     return ("|T%s:%d:%d|t"):format(Marks.LEARN_ICON_FILE, size, size)
 end
 

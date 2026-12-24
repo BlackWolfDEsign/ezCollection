@@ -48,6 +48,15 @@ jobs:
           fi
           exit "$fehler"
 
+      # Nur der Abschnitt dieses Tags geht als Protokoll hinaus (Kopf der Datei und erste Überschrift „## …“ bis vor
+      # die zweite): GitHub nimmt als Text eines Releases höchstens 125000 Zeichen (bei v1.5.0 am 20.12.2026 war das
+      # ganze Protokoll länger, das Release scheiterte). Das volle Protokoll bleibt im Repo.
+      - name: Protokoll auf diesen Tag kürzen
+        shell: bash
+        run: |
+          tr -d '\r' < CHANGELOG.md | awk '/^## /{n++} n<2' > CHANGELOG.kurz
+          mv CHANGELOG.kurz CHANGELOG.md
+
       - name: Bauen und hochladen
         uses: BigWigsMods/packager@01e8631a69c69d7654c788d152630d5fed9e3812   # v2, feste Fassung
         with:

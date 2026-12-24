@@ -718,6 +718,15 @@ function Core.ItemNameByID(item, noRequest)
     return nil
 end
 
+-- Name nur aus dem Zwischenspeicher des Clients (C_Item.GetItemNameByID), ohne Rückgriff auf GetItemInfo und ohne
+-- Anfrage beim Server – für lange Listen (Lexikon „Gegenstände“, 8 616 Aussehen; Review vom 23.12.2026) → Name | nil
+function Core.ItemNameCached(item)
+    local id = Core.ItemID(item)
+    if not id then return nil end
+    local name = Core.Plain(Core.Call(C_Item and C_Item.GetItemNameByID, id))
+    return type(name) == "string" and name ~= "" and name or nil
+end
+
 -- Symbol (Datei-ID oder Pfad) eines Gegenstands (ID oder Link); nil, wenn unbekannt.
 function Core.ItemIcon(item)
     local id = Core.ItemID(item)
@@ -1232,6 +1241,29 @@ function Core.FirstAtlas(list)
         if Core.AtlasExists(name) then return name end
     end
     return nil
+end
+
+-- Pfeil „lohnt sich“ als Symbol im Text (21.12.2026, aus ezGear hierher, damit ezGears grüner Pfeil und der Wert-Pfeil der
+-- Zähm-Empfehlung dieselbe Optik haben): kind "green" = Blizzards bags-greenarrow (Ersatz ohne Atlas: der grüne Pfeil
+-- der klassischen Knopf-Dateien, Spitze nach oben), "yellow" = Blizzards gelber Pfeil Arrow-Up-Up. Im Text lässt sich
+-- der grüne Atlas nicht gelb tönen (Markup kennt keine Entsättigung; Review vom 23.11.2026). size: Standard 14.
+Core.ARROW_ATLAS = "bags-greenarrow"
+Core.ARROW_FILE = "Interface\\Buttons\\UI-MicroStream-Green"
+Core.ARROW_YELLOW_FILE = "Interface\\Buttons\\Arrow-Up-Up"
+-- "down" (21.12.2026, Zähm-Empfehlung „schwächer“): Blizzards Pfeil nach unten (Arrow-Down-Up), orange getönt wie
+-- ezCores Farbe orange (Core.GLOW_COLORS)
+Core.ARROW_DOWN_FILE = "Interface\\Buttons\\Arrow-Down-Up"
+function Core.ArrowIcon(kind, size)
+    size = tonumber(size) or 14
+    if kind == "down" then
+        local c = type(Core.GLOW_COLORS) == "table" and Core.GLOW_COLORS.orange or nil
+        local r, g, b = c and c.r or 1, c and c.g or 0.4, c and c.b or 0
+        return ("|T%s:%d:%d:0:0:32:32:0:32:0:32:%d:%d:%d|t"):format(Core.ARROW_DOWN_FILE, size, size,
+            math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))
+    end
+    if kind == "yellow" then return ("|T%s:%d:%d|t"):format(Core.ARROW_YELLOW_FILE, size, size) end
+    if Core.AtlasExists(Core.ARROW_ATLAS) then return ("|A:%s:%d:%d|a"):format(Core.ARROW_ATLAS, size, size) end
+    return ("|T%s:%d:%d:0:0:16:16:0:16:16:0|t"):format(Core.ARROW_FILE, size, size)
 end
 
 -- Eigene Position: uiMapID, x, y (0 bis 1) oder nil (Instanz, Ladebildschirm, gesperrter Wert).

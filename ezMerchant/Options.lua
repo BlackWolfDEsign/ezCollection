@@ -98,6 +98,14 @@ local function Register()
     fine:Header(L.OPT_HEADER_TRAINER)
     fine:Checkbox("petHint")
     fine:Checkbox("petTrain")
+    -- Zähm-Empfehlung (21.12.2026, Tame.lua): auf „Feinheiten“, die abgenommene Hauptseite bleibt (feinheiten_1912.lua);
+    -- der Abschnitt „Zähmbare Tiere“ steht in „Wo kommt was“ – grau, solange der Reiter aus ist
+    fine:Checkbox("tameTip")
+    fine:Checkbox("tamePlate")
+    -- „Begleiter für: Tank / Schaden / egal“ (22.12.2026): Wert in ezCore (Core.Tame.PetRole), Auswahl hier bei den Zähm-Schaltern
+    local CT = ezCore.Tame
+    if CT and CT.AddSettings then CT.AddSettings(fine) end      -- nur für Jäger sichtbar (opts.shown in ezCore)
+    fine:Checkbox("tameList", nil, { parent = "where" })
 
     -- Stufenaufstieg: alle Meldungen nach dem Aufstieg an einer Stelle (Einstellungs-Prüfung vom 19.11.2026)
     fine:Header(L.OPT_HEADER_LEVELUP)

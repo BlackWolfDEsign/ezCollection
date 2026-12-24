@@ -197,6 +197,29 @@ function A.BossesFor(item)
     return out
 end
 
+-- Alle Boss-NPCs bzw. Gegenstände des geladenen Moduls (Server-Abgleich, 22.12.2026) → Liste (aufsteigend) | nil
+function A.BossIds()
+    if A.State() ~= "ready" then return nil end
+    local idx = Build()
+    if not idx then return nil end
+    local out, seen = {}, {}
+    for _, at in pairs(idx.byItem) do
+        for _, rec in ipairs(at) do
+            if rec.npc and not seen[rec.npc] then seen[rec.npc] = true out[#out + 1] = rec.npc end
+        end
+    end
+    table.sort(out)
+    return out
+end
+function A.ItemIds()
+    if A.State() ~= "ready" then return nil end
+    local idx = Build()
+    if not idx then return nil end
+    local out = {}
+    for i, id in ipairs(idx.items) do out[i] = id end
+    return out
+end
+
 function A.Count()
     if A.State() ~= "ready" then return 0 end
     local idx = Build()

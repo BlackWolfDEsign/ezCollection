@@ -19,8 +19,10 @@ local Core = ezCore
 
     Seit Welle 15 (SAM-22): gemerkte Sichtungen auf der Weltkarte. ezCore merkt jede Sichtung eines seltenen Gegners
     in der Entdecker-Datenbank (DG-08, Core.Rares: NPC, Karte, Ort, Tag); ezMap zeichnet sie über ezCores
-    Punkteschicht (Anbieter „ezMap.rares“) – „bei dir gesehen am …“. Entdecker-Wissen: Schalter rarePins (Gruppe
-    „Schätze und Entdecker-Wissen“ im Baum), ab Werk aus; ist er an, fragt ezMap ezCore mit explorer = true. Zeichnet ein
+    Punkteschicht (Anbieter „ezMap.rares“) – „bei dir gesehen am …“. Seit dem 22.12.2026 stehen die eigenen Sichtungen
+    immer da, auch ohne „Entdecker-Wissen zeigen“ (Nutzer: „Ja, immer“; ezMap fragt ezCore mit explorer = true): Schalter
+    rarePins (Gruppe „Eigene Wegpunkte und Kartenhilfen“ im Baum) ab Werk an, nur zum Ausblenden (Nutzer: „Zum Ausblenden (Empfohlen)“). Seltene
+    Gegner laut Questie hängen an questieRares (QuestieSpawns.lua). Zeichnet ein
     Addon seltene Gegner schon auf die Karte (Core.WhoHandles("rarePins"): RareScanner, SilverDragon, HandyNotes: WoW
     Forever – eigener Schlüssel seit dem Gesamtreview 18.11.2026, T5-1; vorher der Schlüssel der Chat-Meldung
     rareAlerts), zeichnet ezMap nicht.
@@ -314,7 +316,7 @@ local refreshPins = ns.Throttle(function()
     if P and Rares.PinsWanted() and WorldMapShown() then P.Refresh() end
 end, 1)
 
-ns.Tree.Add("explorer", { key = "rarePins" }, "bookTargets")
+ns.Tree.Add("own", { key = "rarePins" })            -- eigene Sichtungen, kein Entdecker-Wissen (22.12.2026)
 ns.OnReady(function() ns.Try("RarePins", Rares.InitPins) end)
 ns.OnSettingChanged(function(key)
     local P = Pins()

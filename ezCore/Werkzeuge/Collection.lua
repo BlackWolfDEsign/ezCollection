@@ -10,7 +10,7 @@ local L = Core.L
 -- (jedes geladene Modul erscheint von selbst in Übersicht, Status und /ez <Modul>); eingetragen wird es, damit es
 -- auch abgeschaltet genannt wird. Tooltip: Core.ModuleTip (unten).
 Core.KNOWN_MODULES = { "ezAuction", "ezBag", "ezBars", "ezBuff", "ezChat", "ezCombat", "ezCraft", "ezGear", "ezHeal",
-    "ezLoot", "ezMacro", "ezMail", "ezMap", "ezMerchant", "ezPanel", "ezQuest", "ezSocial", "ezTalent" }
+    "ezLexicon", "ezLoot", "ezMacro", "ezMail", "ezMap", "ezMerchant", "ezPanel", "ezQuest", "ezSocial", "ezTalent" }
 
 -- Zustand eines Moduls: "loaded" (läuft) | "disabled" (installiert, nicht geladen) | "absent" (nicht installiert).
 -- Kann der Client nicht sagen, ob ein Addon installiert ist, gilt ein nicht geladenes als "disabled".
@@ -607,6 +607,12 @@ local function Slash(input)
         Core.PrintChars(ns)
     elseif cmd == "vergessen" or cmd == "forget" then
         Core.ForgetCommand(ns, rest)
+    -- Lexikon (22.12.2026, ezLexicon; Entscheidung „Geteilt (Empfohlen)“): öffnet das passende Fenster samt Lexikon –
+    -- vor dem Modulnamen, sonst ginge „/ez lexicon“ auf die Einstellungen von ezLexicon (die über „/ezlexicon optionen“)
+    elseif cmd == "lexikon" or cmd == "lexicon" then
+        local ok, why = false, "none"
+        if Core.Lexicon and Core.Lexicon.Open then ok, why = Core.Lexicon.Open() end
+        if not ok and why == "none" then ns.Print(L.LEXICON_NONE) end
     elseif Core.FindModuleName(cmd) then
         local name = Core.FindModuleName(cmd)
         if not Core.OpenedOrDeferred(function() return Core.OpenModuleSettings(name) end) then

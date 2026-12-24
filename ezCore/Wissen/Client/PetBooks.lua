@@ -1,11 +1,11 @@
--- Bücher für den Begleiter: Gegenstände, die ihm eine Fähigkeit beibringen (Grimoires) – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen Item, ItemSparse, ItemXItemEffect, ItemEffect, SpellEffect, SkillLineAbility, SkillLine, Spell, CreatureFamily).
--- Erzeugt am 2026-12-19 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Bücher für den Begleiter: Gegenstände, die ihm eine Fähigkeit beibringen (Grimoires) – laut wago.tools, Produkt wowf, Build 1.60.1.71619 (Client-Tabellen Item, ItemSparse, ItemXItemEffect, ItemEffect, SpellEffect, SkillLineAbility, SkillLine, Spell, CreatureFamily, ItemPetFood).
+-- Erzeugt am 2026-12-23 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
--- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: [Gegenstand] = { Zauber des Begleiters, Klassen-Maske (Bit = Klassen-ID minus 1), nötige Stufe, Rang oder 0, Begleiter-Linie (SkillLine: 188 Wichtel, 189 Teufelsjäger, 204 Leerwandler, 205 Sukkubus), Händlerpreis in Kupfer (ItemSparse.BuyPrice, ohne Rabatt) }; Feld families (15.12.2026): [Tierfamilie] = { Zauber, den ein Lernzauber des Begleiters lehrt und der in einer Begleiter-Linie der Familie steht … } (CreatureFamily.SkillLine_0/_1, SkillLineAbility; A.PetFamilies) – was ein gerufenes Tier dieser Familie lernen kann
+-- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: [Gegenstand] = { Zauber des Begleiters, Klassen-Maske (Bit = Klassen-ID minus 1), nötige Stufe, Rang oder 0, Begleiter-Linie (SkillLine: 188 Wichtel, 189 Teufelsjäger, 204 Leerwandler, 205 Sukkubus), Händlerpreis in Kupfer (ItemSparse.BuyPrice, ohne Rabatt) }; Feld families (15.12.2026): [Tierfamilie] = { Zauber, den ein Lernzauber des Begleiters lehrt und der in einer Begleiter-Linie der Familie steht … } (CreatureFamily.SkillLine_0/_1, SkillLineAbility; A.PetFamilies) – was ein gerufenes Tier dieser Familie lernen kann; Feld tame (21.12.2026): [Tierfamilie] = Futter-Maske (CreatureFamily.PetFoodMask über 0: Familien der Jäger-Begleiter, Dämonen 0; A.TameFamilies); Feld mods (21.12.2026): [Tierfamilie] = { Schaden %, Rüstung %, Leben % } laut dem passiven Zauber der Familie (SpellEffect-Auren 79, 142, 133; A.PetMods); Feld traits (22.12.2026): [Tierfamilie] = { { besondere Fähigkeiten: Zauber, die höchstens ein Viertel der Jäger-Familien lernen }, "Wirkungen" (dot, slow, root, stun, aoe, weaken, group, move, stealth, defense, ranged; aus SpellEffect und SpellRange; A.PetTraits) }; Feld foods (22.12.2026): [Futterart] = { Name (enUS), Name (deDE) } (ItemPetFood; Bit Art − 1 der Futter-Maske in tame; A.PetFoods)
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.petBooks = {build="1.60.1.71427",data={
+ns.ClientTables.petBooks = {build="1.60.1.71619",data={
 [16302]={7799,256,8,2,188,100},
 [16316]={7800,256,18,3,188,1500},
 [16317]={7801,256,28,4,188,5000},
@@ -65,7 +65,7 @@ ns.ClientTables.petBooks = {build="1.60.1.71427",data={
 [16388]={19244,256,36,1,189,9000},
 [16389]={19647,256,52,2,189,18000},
 [16390]={19480,256,42,0,189,11000},
-},date="2026-12-19",families={
+},date="2026-12-23",families={
 [1]={
 1742,
 1753,
@@ -1478,4 +1478,64 @@ ns.ClientTables.petBooks = {build="1.60.1.71427",data={
 24630,
 1310612,
 },
+},foods={{"Meat","Fleisch"},{"Fish","Fisch"},{"Cheese","Käse"},{"Bread","Brot"},{"Fungus","Fungus"},{"Fruit","Obst"},{"Raw Meat","Rohes Fleisch"},{"Raw Fish","Roher Fisch"}},mods={
+[1]={0,5,0},
+[2]={10,0,-2},
+[3]={7,0,0},
+[4]={-9,5,8},
+[5]={-10,9,4},
+[6]={0,10,-5},
+[7]={0,5,0},
+[8]={-5,13,-4},
+[9]={2,0,4},
+[11]={10,3,-5},
+[12]={0,0,5},
+[20]={-6,10,0},
+[21]={-10,13,0},
+[24]={7,0,0},
+[25]={0,5,0},
+[26]={7,0,0},
+[27]={7,0,0},
+[312]={1,0,5},
+[319]={0,5,0},
+},tame={
+[1]=1,
+[2]=3,
+[3]=1,
+[4]=63,
+[5]=63,
+[6]=3,
+[7]=3,
+[8]=58,
+[9]=48,
+[11]=1,
+[12]=52,
+[20]=1,
+[21]=178,
+[24]=48,
+[25]=33,
+[26]=1,
+[27]=14,
+[312]=1,
+[319]=1,
+},traits={
+[1]={{24597,24603,24604,24605},"group"},
+[2]={{24450,24452,24453},"stealth"},
+[3]={{1265843,1265878,1265880,1265881,1265883},"dot,root,ranged"},
+[4]={{1264494,1264497,1264498,1264501,1264502},"aoe"},
+[5]={{7371,26177,26178,26179,26201,27685},"root,move"},
+[6]={{1264758,1264927,1264929,1264930,1264933},"weaken"},
+[7]={{23145,23147,23148,24423,24577,24578,24579},"weaken,move"},
+[8]={{1264735,1264736,1264739,1264741,1264742},"slow"},
+[9]={{26090,26187,26188,1264455},"aoe"},
+[11]={{1265065,1265066,1265067,1265068,1265069},"dot"},
+[12]={{1265899,1265901,1265902,1265903,1265904},"weaken"},
+[20]={{24583,24586,24587,24640},"dot"},
+[21]={{26064},"defense"},
+[24]={{23147,23148},"move"},
+[25]={{1265038,1265039,1265040,1265041,1265042},"dot,slow"},
+[26]={{23145,23147,23148,1265054,1265055,1265056,1265057,1265058},"weaken,move"},
+[27]={{23145,23147,23148,24844,25008,25009,25010,25011,25012},"move,ranged"},
+[312]={{444678,444681},"aoe,weaken"},
+[319]={{1310612},"defense"},
 }}

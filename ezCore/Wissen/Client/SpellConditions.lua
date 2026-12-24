@@ -1,11 +1,11 @@
--- Bedingungen der Zauber an ihr Ziel – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen SpellAuraRestrictions, SpellTargetRestrictions, SpellMisc).
--- Erzeugt am 2026-12-19 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Bedingungen der Zauber an ihr Ziel – laut wago.tools, Produkt wowf, Build 1.60.1.71619 (Client-Tabellen SpellAuraRestrictions, SpellTargetRestrictions, SpellMisc).
+-- Erzeugt am 2026-12-23 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: [Zauber] = { Zielzustand (TargetAuraState, 0 = keiner; 2 = unter 20 % Gesundheit, 25 = unter 50 %), Wesenart-Maske (TargetCreatureType, Bit = Wesenart minus 1, 0 = jede), nicht auf dich (SpellMisc.Attributes_1 Bit 0x80000: 1, sonst 0) } – Zauber der Klassen, Talente und Module mit wenigstens einer Bedingung; Leser ClientData.SpellCondition und SpellValue.Conditional
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.spellConditions = {build="1.60.1.71427",data={
+ns.ClientTables.spellConditions = {build="1.60.1.71619",data={
 [118]={0,193,0},
 [453]={0,64,0},
 [605]={0,64,0},
@@ -132,4 +132,4 @@ ns.ClientTables.spellConditions = {build="1.60.1.71427",data={
 [1328372]={0,36,0},
 [1328373]={0,36,0},
 [1328374]={0,36,0},
-},date="2026-12-19"}
+},date="2026-12-23"}

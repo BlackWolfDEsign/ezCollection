@@ -26,7 +26,7 @@ local L = Core.L
       Core.Vendors.Of(npcID), Core.Vendors.Selling(itemID); Core.Trainers.Offers(art), Core.Trainers.For(npcID)
       Core.Flights.Time(von, nach, hops); Core.Flights.Estimate(von, nach, hops), Core.Flights.Speed() – geschätzt aus der
                                        Streckenlänge laut Client und den gemessenen Flügen (unten); Core.Entrances.Of(instanceID), Core.Entrances.OnMap(karte)
-      Core.Rares.Of(npcID), Core.Rares.OnMap(karte); Core.Zones.Levels(karte); Core.Reveal.Has(itemID);
+      Core.Rares.Of(npcID), Core.Rares.OnMap(karte), Core.Rares.Mine() (eigene Sichtungen, immer); Core.Zones.Levels(karte); Core.Reveal.Has(itemID);
       Core.Books.Where(itemID)
     „nicht mehr gesehen“: Einträge mit t vor dem letzten vollständigen Blick (tf) tragen gone = true.
 ]]
@@ -621,6 +621,44 @@ function Rares.OnMap(mapID, opts)
     local on = Places.OnMap(mapID, { kind = "npc", explorer = true })   -- der Schalter ist oben geprüft
     for npc, list in pairs(on.npc or {}) do
         if DB.Get("rare", npc) then out[#out + 1] = { npc = npc, places = list } end
+    end
+    return out
+end
+
+-- Alle eigenen Sichtungen seltener Gegner (Lexikon „Seltene Gegner“, 22.12.2026). Entscheidung des Nutzers vom
+-- 22.12.2026 (ROADMAP-Index, Kategorie Seltene Gegner): „eigene Sichtungen immer“ – anders als Rares.Of/OnMap ohne den
+-- Schalter „Entdecker-Wissen zeigen“; der Aufrufer nennt sie „bei dir gesehen“. → Liste { npc, name, tier ("rare" |
+-- "rareelite" | nil), lo, hi (Stufe laut Sichtung), cnt, last (Serveruhr, DB.Stamp), dead, map, x, y (häufigster Ort) }
+function Rares.Mine()
+    local out = {}
+    for _, npc in ipairs(DB.KeysOf("rare")) do
+        local row = DB.Get("rare", npc)
+        if type(row) == "table" then
+            local last, map, dead
+            for _, s in ipairs(type(row.sight) == "table" and row.sight or {}) do
+                local t = Num(s.t)
+                if t and (not last or t > last) then last, map, dead = t, Num(s.map), s.dead == true end
+            end
+            local info = DB.Get("npc", npc)
+            local lv = type(info) == "table" and type(info.lvls) == "table" and info.lvls or {}
+            -- Ort: nur die Karten der eigenen Sichtungen (höchstens LIMITS.SIGHTINGS), nicht alle Karten (Review 22.12.2026)
+            local best, maps = nil, {}
+            for _, sg in ipairs(type(row.sight) == "table" and row.sight or {}) do
+                local m = Num(sg.map)
+                if m and m > 0 and not maps[m] then
+                    maps[m] = true
+                    for _, el in ipairs(DB.Get("spot", m, "npc", npc) or {}) do
+                        local p = Expand(m, el)
+                        if p.x and p.y and (not best or (Num(p.cnt) or 0) > (Num(best.cnt) or 0)) then best = p end
+                    end
+                end
+            end
+            if map and map <= 0 then map = nil end      -- 0 oder -Instanz (Keys.PlayerSpot): keine Karte
+            local name = DB.Text and DB.Text("npc", npc) or nil
+            out[#out + 1] = { npc = npc, name = type(name) == "string" and name ~= "" and name or nil,
+                tier = type(info) == "table" and info.tier or nil, lo = Num(lv.lo), hi = Num(lv.hi), cnt = Num(row.cnt) or 0,
+                last = last, dead = dead, map = best and Num(best.map) or map, x = best and best.x, y = best and best.y }
+        end
     end
     return out
 end

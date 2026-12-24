@@ -4,7 +4,7 @@
 ## Notes: Shared base of ezCollection: character data of all alts, bags/bank/mail, item and spell knowledge, one mail queue, tooltip pipeline, settings category "ezCollection". Required by every ezCollection module.
 ## Notes-deDE: Gemeinsame Basis der ezCollection: Charakterdaten aller Twinks, Taschen/Bank/Post, Item- und Zauber-Wissen, eine Versand-Warteschlange, Tooltip-Pipeline, Einstellungs-Kategorie "ezCollection". Wird von jedem Modul der ezCollection gebraucht.
 ## Author: BlackWolf-Design
-## Version: 1.24.0
+## Version: 1.25.0
 ## Category: ezCollection
 ## IconTexture: Interface\AddOns\ezCore\Media\ezCollection
 ## SavedVariables: ezCoreDB
@@ -68,6 +68,10 @@ Wissen\Client\Categories.lua
 Wissen\Client\Cooldowns.lua
 Wissen\Client\Consumables.lua
 Wissen\Client\SpellBooks.lua
+Wissen\Client\PetItems.lua
+Wissen\Client\Transmog.lua
+Wissen\Client\Toys.lua
+Wissen\Client\MountItems.lua
 Wissen\Client\PetBooks.lua
 Wissen\Client\Recipes.lua
 Wissen\Client\Areas.lua
@@ -155,20 +159,35 @@ Bausteine\ClickBindings.lua
 Bausteine\AuraRow.lua
 Bausteine\OwnCasts.lua
 Wissen\Sources.lua
+Wissen\QuestsMissing.lua
+Wissen\ServerNpcs.lua
 Wissen\SourcesQuestie.lua
 Wissen\SourcesAtlasLoot.lua
 Wissen\ItemLoad.lua
+Wissen\InternalNames.lua
+Wissen\ServerItems.lua
+Wissen\ServerItemCheck.lua
 Bausteine\Where.lua
 Datenbank\ShipView.lua
 Wissen\QuestSpells.lua
 Wissen\SpellSources.lua
 Wissen\PetSpells.lua
+Wissen\TameWords.lua
+Wissen\Tame.lua
+Wissen\PetStrength.lua
+Wissen\PetStable.lua
+Wissen\NpcInfo.lua
 Wissen\Learnable.lua
 Wissen\RotationBuilds.lua
 Bausteine\ChatBar.lua
 Werkzeuge\ErrorList.lua
 Werkzeuge\Diagnose.lua
 Werkzeuge\Pruefschritte.lua
+Werkzeuge\NpcAbfrage.lua
+Werkzeuge\ServerAbgleich.lua
+Werkzeuge\ServerAbgleichQuests2.lua
+Werkzeuge\ServerAbgleichTeile.lua
+Werkzeuge\StallAbfrage.lua
 Werkzeuge\Last.lua
 Werkzeuge\TaintScan.lua
 Werkzeuge\SpellCheck.lua
@@ -183,5 +202,9 @@ Bausteine\MacroBadge.lua
 Bausteine\Macros.lua
 Bausteine\MoveFrames.lua
 Bausteine\Keys.lua
+Bausteine\Lexicon.lua
+Bausteine\LexiconKit.lua
+Bausteine\LexiconZones.lua
+Werkzeuge\LexikonModelle.lua
 Werkzeuge\GameOptions.lua
 Werkzeuge\Collection.lua

@@ -1,11 +1,11 @@
--- Wirkungen der Talente laut Auren – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen TraitTree, TraitNode, TraitNodeEntry, TraitDefinition, TraitDefinitionEffectPoints, Curve, CurvePoint, SpellEffect, SpellMisc).
--- Erzeugt am 2026-12-19 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Wirkungen der Talente laut Auren – laut wago.tools, Produkt wowf, Build 1.60.1.71619 (Client-Tabellen TraitTree, TraitNode, TraitNodeEntry, TraitDefinition, TraitDefinitionEffectPoints, Curve, CurvePoint, SpellEffect, SpellMisc).
+-- Erzeugt am 2026-12-23 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: spells[Talent-Zauber] = { stats = { { key, percent, values = { Wert je Rang } } } (allgemeine Werte laut Auren, ohne Familienmaske und ohne einzelne Schule; Schlüssel wie ezCore.EffectText), conv = { { from, to, values } } (Umrechnungen), kinds = { text | proc | unrated | cond } (Auren ohne Wert: nur im Text, Auslöser, kein Wert fürs Rechenmodell; cond: ein Wert gilt nur mit Waffe, Gestalt, Begleiter oder für einzelne Zauber – ohne Zahl) } – nur passive Talente der Klassenbäume; Leser ezCore.ClientData.TalentAuras, Rückfall in ezTalent (Effects), wenn der Text eines Talents unerkannt bleibt
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.talentAuras = {build="1.60.1.71427",data={spells={
+ns.ClientTables.talentAuras = {build="1.60.1.71619",data={spells={
 [6057]={kinds={"cond"}},
 [9452]={kinds={"text"}},
 [9799]={kinds={"text"}},
@@ -212,4 +212,4 @@ ns.ClientTables.talentAuras = {build="1.60.1.71427",data={spells={
 [1328621]={kinds={"text"}},
 [1329286]={kinds={"proc","text"}},
 [1329328]={kinds={"text"}},
-}},date="2026-12-19"}
+}},date="2026-12-23"}

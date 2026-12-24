@@ -4,7 +4,7 @@
 ## Notes: Data contributed by other players (gathering spots, loot counts, vendors, trainers …), checked and merged by the project. Loaded once after login, never in combat. No own functions and no saved data: ezCore reads it. Without this folder everything keeps working.
 ## Notes-deDE: Von anderen Spielern beigetragene Daten (Fundorte, Beute-Zählung, Händler, Lehrer …), vom Projekt geprüft und zusammengeführt. Wird einmal nach dem Einloggen geladen, nie im Kampf. Ohne eigene Funktionen und ohne gespeicherte Daten: ezCore liest es. Ohne diesen Ordner läuft alles weiter.
 ## Author: BlackWolf-Design
-## Version: 0.1.1
+## Version: 0.1.2
 ## Category: ezCollection
 ## IconTexture: Interface\Icons\INV_Misc_Note_04
 ## RequiredDeps: ezCore
@@ -16,6 +16,7 @@ drops.lua
 npc.lua
 obj.lua
 offer.lua
+petStat.lua
 route.lua
 salvage.lua
 spot.lua

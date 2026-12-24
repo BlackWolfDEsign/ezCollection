@@ -15,6 +15,7 @@ move-folders:
   ezCore/ezCombat: ezCombat
   ezCore/ezGear: ezGear
   ezCore/ezMerchant: ezMerchant
+  ezCore/ezLexicon: ezLexicon
   ezCore/ezSocial: ezSocial
   ezCore/ezQuest: ezQuest
   ezCore/ezMap: ezMap

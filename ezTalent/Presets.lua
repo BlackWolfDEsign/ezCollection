@@ -296,37 +296,55 @@ ns.PRESET_SITES = {
 --     Will 3/3 statt 2 (dafür Improved Bloodrage 1 statt 2), „Furor – Überleben“ Enrage 5 statt 4 (ohne Furious
 --     Precision). Bewusst ohne Vermerk: Iron Will – eine Änderung des Höchstrangs, keine Wirkungsänderung („der Baum
 --     bleibt gültig“ träfe nicht zu); die berechneten Verteilungen nennen den Hotfix in der Quelle ihrer Werte.
---     Vermerke mit model = true: die Wirkung ist in den berechneten Verteilungen nach dem Hotfix-Text eingerechnet
+--   Build-Wechsel 1.60.1.71427 » 1.60.1.71542 (22.12.2026; Tabellen vom 18.12.) und Thread nachgelesen am 22.12.2026
+--     (neuester Eintrag 18.12., für Klassen nur Iron Will „wirkt jetzt“; kein Eintrag vom 19. bis 22.12.): Die Werte
+--     vom 15.12. stehen jetzt in den Tabellen – Holy Shock (134/274), Illumination (70 % auf allen Rängen), Infusion of
+--     Light, Oath of Light (keine Kosten), Light's Vigil (585 statt 730 Mana), Penance (252), Power Infusion (Wirkung 3
+--     und 4 neu), Soul Warding (60 %), Riptide (Abklingzeit 8 Sek., 20 % Zaubermacht, Chain Heal 50 %), Purification
+--     (Zauberzeit −0,1 bis −0,5 Sek.), Tidal Focus (2–10 %), Mana Tide Totem (110), Enrage (100 % auf 5–25 % nach
+--     kritischem Treffer), Mortal Strike (150 %), Spearing Strike (erzeugt 15 Wut, 15 Sek.), Iron Will (3 Ränge, 5/10/15 %)
+--     – dazu Ice Barrier vom 11.12. (Ränge 1–3 höher). Diese Vermerke tragen build = B; ihre Einträge in M.TREE_HOTFIXES
+--     (tools/talent_sim.lua) sind gestrichen, model entfällt. Nur Arcane Subtlety (17.12., Arcane Wrath) führen die
+--     Tabellen noch nicht: der Eintrag bleibt, jetzt für 71542. Neu bewertet (Leitlinie 12): Jede Vorauswahl gilt, ist
+--     aktuell und ergibt Sinn wie am 19.12.; die neu berechneten Verteilungen wählen dieselben Talente (docs/build-71542.md).
+--   Build-Wechsel 1.60.1.71542 » 1.60.1.71619 (23.12.2026; Thread nachgelesen am 23.12., neuester Eintrag weiter 18.12.):
+--     Arcane Subtlety führt Arcane Wrath jetzt in den Tabellen – build = B statt model, der Eintrag im Rechenmodell ist
+--     gestrichen. Arcane Wrath bleibt ohne build: dass Arcane Wrath von der Gnom-Fähigkeit Eureka! profitiert, zeigen die
+--     ausgelieferten Tabellen nicht (ihre Familienmaske ist nicht ausgewertet, der Vergleich nennt Eureka! nicht) – die
+--     Hälfte des Vermerks ist nicht belegt. Die übrigen Vermerke mit build sind gegen 71619 nachgesehen: unverändert; der
+--     Vergleich nennt dazu Arcane Blast (Schaden 32 » 36) – der Wert des Vermerks, die Dauer von 18 Sek., gilt weiter.
+--     Die neu berechneten Verteilungen wählen dieselben Talente (docs/build-71619.md).
+--     Vermerke mit model = true (derzeit keine): die Wirkung ist in den berechneten Verteilungen nach dem Hotfix-Text eingerechnet
 --     (M.TREE_HOTFIXES; ihre Quelle nennt den Hotfix) – der Vermerk gilt darum nur für recherchierte Vorauswahlen.
-ns.PRESET_HOTFIX_READ = "2026-12-19"   -- so weit ist der Sammelthread gelesen (Tooltip der Vermerke nennt das Datum)
-local B = "1.60.1.71427"                -- Build der Client-Tabellen, gegen den die Werte der Vermerke geprüft sind
+ns.PRESET_HOTFIX_READ = "2026-12-23"   -- so weit ist der Sammelthread gelesen (Tooltip der Vermerke nennt das Datum)
+local B = "1.60.1.71619"                -- Build der Client-Tabellen, gegen den die Werte der Vermerke geprüft sind
 ns.PRESET_HOTFIXES = {
     WARRIOR = { { "Sweeping Strikes", "2026-11-10" },                                -- verliert keine Aufladung ohne zweites Ziel
         { "Unbridled Wrath", "2026-11-16" },                                         -- löst jetzt auch durch Cleave und Heroic Strike aus
         { "Flurry", "2026-11-16" },                                                  -- Cleave und Heroic Strike verbrauchen keine Stapel mehr
         { "Reckless Swings", "2026-11-16" },                                         -- löst jetzt auch durch Cleave und Heroic Strike aus
-        { "Enrage", "2026-12-16", model = true },                                    -- 15.12.: dazu 100 % Chance auf 5/10/15/20/25 % nach
+        { "Enrage", "2026-12-16", build = B },                                       -- 15.12.: dazu 100 % Chance auf 5/10/15/20/25 % nach
                                                                                      -- einem erlittenen kritischen Treffer; 16.12.: der
                                                                                      -- Bonus stimmt jetzt
-        { "Spearing Strike", "2026-12-15" },                                         -- erzeugt 15 Wut, statt 15 zu kosten; Abklingzeit
+        { "Spearing Strike", "2026-12-15", build = B },                              -- erzeugt 15 Wut, statt 15 zu kosten; Abklingzeit
                                                                                      -- 15 statt 20 Sek.
-        { "Mortal Strike", "2026-12-15" } },                                         -- 150 % statt 100 % Waffenschaden
+        { "Mortal Strike", "2026-12-15", build = B } },                              -- 150 % statt 100 % Waffenschaden
     PALADIN = { { "Unsealed Wrath", "2026-11-11" },                                  -- im Thread „Unsealed Fury“: keine Echos mehr
                                                                                      -- durch Angriffe des Windzorntotems
         { "Two-Handed Weapon Specialization", "2026-11-19" },                        -- erhöht jetzt allen Heiligschaden mit Zweihandwaffe
-        { "Oath of Light", "2026-12-15" },                                           -- 25.11.: Dauer jetzt 60 Minuten; 07.12.:
+        { "Oath of Light", "2026-12-15", build = B },                                -- 25.11.: Dauer jetzt 60 Minuten; 07.12.:
                                                                                      -- Wirkung etwa +50 % (beides in den Tabellen);
                                                                                      -- 15.12.: Bonus auf Holy Shock +74 %, auf Flash
-                                                                                     -- of Light +100 %, kostet kein Mana mehr (nicht
-                                                                                     -- in den Tabellen – darum ohne build)
+                                                                                     -- of Light +100 %, kostet kein Mana mehr (seit
+                                                                                     -- Build 71542 in den Tabellen – darum build)
         { "Sanctified Judgement", "2026-12-03" },                                    -- gibt mit Benediction nicht mehr zu viel
                                                                                      -- Mana zurück („Sanctified Judgements“)
-        { "Holy Shock", "2026-12-15" },                                              -- 07.12.: Grundheilung +20 % (in den Tabellen);
-                                                                                     -- 15.12.: Grundheilung +100 % (noch nicht)
-        { "Infusion of Light", "2026-12-15" },                                       -- keine Aufladungen mehr: Holy Light 1 Sek.
+        { "Holy Shock", "2026-12-15", build = B },                                   -- 07.12.: Grundheilung +20 % (in den Tabellen);
+                                                                                     -- 15.12.: Grundheilung +100 % (seit 71542)
+        { "Infusion of Light", "2026-12-15", build = B },                            -- keine Aufladungen mehr: Holy Light 1 Sek.
                                                                                      -- schneller für die vollen 15 Sek.
-        { "Illumination", "2026-12-15", model = true },                              -- 70 % statt 50 % Mana zurück
-        { "Light's Vigil", "2026-12-15" },                                           -- alle Ränge 20 % weniger Mana
+        { "Illumination", "2026-12-15", build = B },                                 -- 70 % statt 50 % Mana zurück
+        { "Light's Vigil", "2026-12-15", build = B },                                -- alle Ränge 20 % weniger Mana
         { "Improved Righteous Fury", "2026-12-07", build = B },                      -- 4/8/12 % statt 3/6/9 % weniger Schaden
         { "Holy Shield", "2026-12-07", build = B },                                  -- etwa 18 % weniger Schaden
         { "Eye for an Eye", "2026-12-03" } },                                        -- trifft den Angreifer statt des aktuellen Ziels, nicht
@@ -344,13 +362,13 @@ ns.PRESET_HOTFIXES = {
         { "Call of Thunder", "2026-12-07", build = B },                              -- dazu 50 % weniger Mana für Lightning Bolt
                                                                                      -- und Chain Lightning
         { "Lightning Mastery", "2026-12-07", build = B },                            -- Abklingzeit 2 statt 3 Minuten
-        { "Riptide", "2026-12-15", model = true },                                   -- Abklingzeit 8 statt 12 Sek., 20 % statt 10 %
+        { "Riptide", "2026-12-15", build = B },                                      -- Abklingzeit 8 statt 12 Sek., 20 % statt 10 %
                                                                                      -- Zaubermacht je Tick, erster Tick sofort, Bonus
                                                                                      -- auf Chain Heal 50 % statt 25 %
-        { "Purification", "2026-12-15", model = true },                              -- dazu Zauberzeit von Healing Wave und Chain Heal
+        { "Purification", "2026-12-15", build = B },                                 -- dazu Zauberzeit von Healing Wave und Chain Heal
                                                                                      -- −0,1 bis −0,5 Sek.
-        { "Tidal Focus", "2026-12-15", model = true },                               -- Heil-Manakosten −2 bis −10 % statt −1 bis −5 %
-        { "Mana Tide Totem", "2026-12-15" } },                                       -- alle Ränge +25 % Mana (nur berechnet)
+        { "Tidal Focus", "2026-12-15", build = B },                                  -- Heil-Manakosten −2 bis −10 % statt −1 bis −5 %
+        { "Mana Tide Totem", "2026-12-15", build = B } },                            -- alle Ränge +25 % Mana (nur berechnet)
     HUNTER = { { "Summon Hawk", "2026-12-08" },                                      -- Werte 10.11. (Manakosten, Falkenschaden); 25.11.:
                                                                                      -- greift auch bei passivem Begleiter das Ziel an,
                                                                                      -- Krit. der Falken berichtigt; 04.12.: etwa 25 %
@@ -383,10 +401,10 @@ ns.PRESET_HOTFIXES = {
         { "Primal Bite", "2026-12-07" },                                             -- weniger Bedrohung (Faktor 2,1 statt 3)
         { "Natural Reaction", "2026-12-07", build = B } },                           -- Ausweichen 2/4/6/8/10 % statt 1–5 % (nur berechnet)
     PRIEST = { { "Twilight Focus", "2026-11-11" },                                   -- wirkt in Schattengestalt
-        { "Power Infusion", "2026-12-15" },                                          -- 09.11.: bleibt auf Verbündeten bestehen; 15.12.:
+        { "Power Infusion", "2026-12-15", build = B },                               -- 09.11.: bleibt auf Verbündeten bestehen; 15.12.:
                                                                                      -- wirkt immer auch auf den Priester selbst
-        { "Soul Warding", "2026-12-15", model = true },                              -- 60 % statt 15 % weniger Mana für Power Word: Shield
-        { "Penance", "2026-12-15" },                                                 -- Grundheilung +100 %
+        { "Soul Warding", "2026-12-15", build = B },                                 -- 60 % statt 15 % weniger Mana für Power Word: Shield
+        { "Penance", "2026-12-15", build = B },                                      -- Grundheilung +100 %
         { "Dark Inspiration", "2026-11-23" },                                        -- gibt durch Mind Flay jetzt den richtigen Anteil
                                                                                      -- Willenskraft
         { "Vampiric Embrace", "2026-11-16", build = B },                             -- heilt 10 % statt 20 % des Schattenschadens, dich selbst
@@ -400,11 +418,11 @@ ns.PRESET_HOTFIXES = {
                                                                                      -- Frostfire Bolt nur noch mit einfachem Nutzen
         { "Heating Up", "2026-12-01" },                                              -- zweiter Pyroblast direkt danach ohne die Stapel
         { "Fingers of Frost", "2026-12-01" },                                        -- einmal je Welle von Blizzard statt je Ziel
-        { "Ice Barrier", "2026-12-11" },                                             -- Ränge 1–3 absorbieren mehr (Rang 4 gleich;
+        { "Ice Barrier", "2026-12-11", build = B },                                  -- Ränge 1–3 absorbieren mehr (Rang 4 gleich;
                                                                                      -- in Build 71427 noch nicht in den Tabellen)
         { "Arcane Wrath", "2026-12-17" },                                            -- profitiert jetzt von Arcane Subtlety und der
                                                                                      -- Gnom-Volksfähigkeit Eureka!
-        { "Arcane Subtlety", "2026-12-17", model = true },                           -- gilt jetzt auch für Arcane Wrath und Counterspell
+        { "Arcane Subtlety", "2026-12-17", build = B },                              -- gilt jetzt auch für Arcane Wrath und Counterspell
         { "Winter's Chill", "2026-12-14" } },                                        -- Chance mit Frostbolt nach dessen Zauberzeit
                                                                                      -- im Verhältnis zur längsten (samt Improved
                                                                                      -- Frostbolt): Höchstrang wie vorher, niedrigere

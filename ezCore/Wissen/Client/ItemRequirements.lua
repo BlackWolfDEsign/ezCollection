@@ -1,11 +1,11 @@
--- Ruf- und PvP-Rang-Bedingungen der Gegenstände – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen ItemSparse).
--- Erzeugt am 2026-12-19 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Ruf- und PvP-Rang-Bedingungen der Gegenstände – laut wago.tools, Produkt wowf, Build 1.60.1.71619 (Client-Tabellen ItemSparse).
+-- Erzeugt am 2026-12-23 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: [Gegenstand] = { Fraktion (MinFactionID, 0 = keine), MinReputation (Rangfolge des Stands, 0-basiert – der Leser rechnet + 1 auf Blizzards Stand 1 Hasserfüllt … 8 Ehrfürchtig; 0 ohne Fraktion), RequiredPVPRank (Enum.PvPRanks, 5 = Rang 1 … 18 = Rang 14; 0 = keiner) } – nur Gegenstände mit Fraktion oder PvP-Rang; Namen nennt der Client im Spiel; noFaction[Gegenstand] = MinReputation für Gegenstände mit Mindeststand ohne Fraktion (MinFactionID 0; welche Fraktion gilt, sagt nur Blizzards Tooltip); Leser ClientData.ItemRequirement
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.itemRequirements = {build="1.60.1.71427",data={
+ns.ClientTables.itemRequirements = {build="1.60.1.71619",data={
 [1164]={529,5,0},
 [4996]={529,5,0},
 [12584]={0,0,18},
@@ -923,7 +923,7 @@ ns.ClientTables.itemRequirements = {build="1.60.1.71427",data={
 [280347]={2758,6,0},
 [280449]={2586,7,0},
 [285327]={2740,7,0},
-},date="2026-12-19",noFaction={
+},date="2026-12-23",noFaction={
 [17348]=5,
 [17349]=4,
 [17351]=5,

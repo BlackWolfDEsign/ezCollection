@@ -1,11 +1,11 @@
--- Erwartungswerte je Stufe – laut wago.tools, Produkt wowf, Build 1.60.1.71427 (Client-Tabellen ExpectedStat, gametables/hppersta.txt, gametables/xp.txt).
--- Erzeugt am 2026-12-19 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
+-- Erwartungswerte je Stufe – laut wago.tools, Produkt wowf, Build 1.60.1.71619 (Client-Tabellen ExpectedStat, gametables/hppersta.txt, gametables/xp.txt).
+-- Erzeugt am 2026-12-23 aus tools/daten/wago/ mit: luajit tools/wago.lua --ausliefern (mit Rohordner: luajit
 -- tools/wago.lua <Rohordner> --aus=tools/daten/wago). Nicht von Hand ändern – die wago-Prüfung in sh tools/test.sh
 -- meldet rot, wenn diese Datei nicht zu tools/daten/wago/ passt. Herkunft und Regeln: docs/wago-tools.md, Abschnitt 7.
 -- Leser: ezCore.ClientData (Wissen/ClientData.lua). Felder: armor = { Rüstungskonstante je Stufe 1–63 } (erlittener Nahkampfschaden × K / (K + Rüstung)); health = { erwartete Gesundheit eines Spielers je Stufe }; creatureHealth, creatureDps, creatureArmor = { Gesundheit, Schaden je Sekunde der automatischen Angriffe, Rüstung eines Gegners je Stufe }; hpPerSta = { Gesundheit je Ausdauer je Stufe (Spieltabelle) }; xpToLevel = { Erfahrung von Stufe n bis n + 1 je Stufe (Spieltabelle xp, Spalte Total) }
 local _, ns = ...
 ns.ClientTables = ns.ClientTables or {}
-ns.ClientTables.expected = {build="1.60.1.71427",data={armor={
+ns.ClientTables.expected = {build="1.60.1.71619",data={armor={
 485,
 570,
 655,
@@ -447,4 +447,4 @@ ns.ClientTables.expected = {build="1.60.1.71427",data={armor={
 202300,
 209800,
 217400,
-}},date="2026-12-19"}
+}},date="2026-12-23"}

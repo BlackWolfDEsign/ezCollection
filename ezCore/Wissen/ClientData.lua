@@ -206,7 +206,11 @@ ClientData.KEYS = { "recipes", "classSpells", "locks", "taxi", "reagents", "cate
     "spellKinds", "periodic", "direct", "proficiencies", "spellBooks", "petBooks", "recipeItems",
     "areas", "expected", "raceSpells", "itemEffects", "talentAuras", "itemMarks", "gatherSpells", "profCooldowns",
     "itemRequirements", "buffAuras", "permanentEnchants", "spellConditions", "gearIndex", "vendorPrices",
-    "auraDurations" }
+    "auraDurations", "petItems", "toys", "mountItems", "transmog" }
+                                 -- mountItems seit 22.12.2026 (Gegenstände, die ein Reittier lehren; Leser ezLexicon)
+                                 -- toys seit 22.12.2026 (alle Spielzeuge laut Toy; Leser ezLexicon)
+                                 -- petItems seit 22.12.2026 (Haustiere für das Lexikon; Leser ezLexicon)
+                                 -- transmog seit 23.12.2026 (Lexikon „Gegenstände“; Leser ezLexicon)
                                  -- auraDurations seit 16.12.2026 (Aura-Dauer und Schulmaske der Klassenzauber, aus
                                  -- P4-ezCombat-09)
                                  -- vendorPrices seit 15.12.2026 (Grundpreise beim Händler, P4-ezCore-06)

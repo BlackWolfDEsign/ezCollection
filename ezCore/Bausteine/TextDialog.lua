@@ -12,6 +12,10 @@ local L = Core.L
         hint = "Mit Strg+C kopieren …",    Erklärzeile über dem Feld (umbrochen)
         text = "…",                        Anfangstext
         accept = "Übernehmen",             Text des linken Knopfs; true = Standardtext; ohne: nur „Schließen“
+        acceptTip = "…",                   Tooltip des linken Knopfs (Standard: der zu „Übernehmen“)
+        cancelTip = "…",                   Tooltip des rechten Knopfs (Standard: zu „Abbrechen“ bzw. „Schließen“)
+        extra = { text, tip, onClick = fn() }   ein dritter Knopf links neben dem linken (etwa „Stopp“ neben „Pause“);
+                                           dann fehlt „Alles markieren“ (kein Platz – ein solches Fenster zeigt einen Stand)
         onAccept = fn(text) → false        läuft bei „Übernehmen“; gibt es false zurück, bleibt der Dialog offen
         cancel = "Abbrechen",              Text des rechten Knopfs (Standard: „Abbrechen“ bzw. „Schließen“)
         onCancel = fn(),                   läuft bei „Abbrechen“, Esc und dem X (nicht nach „Übernehmen“)
@@ -32,7 +36,8 @@ local L = Core.L
     })
     Es gibt EINEN Dialog: ein neuer Aufruf ersetzt den offenen (dessen onCancel läuft dann nicht).
     Core.TextDialogFrame() → der Rahmen (nil, solange keiner gebaut wurde); frame.edit, frame.accept, frame.cancel,
-    frame.hint, frame.option, frame.optionLabel, frame:GetText(), frame:SetText(text), frame:Accept(), frame:Cancel().
+    frame.hint, frame.option, frame.optionLabel, frame:GetText(), frame:SetText(text), frame:SetHint(text) (Erklärzeile
+    neu, etwa der Stand eines laufenden Berichts), frame:Accept(), frame:Cancel().
     Core.TextDialogCurrent() → die opts des offenen Dialogs oder nil (keiner offen).
 ]]
 
@@ -187,7 +192,21 @@ local function Build()
     end)
     frame.option:Hide()
 
+    -- dritter Knopf (opts.extra); ohne opts.extra unsichtbar
+    frame.extra = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    frame.extra:SetSize(110, Core.LAYOUT.BUTTON_H)
+    frame.extra:SetPoint("RIGHT", frame.accept, "LEFT", -Core.LAYOUT.GAP, 0)
+    frame.extra:SetScript("OnClick", function()
+        local e = current and current.extra
+        if type(e) == "table" and type(e.onClick) == "function" then
+            local ok, err = pcall(e.onClick)
+            if not ok then Report(err, "TextDialog extra") end
+        end
+    end)
+    frame.extra:Hide()
+
     function frame:GetText() return edit:GetText() or "" end
+    function frame:SetHint(text) self.hint:SetText(tostring(text or "")) end
 
     -- Text ersetzen (auch bei readOnly), z. B. nachdem das Häkchen umgelegt wurde
     function frame:SetText(text)
@@ -261,12 +280,24 @@ function Core.TextDialog(opts)
         Tip(dialog.option, option.text or "", option.tip)
     end
 
+    local extra = type(opts.extra) == "table" and opts.extra or nil
+    dialog.extra:SetShown(extra ~= nil)
+    dialog.selectAll:SetShown(extra == nil)
+    if extra then
+        dialog.extra:SetText(extra.text or "")
+        Tip(dialog.extra, extra.text or "", extra.tip)
+    end
+
     local hasAccept = opts.accept ~= nil and opts.accept ~= false
     dialog.accept:SetShown(hasAccept)
     dialog.accept:SetText(type(opts.accept) == "string" and opts.accept or L.TEXTDIALOG_ACCEPT)
+    Tip(dialog.accept, type(opts.accept) == "string" and opts.accept or L.TEXTDIALOG_ACCEPT,
+        type(opts.acceptTip) == "string" and opts.acceptTip or L.TEXTDIALOG_ACCEPT_TIP)
     local cancelText = opts.cancel or (hasAccept and L.TEXTDIALOG_CANCEL or L.TEXTDIALOG_CLOSE)
     dialog.cancel:SetText(cancelText)
-    if hasAccept then
+    if type(opts.cancelTip) == "string" then
+        Tip(dialog.cancel, cancelText, opts.cancelTip)
+    elseif hasAccept then
         Tip(dialog.cancel, cancelText, L.TEXTDIALOG_CANCEL_TIP)
     else
         Tip(dialog.cancel, cancelText, L.TEXTDIALOG_CLOSE_TIP)
