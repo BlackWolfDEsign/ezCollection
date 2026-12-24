@@ -3,6 +3,33 @@
 Written by hand before every release; it describes what each module can do, not every commit. English first, German below each entry.
 Von Hand vor jeder Veröffentlichung gepflegt; beschreibt, was jedes Modul kann, nicht jeden Commit. Englisch zuerst, Deutsch darunter.
 
+## v1.7.0
+
+Update for WoW Forever: the leveling route of ezQuest plans a flight when it saves time and sends you to only one other zone for turn-ins, the nearest. Reports for error reports and game checks now open in a window you can copy from instead of filling the chat. Please restart the game completely after updating – this version brings a new file, `/reload` is not enough. The new parts have hardly been tested in the game yet – please report errors with the copyable error list (Esc » Options » AddOns » ezCollection » Advanced) in the comments or as a GitHub issue.
+
+Update für WoW Forever: Die Leveling-Route von ezQuest plant einen Flug ein, wenn er Zeit spart, und schickt dich zum Abgeben nur noch in eine andere Zone, die nächste. Berichte für Fehlermeldungen und Spielprüfungen öffnen sich jetzt in einem Fenster zum Kopieren, statt den Chat zu füllen. Nach dem Update das Spiel bitte ganz neu starten – diese Fassung bringt eine neue Datei, `/reload` genügt nicht. Das Neue ist im Spiel noch kaum getestet – Fehler bitte mit der Fehlerliste zum Kopieren (Esc » Optionen » AddOns » ezCollection » Erweitert) in den Kommentaren oder als GitHub-Issue melden.
+
+### ezQuest
+
+- Leveling route with flights (switch “Plan a flight when it saves time”, on by default): if a step lies in another zone on the same continent, the route works out whether flying is faster – on foot to the nearest flight point you have discovered, the flight, then on foot from the landing point. If that saves at least a minute, a stop “Fly from … to …” is placed before it (one flight per route); its tooltip names the time saved and where the flight time comes from. The stop is done as soon as you take off. ezMap measures the flight times while you fly; without ezMap, or before your first measured flight, only the step's tooltip says that flying might be faster.
+- Leveling-Route mit Flügen (Schalter „Flug einplanen, wenn er Zeit spart“, ab Werk an): Liegt ein Schritt in einer anderen Zone desselben Kontinents, rechnet die Route, ob Fliegen schneller ist – zu Fuß zum nächsten Flugpunkt, den du entdeckt hast, der Flug, vom Landeplatz zu Fuß weiter. Spart das mindestens eine Minute, steht davor ein Halt „Fliegen von … nach …“ (ein Flug je Route); sein Tooltip nennt die Ersparnis und woher die Flugzeit stammt. Erledigt ist der Halt, sobald du abhebst. Die Flugzeiten misst ezMap beim Fliegen; ohne ezMap oder vor deinem ersten gemessenen Flug sagt nur der Tooltip des Schritts, dass Fliegen schneller sein könnte.
+- Turn-ins in other zones: the route now keeps only the zone whose turn-in is nearest to you, instead of a tour through every zone with a finished quest. The others are listed under “Not in the route” with the reason; turn-ins with a time limit always stay.
+- Abgaben in anderen Zonen: Die Route behält nur noch die Zone, deren Abgabe dir am nächsten liegt, statt einer Rundreise durch jede Zone mit einer fertigen Quest. Die übrigen stehen unter „Nicht in der Route“ mit dem Grund; Abgaben mit Zeitlimit bleiben immer.
+
+### ezMap
+
+- The route line on the world map bends at the landing point of a planned flight; the bend has no number of its own, so the numbers match the list of steps.
+- Die Routenlinie auf der Weltkarte knickt am Landeplatz eines eingeplanten Flugs; der Knick trägt keine eigene Nummer, die Nummern passen also zur Liste der Schritte.
+- The battleground diagnosis (`/ezmap bg`, button “Diagnose”) opens in the window to copy.
+- Die Schlachtfeld-Diagnose (`/ezmap bg`, Knopf „Diagnose“) öffnet sich im Fenster zum Kopieren.
+
+### ezCore
+
+- Game checks (`/ez debug check`, with developer tools switched on) and the longer reports of the data probe (`/ez probe`) open in a window with the text selected, ready for Ctrl+C; the chat shows one line at most. `/ez debug report` brings the last report back. Another text window that is already open stays, and in combat the window does not take your keys.
+- Spielprüfungen (`/ez debug pruefe`, mit eingeschalteten Entwicklerwerkzeugen) und die längeren Berichte der Daten-Probe (`/ez probe`) öffnen sich in einem Fenster mit markiertem Text, bereit für Strg+C; im Chat steht höchstens eine Zeile. `/ez debug bericht` holt den letzten Bericht zurück. Ein anderes schon offenes Textfenster bleibt stehen, und im Kampf nimmt das Fenster dir keine Tasten weg.
+- `/ez errors` opens the copyable error list instead of printing it to the chat.
+- `/ez fehler` öffnet die Fehlerliste zum Kopieren, statt sie in den Chat zu schreiben.
+
 ## v1.6.0
 
 Update for WoW Forever: the new module ezLexicon is a reference book at the spellbook and at Blizzard's collections window – tameable beasts, mounts, toys, pets, rare creatures and all item appearances, with 3D model, origin, location and filters. Hunters see on a wild beast whether it is stronger or weaker than their pet. All client data is on build 1.60.1.71619. Please restart the game completely after updating – this version brings new files, `/reload` is not enough. Parts of it have not been tested in the game yet – please report errors with the copyable error list (Esc » Options » AddOns » ezCollection » Advanced) in the comments or as a GitHub issue.

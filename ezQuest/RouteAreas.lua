@@ -605,6 +605,8 @@ end
 -- Ausgang eines Schritts (letztes Nest des Rundgangs, sonst sein Ort) und laufender Punkt (Nest, auf dem die
 -- Markierung steht bzw. stehen soll, sonst sein Ort)
 function LR.Exit(s)
+    -- Flug-Halt (RouteFlight.lua): weiter geht es am Landeplatz
+    if s and s.kind == "flight" and s.landing then return s.landing end
     return s and s.tour and s.tour[#s.tour] or s
 end
 
@@ -1081,6 +1083,7 @@ function LR.ShortStep(s)
     end
     if s.kind == "vendor" then return L.ROUTE_STEP_VENDOR:format(s.name or "?") end
     if s.kind == "trainer" then return L.ROUTE_STEP_TRAINER:format(s.name or "?") end
+    if s.kind == "flight" then return L.ROUTE_STEP_FLIGHT:format(s.name or "?", s.to or "?") end
     return LR.StepText(s)
 end
 

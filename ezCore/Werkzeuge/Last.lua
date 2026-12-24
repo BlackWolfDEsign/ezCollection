@@ -38,7 +38,7 @@ local Core = ezCore
 
     Bericht zum Kopieren: Das Ende der Messung kommt ohne Klick (C_Timer) und darf im Kampf liegen. Darum öffnet es das
     Textfenster nie im Kampf (dann nach dem Kampf, Core.AfterCombat; nur, wenn bis dahin keine neue Messung läuft), nie
-    über einem anderen offenen Textfenster der ezCollection (dann nur ein Hinweis im Chat; einen offenen Bericht der
+    über einem anderen offenen Textfenster der ezCollection (dann nur ein Hinweis im Bericht der Spielprüfung; einen offenen Bericht der
     Lastmessung ersetzt es) und immer ohne Tastaturfokus (Core.TextDialog noFocus) – die Tasten bleiben beim Spiel.
     Auf Befehl zeigt der Prüfschritt „lastbericht“ den
     Bericht der letzten Messung sofort, mit Fokus, wie jeder andere Aufruf von Core.TextDialog.
@@ -50,11 +50,11 @@ local Core = ezCore
           dropFrames, calls, ezTotal, selfTotal, selfMax, profiler, addons, recent, start, finish, probeAuto,
           probeRecord, debug, developer, lines }
       Last.Threshold(mitte) → Bilddauer in ms, ab der ein Bild ein Ruckler ist
-      Last.Report(ergebnis, out, dialog) → Zeilen   Bericht über out (Chat), die Zeilen gemerkt (ergebnis.lines), dazu
+      Last.Report(ergebnis, out, dialog) → Zeilen   Bericht über out, die Zeilen gemerkt (ergebnis.lines), dazu
           als Text zum Kopieren: dialog = false ohne, true sofort (Last.ShowText(true)), sonst wie nach einer Messung
           (Last.ShowText(false)); Last.ReportLines(ergebnis, out) nur die Zeilen
       Last.ShowText(asked, out) → "shown" | "combat" | "busy" | "none" | "nodialog"   Bericht der letzten Messung im
-          Textfenster; asked = true auf Befehl, sonst mit den Sperren oben (out nennt den Grund im Chat)
+          Textfenster; asked = true auf Befehl, sonst mit den Sperren oben (out nennt den Grund)
 ]]
 
 local Last = {}
@@ -595,11 +595,11 @@ local AFTER_COMBAT_KEY = "ezCore.Last.Bericht"
 local ASK_TEXT = "/ez debug pruefe lastbericht"
 
 -- Ist ein anderes Textfenster der ezCollection offen (Core.TextDialog: eines für alle)? Ein offener Bericht der
--- Lastmessung zählt nicht: nur lesen, ihn zu ersetzen nimmt niemandem etwas.
+-- Lastmessung oder ein Bericht der Diagnose (report) zählt nicht: nur lesen, ihn zu ersetzen nimmt niemandem etwas.
 local function OtherTextOpen()
     if type(Core.TextDialogCurrent) == "function" then
         local opts = Core.TextDialogCurrent()
-        return opts ~= nil and not (type(opts) == "table" and opts.ezLast)
+        return opts ~= nil and not (type(opts) == "table" and (opts.ezLast or opts.report))
     end
     local f = type(Core.TextDialogFrame) == "function" and Core.TextDialogFrame() or nil
     if type(f) ~= "table" or type(f.IsShown) ~= "function" then return false end
@@ -643,7 +643,7 @@ function Last.ShowText(asked, out)
     return OpenText(result, asked == true, out)
 end
 
--- Bericht über out (Chat), die Zeilen gemerkt (r.lines), dazu als Text zum Kopieren (siehe Kopf)
+-- Bericht über out, die Zeilen gemerkt (r.lines), dazu als Text zum Kopieren (siehe Kopf)
 function Last.Report(r, out, dialog)
     if type(out) ~= "function" then out = function() end end
     local lines, chat = {}, out
@@ -747,7 +747,7 @@ if Debug and Debug.AddCheck then
                 out("Bericht zum Kopieren", ("im Fenster „Lastmessung“ (letzte Messung: %s, %d Ruckler)"):format(
                     Sec(result.seconds), #result.spikes + result.more))
             elseif how == "nodialog" then
-                out("Bericht zum Kopieren", "kein Textfenster in diesem Client – der Bericht steht im Chat")
+                out("Bericht zum Kopieren", "kein Textfenster in diesem Client")
             end
         end,
     })

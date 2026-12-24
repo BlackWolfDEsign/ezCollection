@@ -144,8 +144,18 @@ end
 -- Ein Absender für die Basis (Gesamtreview 18.11.2026, T18-5): Meldungen von ezCore erscheinen als „ezCollection:“,
 -- wie /ez, die Einstellungsseite und ns.Print von ezCore – auch die rund 35 Aufrufe Core.Print(Core.name, …).
 -- Core.name („ezCore“) bleibt der Schlüssel für Fehlerliste, Ereignisse und Rundgänge.
+-- Core.PrintTo(fn) → vorige Senke: solange fn gesetzt ist, bekommt fn(name, msg) jede Meldung statt des Chats
+-- (Spielprüfungen und Berichte, Diagnose.lua; nil = wieder Chat).
+local printTo
+function Core.PrintTo(fn)
+    local before = printTo
+    printTo = type(fn) == "function" and fn or nil
+    return before
+end
+
 function Core.Print(name, msg)
     if name == Core.name then name = Core.TITLE end
+    if printTo then return printTo(name, msg) end
     DEFAULT_CHAT_FRAME:AddMessage(Core.PREFIX_COLOR .. tostring(name) .. "|r: " .. tostring(msg))
 end
 

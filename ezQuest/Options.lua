@@ -148,6 +148,7 @@ local function Register()
     -- grau, solange der Händler-Halt aus ist
     fine:Slider("routeVendorFree", 0, 20, 1, nil, nil, { parent = "routeVendor" })
     fine:Checkbox("routeTrainer", nil, route())       -- Lehrer am Weg, sobald neue Ränge warten (P4-ezQuest-02, ab Werk an)
+    fine:Checkbox("routeFlight", nil, route())        -- Flug vor einem Schritt in einer anderen Zone (24.12.2026, ab Werk an)
     fine:Checkbox("routeGather", nil, { parent = "levelRoute", shown = function() return ns.LevelRoute.HasGather() end })
     fine:Slider("routeDetour", 0, 200, 10, function(value) return L.GATHER_YARDS:format(value) end, nil, route())
     fine:Checkbox("routeHard", nil, route())

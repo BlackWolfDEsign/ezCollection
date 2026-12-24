@@ -3,7 +3,7 @@
 ## Notes: Complements Questie: levelling route through your quest log, quest level in NPC dialogs and the quest window, accept and turn in automatically, quest XP on the experience bar, share quests with your group, quest progress in tooltips, quest items for ezBag, sparkle for quest items and objects, icons above quest objects, herbs and ores, new Forever quests tinted, tracker sorted by level, dungeon quests with level range. Part of ezCollection.
 ## Notes-deDE: Ergänzt Questie: Leveling-Route durch dein Questlog, Stufe in den NPC-Dialogen und im Questfenster, automatisch annehmen und abgeben, Quest-Erfahrung auf der Erfahrungsleiste, Quests mit der Gruppe teilen, Quest-Fortschritt in Tooltips, Quest-Gegenstände für ezBag, Funkeln für Quest-Gegenstände und -Objekte, Symbole über Quest-Objekten, Kräutern und Erzen, neue Forever-Quests getönt, Verfolgung nach Stufe, Dungeon-Quests mit Stufenbereich. Teil der ezCollection.
 ## Author: BlackWolf-Design
-## Version: 1.11.0
+## Version: 1.12.0
 ## Category: ezCollection
 ## IconTexture: Interface\Icons\INV_Misc_Book_08
 ## RequiredDeps: ezCore
@@ -31,6 +31,7 @@ QuestBlobs.lua
 LevelRoute.lua
 RouteAreas.lua
 RouteWay.lua
+RouteFlight.lua
 XPPreview.lua
 Share.lua
 ShareJoin.lua

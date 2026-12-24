@@ -598,10 +598,8 @@ local function Slash(input)
         local sub = rest:lower()
         if sub == "leeren" or sub == "clear" then
             Core.AskClearErrors()   -- V-024: mit Rückfrage, wie die Knöpfe
-        elseif sub == "kopieren" or sub == "copy" then
-            Core.ShowErrorList()
         else
-            Core.PrintErrors()
+            Core.ShowErrorList()    -- auch „kopieren“; im Chat stehen sie über ezPanels Menü „Werkzeuge“ (Core.PrintErrors)
         end
     elseif cmd == "chars" then
         Core.PrintChars(ns)

@@ -192,8 +192,9 @@ function Draw.Group(seq, scale)
         elseif p.off then
             -- neben der Karte (Lage außerhalb der Fläche): eigener Knick ohne Marke, die Linie läuft zum Rand
             cur = nil
+            -- via: ein Zwischenpunkt neben der Karte bekommt auch keine Randmarke (Review vom 24.12.2026)
             out[#out + 1] = { x = p.x, y = p.y, first = p.n, last = p.n, labels = { p.label }, members = { p },
-                noMark = true, off = true }
+                noMark = true, off = true, via = p.noMark or nil }
         elseif cur and (p.x - cur.x) ^ 2 + (p.y - cur.y) ^ 2 < limit * limit then
             if not p.noMark then
                 cur.last = p.n
@@ -203,6 +204,9 @@ function Draw.Group(seq, scale)
         else
             cur = { x = p.x, y = p.y, first = p.n, last = p.n, labels = { p.label }, members = { p }, noMark = p.noMark }
             out[#out + 1] = cur
+            -- ein Knick ohne Marke nimmt keinen Schritt danach auf – dessen Marke fiele sonst mit ihm weg (Review vom
+            -- 24.12.2026: Landeplatz dicht am nächsten Schritt)
+            if p.noMark then cur = nil end
         end
     end
     return out
@@ -242,7 +246,7 @@ function Draw.Spots(groups, scale, nextN, limit)
     local near = Draw.GROUP_PX / scale
     local spots, numbered = {}, {}
     for _, g in ipairs(groups) do
-        local edge = g.off == true and g.ex ~= nil and g.ey ~= nil
+        local edge = g.off == true and not g.via and g.ex ~= nil and g.ey ~= nil
         if not g.gap and (not g.noMark or edge) and g.first ~= nil and not numbered[g.first] then
             numbered[g.first] = true
             local gx, gy = g.x, g.y

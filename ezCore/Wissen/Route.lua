@@ -33,7 +33,8 @@ local Core = ezCore
       Route.TwoOpt(gruppen, reihenfolge, breite, höhe, runde, takt) → reihenfolge   2-opt bis keine Kürzung mehr
       Route.Length(gruppen, reihenfolge, breite, höhe, runde) → Länge
     takt (optional) ist eine Funktion, die je Rechenschritt gerufen wird – Route.Build hält dort die Scheiben an.
-    Flugrouten (Welle 26, F5; unten): Route.FlightNodes, Route.FlightPath, Route.MissingFlightNodes – laut Client-Tabellen.
+    Flugrouten (Welle 26, F5; unten): Route.FlightNodes, Route.FlightPath, Route.MissingFlightNodes – laut Client-Tabellen;
+    Route.DiscoveredFlightNodes – entdeckt laut Blizzards Weltkarte (24.12.2026).
     Leveling-Route (Welle 27, ezQuest; unten): freiwillige Angaben opts für Nearest, TwoOpt und Length (dist, after bzw.
     allowed für den Vorrang, cost für die Bewertung, rounds), dazu Route.Valid, Route.Relocate, Route.Insert,
     Route.World und Route.WorldDistance (Weltkoordinaten in Yards). Ohne opts rechnet alles wie vorher.
@@ -629,4 +630,56 @@ function Route.MissingFlightNodes(known, continent, faction)
         if not known[node.id] and arrivals[node.id] then list[#list + 1] = node.id end
     end
     return list
+end
+
+--[[
+    Entdeckte Flugpunkte laut Blizzards Weltkarte (Spieltest vom 24.12.2026, ezQuests Flug-Halt der Leveling-Route):
+    C_TaxiMap.GetTaxiNodesForMap für die Karte und den Kontinent darüber – dieselbe Quelle, mit der ezMap die offenen
+    Punkte entscheidet (ezMap/FlightNodes.lua). Gesperrte oder fehlende Angaben zählen nicht.
+      Route.DiscoveredFlightNodes(uiMapID) → { [Flugpunkt-ID] = true (entdeckt) | false (unentdeckt) }, Zahl der Antworten,
+          Namen { [Flugpunkt-ID] = Name laut Weltkarte }
+]]
+function Route.DiscoveredFlightNodes(uiMapID)
+    local out, answers, names = {}, 0, {}
+    local api = rawget(_G, "C_TaxiMap")
+    uiMapID = Num(uiMapID)
+    if not uiMapID or type(api) ~= "table" or type(api.GetTaxiNodesForMap) ~= "function" then return out, 0, names end
+    -- die Karte selbst und der Kontinent über ihr (höchstens 8 Stufen hinauf)
+    local maps, M = { uiMapID }, Core.Map
+    local info = M and type(M.Info) == "function" and M.Info(uiMapID) or nil
+    for _ = 1, 8 do
+        local kind = info and Num(info.mapType)
+        if not kind or kind <= M.TYPES.Continent then break end
+        local parent = Num(info.parentMapID)
+        info = parent and M.Info(parent) or nil
+        if parent and info and Num(info.mapType) == M.TYPES.Continent then
+            maps[#maps + 1] = parent
+            break
+        end
+    end
+    for _, map in ipairs(maps) do
+        local ok, nodes = pcall(api.GetTaxiNodesForMap, map)
+        if ok and not Core.IsSecret(nodes) and type(nodes) == "table" then
+            answers = answers + 1
+            for _, node in ipairs(nodes) do
+                local id = type(node) == "table" and not Core.IsSecret(node.nodeID) and Num(node.nodeID) or nil
+                local name = id and Core.Plain(node.name)
+                -- Entwickler-Einträge der Weltkarte („zzOLDBolder'ok, Riverglades“; Prüfschritt vom 24.12.2026) fallen
+                -- weg – dieselbe Namensregel wie im Lexikon (Core.InternalName, Wissen/InternalNames.lua)
+                if id and type(name) == "string" and type(Core.InternalName) == "function" and Core.InternalName(name, "taxi") then
+                    id = nil
+                end
+                local flag = id and node.isUndiscovered
+                if id and type(name) == "string" and name ~= "" then names[id] = name end
+                if id and not Core.IsSecret(flag) then
+                    if flag == true then
+                        if out[id] == nil then out[id] = false end
+                    elseif flag == false then
+                        out[id] = true
+                    end
+                end
+            end
+        end
+    end
+    return out, answers, names
 end

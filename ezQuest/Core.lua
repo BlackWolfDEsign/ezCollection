@@ -73,6 +73,9 @@ ns.DEFAULTS = {
     -- Klassenlehrer am Weg einplanen, sobald neue Ränge warten (Prüfung vom 15.12.2026, P4-ezQuest-02; Entscheidung des
     -- Nutzers vom 15.12.2026 „Alle nach Empfehlung (Empfohlen)“: optional wie der Händlerhalt, Schalter ab Werk an)
     routeTrainer = true,
+    -- Flug vor einem Schritt in einer anderen Zone, wenn er mindestens eine Minute spart (RouteFlight.lua; Entscheidung
+    -- des Nutzers vom 24.12.2026 „Ja, Flug-Halt (Empfohlen)“): nur Planung, darum ab Werk an
+    routeFlight = true,
     routeGather = true,     -- Kräuter und Erze am Weg, nur mit Beruf und reichendem Rang (Antwort 5)
     routeDetour = 60,       -- Grenze eines Abstechers in Yards (Antwort 6, Schieber 0–200)
     routeHard = true,       -- Elite- und Quests über drei Stufen einplanen (Antwort 9; aus beim Leveln allein)
@@ -129,6 +132,7 @@ ns.AGREE = {
 ns.NEWS = { { "routeArea", needs = "levelRoute" }, "joinButton",
     { "routeArrowText", needs = { "levelRoute", "routeMiniArrow" } },
     { "routeTrainer", needs = "levelRoute" },     -- Lehrer am Weg (P4-ezQuest-02, 15.12.2026)
+    { "routeFlight", needs = "levelRoute" },      -- Flug-Halt vor einem Schritt in einer anderen Zone (24.12.2026)
     { "routeCollect", needs = "levelRoute" } }    -- Abgaben je Ort sammeln (Spieltest vom 15.12.2026)
 
 -- Schalter für /ezq <befehl> (deutsches Wort, englisches im Feld en – T10-1: „/ezq sort“ im englischen Client –,

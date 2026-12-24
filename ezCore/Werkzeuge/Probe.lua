@@ -1733,10 +1733,12 @@ function Run:Finish(reason)
     self.result = { calls = count, asked = asked, dup = self.dup, errors = self.errors, missing = self.missing,
         secrets = self.secrets, silent = self.silent, full = reason == "full" }
     if not self.quiet then
-        ns.Print(L.PROBE_DONE:format(self.title, count, self.errors, self.missing, self.secrets, Probe.StatusText()))
-        if self.dup > 0 then ns.Print(L.PROBE_DONE_SAME:format(self.dup)) end
-        if reason == "full" then Probe.SayFull() end
-        ns.Print(L.PROBE_SAVE_HINT)
+        Core.Debug.Capture(L.PROBE_REPORT_NAME, function()
+            ns.Print(L.PROBE_DONE:format(self.title, count, self.errors, self.missing, self.secrets, Probe.StatusText()))
+            if self.dup > 0 then ns.Print(L.PROBE_DONE_SAME:format(self.dup)) end
+            if reason == "full" then Probe.SayFull() end
+            ns.Print(L.PROBE_SAVE_HINT)
+        end, true)
     end
     if self.onFinish then pcall(self.onFinish, self) end
     if current == self then current = nil end
@@ -2515,9 +2517,11 @@ function Record.Stop(full, quiet)
     recQuiet = {}
     Core.AfterCombat(FlushEvents, nil, ADDON)
     if not quiet then
-        ns.Print(L.PROBE_RECORD_OFF:format(recStats.events, recStats.kept, recStats.runs, Probe.StatusText()))
-        if full then Probe.SayFull() end
-        ns.Print(L.PROBE_SAVE_HINT)
+        Core.Debug.Capture(L.PROBE_REPORT_NAME, function()
+            ns.Print(L.PROBE_RECORD_OFF:format(recStats.events, recStats.kept, recStats.runs, Probe.StatusText()))
+            if full then Probe.SayFull() end
+            ns.Print(L.PROBE_SAVE_HINT)
+        end, true)
     end
     if statusChanged then statusChanged() end
     return true
@@ -2722,13 +2726,15 @@ local function TempoFinish(abort)
     end, nil, ADDON)
     Tempo.last = result
     if not t.quiet then
-        for _, kind in ipairs(Tempo.KINDS) do
-            local r = result[kind]
-            if r then
-                ns.Print(L["PROBE_TEMPO_" .. kind]:format(r.n, r.instant, r.loaded, r.failed + r.none, r.absent, r.perSec, r.sec))
+        Core.Debug.Capture(L.PROBE_REPORT_NAME, function()
+            for _, kind in ipairs(Tempo.KINDS) do
+                local r = result[kind]
+                if r then
+                    ns.Print(L["PROBE_TEMPO_" .. kind]:format(r.n, r.instant, r.loaded, r.failed + r.none, r.absent, r.perSec, r.sec))
+                end
             end
-        end
-        ns.Print((abort and L.PROBE_TEMPO_ABORTED or L.PROBE_TEMPO_DONE) .. " " .. L.PROBE_SAVE_HINT)
+            ns.Print((abort and L.PROBE_TEMPO_ABORTED or L.PROBE_TEMPO_DONE) .. " " .. L.PROBE_SAVE_HINT)
+        end, true)
     end
     if t.onDone then
         local ok, err = pcall(t.onDone, result)
@@ -2977,9 +2983,11 @@ local function DocFinish()
     Store().doc = out
     if statusChanged then statusChanged() end
     if not d.quiet then
-        ns.Print(L.PROBE_DOC_DONE:format(out.count.systems, out.count.functions, out.count.events, out.count.tables, SizeText(out.bytes))
-            .. (out.cut and (" " .. L.PROBE_DOC_CUT) or ""))
-        ns.Print(L.PROBE_SAVE_HINT)
+        Core.Debug.Capture(L.PROBE_REPORT_NAME, function()
+            ns.Print(L.PROBE_DOC_DONE:format(out.count.systems, out.count.functions, out.count.events, out.count.tables, SizeText(out.bytes))
+                .. (out.cut and (" " .. L.PROBE_DOC_CUT) or ""))
+            ns.Print(L.PROBE_SAVE_HINT)
+        end, true)
     end
     if d.onDone then
         local ok, err = pcall(d.onDone, out)
@@ -4196,12 +4204,21 @@ function Probe.AddSpecial(words, fn)
     for _, word in ipairs(words) do SPECIAL[word] = fn end
 end
 
+-- mehrzeilige Antworten des Befehls und der Knöpfe: im Kopierfenster (Debug.Report)
+local function ShowLines(...)
+    local lines = {}
+    for _, part in ipairs({ ... }) do
+        if type(part) == "table" then for _, line in ipairs(part) do lines[#lines + 1] = line end
+        else lines[#lines + 1] = part end
+    end
+    return Core.Debug.Report(L.PROBE_REPORT_NAME, lines)
+end
+
 -- „/ez probe [hier | <Station> | auto [an | aus | leise] | an | aus | tempo | doku | status | zeigen | leeren | hilfe]“
 function Probe.Command(rest)
     local word, more = Core.ParseSlash(rest or "")
     if word == "" then
-        for _, line in ipairs(Probe.Overview()) do ns.Print(line) end
-        ns.Print(L.PROBE_HELP_HINT)
+        ShowLines(Probe.Overview(), L.PROBE_HELP_HINT)
     elseif word == "hier" or word == "here" or word == "station" then
         Probe.Here()
     elseif word == "auto" or word == "automatik" or word == "automatic" then
@@ -4223,10 +4240,9 @@ function Probe.Command(rest)
     elseif word == "leeren" or word == "clear" then
         Probe.AskClear()
     elseif word == "hilfe" or word == "help" then
-        for _, line in ipairs(L.PROBE_HELP) do ns.Print(line) end
-        ns.Print(Probe.HelperText())
+        ShowLines(L.PROBE_HELP, Probe.HelperText())
     elseif word == "helfer" or word == "helper" then
-        ns.Print(Probe.HelperText())
+        ShowLines(Probe.HelperText())
     elseif SPECIAL[word] then
         SPECIAL[word](more)
     else
@@ -4234,8 +4250,7 @@ function Probe.Command(rest)
         if key then
             Probe.Run(key)
         else
-            ns.Print(L.PROBE_UNKNOWN:format(word))
-            for _, line in ipairs(L.PROBE_HELP) do ns.Print(line) end
+            ShowLines(L.PROBE_UNKNOWN:format(word), L.PROBE_HELP)
         end
     end
 end
@@ -4290,7 +4305,7 @@ function Probe.AddSettings(page)
         page:Button(L.OPT_probeAutoQuiet, L.PROBE_AUTO_BUTTON, function() Probe.Auto.SetQuiet(not Probe.Auto.Quiet()) end,
             L.OPT_probeAutoQuiet_TIP)
     end
-    page:Button(L.OPT_probeHelper, L.PROBE_HELPER_BUTTON, function() ns.Print(Probe.HelperText()) end, L.OPT_probeHelper_TIP)
+    page:Button(L.OPT_probeHelper, L.PROBE_HELPER_BUTTON, function() ShowLines(Probe.HelperText()) end, L.OPT_probeHelper_TIP)
     page:Button(L.OPT_probeHere, L.PROBE_HERE_BUTTON, function() Probe.Here() end, L.OPT_probeHere_TIP)
     -- Station R hat keinen Anlass (kein „when“): eigener Knopf (Leitlinie 3), im Kampf /ez probe rest
     page:Button(L.OPT_probeRest, L.PROBE_HERE_BUTTON, function() Probe.Run("R") end, L.OPT_probeRest_TIP)

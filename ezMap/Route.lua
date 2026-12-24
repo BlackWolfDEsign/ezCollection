@@ -752,17 +752,24 @@ DrawPaths = function()
     table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
     for _, owner in ipairs(keys) do
         local path = paths[owner]
-        local seq = {}
+        local seq, num = {}, 0
         for i, p in ipairs(path.pts) do
             total = total + 1
+            -- Zwischenpunkt (via, etwa der Landeplatz eines Flugs): nur ein Knick, keine Marke und keine eigene Nummer –
+            -- er trägt die Nummer des Schritts davor, die Schritte danach zählen weiter wie ohne ihn (24.12.2026)
+            if not p.via then num = num + 1 end
+            local n = math.max(num, 1)
             local x, y = Core.Map.PosOn(shown, p.map, p.x, p.y)
             -- Nummer neben dem Punkt (RouteDraw.MARK_OFFSET), Ziel neben der Marke des nächsten
-            seq[i] = { x = x, y = y, n = i, label = p.label, target = p.target }
+            seq[i] = { x = x, y = y, n = n, label = p.label, target = not p.via and p.target or nil, noMark = p.via or nil }
             -- neben der gezeigten Karte (etwa eine Abgabe in der Nachbarzone): Lage außerhalb der Fläche, die Linie
             -- läuft bis zum Kartenrand weiter statt abzubrechen (Spielbefund vom 19.11.2026, RouteDraw: Painter:Path)
             if not x then
                 local ox, oy = Core.Map.PosOn(shown, p.map, p.x, p.y, true)
-                if ox and oy then seq[i] = { x = ox, y = oy, n = i, label = p.label, target = p.target, off = true } end
+                if ox and oy then
+                    seq[i] = { x = ox, y = oy, n = n, label = p.label, target = not p.via and p.target or nil, off = true,
+                        noMark = p.via or nil }
+                end
             end
         end
         local start
@@ -796,7 +803,8 @@ end
 -- blasser); name und addon: Name des Wegs für Tooltips („Leveling-Route (ezQuest)“); fromPlayer = true: der Weg beginnt
 -- an deinem Ort und folgt dir (Spielbefund vom 18.11.2026); next = Nummer des nächsten Punkts (hervorgehoben,
 -- Standard 1); marks = false: ohne Nummern an den Punkten. Ein Punkt mit target (kurzer Text) zeigt ihn als Ziel neben
--- der Marke, wenn er der nächste ist.
+-- der Marke, wenn er der nächste ist. Ein Punkt mit via = true ist nur ein Knick der Linie (keine Marke, keine eigene
+-- Nummer, kein Symbol; seit dem 24.12.2026 für den Landeplatz eines Flugs der Leveling-Route).
 function Route.ShowPath(owner, points, opts)
     if owner == nil then return 0 end
     local pts = {}
@@ -804,9 +812,10 @@ function Route.ShowPath(owner, points, opts)
         if type(p) == "table" then
             local m, x, y = ns.Num(p.map), ns.Num(p.x), ns.Num(p.y)
             if m and x and y then
-                local icon = Text(p.icon) or ns.Num(p.icon)
-                pts[#pts + 1] = { map = m, x = x, y = y, icon = icon, atlas = Text(p.atlas), label = Text(p.label),
-                    target = Text(p.target) }
+                local via = p.via == true or nil
+                local icon = not via and (Text(p.icon) or ns.Num(p.icon)) or nil
+                pts[#pts + 1] = { map = m, x = x, y = y, icon = icon, atlas = not via and Text(p.atlas) or nil,
+                    label = Text(p.label), target = Text(p.target), via = via }
             end
         end
     end

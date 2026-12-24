@@ -91,7 +91,7 @@ local function Refresh()
 end
 
 local function SelectAll()
-    edit:SetFocus()
+    if not Core.InCombat() then edit:SetFocus() end      -- im Kampf blieben sonst Lauf- und Zaubertasten im Feld
     edit:HighlightText()
 end
 

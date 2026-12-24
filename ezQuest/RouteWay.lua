@@ -2231,6 +2231,112 @@ function LR.CheckRoute(out)
     end
 end
 
+--[[
+    Spielprüfung „routeweg“ (Spieltest vom 24.12.2026, Dämmerwald: Rückweg im Süden, Luftlinie über die Hügel im Norden,
+    Abgabe in einer anderen Zone am Ende): jeder Schritt mit Art, Runde, Ort auf seiner Karte, Luftlinie vom vorigen und
+    offenen Quests – genug, um die Reihenfolge in einer Prüfung nachzustellen. Dazu jede Kehrtwende (der Weg knickt um
+    mehr als LR.TURN_CHECK Grad zurück) und für Schritte in einer anderen Zone die Flugpunkte deiner Karte laut Blizzards
+    Weltkarte (C_TaxiMap.GetTaxiNodesForMap, entdeckt oder nicht). Deutsch wie alle Diagnosen.
+]]
+LR.TURN_CHECK = 120     -- Grad: so scharf muss der Weg zurückknicken, damit der Prüfschritt „Kehrtwende“ meldet
+
+local function Pct(v) return v and ("%.1f"):format(v * 100) or "?" end
+
+function LR.CheckRouteWay(out)
+    local state = LR.State()
+    if not state then return out("Route", "keine – erst „Route berechnen“ (Zahnrad am Questlog)") end
+    local ctx = state.ctx or LR.Context()
+    out("Reihenfolge der Route", LR.OrderCheckText(ctx and ctx.order))
+    local here = LR.Here() or (ctx and ctx.start)
+    out("Start", here and ("Karte %s, %s / %s"):format(tostring(here.map), Pct(here.x), Pct(here.y)) or "unbekannt")
+    local pts, prev, total = {}, here, 0
+    local function P(spot) return spot and World(spot) and { x = spot.wx, y = spot.wy } or false end
+    pts[1] = P(here)
+    for n, s in ipairs(state.steps) do
+        local spot = LR.Spot(s)
+        local d = prev and WD(LR.Exit(prev), spot) or math.huge
+        if d < math.huge then total = total + d end
+        local ids = {}
+        for id in pairs(LR.OpenQuestsOf(s)) do ids[#ids + 1] = id end
+        table.sort(ids)
+        local q = {}
+        for _, x in ipairs(LR.QuestsOf(s)) do q[#q + 1] = tostring(x.id) end
+        local early = LR.EarlyCheckText(s)
+        out(n .. ". " .. LR.StepText(s), ("%s, Runde %s%s%s%s; Karte %s %s / %s; Luftlinie %s Yd; Quests %s; offen %s%s"):format(
+            tostring(s.kind), tostring(s.tier or "-"), s.optional and ", optional" or "", early and (", " .. early) or "",
+            s.pickup and (", mitgenommen " .. tostring(Yd(s.pickup)) .. " Yd") or "",
+            tostring(spot and spot.map), Pct(spot and spot.x), Pct(spot and spot.y), tostring(Yd(d) or "?"),
+            #q > 0 and table.concat(q, ",") or "-", #ids > 0 and table.concat(ids, ",") or "-",
+            (s.region and ", blaue Fläche" or "") .. (s.tour and (", Rundgang " .. #s.tour) or "")))
+        pts[#pts + 1] = P(spot)
+        prev = s
+    end
+    out("Luftlinie über alle Schritte", math.floor(total + 0.5) .. " Yd")
+    -- Kehrtwenden: Winkel zwischen dem Weg hin und dem Weg weiter
+    local turns = {}
+    for k = 2, #pts - 1 do
+        local a, b, c = pts[k - 1], pts[k], pts[k + 1]
+        if a and b and c and a.x and b.x and c.x then
+            local ux, uy, vx, vy = b.x - a.x, b.y - a.y, c.x - b.x, c.y - b.y
+            local lu, lv = math.sqrt(ux * ux + uy * uy), math.sqrt(vx * vx + vy * vy)
+            if lu > 1 and lv > 1 then
+                local cos = (ux * vx + uy * vy) / (lu * lv)
+                local deg = math.deg(math.acos(math.max(-1, math.min(1, cos))))
+                if deg >= LR.TURN_CHECK then turns[#turns + 1] = ("Schritt %d (%d Grad)"):format(k - 1, math.floor(deg + 0.5)) end
+            end
+        end
+    end
+    out("Kehrtwenden", #turns > 0 and table.concat(turns, ", ") or "keine")
+    -- Flugpunkte deiner Karte, wenn ein Schritt in einer anderen Zone liegt
+    local far
+    for _, s in ipairs(state.steps) do
+        local z = LR.StepZone(s)
+        if ctx and z and ctx.zone and z ~= ctx.zone then far = far or s end
+    end
+    if not far then return out("Schritt in einer anderen Zone", "keiner") end
+    out("Erster Schritt in einer anderen Zone", LR.StepText(far) .. " (" .. ZoneName(LR.StepZone(far)) .. ")")
+    local api = rawget(_G, "C_TaxiMap")
+    for _, map in ipairs({ ctx.zone, LR.StepZone(far) }) do
+        local ok, nodes = false, nil
+        if type(api) == "table" and type(api.GetTaxiNodesForMap) == "function" then ok, nodes = pcall(api.GetTaxiNodesForMap, map) end
+        if not ok or Core.IsSecret(nodes) or type(nodes) ~= "table" then
+            out("Flugpunkte " .. ZoneName(map), "keine Antwort")
+        else
+            local list, hidden = {}, 0
+            for _, node in ipairs(nodes) do
+                local nm = type(node) == "table" and Core.Plain(node.name)
+                if type(nm) == "string" and type(Core.InternalName) == "function" and Core.InternalName(nm, "taxi") then
+                    hidden = hidden + 1      -- Entwickler-Einträge („zzOLD …“) wie im Lexikon weglassen
+                elseif type(node) == "table" and not Core.IsSecret(node.nodeID) then
+                    local pos = node.position
+                    local px, py
+                    if type(pos) == "table" and not Core.IsSecret(pos) then
+                        px, py = Core.Num(pos.x), Core.Num(pos.y)
+                        if not px and type(pos.GetXY) == "function" then px, py = pos:GetXY() end
+                    end
+                    local undisc = node.isUndiscovered
+                    list[#list + 1] = ("%s #%s %s / %s%s"):format(tostring(Core.Plain(node.name) or "?"), tostring(node.nodeID),
+                        Pct(Core.Num(px)), Pct(Core.Num(py)),
+                        Core.IsSecret(undisc) and " (gesperrt)" or undisc == true and " (unentdeckt)" or "")
+                end
+            end
+            out("Flugpunkte " .. ZoneName(map), (#list > 0 and table.concat(list, "; ") or "keine")
+                .. (hidden > 0 and (" (" .. hidden .. " Entwickler-Einträge weggelassen)") or ""))
+        end
+    end
+    local speed, flights = nil, 0
+    if Core.Flights and Core.Flights.Speed then speed, flights = Core.Flights.Speed() end
+    out("Fluggeschwindigkeit aus deinen Flügen", speed and (("%.1f Yd/s aus %d Flügen"):format(speed, flights)) or "noch kein Flug gemessen")
+end
+
+if Core.Debug and Core.Debug.AddCheck then
+    Core.Debug.AddCheck("routeweg", {
+        owner = "ezQuest",
+        title = "Leveling-Route: jeder Schritt mit Ort, Luftlinie und Runde, Kehrtwenden, Flugpunkte bei Schritten in anderen Zonen",
+        run = function(out) LR.CheckRouteWay(out) end,
+    })
+end
+
 if Core.Debug and Core.Debug.AddCheck then
     Core.Debug.AddCheck("route", {
         owner = "ezQuest",

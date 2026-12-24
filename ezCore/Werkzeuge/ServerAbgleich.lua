@@ -485,7 +485,8 @@ end
 ---------------------------------------------------------------------------
 local mine = setmetatable({}, { __mode = "k" })   -- opts der Fenster des Server-Abgleichs
 local function Current() return Core.TextDialogCurrent and Core.TextDialogCurrent() end
-local function Free() local c = Current() return c == nil or mine[c] == true end
+-- frei: keins offen, ein eigenes oder ein Bericht der Diagnose (report = true, den zeigt „/ez debug bericht“ wieder)
+local function Free() local c = Current() return c == nil or mine[c] == true or c.report == true end
 local function Open(opts)
     if not Core.TextDialog then return nil end
     mine[opts] = true
@@ -1058,18 +1059,20 @@ function SC.Resume()
         if why then Core.Print(Core.name, "Server-Abgleich: " .. why) end
         return false
     end
-    Core.Print(Core.name, ("Server-Abgleich „%s“ geht weiter (%d von %d, noch etwa %s) – /ez debug pruefe server zeigen | stopp")
-        :format(tostring(st.label), done, #st.ids, SC.Time(Left(st, open))))
+    -- eine Chatzeile, ein anderer Build steht mit darin
+    local text = ("Server-Abgleich „%s“ geht weiter (%d von %d, noch etwa %s) – /ez debug pruefe server zeigen | stopp")
+        :format(tostring(st.label), done, #st.ids, SC.Time(Left(st, open)))
     if (st.again and st.again.build or st.build) ~= SC.Build() then
         -- im Nachlauf nie „neu“ raten: das ersetzte den ganzen Stand
         if st.again then
-            Core.Print(Core.name, ("Server-Abgleich: Nachlauf begonnen mit Build %s, jetzt %s – der Kurzbericht nennt den alten")
-                :format(tostring(st.again.build), tostring(SC.Build())))
-            return true
+            text = text .. ("; Nachlauf begonnen mit Build %s, jetzt %s – der Kurzbericht nennt den alten")
+                :format(tostring(st.again.build), tostring(SC.Build()))
+        else
+            text = text .. ("; begonnen mit Build %s, jetzt %s – der Bericht nennt den alten; neu mit „… neu“")
+                :format(tostring(st.build), tostring(SC.Build()))
         end
-        Core.Print(Core.name, ("Server-Abgleich: begonnen mit Build %s, jetzt %s – der Bericht nennt den alten; neu mit „… neu“")
-            :format(tostring(st.build), tostring(SC.Build())))
     end
+    Core.Print(Core.name, text)
     return true
 end
 if ns.On then ns.On("PLAYER_LOGIN", function() After(SC.RESUME_DELAY, SC.Resume) end) end

@@ -178,6 +178,8 @@ LR.ICONS = {
     vendor = { file = { "Interface\\Minimap\\Tracking\\Repair", "Interface\\Icons\\INV_Misc_Coin_01" } },
     -- Lehrer am Weg (P4-ezQuest-02): Blizzards Symbol „Klassenlehrer“ der Minikarten-Verfolgung wie ezMaps Lehrer-Pfeile
     trainer = { file = { "Interface\\Minimap\\Tracking\\Class", "Interface\\Icons\\INV_Misc_Book_09" } },
+    -- Flug-Halt (RouteFlight.lua): Blizzards Symbol „Flugmeister“ der Minikarten-Verfolgung
+    flight = { file = { "Interface\\Minimap\\Tracking\\FlightMaster", "Interface\\Icons\\Ability_Mount_Gryphon_01" } },
     mark = { atlas = "Waypoint-MapPin-Tracked", file = "Interface\\Icons\\INV_Misc_Map_01" },
     skip = { file = "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up" },
     clear = { file = "Interface\\Buttons\\UI-GroupLoot-Pass-Up" },
@@ -959,6 +961,82 @@ function LR.Stations(quests, ctx, client, tick)
     end
     return stations, after, outside, sources
 end
+
+--[[
+    Abgaben in anderen Zonen: nur die nächste Zone (Spieltest vom 24.12.2026 im Dämmerwald – hinter der Route hingen
+    sechs Abgaben in fünf Zonen bis Dun Morogh, 19274 Yards; Entscheidung des Nutzers „Nur die nächste Zone
+    (Empfohlen)“). Von den Abgaben außerhalb deiner Zone bleibt nur die Zone, deren nächste Abgabe dir am nächsten liegt
+    (Luftlinie von deinem Ort); davor plant der Flug-Halt, wenn er Zeit spart (RouteFlight.lua). Abgaben mit Zeitlimit
+    bleiben immer. Die übrigen fallen mit Grund „elsewhere“ unter „Nicht in der Route“ – nur die Abgabe, die Ziele hier
+    bleiben; kommst du in die Zone, rechnet die Route dort neu (Zonenwechsel, „Route automatisch berechnen“).
+    Ändert stations und after an Ort und Stelle (Indizes neu). keep (freiwillig): { [Zone] = true } – diese Zonen statt
+    der nächsten, für eine unterwegs eingefügte Quest die Zonen der Route (LR.Insert: Zone der Rechnung, ihre Schritte und
+    die gewählte ctx.farZone; Gegenprüfung vom 24.12.2026 – vorher galt dort nur deine jetzige Zone).
+    Bekannt (Review vom 24.12.2026): Ziele ohne Abgabe in der Route bewertet LR.Prune nicht („lohnt nicht“, „wird grau“
+    nur an der Abgabe); die Grenze LR.MAX_STATIONS zählt vor dem Wegnehmen.
+    → Zahl der weggenommenen Abgaben, gewählte Zone (nil: keine Abgabe anderswo)
+]]
+function LR.NearestZoneOnly(stations, after, outside, ctx, keep)
+    local WD = R().WorldDistance
+    local best, bestD
+    local function Far(s)
+        local z = s.kind == "turnin" and LR.StepZone(s)
+        return z and z ~= ctx.zone and not (s.quest and s.quest.timed) and z or nil
+    end
+    if not keep then
+        for i = 2, #stations do
+            local z = Far(stations[i])
+            if z then
+                local d = WD(ctx.start, stations[i])
+                if d < math.huge and (not bestD or d < bestD) then best, bestD = z, d end
+            end
+        end
+        if not best then return 0 end
+    end
+    local kept, map, n = { stations[1] }, { [1] = 1 }, 0
+    for i = 2, #stations do
+        local s = stations[i]
+        local z = Far(s)
+        if z and (keep and not keep[z] or not keep and z ~= best) then
+            n = n + 1
+            outside[#outside + 1] = { quest = s.quest, reason = "elsewhere", zone = z }
+        else
+            kept[#kept + 1] = s
+            map[i] = #kept
+        end
+    end
+    if n == 0 then return 0, best end
+    local newAfter = {}
+    for i, list in pairs(after) do
+        if map[i] then
+            local mapped = {}
+            for _, o in ipairs(list) do if map[o] then mapped[#mapped + 1] = map[o] end end
+            newAfter[map[i]] = mapped
+        end
+    end
+    for i = #stations, 1, -1 do stations[i] = nil end
+    for i, s in ipairs(kept) do
+        stations[i] = s
+        s.i = i
+    end
+    for k in pairs(after) do after[k] = nil end
+    for k, v in pairs(newAfter) do after[k] = v end
+    return n, best
+end
+
+-- Eintrag unter „Nicht in der Route“: ersetzt einen Eintrag „elsewhere“ derselben Quest (deren Ziele blieben in der
+-- Route; fallen sie jetzt mit anderem Grund heraus, stünde die Quest sonst zweimal da – Review vom 24.12.2026)
+local function AddOutside(list, e)
+    local id = e.quest and e.quest.id
+    for k, old in ipairs(list) do
+        if id and old.reason == "elsewhere" and old.quest and old.quest.id == id then
+            list[k] = e
+            return
+        end
+    end
+    list[#list + 1] = e
+end
+LR.AddOutside = AddOutside
 
 ---------------------------------------------------------------------------
 -- Bewertung: Zeit, EP-gewichtete Ankunft, Stufe entlang des Wegs
@@ -2272,6 +2350,8 @@ local function Finish(stations, order, dist, ctx, outside, sources, tick, after)
     if not added then result.vendorHint = LR.VendorHint(vendor, detour, need, known, pending, skipped) end
     LR.AddTrainer(steps, ctx.start, ctx.detour)       -- Lehrer am Weg (P4-ezQuest-02)
     result.gather = LR.AddGather(steps, ctx.start, ctx.zone, ctx.detour)
+    -- Flug vor dem ersten Schritt in einer anderen Zone, wenn er Zeit spart (RouteFlight.lua, 24.12.2026)
+    if LR.AddFlight then LR.AddFlight(steps, ctx.start, ctx) end
     -- Rundgänge mit den endgültigen Nachbarn: Eintritt von der Seite des vorigen, Austritt zum nächsten Schritt
     LR.Tours(steps, ctx.start, tick)
     result.xp, result.seconds, result.level, result.xpKnown = Totals(steps, ctx)
@@ -2290,6 +2370,9 @@ end
 function LR.Plan(quests, ctx, client, tick)
     local Route = R()
     local stations, after, outside, sources = LR.Stations(quests, ctx, client, tick)
+    -- Abgaben anderswo: nur die nächste Zone (24.12.2026); gemerkt für eine unterwegs eingefügte Quest (LR.Insert)
+    local _, far = LR.NearestZoneOnly(stations, after, outside, ctx)
+    ctx.farZone = far
     local dist = LR.DistanceTable(stations, tick)
     if ctx.order == "way" then
         local order, wayAfter = LR.Loop(stations, after, dist, ctx, tick)
@@ -2321,7 +2404,7 @@ end
 LR.skipped, LR.skippedHalts = {}, {}
 
 -- Halte ohne Quest: Händler, Lehrer, Sammel-Stelle (per Klick übersprungen, LR.Skip)
-local HALT_KINDS = { vendor = true, trainer = true, gather = true }
+local HALT_KINDS = { vendor = true, trainer = true, gather = true, flight = true }
 
 -- Übersprungene Halte aus den Schritten nehmen (nach der Rechnung; Händler, Lehrer und Sammel-Abstecher fügt sie neu
 -- ein) → Zahl
@@ -2395,6 +2478,12 @@ function LR.Compute(verbose, auto)
         state.slices = pending and pending.steps or 0
         for _, e in ipairs(held) do state.outside[#state.outside + 1] = e end
         if auto and #LR.skippedHalts > 0 then LR.DropSkippedHalts(state.steps) end
+        -- eine Rechnung, die vor dem Abheben begann und auf dem Flug endet: ihr Flug-Halt ist schon erledigt
+        if LR.OnTaxi() then
+            for i = #state.steps, 1, -1 do
+                if state.steps[i].kind == "flight" then table.remove(state.steps, i) end
+            end
+        end
         -- Fund des 2. Reviews der Leveling-Route (17.11.2026): Markierung und ein per Klick gewählter Schritt gehören
         -- einem Schritt der alten Route – ein Schritt der neuen am selben Ort übernimmt beide (LR.SamePlace); sonst
         -- rückte LR.Follow die Markierung nach dem Neurechnen auf Schritt 1, und der gewählte Schritt ginge verloren
@@ -2591,6 +2680,7 @@ end
 function LR.OnNewPlace()
     if LR.OnTaxi() then
         LR.taxiWait = true
+        LR.DropFlights()
         return false
     end
     LR.taxiWait = false
@@ -2626,8 +2716,35 @@ function LR.AfterTaxi(tries)
         end
         return false
     end
+    LR.DropFlights()
+    -- auf dem Flug weggefallen: Rundgang und Markierung des nächsten Schritts ab dem Landeplatz (LR.Changed → LR.Retour
+    -- ab deinem Ort; Gegenprüfung vom 24.12.2026 – sonst blieb er auf den Flugmeister am Start ausgerichtet)
+    if LR.flightDropped then
+        LR.flightDropped = nil
+        LR.Changed()
+    end
     LR.OnNewPlace()
     return true
+end
+
+-- Flug-Halt (RouteFlight.lua) erledigt: sobald du fliegst – beim Abheben (PLAYER_CONTROL_LOST auf dem Flugtier), bei
+-- einem Ortswechsel auf dem Flug, spätestens nach der Landung –, fällt er aus der Route; Markierung, Pfeil und Linie
+-- gehen zum nächsten Schritt (Review vom 24.12.2026: ohne „Route automatisch berechnen“ blieb er sonst stehen, und
+-- nach dem Einfügen einer Quest reihte „Zone zuerst“ ihn hinter die Schritte am Ziel). → Zahl
+function LR.DropFlights()
+    if not state then return 0 end
+    local n = 0
+    for i = #state.steps, 1, -1 do
+        if state.steps[i].kind == "flight" then
+            table.remove(state.steps, i)
+            n = n + 1
+        end
+    end
+    if n > 0 then
+        LR.flightDropped = true     -- nach der Landung einmal neu zeigen (LR.AfterTaxi): Rundgang ab dem Landeplatz
+        LR.Changed()
+    end
+    return n
 end
 
 -- Rückruf des Zeitgebers einer vorgemerkten Rechnung: hat ein späterer Wunsch sie hinausgeschoben (autoDue), erst den
@@ -2837,6 +2954,8 @@ function LR.StepText(s, n)
         return head .. L.ROUTE_STEP_VENDOR:format(s.name or "?")
     elseif s.kind == "trainer" then
         return head .. L.ROUTE_STEP_TRAINER:format(s.name or "?")
+    elseif s.kind == "flight" then
+        return head .. L.ROUTE_STEP_FLIGHT:format(s.name or "?", s.to or "?")
     elseif s.kind == "gather" then
         local G = Core.Gathering
         local prof = G and type(G.SkillName) == "function" and G.SkillName(s.gather) or nil
@@ -3062,6 +3181,10 @@ function LR.StepTip(s)
     elseif s.kind == "gather" then
         lines[#lines + 1] = L.ROUTE_TIP_GATHER:format(Num(s.cnt) or 0, math.floor((s.detour or 0) + 0.5))
     end
+    -- Flug-Halt und Hinweis „Flug wäre schneller“ (RouteFlight.lua)
+    if LR.FlightLines then
+        for _, line in ipairs(LR.FlightLines(s)) do lines[#lines + 1] = line end
+    end
     for _, line in ipairs(LR.WhyHere(s)) do lines[#lines + 1] = line end
     local spot = LR.Spot(s)     -- Rundgang: das laufende Nest (RouteAreas.lua)
     lines[#lines + 1] = L.ROUTE_TIP_PLACE:format(Core.MapName and Core.MapName(spot.map) or tostring(spot.map),
@@ -3072,7 +3195,8 @@ end
 local REASONS = { elite = "ROUTE_WHY_ELITE", dungeon = "ROUTE_WHY_DUNGEON", high = "ROUTE_WHY_HIGH",
     zone = "ROUTE_WHY_ZONE", continent = "ROUTE_WHY_CONTINENT", noplace = "ROUTE_WHY_NOPLACE",
     noturnin = "ROUTE_WHY_NOTURNIN", capped = "ROUTE_WHY_CAPPED", grey = "ROUTE_WHY_GREY", worth = "ROUTE_WHY_WORTH",
-    skipped = "ROUTE_WHY_SKIPPED", expired = "ROUTE_WHY_EXPIRED", noentrance = "ROUTE_WHY_NOENTRANCE" }
+    skipped = "ROUTE_WHY_SKIPPED", expired = "ROUTE_WHY_EXPIRED", noentrance = "ROUTE_WHY_NOENTRANCE",
+    elsewhere = "ROUTE_WHY_ELSEWHERE" }
 
 -- „Die Gnolle [12]: andere Zone“
 function LR.OutsideText(e)
@@ -3332,6 +3456,13 @@ function LR.DrawPath()
         local p = { map = spot.map, x = spot.x, y = spot.y, label = LR.StepText(s, n), target = LR.StepText(s) }
         if s.kind == "gather" then p.icon = LR.GatherIcon(s) end
         pts[#pts + 1] = p
+        -- Flug-Halt (RouteFlight.lua): der Landeplatz als Knick ohne Nummer – die Linie geht vom Flugmeister zum
+        -- Landeplatz und von dort zum nächsten Schritt (vorher gerade vom Flugmeister zum Ziel; Offen vom 24.12.2026)
+        local land = s.kind == "flight" and s.landing
+        if land and land.map and land.x and land.y then
+            pts[#pts + 1] = { map = land.map, x = land.x, y = land.y, via = true,
+                label = L.ROUTE_LANDING:format(s.to or "?") }
+        end
     end
     local _, nextAt = LR.Next(state.steps)
     return api.ShowPath(LR.OWNER, pts, { fromPlayer = true, next = nextAt or 1, family = LR.PATH_FAMILY, name = L.ROUTE_OWNER,
@@ -3451,7 +3582,7 @@ function LR.Skip(n)
     local quests = LR.QuestsOf(s)
     for _, q in ipairs(quests) do
         LR.DropQuest(q.id)
-        state.outside[#state.outside + 1] = { quest = q, reason = "skipped" }
+        AddOutside(state.outside, { quest = q, reason = "skipped" })
         if q.id then LR.skipped[q.id] = true end
     end
     -- Halt ohne Quest (Händler, Lehrer, Sammel-Stelle): Ort merken, damit eine Rechnung ohne Klick ihn nicht wieder einfügt
@@ -3672,6 +3803,12 @@ function LR.Replan(cache)
                     covered[id] = covered[id] or {}
                     covered[id][so.index] = true
                 end
+                -- auch Quests, deren Abgabe in einer anderen Zone liegt und nicht in der Route steht
+                -- (LR.NearestZoneOnly; Review vom 24.12.2026)
+                if id and not seen[id] then
+                    seen[id] = true
+                    quests[#quests + 1] = id
+                end
             end
         elseif s.kind == "turnin" then
             for _, q in ipairs(LR.QuestsOf(s)) do
@@ -3728,7 +3865,7 @@ function LR.DropExpired()
     for _, q in ipairs(gone) do
         LR.DropQuest(q.id)
         state.outside = state.outside or {}
-        state.outside[#state.outside + 1] = { quest = q, reason = "expired" }
+        AddOutside(state.outside, { quest = q, reason = "expired" })
     end
     return #gone
 end
@@ -3856,9 +3993,41 @@ function LR.Insert(questID, quiet)
         if mean then q.xp, q.xpSrc = mean, "mean" end
     end
     local stations, after, outside = LR.Stations({ q }, ctx, LR.ClientPlaces(ctx.zone))
+    -- Abgabe anderswo: nur in der Zone, die die Route schon gewählt hat (LR.NearestZoneOnly; Review vom 24.12.2026);
+    -- hat sie noch keine, wird es die Zone dieser Quest
+    local sctx = state.ctx
+    local allowed
+    if sctx and sctx.farZone then
+        allowed = { [sctx.farZone] = true }
+        if sctx.zone then allowed[sctx.zone] = true end
+        for _, s in ipairs(state.steps) do
+            local z = LR.StepZone(s)
+            if z then allowed[z] = true end
+        end
+    end
+    local _, far = LR.NearestZoneOnly(stations, after, outside, ctx, allowed)
+    if sctx and far and not sctx.farZone then sctx.farZone = far end
+    local kept = {}
+    for _, e in ipairs(outside) do
+        if e.reason == "elsewhere" then
+            AddOutside(state.outside, e)        -- die Ziele hier kommen trotzdem in die Route
+        else
+            kept[#kept + 1] = e
+        end
+    end
+    outside = kept
     if #outside > 0 or #stations < 2 then
-        for _, e in ipairs(outside) do state.outside[#state.outside + 1] = e end
+        for _, e in ipairs(outside) do AddOutside(state.outside, e) end
         return 0
+    end
+    -- kommt die Abgabe jetzt in die Route, gilt ein alter Eintrag „elsewhere“ derselben Quest nicht mehr
+    for k = 2, #stations do
+        if stations[k].kind == "turnin" then
+            for i = #state.outside, 1, -1 do
+                local e = state.outside[i]
+                if e.reason == "elsewhere" and e.quest and e.quest.id == questID then table.remove(state.outside, i) end
+            end
+        end
     end
     -- Gruppen: 1 = Spieler, dann die vorhandenen Schritte, dann die neuen Stationen
     local groups, order = { ctx.start }, { 1 }
@@ -4068,6 +4237,7 @@ local function AddToggles(root)
     Toggle("routeCollect")      -- Abgaben je Ort sammeln (Spieltest vom 15.12.2026, RouteWay.lua; ab Werk an)
     Toggle("routeVendor")
     Toggle("routeTrainer")      -- Lehrer am Weg (P4-ezQuest-02, ab Werk an)
+    Toggle("routeFlight")       -- Flug-Halt vor einem Schritt in einer anderen Zone (RouteFlight.lua, ab Werk an)
     if LR.HasGather() then Toggle("routeGather") end
     Toggle("routeHard")
     Toggle("routeDungeon")      -- Halt „Dungeon X“ am Eingang (P3-ezQuest-02, ab Werk aus)
@@ -4260,6 +4430,21 @@ ns.OnReady(function()
     ns.On("ZONE_CHANGED_NEW_AREA", function() ns.Try("LevelRouteAuto", LR.OnNewPlace) end)
     -- auf einem Flug aufgeschoben (LR.OnNewPlace): nach der Landung einmal nachholen
     ns.On("PLAYER_CONTROL_GAINED", function() ns.Try("LevelRouteAuto", LR.AfterTaxi) end)
+    -- Abheben: der Flug-Halt ist erledigt (UnitOnTaxi kann kurz danach erst wahr werden – dann beim Ortswechsel bzw.
+    -- nach der Landung)
+    ns.On("PLAYER_CONTROL_LOST", function()
+        local function Look()
+            if not LR.OnTaxi() then return false end
+            LR.taxiWait = true      -- nach der Landung nachholen (LR.AfterTaxi), auch ohne Zonenwechsel in der Luft
+            LR.DropFlights()
+            return true
+        end
+        ns.Try("LevelRouteAuto", function()
+            if not Look() then
+                C_Timer.After(LR.TAXI_RETRY, function() ns.Try("LevelRouteAuto", Look) end)
+            end
+        end)
+    end)
     ns.On("QUEST_TURNED_IN", function(_, questID) ns.Try("LevelRouteTurnIn", LR.OnTurnedIn, questID) end)
     -- QUEST_REMOVED kann vor QUEST_TURNED_IN kommen: erst kurz danach entscheiden, ob die Quest abgebrochen wurde
     ns.On("QUEST_REMOVED", function(_, questID)
@@ -4335,7 +4520,7 @@ ns.OnSettingChanged(function(key)
         ns.Try("LevelRouteArrow", LR.DrawArrow)     -- nur der Pfeil, nicht die Linie auf der Weltkarte
     elseif key == "routeWatch" then
         ns.Try("LevelRouteWatch", LR.Watch)
-    elseif state and (key == "routeVendor" or key == "routeTrainer" or key == "routeGather" or key == "routeHard"
+    elseif state and (key == "routeVendor" or key == "routeTrainer" or key == "routeFlight" or key == "routeGather" or key == "routeHard"
         or key == "routeCollect"
         or key == "routeDungeon"
         or key == "routeDetour"

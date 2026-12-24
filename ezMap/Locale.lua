@@ -585,6 +585,7 @@ local de = {
     BG_ANNOUNCE_NO_MACRO = "Ansagen kommen von ezMacro, das nicht geladen ist – nichts gesendet. Restzeit: %s",
     BG_PREVIEW_ONE = "Beispiel: Punkt wird eingenommen",
     BG_PREVIEW_TWO = "Beispiel: Flagge kehrt zurück",
+    BG_DIAG_NAME_REPORT = "Schlachtfeld",
     BG_DIAG_HEAD = "Schlachtfeld – das liefert das Spiel gerade:",
     BG_DIAG_FOOT = "Bitte im Schlachtfeld ausführen und die Zeilen weitergeben – daran hängt, welche Timer ezMap bauen kann.",
     BG_DIAG_INSTANCE = "In einer Instanz: %s, Art: %s",
@@ -642,7 +643,7 @@ local de = {
     OPT_BG_PREVIEW_TIP = "Zeigt 20 Sekunden lang zwei Beispielzeilen unter Blizzards Punkteanzeige oben in der Mitte – dort erscheinen die Timer im Schlachtfeld. Ein Klick auf eine Beispielzeile zeigt nur im Chat, wie die Ansage lauten würde.",
     OPT_BG_DIAGNOSE = "Schlachtfeld: was liefert das Spiel?",
     OPT_BG_DIAGNOSE_BUTTON = "Diagnose",
-    OPT_BG_DIAGNOSE_TIP = "Schreibt in den Chat, was das Spiel gerade liefert: Art der Instanz, ob Blizzards Punkteanzeige da ist, aus welchen Widgets sie besteht (Art und Werte – für Flaggen und Punktestand) und welche Punkte die Karte mit welchem Symbol und welcher Restzeit kennt (wie /ezmap bg). Bitte einmal in einem Schlachtfeld ausführen – daran hängen die weiteren Timer.",
+    OPT_BG_DIAGNOSE_TIP = "Zeigt in einem Fenster zum Kopieren, was das Spiel gerade liefert: Art der Instanz, ob Blizzards Punkteanzeige da ist, aus welchen Widgets sie besteht (Art und Werte – für Flaggen und Punktestand) und welche Punkte die Karte mit welchem Symbol und welcher Restzeit kennt (wie /ezmap bg). Bitte einmal in einem Schlachtfeld ausführen – daran hängen die weiteren Timer.",
 
     -- Seltene Gegner
     RARE_ALERT = "Seltener Gegner: %s – %s (%s). Kartenmenü » „Letzter seltener Gegner“ setzt die Markierung.",
@@ -1617,6 +1618,7 @@ local en = {
     BG_ANNOUNCE_NO_MACRO = "Announcements come from ezMacro, which is not loaded – nothing sent. Time left: %s",
     BG_PREVIEW_ONE = "Sample: node being captured",
     BG_PREVIEW_TWO = "Sample: flag returning",
+    BG_DIAG_NAME_REPORT = "Battleground",
     BG_DIAG_HEAD = "Battleground – this is what the game provides right now:",
     BG_DIAG_FOOT = "Please run this inside a battleground and pass the lines on – they decide which timers ezMap can build.",
     BG_DIAG_INSTANCE = "In an instance: %s, type: %s",
@@ -1674,7 +1676,7 @@ local en = {
     OPT_BG_PREVIEW_TIP = "Shows two sample rows below Blizzard's score display at the top centre for 20 seconds – this is where the battleground timers appear. Clicking a sample row only shows in the chat what the announcement would say.",
     OPT_BG_DIAGNOSE = "Battleground: what does the game provide?",
     OPT_BG_DIAGNOSE_BUTTON = "Diagnose",
-    OPT_BG_DIAGNOSE_TIP = "Writes to the chat what the game provides right now: instance type, whether Blizzard's score display exists, which widgets it is made of (type and values – for flags and the score) and which points the map knows with which icon and time left (like /ezmap bg). Please run it once inside a battleground – the further timers depend on it.",
+    OPT_BG_DIAGNOSE_TIP = "Shows in a window to copy what the game provides right now: instance type, whether Blizzard's score display exists, which widgets it is made of (type and values – for flags and the score) and which points the map knows with which icon and time left (like /ezmap bg). Please run it once inside a battleground – the further timers depend on it.",
 
     -- Rare enemies
     RARE_ALERT = "Rare enemy: %s – %s (%s). Map menu » \"Last rare enemy\" sets the pin.",

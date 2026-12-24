@@ -40,8 +40,8 @@ Debug.AddCheck("textfenster", {
     run = function(out)
         if type(Core.TextDialog) ~= "function" then return out("Core.TextDialog", "fehlt") end
         Core.TextDialog({ title = "Test", hint = "Ein Hinweis über dem Feld", text = "Zeile 1\nZeile 2", accept = true,
-            onAccept = function(text) Core.Print(Core.name, "Übernommen: " .. tostring(text)) end })
-        out("Fenster", "offen – Übernehmen schreibt den Text in den Chat, Esc und Abbrechen schließen ohne Ausgabe")
+            onAccept = function(text) out("Übernommen", text) end })
+        out("Fenster", "offen – Übernehmen schreibt den Text in den Bericht (/ez debug bericht), Esc und Abbrechen schließen ohne Ausgabe")
     end,
 })
 
@@ -357,7 +357,7 @@ Debug.AddCheck("kartenpunkte", {
     run = function(out)
         Pins(out, { punkte = function() return { { x = 0.5, y = 0.5 }, { x = 0.52, y = 0.5 } } end,
             tooltip = function(t) t:AddLine("Testpunkt") end,
-            klick = function() Core.Print(Core.name, "Klick") end })
+            klick = function() out("Klick", "angekommen") end })
     end,
 })
 

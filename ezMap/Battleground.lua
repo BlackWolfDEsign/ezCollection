@@ -665,9 +665,10 @@ function BG.DiagnoseLines()
 end
 
 function BG.Diagnose()
-    ns.Print(L.BG_DIAG_HEAD)
-    for _, line in ipairs(BG.DiagnoseLines()) do ns.Print("  " .. line) end
-    ns.Print(L.BG_DIAG_FOOT)
+    local lines = { L.BG_DIAG_HEAD }
+    for _, line in ipairs(BG.DiagnoseLines()) do lines[#lines + 1] = "  " .. line end
+    lines[#lines + 1] = L.BG_DIAG_FOOT
+    Core.Debug.Report(L.BG_DIAG_NAME_REPORT, lines, { owner = "ezMap" })      -- im Kopierfenster (24.12.2026)
 end
 
 ns.AddStatusLine(function()

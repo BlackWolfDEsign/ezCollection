@@ -4,7 +4,7 @@ local Core = ezCore
     Prüfschritt „lexmodell“ (24.12.2026): Warum hat ein Eintrag des Lexikons kein 3D-Modell? Rückfrage des Nutzers, wörtlich:
     „sichtbar lassen, aber es muss doch einen grund des fehlenden models geben?“ (ROADMAP-Index).
 
-      /ez debug pruefe lexmodell                 die zuletzt angeklickten Einträge (Core.Lexicon.modelLog), im Chat
+      /ez debug pruefe lexmodell                 die zuletzt angeklickten Einträge (Core.Lexicon.modelLog), im Kopierfenster
       /ez debug pruefe lexmodell alle            alle Kreaturen aus Spielzeugen, seltenen Gegnern, Haustieren und (Jäger)
                                                  zähmbaren Tieren, mit Kopierfenster; das Lexikon bleibt dabei offen
       /ez debug pruefe lexmodell stopp           bricht den Durchgang ab, mit dem Bericht bis dahin (ebenso Kampf und das

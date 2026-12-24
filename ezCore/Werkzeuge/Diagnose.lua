@@ -313,13 +313,132 @@ end
 --             ask = "Text"     – verändert Gespeichertes: erst Rückfrage (Core.Confirm)
 --             reload = true }  – danach /reload nötig (die Ausgabe sagt es)
 --     out(beschriftung, wert, erwartet) – eine Zeile „beschriftung: wert“, mit erwartet „ – passt“ bzw.
---       „ – erwartet: …“; gesperrte Werte heißen „gesperrt“ und werden nie verglichen (Leitlinie 6)
+--       „ – erwartet: …“, im Bericht (Kopierfenster, siehe unten; nie im Chat, Regel 18 des Lints); gesperrte Werte heißen „gesperrt“ und werden nie verglichen (Leitlinie 6)
 --   Debug.Checks() → Liste { name, owner, title, combat, ask } nach Namen
 --   Debug.RunCheck(name, zusatz) → true | false, Grund ("unknown", "dev", "combat", "asked", "error"); zusatz (Text
 --   hinter dem Namen im Befehl) geht als zweiter Wert an run(out, zusatz)
---   Debug.ListChecks() – die Liste im Chat
+--   Debug.ListChecks() – die Liste im Kopierfenster
 --   Debug.AddCheckButton(seite) – der Knopf unter „Für Fehlerberichte“ (nur zu sehen mit Entwicklerschalter)
 ---------------------------------------------------------------------------
+
+---------------------------------------------------------------------------
+-- Berichte im Kopierfenster (Nutzer am 24.12.2026 über den Orchestrator, wörtlich: „es sollte auch für alle debug und
+-- entwickler ausgaben einfach das fenster anstatt chat genutzt werden“): EIN Weg für mehrzeilige Diagnose-Ausgaben.
+-- Im Chat steht höchstens eine Zeile, der Text liegt im Textfenster (Core.TextDialog) zum Kopieren.
+--   Debug.NewReport({ name, title, hint, owner }) → bericht
+--     bericht:Add(text)      eine Zeile; auch später noch (verzögerte Antworten): das offene Fenster zieht nach, ein
+--                            geschlossenes oder ersetztes geht nicht von selbst auf – dann einmal ein Hinweis im Chat
+--     bericht:Show()         Fenster öffnen (im Kampf ohne Tastaturfokus)
+--     bericht:Finish(vorher) Fenster und die eine Chatzeile; vorher = Core.TextDialogCurrent() vor dem Lauf: Hat der
+--                            Lauf selbst ein Textfenster geöffnet, bleibt es stehen, ebenso ein fremdes, das offen war
+--   Debug.Report(name, zeilen, opts) → bericht: fertige Zeilen zeigen; opts.append: solange das Fenster desselben
+--                            Berichts offen ist, hängen neue Zeilen an
+--   Debug.Capture(name, fn, late) → bericht: was fn über Core.Print meldet, ins Fenster statt in den Chat
+--   Debug.ShowReport()       der letzte Bericht noch einmal („/ez debug bericht“, oben im Menü „Spielprüfungen“)
+-- Die opts eines solchen Fensters tragen report = true: Andere Werkzeuge dürfen es ersetzen (es geht nichts verloren).
+---------------------------------------------------------------------------
+
+local lastReport
+local Report = {}
+Report.__index = Report
+
+local function CurrentDialog()
+    return Core.TextDialogCurrent and Core.TextDialogCurrent() or nil
+end
+
+-- Farben und Link-Codes weg (das Eingabefeld kopierte sie mit)
+local function ReportLine(text)
+    if Core.IsSecret(text) then return "gesperrt" end
+    return (Core.StripColors(tostring(text)):gsub("|H.-|h(.-)|h", "%1"))
+end
+
+function Debug.NewReport(opts)
+    return setmetatable({ name = opts.name, title = opts.title or opts.name, hint = opts.hint, owner = opts.owner or ADDON,
+        lines = {} }, Report)
+end
+
+function Report:Text()
+    return table.concat(self.lines, "\n")
+end
+
+function Report:Open()
+    return self.dialog ~= nil and CurrentDialog() == self.dialog
+end
+
+function Report:Add(text)
+    self.lines[#self.lines + 1] = ReportLine(text)
+    if not self.finished then return end
+    if self:Open() then
+        Core.TextDialogFrame():SetText(self:Text())
+    elseif not self.noted or lastReport ~= self then
+        -- lastReport ~= self: inzwischen war ein anderer Bericht dran – „/ez debug bericht“ zeigt wieder diesen
+        self.noted, lastReport = true, self
+        ns.Print(L.DEBUG_REPORT_LATE:format(self.name))
+    end
+end
+
+function Report:Show()
+    lastReport, self.finished, self.noted = self, true, nil
+    if type(Core.TextDialog) ~= "function" then
+        for _, line in ipairs(self.lines) do ns.Print(line) end
+        return nil
+    end
+    local hint = L.DEBUG_REPORT_HINT
+    if self.hint then hint = self.hint .. "\n" .. hint end
+    self.dialog = { anchor = rawget(_G, "SettingsPanel"), title = self.title, hint = hint, text = self:Text(),
+        readOnly = true, select = true, maxLetters = 0, owner = self.owner, noFocus = self.late == true or Core.InCombat() == true, report = true }
+    return Core.TextDialog(self.dialog)
+end
+
+function Report:Finish(before)
+    local now = CurrentDialog()
+    local own = now ~= nil and now ~= before
+    -- stehen bleibt auch ein fremdes Fenster, das schon offen war (getippter Text, „Stopp“ des Server-Abgleichs);
+    -- ersetzt wird nur ein Bericht. Ohne Klick (late) geht im Kampf kein Fenster auf.
+    if own or (now ~= nil and not (now.report or now.ezLast)) or (self.late and Core.InCombat()) then
+        lastReport, self.finished, self.noted = self, true, true
+        ns.Print((own and L.DEBUG_REPORT_OWN or L.DEBUG_REPORT_WAITS):format(self.name))
+        return
+    end
+    self:Show()
+    if self.dialog then ns.Print(L.DEBUG_REPORT_CHAT:format(self.name)) end
+end
+
+function Debug.Report(name, lines, opts)
+    opts = opts or {}
+    if opts.append and lastReport and lastReport.name == name and lastReport:Open() then
+        lastReport:Add("")
+        for _, line in ipairs(lines) do lastReport:Add(line) end
+        return lastReport
+    end
+    local report = Debug.NewReport({ name = name, title = opts.title, hint = opts.hint, owner = opts.owner })
+    for _, line in ipairs(lines) do report:Add(line) end
+    report.late = opts.late == true
+    report:Finish(CurrentDialog())
+    return report
+end
+
+-- fn läuft, was es über Core.Print meldet, steht danach als Bericht im Fenster (hängt am offenen Bericht gleichen Namens
+-- an). late: das Ergebnis kommt nicht direkt auf einen Klick – das Fenster nimmt dann keinen Tastaturfokus und geht im
+-- Kampf nicht auf.
+function Debug.Capture(name, fn, late)
+    local lines = {}
+    local sink = Core.PrintTo(function(_, msg) lines[#lines + 1] = msg end)
+    local ok, err = pcall(fn)
+    Core.PrintTo(sink)
+    if not ok then Core.Error(ADDON, err, name) end
+    if #lines == 0 then return nil end
+    return Debug.Report(name, lines, { append = true, late = late })
+end
+
+function Debug.ShowReport()
+    if not lastReport then ns.Print(L.DEBUG_REPORT_NONE) return nil end
+    lastReport.late = nil       -- auf Befehl oder Klick: mit Fokus
+    lastReport:Show()
+    return lastReport
+end
+
+function Debug.LastReport() return lastReport end
 
 local checks = {}
 
@@ -360,7 +479,7 @@ local function ShowValue(value)
     return tostring(value)
 end
 
-local function Out(lines)
+local function Out(report)
     return function(label, value, expected)
         local text = ("  %s: %s"):format(tostring(label), ShowValue(value))
         -- gesperrte Werte (gemessen wie erwartet) werden nie verglichen, auch nicht mit nil (Leitlinie 6)
@@ -368,8 +487,7 @@ local function Out(lines)
             if tostring(value) == tostring(expected) then text = text .. " – passt"
             else text = text .. " – erwartet: " .. tostring(expected) end
         end
-        lines[#lines + 1] = text
-        ns.Print(text)
+        report:Add(text)
         return text
     end
 end
@@ -400,16 +518,21 @@ function Debug.RunCheck(name, args)
     local function Go()
         -- der Schalter oder der Kampf können sich zwischen Rückfrage und „Ja“ ändern
         if Blocked() then return end
-        ns.Print(("Spielprüfung %s (%s): %s"):format(def.name, def.owner, def.title))
-        local lines = {}
-        local ok, err = pcall(def.run, Out(lines), args or "")
+        local report = Debug.NewReport({ name = "Spielprüfung " .. def.name, owner = def.owner })
+        report:Add(("Spielprüfung %s (%s): %s"):format(def.name, def.owner, def.title))
+        local before = CurrentDialog()
+        -- auch was Module beim Lauf über Core.Print melden, gehört in den Bericht
+        local sink = Core.PrintTo(function(_, msg) report:Add("  " .. ReportLine(msg)) end)
+        local ok, err = pcall(def.run, Out(report), args or "")
+        Core.PrintTo(sink)
         if not ok then
-            ns.Print("  Fehler: " .. tostring(err))
+            report:Add("  Fehler: " .. ReportLine(err))
             Core.Error(def.owner, err, "Spielprüfung " .. def.name)
             result, reason = false, "error"
         elseif def.reload then
-            ns.Print("  Jetzt /reload.")
+            report:Add("  Jetzt /reload.")
         end
+        report:Finish(before)
     end
     if def.ask then
         Core.Confirm(def.ask, Go, { alert = true })
@@ -422,27 +545,29 @@ end
 function Debug.ListChecks()
     local list = Debug.Checks()
     if #list == 0 then ns.Print("Keine Spielprüfungen angemeldet.") return 0 end
-    ns.Print("Spielprüfungen (/ez debug pruefe <name>):")
+    local lines = { "Spielprüfungen (/ez debug pruefe <name>):" }
     for _, def in ipairs(list) do
         local flags = {}
         if def.combat then flags[#flags + 1] = "auch im Kampf" end
         if def.ask then flags[#flags + 1] = "mit Rückfrage" end
-        ns.Print(("  %s – %s (%s)%s"):format(def.name, def.title, def.owner,
-            #flags > 0 and (" [" .. table.concat(flags, ", ") .. "]") or ""))
+        lines[#lines + 1] = ("  %s – %s (%s)%s"):format(def.name, def.title, def.owner,
+            #flags > 0 and (" [" .. table.concat(flags, ", ") .. "]") or "")
     end
-    if not Debug.Developer() then ns.Print(CHECK_DEV) end
+    if not Debug.Developer() then lines[#lines + 1] = CHECK_DEV end
+    Debug.Report("Spielprüfungen", lines)
     return #list
 end
 
 -- Knopf „Spielprüfungen“ unter „Für Fehlerberichte“: nur mit Entwicklerschalter (opts.shown über ezCores SettingsRows). Auf
 -- der gerade offenen Seite wird er beim Umschalten nur grau bzw. wieder hell; ein- und ausgereiht wird er, wenn die
--- Seite das nächste Mal aufgeht. Öffnet ein Menü mit allen Prüfungen, ohne Menü die Liste im Chat.
+-- Seite das nächste Mal aufgeht. Öffnet ein Menü mit allen Prüfungen, ohne Menü die Liste im Fenster.
 function Debug.OpenChecksMenu(owner)
     local Menu = Core.Menu
     local list = Debug.Checks()
     if #list == 0 or not (Menu and Menu.Open) then return Debug.ListChecks() end
     local opened = Menu.Open(owner or UIParent, function(root)
         Menu.Title(root, L.CHECKS_LABEL)
+        if lastReport then Menu.Button(root, L.DEBUG_REPORT_AGAIN, Debug.ShowReport) end
         for _, def in ipairs(list) do
             local name = def.name
             local entry = Menu.Button(root, name .. " – " .. def.title, function() Debug.RunCheck(name) end)
@@ -1214,7 +1339,7 @@ Debug.AddCheck("klickzauber", {
     end,
 })
 
--- „/ez debug [an|aus|zeigen|entwickler [an|aus]|taint|pruefe [name]]“
+-- „/ez debug [an|aus|zeigen|bericht|entwickler [an|aus]|taint|pruefe [name]]“
 function Debug.Command(rest)
     local word, more = Core.Trim(rest or ""):lower():match("^(%S*)%s*(.-)$")
     if word == "entwickler" or word == "developer" or word == "dev" then
@@ -1230,6 +1355,8 @@ function Debug.Command(rest)
         if Debug.Stop() then ns.Print(L.DEBUG_STOPPED:format(calls)) else ns.Print(L.DEBUG_NOT_RUNNING) end
     elseif word == "zeigen" or word == "show" then
         Debug.Show()
+    elseif word == "bericht" or word == "report" then
+        Debug.ShowReport()
     else
         Debug.Toggle()
     end
@@ -1657,12 +1784,10 @@ function Core.RunSelfTest(quiet)
     local ran = Core.AfterCombat(function()
         result = Core.SelfTest()
         if quiet then return end
-        if #result.missing == 0 then
-            ns.Print(L.SELFTEST_DONE_OK:format(result.checked))
-        else
-            ns.Print(L.SELFTEST_DONE:format(result.checked, #result.missing, result.required))
-        end
-        if type(result.data) == "table" and #result.data > 0 then ns.Print(L.SELFTEST_DATA_DONE:format(#result.data)) end
+        local text = #result.missing == 0 and L.SELFTEST_DONE_OK:format(result.checked)
+            or L.SELFTEST_DONE:format(result.checked, #result.missing, result.required)
+        if type(result.data) == "table" and #result.data > 0 then text = text .. " " .. L.SELFTEST_DATA_DONE:format(#result.data) end
+        ns.Print(text)      -- eine Zeile, die Einzelheiten stehen in der Fehlerliste
         if Core.ShowErrorList then Core.ShowErrorList() end
     end, "ezCore.selfTest", ADDON)
     if not ran and not quiet then ns.Print(L.SELFTEST_COMBAT) end
